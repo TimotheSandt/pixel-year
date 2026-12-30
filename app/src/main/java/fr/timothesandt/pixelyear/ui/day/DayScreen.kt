@@ -128,6 +128,7 @@ fun DayEditorScreen(
     // Rien n'est affiché avant la réponse de la base : une journée notée ne doit pas paraître vide.
     val state = DayEditorState.of(stored ?: return, model.draft)
     val app = LocalContext.current.applicationContext as PixelYearApplication
+    val settings by app.settings.settings.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
         DayHeader(model.date, state, model::setMemorable, { onOpenMoments(model.date) }, onBack)
@@ -144,7 +145,7 @@ fun DayEditorScreen(
                 onClose = { onOpenClosing(model.date) },
             )
             if (state.closed && !state.dirty) {
-                ReminderOffer(app.reminders, app.settings.settings.value.reminder.evening)
+                ReminderOffer(app.reminders, settings.reminder.evening)
             }
         }
     }
@@ -391,7 +392,7 @@ private fun Notice(text: String, actions: @Composable () -> Unit) {
 
 /** Icônes d'état sombres sur une note claire, claires sinon ; rend son réglage à l'écran suivant. */
 @Composable
-private fun StatusBarIcons(darkIcons: Boolean) {
+internal fun StatusBarIcons(darkIcons: Boolean) {
     val view = LocalView.current
     val window = LocalActivity.current?.window ?: return
     val fallback = PixelYearTheme.colors.background == Color.White

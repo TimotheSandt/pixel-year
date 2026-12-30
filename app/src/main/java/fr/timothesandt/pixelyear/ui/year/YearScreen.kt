@@ -1,0 +1,258 @@
+package fr.timothesandt.pixelyear.ui.year
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.domain.MoodGradient
+import fr.timothesandt.pixelyear.domain.Score
+import fr.timothesandt.pixelyear.domain.YearCalendar
+import fr.timothesandt.pixelyear.ui.components.ScoreTile
+import fr.timothesandt.pixelyear.ui.components.moodWord
+import fr.timothesandt.pixelyear.ui.fullLabel
+import fr.timothesandt.pixelyear.ui.theme.ButtonShape
+import fr.timothesandt.pixelyear.ui.theme.Jersey10
+import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import java.time.LocalDate
+import kotlin.math.roundToInt
+
+/** L'onglet Année. [onOpen] reçoit le jour choisi et s'il est déjà noté. */
+@Composable
+fun YearScreen(today: LocalDate, onOpen: (date: LocalDate, rated: Boolean) -> Unit) {
+    var year by rememberSaveable { mutableIntStateOf(today.year) }
+    var followedYear by rememberSaveable { mutableIntStateOf(today.year) }
+    var mode by rememberSaveable { mutableStateOf(YearMode.WEEKS) }
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    // Au nouvel an, l'écran resté sur l'année en cours passe à la nouvelle.
+    LaunchedEffect(today.year) {
+        if (year == followedYear) year = today.year
+        followedYear = today.year
+    }
+    val loaded by yearViewModel(year).data.collectAsStateWithLifecycle()
+    val data = loaded ?: return
+    val lastDay = minOf(today, LocalDate.of(year, 12, 31))
+    val selected = chosen?.let(LocalDate::parse)?.takeIf { it.year == year }
+        // Sans choix : aujourd'hui, ou la dernière journée notée d'une année passée.
+        ?: if (year == today.year) today else data.days.keys.maxOrNull()
+    val scroll = rememberScrollState()
+
+    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(scroll)) {
+        YearHeader(data, today, mode, { mode = it }, { year = it })
+        PixelGrid(
+            data = data,
+            mode = mode,
+            selected = selected,
+            lastDay = lastDay,
+            description = stringResource(R.string.year_description, year, summary(data, today)),
+            selectedDescription = selected?.let { dayDescription(data, it) } ?: stringResource(R.string.year_pick),
+            canScroll = { scroll.maxValue > 0 },
+            onSelect = { chosen = it.toString() },
+            onOpen = { selected?.let { onOpen(it, data.scoreOf(it) != null) } },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+        )
+        SelectedDay(data, selected, today) { onOpen(it, data.scoreOf(it) != null) }
+        Legend()
+    }
+}
+
+@Composable
+private fun YearHeader(
+    data: YearData,
+    today: LocalDate,
+    mode: YearMode,
+    onMode: (YearMode) -> Unit,
+    onYear: (Int) -> Unit,
+) {
+    val size = with(LocalDensity.current) { 62.dp.toSp() }
+    Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp)) {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(end = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "${data.year}",
+                Modifier.semantics { heading() },
+                style = TextStyle(fontFamily = Jersey10, fontSize = size, lineHeight = size * 0.9f),
+                color = PixelYearTheme.colors.text,
+            )
+            ModeSwitch(mode, onMode)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                summary(data, today),
+                Modifier.weight(1f),
+                color = PixelYearTheme.colors.mutedText,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            // On peut remonter d'un an avant la première journée, pour rattraper des jours passés.
+            val oldest = (data.firstYear ?: today.year).coerceAtMost(today.year) - 1
+            IconButton(onClick = { onYear(data.year - 1) }, enabled = data.year > oldest) {
+                Icon(painterResource(R.drawable.ic_back), stringResource(R.string.year_previous))
+            }
+            IconButton(onClick = { onYear(data.year + 1) }, enabled = data.year < today.year) {
+                Icon(painterResource(R.drawable.ic_forward), stringResource(R.string.year_next))
+            }
+        }
+    }
+}
+
+@Composable
+private fun summary(data: YearData, today: LocalDate): String {
+    val start = if (data.year == today.year) {
+        val left = YearCalendar.daysRemaining(today)
+        if (left == 0) stringResource(R.string.year_last_day) else pluralStringResource(R.plurals.year_days_left, left, left)
+    } else {
+        pluralStringResource(R.plurals.year_rated, data.ratedCount, data.ratedCount)
+    }
+    val average = data.stats?.average ?: return stringResource(R.string.year_no_average, start)
+    return stringResource(R.string.year_average, start, Score.format(average.roundToInt()))
+}
+
+@Composable
+private fun ModeSwitch(mode: YearMode, onMode: (YearMode) -> Unit) {
+    val colors = PixelYearTheme.colors
+    Surface(shape = ButtonShape, color = colors.surface, border = BorderStroke(1.dp, colors.line)) {
+        Row(Modifier.selectableGroup()) {
+            YearMode.entries.forEach {
+                val selected = it == mode
+                Row(
+                    Modifier
+                        .selectable(selected, role = Role.RadioButton) { onMode(it) }
+                        .background(if (selected) colors.text else Color.Transparent)
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(if (it == YearMode.WEEKS) R.string.year_weeks else R.string.year_months),
+                        color = if (selected) colors.background else colors.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun dayDescription(data: YearData, date: LocalDate): String {
+    val score = data.scoreOf(date)
+    val state = if (score == null) {
+        stringResource(R.string.day_not_rated)
+    } else {
+        stringResource(R.string.score_state, Score.format(score), moodWord(score))
+    }
+    val memorable = if (data.memorable(date).isEmpty()) "" else ", " + stringResource(R.string.day_memorable)
+    return "${date.fullLabel()}, $state$memorable"
+}
+
+@Composable
+private fun SelectedDay(data: YearData, selected: LocalDate?, today: LocalDate, onOpen: (LocalDate) -> Unit) {
+    val colors = PixelYearTheme.colors
+    if (selected == null) {
+        Text(
+            stringResource(R.string.year_pick),
+            Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            color = colors.mutedText,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        return
+    }
+    val score = data.scoreOf(selected)
+    Surface(
+        onClick = { onOpen(selected) },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        shape = ButtonShape,
+        color = colors.surface,
+        contentColor = colors.text,
+        border = BorderStroke(1.dp, colors.line),
+    ) {
+        Row(
+            Modifier.heightIn(min = 90.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ScoreTile(score, 62.dp, 38.dp)
+            Column {
+                Text(
+                    if (selected == today) stringResource(R.string.year_today, selected.fullLabel()) else selected.fullLabel(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    data.days[selected]?.reason
+                        ?: score?.let { moodWord(it) }
+                        ?: stringResource(R.string.year_rate),
+                    color = colors.mutedText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Legend() {
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val style = MaterialTheme.typography.labelSmall
+        val color = PixelYearTheme.colors.mutedText
+        Text(stringResource(R.string.mood_hard), color = color, style = style)
+        Spacer(
+            Modifier
+                .weight(1f)
+                .height(8.dp)
+                .background(Brush.horizontalGradient(MoodGradient.stops.map(::Color)), MaterialTheme.shapes.extraSmall),
+        )
+        Text(stringResource(R.string.mood_exceptional), color = color, style = style)
+    }
+}

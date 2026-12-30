@@ -1,16 +1,22 @@
 package fr.timothesandt.pixelyear.ui
 
 import android.content.Intent
+import android.net.Uri
+import android.os.Looper
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -19,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -28,6 +35,8 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.reminder.Reminders
+import fr.timothesandt.pixelyear.ui.settings.BackupStep
+import fr.timothesandt.pixelyear.ui.settings.SettingsViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -37,6 +46,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -91,16 +102,192 @@ class PixelYearAppTest {
         compose.waitUntil(10_000) { stored(date)?.let(expected) == true }
     }
 
-    @Test
-    fun `les onglets sans ecran disent ce qui viendra`() {
-        launch()
-        waitFor("Pas encore notée")
-        listOf("Année" to "un pixel par jour", "Mémorables" to "journées extrêmes").forEach { (tab, text) ->
-            compose.onNode(hasText(tab) and hasClickAction()).performClick().assertIsSelected()
-            waitFor(text)
+    private fun openTab(name: String) {
+        compose.onNode(hasText(name) and hasClickAction() and isSelectable()).performClick()
+    }
+
+    private fun waitGone(text: String) {
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isEmpty()
         }
-        compose.onNode(hasText("Aujourd’hui") and hasClickAction()).performClick()
-        waitFor("Mercredi 16 septembre")
+    }
+
+    private val grid get() = compose.onNodeWithContentDescription("Année 2026 en pixels", substring = true)
+
+    /** Choisit un jour comme le ferait un lecteur d'écran. */
+    private fun pick(date: LocalDate) {
+        grid.performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) {
+            val _ = it(date.dayOfYear - 1f)
+        }
+    }
+
+    @Test
+    fun `l'annee - choisir un jour, le relire, le corriger`() {
+        runBlocking { journal.closeDay(today.minusDays(10), 97, "Lac") }
+        launch()
+        openTab("Année")
+        waitFor("106 jours restants, moyenne 7,9")
+        waitFor("Aujourd’hui, Mercredi 16 septembre")
+
+        pick(today.minusDays(10))
+        waitFor("Lac")
+        grid.assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.StateDescription,
+                "Dimanche 6 septembre, 9,7 sur 10, Exceptionnelle, Journée mémorable",
+            ),
+        )
+        press("Lac")
+        waitFor("Exceptionnelle, record de l’année")
+        waitFor("note à partir de 9,0")
+        compose.onNodeWithContentDescription("Modifier cette journée").performClick()
+        waitFor("Journée enregistrée")
+        slide("Note globale du jour", 20)
+        press("Enregistrer les changements")
+        waitFor("Difficile, plus bas de l’année")
+        compose.onNodeWithContentDescription("Retour").performClick()
+        waitFor("moyenne 4,0")
+    }
+
+    @Test
+    fun `l'annee - un jour passe jamais note s'ouvre pour etre note, un jour a venir non`() {
+        launch()
+        openTab("Année")
+        waitFor("jours restants")
+        pick(today.minusDays(30))
+        waitFor("Pas encore notée. Touche pour la noter.")
+        pick(today.plusDays(1))
+        waitFor("Lundi 17 août")
+        press("Pas encore notée. Touche pour la noter.")
+        waitFor("Pas encore notée")
+        slide("Note globale du jour", 55)
+        press("Enregistrer la journée")
+        waitForStored(today.minusDays(30)) { it.globalScore == 55 }
+        waitFor("Correcte")
+    }
+
+    @Test
+    fun `l'annee - vue mois et annee precedente`() {
+        runBlocking { journal.closeDay(LocalDate.of(2025, 3, 1), 40, "Mars") }
+        launch()
+        openTab("Année")
+        waitFor("jours restants")
+        press("Mois")
+        grid.assertExists()
+        compose.onNodeWithContentDescription("Année suivante").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Année précédente").performClick()
+        waitFor("1 jour noté, moyenne 4,0")
+        waitFor("Mars")
+        compose.onNodeWithContentDescription("Année suivante").performClick()
+        waitFor("jours restants")
+    }
+
+    @Test
+    fun `toucher et glisser sur la grille choisissent un jour`() {
+        launch()
+        openTab("Année")
+        waitFor("Aujourd’hui, Mercredi 16 septembre")
+        grid.performTouchInput { click(percentOffset(0.5f, 0.2f)) }
+        waitGone("Aujourd’hui, Mercredi 16 septembre")
+        fun current() = grid.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+        val touched = current()
+        grid.performTouchInput {
+            down(percentOffset(0.5f, 0.2f))
+            repeat(6) { moveBy(Offset(width * 0.05f, 0f)) }
+            up()
+        }
+        compose.waitUntil(10_000) { current() > touched + 7 }
+    }
+
+    @Test
+    fun `memorables - filtres et ouverture`() {
+        runBlocking {
+            journal.closeDay(LocalDate.of(2026, 7, 18), 97, "Lac")
+            journal.closeDay(LocalDate.of(2026, 3, 3), 6, "Réveil")
+            journal.setManuallyMemorable(yesterday, true)
+        }
+        launch()
+        openTab("Mémorables")
+        waitFor("18 juillet · Record de l’année")
+        waitFor("3 mars · Plus bas de l’année")
+        waitFor("15 septembre · Ajouté par toi")
+        press("Bas")
+        waitGone("Lac")
+        waitFor("Réveil")
+        press("Réveil")
+        waitFor("Journée noire, plus bas de l’année")
+    }
+
+    @Test
+    fun `reglages - criteres, seuils et relance sont enregistres`() {
+        launch()
+        openTab("Mémorables")
+        waitFor("Aucun jour mémorable")
+        compose.onNodeWithContentDescription("Réglages").performClick()
+        waitFor("Me demander ma journée")
+
+        press("Me relancer si la note globale manque")
+        compose.waitUntil(10_000) { !app.settings.settings.value.reminder.followUp }
+
+        press("Ajouter un critère")
+        compose.onNode(hasSetTextAction()).performTextInput("travail")
+        waitFor("Ce critère existe déjà")
+        compose.onNode(hasSetTextAction()).performTextReplacement("Sommeil")
+        pressInDialog("Ajouter")
+        waitFor("Sommeil")
+        compose.onNodeWithContentDescription("Modifier Sommeil").performScrollTo().performClick()
+        pressInDialog("Monter")
+        waitFor("Position : 4 sur 5")
+        pressInDialog("Archiver")
+        waitFor("Critères archivés")
+        assertEquals(listOf("Travail", "Santé", "Relations", "Énergie"), activeCriteria())
+        press("Restaurer")
+        waitGone("Critères archivés")
+        compose.waitUntil(10_000) { activeCriteria().last() == "Sommeil" }
+
+        press("Note haute à partir de")
+        compose.onNode(hasContentDescription("Note haute à partir de"))
+            .performSemanticsAction(SemanticsActions.SetProgress) { val _ = it(80f) }
+        pressInDialog("Enregistrer")
+        compose.waitUntil(10_000) { app.settings.settings.value.thresholds.high == 80 }
+    }
+
+    /** Sans écran à relire, il faut faire avancer soi-même le fil de l'interface. */
+    private fun waitUntilIdle(condition: () -> Boolean) = compose.waitUntil(10_000) {
+        shadowOf(Looper.getMainLooper()).idle()
+        condition()
+    }
+
+    private fun pressInDialog(text: String) {
+        compose.onNode(hasText(text) and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+    }
+
+    private fun activeCriteria() = runBlocking { app.database.criterionDao().observeActive().first() }.map { it.name }
+
+    @Test
+    fun `importer verifie, demande confirmation, puis remplace`() {
+        val source = File(app.cacheDir, "source.json")
+        val file = Uri.parse("content://test/source.json")
+        shadowOf(app.contentResolver).run {
+            registerInputStreamSupplier(file) { source.inputStream() }
+            registerOutputStreamSupplier(file) { source.outputStream() }
+        }
+        val model = SettingsViewModel(app)
+        runBlocking { journal.closeDay(today, 74, "À garder") }
+        launch()
+        source.writeText("n'importe quoi")
+        model.readImport(file)
+        waitUntilIdle { model.step == BackupStep.Failed(BackupStep.Problem.INVALID) }
+
+        model.export(file)
+        waitUntilIdle { model.step == BackupStep.Exported(2) }
+        runBlocking { journal.closeDay(today, 10, "Changé") }
+        model.readImport(file)
+        waitUntilIdle { model.step is BackupStep.Confirm }
+        assertEquals("rien avant la confirmation", 10, stored(today)!!.globalScore)
+        model.confirmImport((model.step as BackupStep.Confirm).backup)
+        waitUntilIdle { model.step == BackupStep.Imported(2) }
+        assertEquals(DayEntity(today, 74, "À garder"), stored(today))
     }
 
     @Test

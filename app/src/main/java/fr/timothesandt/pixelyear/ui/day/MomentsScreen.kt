@@ -1,8 +1,5 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package fr.timothesandt.pixelyear.ui.day
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,18 +16,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimeInput
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -40,10 +33,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -57,10 +48,12 @@ import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.ui.components.BackHeader
 import fr.timothesandt.pixelyear.ui.components.BigButton
+import fr.timothesandt.pixelyear.ui.components.Chip
 import fr.timothesandt.pixelyear.ui.components.ReasonField
 import fr.timothesandt.pixelyear.ui.components.ScoreColors
 import fr.timothesandt.pixelyear.ui.components.ScoreSlider
 import fr.timothesandt.pixelyear.ui.components.ScoreTile
+import fr.timothesandt.pixelyear.ui.components.TimeDialog
 import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalTime
@@ -117,12 +110,23 @@ internal fun StoredDay.targetName(criterionId: Long?): String =
     allCriteria.find { it.id == criterionId }?.name ?: stringResource(R.string.moment_target_global)
 
 @Composable
-private fun MomentRow(moment: MomentEntity, target: String, onEdit: () -> Unit) {
+internal fun MomentRow(
+    moment: MomentEntity,
+    target: String,
+    inset: Boolean = true,
+    onEdit: (() -> Unit)? = null,
+) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = stringResource(R.string.moment_edit_action), onClick = onEdit)
-            .padding(horizontal = 20.dp, vertical = 9.dp),
+            .then(
+                if (onEdit == null) {
+                    Modifier.semantics(mergeDescendants = true) {}
+                } else {
+                    Modifier.clickable(onClickLabel = stringResource(R.string.moment_edit_action), onClick = onEdit)
+                },
+            )
+            .padding(horizontal = if (inset) 20.dp else 0.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
@@ -237,7 +241,7 @@ private fun MomentForm(
     }
 
     if (pickingTime) {
-        TimeDialog(time, onDismiss = { pickingTime = false }) {
+        TimeDialog(R.string.moment_time_change, time, onDismiss = { pickingTime = false }) {
             chosenTime = it.toString()
             pickingTime = false
         }
@@ -272,37 +276,4 @@ private fun TargetChoice(criteria: List<CriterionEntity>, selected: Long?, onSel
         Chip(stringResource(R.string.moment_target_global), selected == null) { onSelect(null) }
         criteria.forEach { Chip(it.name, selected == it.id) { onSelect(it.id) } }
     }
-}
-
-@Composable
-private fun Chip(text: String, selected: Boolean, onSelect: () -> Unit) {
-    val colors = PixelYearTheme.colors
-    val shape = RoundedCornerShape(12.dp)
-    Surface(
-        modifier = Modifier.clip(shape).selectable(selected, role = Role.RadioButton, onClick = onSelect),
-        shape = shape,
-        color = if (selected) colors.text else colors.surface,
-        contentColor = if (selected) colors.background else colors.text,
-        border = BorderStroke(1.dp, if (selected) colors.text else colors.line),
-    ) {
-        Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-@Composable
-private fun TimeDialog(initial: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
-    val state = rememberTimePickerState(initial.hour, initial.minute, is24Hour = true)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.moment_time_change)) },
-        text = { TimeInput(state) },
-        confirmButton = {
-            TextButton(onClick = { onPick(LocalTime.of(state.hour, state.minute)) }) {
-                Text(stringResource(R.string.moment_time_confirm))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
 }

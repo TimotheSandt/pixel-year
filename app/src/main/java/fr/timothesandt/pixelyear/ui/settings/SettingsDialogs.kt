@@ -1,0 +1,190 @@
+package fr.timothesandt.pixelyear.ui.settings
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.CriterionEntity
+import fr.timothesandt.pixelyear.ui.components.ScoreSlider
+import fr.timothesandt.pixelyear.ui.components.ScoreTile
+import fr.timothesandt.pixelyear.ui.dayAndMonth
+import java.time.LocalDate
+
+@Composable
+internal fun MessageDialog(text: String, onDismiss: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    text = { Text(text) },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
+)
+
+/** Nom d'un critère, refusé s'il existe déjà, même archivé. */
+@Composable
+private fun NameField(name: String, taken: Boolean, onChange: (String) -> Unit) = OutlinedTextField(
+    value = name,
+    onValueChange = onChange,
+    label = { Text(stringResource(R.string.settings_criterion_name)) },
+    isError = taken,
+    supportingText = if (taken) {
+        { Text(stringResource(R.string.settings_criterion_taken)) }
+    } else {
+        null
+    },
+    singleLine = true,
+    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+)
+
+private fun List<CriterionEntity>.has(name: String, except: Long? = null) =
+    any { it.id != except && it.name.equals(name.trim(), ignoreCase = true) }
+
+@Composable
+internal fun AddCriterionDialog(all: List<CriterionEntity>, onDismiss: () -> Unit, onAdd: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    val taken = all.has(name)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_criterion_add)) },
+        text = { NameField(name, taken) { name = it } },
+        confirmButton = {
+            TextButton(onClick = { onAdd(name) }, enabled = name.isNotBlank() && !taken) {
+                Text(stringResource(R.string.add))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+internal fun EditCriterionDialog(
+    criterion: CriterionEntity,
+    all: List<CriterionEntity>,
+    position: Int,
+    count: Int,
+    onMove: (Int) -> Unit,
+    onArchive: () -> Unit,
+    onRename: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(criterion.name) }
+    val taken = all.has(name, except = criterion.id)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_criterion_edit, criterion.name)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NameField(name, taken) { name = it }
+                Text(
+                    stringResource(R.string.settings_criterion_position, "${position + 1}", "$count"),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                FlowRow {
+                    TextButton(onClick = { onMove(-1) }, enabled = position > 0) {
+                        Text(stringResource(R.string.settings_criterion_up))
+                    }
+                    TextButton(onClick = { onMove(1) }, enabled = position < count - 1) {
+                        Text(stringResource(R.string.settings_criterion_down))
+                    }
+                    TextButton(onClick = onArchive) { Text(stringResource(R.string.settings_criterion_archive)) }
+                }
+                Text(stringResource(R.string.settings_criterion_archive_detail), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onRename(name) }, enabled = name.isNotBlank() && !taken) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Choisit un seuil dans [allowed], pour que le bas reste toujours sous le haut. */
+@Composable
+internal fun ThresholdDialog(
+    @StringRes title: Int,
+    initial: Int,
+    allowed: IntRange,
+    onDismiss: () -> Unit,
+    onPick: (Int) -> Unit,
+) {
+    var score by rememberSaveable { mutableIntStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(title)) },
+        text = {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                ScoreTile(score, 62.dp, 38.dp)
+                ScoreSlider(stringResource(title), score, { score = it.coerceIn(allowed) }, Modifier.weight(1f))
+            }
+        },
+        confirmButton = { TextButton(onClick = { onPick(score) }) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+internal fun BackupDialogs(model: SettingsViewModel) {
+    when (val step = model.step) {
+        null -> Unit
+        is BackupStep.Exported ->
+            MessageDialog(pluralStringResource(R.plurals.backup_exported, step.days, step.days), model::closeStep)
+        is BackupStep.Imported ->
+            MessageDialog(pluralStringResource(R.plurals.backup_imported, step.days, step.days), model::closeStep)
+        is BackupStep.Failed -> MessageDialog(stringResource(step.problem.message), model::closeStep)
+        is BackupStep.Confirm -> AlertDialog(
+            onDismissRequest = model::closeStep,
+            title = { Text(stringResource(R.string.backup_confirm_title)) },
+            text = { Text(confirmText(step), Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton(onClick = { model.confirmImport(step.backup) }) {
+                    Text(stringResource(R.string.backup_replace))
+                }
+            },
+            dismissButton = { TextButton(onClick = model::closeStep) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun confirmText(step: BackupStep.Confirm): String {
+    val days = step.backup.content.days
+    fun LocalDate.withYear() = "${dayAndMonth()} $year"
+    val file = pluralStringResource(R.plurals.backup_file_days, days.size, days.size)
+    val period = if (days.isEmpty()) {
+        ""
+    } else {
+        " " + stringResource(R.string.backup_period, days.minOf { it.date }.withYear(), days.maxOf { it.date }.withYear())
+    }
+    val current = pluralStringResource(R.plurals.backup_current_days, step.currentDays, step.currentDays)
+    return "$file$period.\n\n$current\n\n${stringResource(R.string.backup_replace_detail)}"
+}
+
+private val BackupStep.Problem.message: Int
+    get() = when (this) {
+        BackupStep.Problem.EXPORT -> R.string.backup_export_failed
+        BackupStep.Problem.UNREADABLE -> R.string.backup_unreadable
+        BackupStep.Problem.INVALID -> R.string.backup_invalid
+        BackupStep.Problem.TOO_RECENT -> R.string.backup_too_recent
+        BackupStep.Problem.IMPORT -> R.string.backup_import_failed
+    }

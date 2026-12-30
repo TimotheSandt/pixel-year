@@ -1,0 +1,133 @@
+package fr.timothesandt.pixelyear.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import fr.timothesandt.pixelyear.domain.MemorableThresholds
+import fr.timothesandt.pixelyear.domain.ReminderSettings
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.LocalDate
+import java.time.LocalTime
+
+@RunWith(AndroidJUnit4::class)
+class BackupTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val opened = mutableListOf<PixelYearDatabase>()
+    private val settings = AppSettings(ReminderSettings(LocalTime.of(20, 15), followUp = false), MemorableThresholds(85, 5))
+
+    private fun database() = Room.inMemoryDatabaseBuilder(context, PixelYearDatabase::class.java)
+        .addCallback(PixelYearDatabase.defaultCriteria(context))
+        .build()
+        .also(opened::add)
+
+    @After
+    fun close() = opened.forEach { it.close() }
+
+    private suspend fun PixelYearDatabase.fill() {
+        val (work, health) = criterionDao().observeActive().first().map { it.id }
+        val first = LocalDate.of(2026, 9, 16)
+        journalDao().saveDay(first, 74, "Guillemets « \" », accents é, emoji 🎉\net retour", mapOf(work to 88))
+        journalDao().setManuallyMemorable(first, true)
+        journalDao().addMoment(MomentEntity(date = first, time = LocalTime.of(8, 40), score = 35, criterionId = health))
+        journalDao().addMoment(MomentEntity(date = first, time = LocalTime.of(12, 0), score = 60, reason = "Midi"))
+        journalDao().setManuallyMemorable(LocalDate.of(2028, 2, 29), true)
+        criterionDao().archive(health)
+        criterionDao().add("Sommeil")
+    }
+
+    private fun JournalContent.withoutMomentIds() = copy(moments = moments.map { it.copy(id = 0) })
+
+    @Test
+    fun `aller-retour complet vers un autre telephone`() = runTest {
+        val source = database().apply { fill() }
+        val exported = source.backupDao().readAll()
+        val read = BackupFile.read(BackupFile.write(Backup(exported, settings)))
+        assertEquals(settings, read.settings)
+
+        val target = database()
+        target.journalDao().closeDay(LocalDate.of(2020, 1, 1), 10, "Ancienne donnée")
+        target.backupDao().replaceAll(read.content)
+        assertEquals(exported.withoutMomentIds(), target.backupDao().readAll().withoutMomentIds())
+        assertEquals(1, target.backupDao().readAll().days.count { it.globalScore != null })
+    }
+
+    @Test
+    fun `un import refuse par la base ne change rien`() = runTest {
+        val database = database().apply { fill() }
+        val before = database.backupDao().readAll()
+        val orphan = before.copy(
+            moments = listOf(MomentEntity(date = LocalDate.of(2030, 1, 1), time = LocalTime.NOON, score = 1)),
+        )
+        assertTrue(runCatching { database.backupDao().replaceAll(orphan) }.isFailure)
+        assertEquals(before, database.backupDao().readAll())
+    }
+
+    private val valid = """
+        {"format":"pixel-year","version":1,
+         "settings":{"reminderTime":"21:30","reminderFollowUp":true,"memorableHigh":90,"memorableLow":10},
+         "criteria":[{"id":1,"name":"Travail","position":0,"archived":false}],
+         "days":[{"date":"2026-09-16","score":74,"memorable":false,
+                  "criteria":[{"criterion":1,"score":88}],
+                  "moments":[{"time":"08:40","score":35,"criterion":1}]}]}
+    """.trimIndent()
+
+    @Test
+    fun `les fichiers invalides sont refuses en entier`() {
+        assertEquals(1, BackupFile.read(valid).content.days.size)
+        val broken = mapOf(
+            "vide" to "",
+            "pas du JSON" to "bonjour",
+            "tronqué" to valid.dropLast(40),
+            "autre format" to valid.replace("pixel-year", "autre"),
+            "note trop haute" to valid.replace("\"score\":74", "\"score\":101"),
+            "note négative" to valid.replace("\"score\":88", "\"score\":-1"),
+            "note décimale" to valid.replace("\"score\":74", "\"score\":7.4"),
+            "note en texte" to valid.replace("\"score\":35", "\"score\":\"35\""),
+            "date impossible" to valid.replace("2026-09-16", "2026-02-30"),
+            "heure impossible" to valid.replace("08:40", "25:00"),
+            "critère inconnu" to valid.replace("\"criterion\":1,\"score\":88", "\"criterion\":2,\"score\":88"),
+            "cible inconnue" to valid.replace("\"score\":35,\"criterion\":1", "\"score\":35,\"criterion\":9"),
+            "critère sans nom" to valid.replace("\"Travail\"", "\" \""),
+            "identifiant nul" to valid.replace("\"id\":1", "\"id\":0"),
+            "seuils inversés" to valid.replace("\"memorableHigh\":90", "\"memorableHigh\":5"),
+            "champ manquant" to valid.replace("\"memorable\":false,", ""),
+            "version nulle" to valid.replace("\"version\":1", "\"version\":0"),
+        )
+        broken.forEach { (name, text) ->
+            assertThrows(name, BackupException.Invalid::class.java) { BackupFile.read(text) }
+        }
+    }
+
+    @Test
+    fun `les doublons sont refuses`() {
+        fun duplicate(change: (JSONObject) -> Unit) = JSONObject(valid).also(change).toString()
+        val broken = listOf(
+            duplicate { it.getJSONArray("days").run { put(getJSONObject(0)) } },
+            duplicate { it.getJSONArray("criteria").run { put(getJSONObject(0)) } },
+            duplicate { root -> root.getJSONArray("days").getJSONObject(0).getJSONArray("criteria").run { put(getJSONObject(0)) } },
+        )
+        broken.forEach { assertThrows(BackupException.Invalid::class.java) { BackupFile.read(it) } }
+    }
+
+    @Test
+    fun `une version plus recente est reconnue comme telle`() {
+        assertThrows(BackupException.TooRecent::class.java) {
+            BackupFile.read(valid.replace("\"version\":1", "\"version\":2"))
+        }
+    }
+
+    @Test
+    fun `les reglages survivent a la fermeture de l'app`() {
+        SettingsStore(context).save(settings)
+        assertEquals(settings, SettingsStore(context).settings.value)
+    }
+}
