@@ -1,0 +1,7 @@
+# Fins de ligne : LF dans le dépôt et dans la copie de travail.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+*.webp binary
+*.ttf binary
