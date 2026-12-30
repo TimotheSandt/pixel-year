@@ -1,0 +1,123 @@
+package fr.timothesandt.pixelyear.reminder
+
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.content.Intent
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.data.MomentEntity
+import fr.timothesandt.pixelyear.domain.Reminder
+import fr.timothesandt.pixelyear.domain.ReminderKind
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.TimeZone
+
+@RunWith(AndroidJUnit4::class)
+class RemindersTest {
+    private val app = ApplicationProvider.getApplicationContext<PixelYearApplication>()
+    private val alarms = shadowOf(app.getSystemService(AlarmManager::class.java))
+    private val notifications = shadowOf(app.getSystemService(NotificationManager::class.java))
+    private val day = LocalDate.of(2026, 9, 16)
+    private val evening = Reminder(ReminderKind.EVENING, day)
+    private val morning = Reminder(ReminderKind.MORNING, day)
+    private val zone = TimeZone.getDefault()
+
+    @Before
+    fun evening() {
+        app.now = { day.atTime(21, 31) }
+    }
+
+    @After
+    fun close() {
+        TimeZone.setDefault(zone)
+        app.database.close()
+    }
+
+    private fun titles() = notifications.allNotifications.map { shadowOf(it).contentTitle.toString() }
+
+    @Test
+    fun `le soir, rappelle seulement si la note globale manque`() = runTest {
+        app.database.journalDao().addMoment(MomentEntity(date = day, time = LocalTime.NOON, score = 50))
+        app.reminders.remind(evening)
+        assertEquals(listOf("Comment était ta journée ?"), titles())
+
+        app.reminders.dismiss(day)
+        assertTrue(titles().isEmpty())
+    }
+
+    @Test
+    fun `rien si la journee est close`() = runTest {
+        app.database.journalDao().closeDay(day, 74, null)
+        app.reminders.remind(evening)
+        app.now = { day.plusDays(1).atTime(9, 1) }
+        app.reminders.remind(morning)
+        assertTrue(titles().isEmpty())
+    }
+
+    @Test
+    fun `une seule relance le lendemain, a la place du rappel de la veille`() = runTest {
+        app.reminders.remind(evening)
+        app.now = { day.plusDays(1).atTime(9, 1) }
+        app.reminders.remind(morning)
+        assertEquals(listOf("Comment était ta journée d’hier ?"), titles())
+
+        app.reminders.dismiss(day)
+        app.reminders.remind(morning)
+        assertTrue("pas de deuxième relance", titles().isEmpty())
+    }
+
+    @Test
+    fun `notifications refusees, rien ne plante et le rappel n'est pas compte comme envoye`() = runTest {
+        notifications.setNotificationsEnabled(false)
+        app.reminders.remind(evening)
+        assertTrue(titles().isEmpty())
+        notifications.setNotificationsEnabled(true)
+        app.reminders.remind(evening)
+        assertEquals(1, titles().size)
+    }
+
+    @Test
+    fun `redemarrage et changement de fuseau reprogramment une seule alarme inexacte`() {
+        app.now = { day.atTime(12, 0) }
+        val receiver = ReminderReceiver()
+        receiver.onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+        assertEquals(day.atTime(21, 30), nextAlarm())
+
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"))
+        receiver.onReceive(app, Intent(Intent.ACTION_TIMEZONE_CHANGED))
+        assertEquals(day.atTime(21, 30), nextAlarm())
+        assertEquals(1, alarms.scheduledAlarms.size)
+        assertTrue("jamais d'alarme exacte", alarms.scheduledAlarms.single().windowLengthMs > 0)
+    }
+
+    @Test
+    fun `une alarme programme la suivante`() {
+        ReminderReceiver().onReceive(app, Intent(Reminders.ACTION_REMIND))
+        assertEquals(day.plusDays(1).atTime(9, 0), nextAlarm())
+    }
+
+    @Test
+    fun `le rappel n'est propose qu'une fois`() {
+        assertTrue(app.reminders.shouldOffer())
+        app.reminders.markOfferAnswered()
+        assertFalse(app.reminders.shouldOffer())
+    }
+
+    private fun nextAlarm(): LocalDateTime = LocalDateTime.ofInstant(
+        Instant.ofEpochMilli(alarms.peekNextScheduledAlarm()!!.triggerAtMs),
+        ZoneId.systemDefault(),
+    )
+}

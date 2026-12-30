@@ -27,11 +27,20 @@ val PixelYearTypography = Typography(
     headlineLarge = TextStyle(
         fontFamily = Onest, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 32.sp,
     ),
+    titleLarge = TextStyle(
+        fontFamily = Onest, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp,
+    ),
     titleMedium = TextStyle(
         fontFamily = Onest, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 24.sp,
     ),
+    bodyLarge = TextStyle(
+        fontFamily = Onest, fontWeight = FontWeight.Normal, fontSize = 17.sp, lineHeight = 24.sp,
+    ),
     bodyMedium = TextStyle(
         fontFamily = Onest, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 21.sp,
+    ),
+    bodySmall = TextStyle(
+        fontFamily = Onest, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp,
     ),
     labelLarge = TextStyle(
         fontFamily = Onest, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 22.sp,

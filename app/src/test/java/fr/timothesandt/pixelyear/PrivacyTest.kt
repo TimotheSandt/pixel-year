@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear
 
+import android.Manifest
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -14,11 +15,14 @@ class PrivacyTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test
-    fun `l'app ne demande aucune permission Android, donc pas d'acces a Internet`() {
+    fun `l'app ne demande que ce qu'il faut au rappel, jamais Internet`() {
         val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
         // Les bibliothèques AndroidX déclarent une permission interne, préfixée par le nom du paquet.
         val requested = info.requestedPermissions.orEmpty().filterNot { it.startsWith(context.packageName) }
-        assertEquals(emptyList<String>(), requested)
+        assertEquals(
+            setOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECEIVE_BOOT_COMPLETED),
+            requested.toSet(),
+        )
     }
 
     @Test

@@ -1,0 +1,42 @@
+package fr.timothesandt.pixelyear
+
+import android.app.Application
+import fr.timothesandt.pixelyear.data.PixelYearDatabase
+import fr.timothesandt.pixelyear.reminder.Reminders
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+
+class PixelYearApplication : Application() {
+    val database by lazy { PixelYearDatabase.open(this) }
+    val reminders by lazy { Reminders(this) }
+
+    /** Heure locale du téléphone. Remplacée dans les tests. */
+    @Volatile
+    var now: () -> LocalDateTime = { LocalDateTime.now() }
+
+    /**
+     * L'heure, à la minute. Relue chaque seconde plutôt que programmée pour minuit :
+     * un changement d'heure ou de fuseau est ainsi vu tout de suite.
+     */
+    val minutes: Flow<LocalDateTime> = flow {
+        while (true) {
+            emit(now().truncatedTo(ChronoUnit.MINUTES))
+            delay(1000)
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    /** Jour d'installation : avant lui, une journée sans note n'est pas un oubli. */
+    val firstDay: LocalDate by lazy {
+        val installed = packageManager.getPackageInfo(packageName, 0).firstInstallTime
+        Instant.ofEpochMilli(installed).atZone(ZoneId.systemDefault()).toLocalDate()
+    }
+}
