@@ -184,12 +184,14 @@ class PixelYearAppTest {
 
         compose.onNodeWithContentDescription("Retour").performClick()
         waitFor("2 moments notés")
+        compose.onNodeWithContentDescription("Pourquoi cette note ?").performScrollTo().performTextInput("Écrit avant")
         press("Clore la journée")
+        waitFor("Écrit avant")
         waitFor("Proposition : moyenne de tes 2 moments")
         waitFor("7,0")
         assertNull("une proposition n'est pas une note", stored(today)!!.globalScore)
         press("Valider la note globale")
-        waitForStored(today) { it.globalScore == 70 }
+        waitForStored(today) { it.globalScore == 70 && it.reason == "Écrit avant" }
         waitFor("Journée enregistrée")
 
         press("Moment")

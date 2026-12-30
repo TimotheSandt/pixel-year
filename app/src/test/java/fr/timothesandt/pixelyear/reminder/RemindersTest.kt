@@ -91,16 +91,31 @@ class RemindersTest {
 
     @Test
     fun `redemarrage et changement de fuseau reprogramment une seule alarme inexacte`() {
-        app.now = { day.atTime(12, 0) }
+        app.now = { day.atTime(8, 0) }
         val receiver = ReminderReceiver()
         receiver.onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
-        assertEquals(day.atTime(21, 30), nextAlarm())
+        assertEquals(day.atTime(9, 0), nextAlarm())
 
         TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"))
         receiver.onReceive(app, Intent(Intent.ACTION_TIMEZONE_CHANGED))
-        assertEquals(day.atTime(21, 30), nextAlarm())
+        assertEquals(day.atTime(9, 0), nextAlarm())
         assertEquals(1, alarms.scheduledAlarms.size)
         assertTrue("jamais d'alarme exacte", alarms.scheduledAlarms.single().windowLengthMs > 0)
+    }
+
+    @Test
+    fun `un changement d'heure pendant la fenetre d'envoi ne perd pas le rappel du soir`() = runTest {
+        app.now = { day.atTime(12, 0) }
+        app.reminders.scheduleNext()
+        app.now = { day.atTime(21, 32) }
+        app.reminders.ensureScheduled()
+        assertEquals("ouvrir l'app ne remplace pas l'alarme", day.atTime(21, 30), nextAlarm())
+        ReminderReceiver().onReceive(app, Intent(Intent.ACTION_TIME_CHANGED))
+        assertEquals(day.atTime(21, 30), nextAlarm())
+
+        app.reminders.remind(evening)
+        ReminderReceiver().onReceive(app, Intent(Intent.ACTION_TIME_CHANGED))
+        assertEquals("déjà envoyé", day.plusDays(1).atTime(9, 0), nextAlarm())
     }
 
     @Test

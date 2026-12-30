@@ -32,14 +32,28 @@ data class Reminder(val kind: ReminderKind, val day: LocalDate)
 
 object ReminderRules {
     /** Le premier rappel strictement après [now]. */
-    fun next(now: LocalDateTime, settings: ReminderSettings): Reminder {
-        val today = now.toLocalDate()
-        return listOf(today.minusDays(1), today, today.plusDays(1))
-            .flatMap { day -> ReminderKind.entries.map { Reminder(it, day) } }
-            .filter { it.kind == ReminderKind.EVENING || settings.followUp }
+    fun next(now: LocalDateTime, settings: ReminderSettings): Reminder =
+        around(now.toLocalDate(), settings)
             .filter { settings.timeOf(it.kind, it.day) > now }
             .minBy { settings.timeOf(it.kind, it.day) }
+
+    /**
+     * Le rappel d'aujourd'hui dont l'heure est passée sans qu'il ait été envoyé, s'il y en a un.
+     * Android peut le livrer en retard : le reprogrammer ne doit pas le perdre.
+     */
+    fun overdue(now: LocalDateTime, settings: ReminderSettings, sentFor: (ReminderKind) -> LocalDate?): Reminder? {
+        val today = now.toLocalDate()
+        return around(today, settings)
+            .filter { settings.timeOf(it.kind, it.day).let { at -> at <= now && at.toLocalDate() == today } }
+            // Le soir venu, la relance du matin n'a plus lieu d'être.
+            .maxByOrNull { settings.timeOf(it.kind, it.day) }
+            ?.takeIf { reminder -> sentFor(reminder.kind).let { it == null || it < reminder.day } }
     }
+
+    private fun around(today: LocalDate, settings: ReminderSettings): List<Reminder> =
+        listOf(today.minusDays(1), today, today.plusDays(1))
+            .flatMap { day -> ReminderKind.entries.map { Reminder(it, day) } }
+            .filter { it.kind == ReminderKind.EVENING || settings.followUp }
 
     /**
      * Faut-il vraiment notifier, au moment où l'alarme sonne ?

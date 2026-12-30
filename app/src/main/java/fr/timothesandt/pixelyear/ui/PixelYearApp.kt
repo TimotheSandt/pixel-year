@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -130,7 +131,9 @@ fun PixelYearApp(dayToOpen: LocalDate?, onDayOpened: () -> Unit) {
                 MomentsScreen(dayViewModel(entry.date())) { navController.closeScreen(entry) }
             }
             composable("closing/{$DATE}") { entry ->
-                ClosingScreen(dayViewModel(entry.date())) { navController.closeScreen(entry) }
+                // Même brouillon que l'écran d'où l'on vient : une raison déjà écrite suit.
+                val opener = remember(entry) { navController.previousBackStackEntry ?: entry }
+                ClosingScreen(dayViewModel(entry.date(), opener)) { navController.closeScreen(entry) }
             }
         }
     }
