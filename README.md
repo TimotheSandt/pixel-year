@@ -1,1 +1,21 @@
-# pixel-year
+# Pixel Year
+
+Application Android pour noter chaque journée de 0 à 10, dire pourquoi, et voir l'année entière en pixels, un par jour.
+
+Les données restent sur le téléphone : aucune permission Internet, sauvegarde Android désactivée.
+
+État actuel : le socle (thème, règles, base de données, trois onglets d'attente). Voir [STATUS.md](STATUS.md).
+
+## Compiler
+
+JDK 21 et Android SDK (plateforme 37.2) nécessaires.
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+L'APK est dans `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Polices
+
+[Onest](https://github.com/googlefonts/onest) et [Jersey 10](https://github.com/scfried/soft-type-jersey), sous licence SIL OFL 1.1. Les licences sont dans `app/src/main/assets/licenses/`.

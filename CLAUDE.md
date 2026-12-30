@@ -1,0 +1,44 @@
+# CLAUDE.md
+
+**Pixel Year** (`fr.timothesandt.pixelyear`) : app Android, une note par jour de 0 à 10 et l'année en pixels. Kotlin, Jetpack Compose, Room. minSdk 26, un seul module `app/`. Usage personnel, données locales uniquement.
+
+Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui n'est pas vérifié.
+
+## Git
+- `main` : réservée à Timothe. Ne jamais commiter ni pousser dessus.
+- `dev` : intégration, uniquement par PR. Seul Timothe fusionne.
+- Branches courtes `feat/`, `fix/`, `chore/`, `docs/` depuis `dev`, PR vers `dev`. Pas de jalons : petit projet.
+- Commits petits : `type(ID): résumé` en français.
+- Interdits : push forcé, `--no-verify`, réécriture d'historique partagé, suppression de branche non fusionnée, secrets, APK ou gros binaires.
+
+## Règles de travail
+- Preuve avant « fait » : fichier + test ou commande + résultat, notés dans `STATUS.md`.
+- Aucun écran qui fait semblant : ce qui n'existe pas est annoncé comme tel.
+- Bug : branche `fix/`, test qui échoue d'abord.
+- Jamais de permission `INTERNET` ni de sauvegarde cloud (`PrivacyTest` le vérifie).
+
+## Architecture
+- `domain/` : règles en Kotlin pur. Aucun import Android, Room ou Compose.
+- `data/` : base Room. Peut utiliser `domain/`, pas `ui/`.
+- `ui/` : Compose. Textes dans `strings.xml`, couleurs par `PixelYearTheme.colors`, couleurs des notes par `MoodGradient`.
+
+## Terminé
+Build et lint sans avertissement (les avertissements sont des erreurs), tests ajoutés et verts, `STATUS.md` à jour.
+
+## Commandes (vérifiées le 2026-12-30, Linux, JDK 21)
+```bash
+./gradlew :app:assembleDebug          # APK : app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:testDebugUnitTest      # règles, base et interface (Robolectric)
+./gradlew :app:lintDebug              # lint Android
+./gradlew :app:testDebugUnitTest --tests '*DayRulesTest'   # une seule classe
+```
+
+## Pièges
+- `local.properties` (non versionné) : `sdk.dir=/home/<user>/Android/Sdk`, ou variable `ANDROID_HOME`.
+- `compileSdk` est 37.2, car Compose 1.13 exige au moins 37.1. `targetSdk` reste 37.
+- AGP 9 compile Kotlin lui-même : ne pas ajouter le plugin `kotlin-android`. La version de Kotlin vient du `classpath` de `build.gradle.kts`.
+- Robolectric simule l'API 36 (`robolectric.properties`), pas la 37.
+- Base : tout changement d'entité demande une nouvelle version, une migration et le nouveau schéma versionné dans `app/schemas/`. La CI échoue si le schéma n'est pas à jour.
+- Notes en entier de 0 à 100 (7,4 = 74), jamais en décimal.
+- Un critère sans ligne dans `criterion_scores` suit la note globale : ne pas y écrire une copie de celle-ci.
+- La clé de signature de debug change d'une machine à l'autre : passer de l'APK de la CI à celui du PC demande de désinstaller, ce qui efface les données.
