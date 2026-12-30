@@ -1,6 +1,5 @@
-package fr.timothesandt.pixelyear.ui.memorable
+package fr.timothesandt.pixelyear.data
 
-import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.YearRecord
 import org.junit.Assert.assertEquals

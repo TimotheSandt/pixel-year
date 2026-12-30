@@ -38,6 +38,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.MemorableDay
+import fr.timothesandt.pixelyear.data.MemorableFilter
+import fr.timothesandt.pixelyear.data.memorableDays
 import fr.timothesandt.pixelyear.domain.MemorableReason
 import fr.timothesandt.pixelyear.domain.YearRecord
 import fr.timothesandt.pixelyear.ui.components.Chip
