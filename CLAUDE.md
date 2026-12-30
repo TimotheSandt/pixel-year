@@ -26,6 +26,7 @@ Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui
 - `domain/` : règles en Kotlin pur. Aucun import Android, Room ou Compose.
 - `data/` : base Room. Peut utiliser `domain/`, pas `ui/`.
 - `reminder/` : alarme et notification du rappel ; ses règles sont dans `domain/ReminderRules.kt`.
+- `widget/` : écran d'accueil, en `RemoteViews`. Données dans `WidgetData`, images dans `WidgetImages`.
 - `ui/` : Compose. Textes dans `strings.xml`, couleurs par `PixelYearTheme.colors`, couleurs des notes par `MoodGradient`.
 
 ## Terminé
@@ -48,6 +49,9 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - L'heure vient de `PixelYearApplication.now`, jamais de `LocalDate.now()` : les tests la remplacent.
 - Room répond hors du fil de l'interface : dans un test d'écran, attendre le texte avec `waitUntil`.
 - Fichier d'export (`BackupFile`) : tout changement de contenu demande une nouvelle `VERSION`, et l'ancienne doit rester lisible. `org.json` convertit les types en silence : passer par ses lecteurs stricts.
+- Tout nouveau code qui modifie une journée ou un seuil doit appeler `app.widgets.refresh()`.
+- Mise en page de widget : seulement les vues acceptées par `RemoteViews` (pas de `Space`, `View` ni Compose). Couleurs par ressources `widget_*`, pour suivre le thème sans mise à jour.
+- Pas de Glance ni de WorkManager : ils ajoutent des permissions (`PrivacyTest` échouerait).
 - Notes en entier de 0 à 100 (7,4 = 74), jamais en décimal.
 - Un critère sans ligne dans `criterion_scores` suit la note globale : ne pas y écrire une copie de celle-ci.
 - La clé de signature de debug change d'une machine à l'autre : passer de l'APK de la CI à celui du PC demande de désinstaller, ce qui efface les données.

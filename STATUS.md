@@ -22,6 +22,8 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 | Jours mémorables, filtres, records de l'année | `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
 | Réglages : rappel, relance, critères, seuils | `ui/settings/`, `data/Settings.kt` | `PixelYearAppTest`, `ReminderRulesTest`, `BackupTest` |
 | Export et import JSON | `data/BackupFile.kt`, `data/BackupDao.kt` | `BackupTest`, `PixelYearAppTest` |
+| Widgets : année, bilan, jours restants, dernier jour mémorable | `widget/`, `res/layout/widget_*.xml` | `WidgetDataTest`, `WidgetsTest`, captures relues à la main |
+| Ouverture depuis un widget ou une notification | `ui/Destination.kt` | `PixelYearAppTest` |
 | Thème clair et sombre, polices | `ui/theme/` | captures Robolectric relues à la main, pas de test |
 | Permissions : notifications et redémarrage seulement ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
 
@@ -44,8 +46,12 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 - On peut remonter jusqu'à l'année qui précède la première journée enregistrée.
 - Sur la grille, glisser à l'horizontale ou après un appui long parcourt les jours ; à la verticale, la page défile si elle dépasse de l'écran.
 
+- Widgets en `RemoteViews`, sans Glance : Glance passe par WorkManager, qui ajoute trois permissions, dont l'état du réseau.
+- Les widgets se mettent à jour après chaque enregistrement, à minuit et au changement d'heure ou de fuseau. L'alarme de minuit ne réveille pas le téléphone.
+- Les textes des widgets utilisent la police du téléphone : l'écran d'accueil n'accepte pas les polices de l'app. Les nombres sont dessinés en image, en Jersey 10.
+- Le widget Année passe à trois bandes de quatre mois quand il est assez haut.
+
 ## Manque
-- Widgets.
 - Pas de build de release ni de clé de signature stable.
 
 ## Non vérifié
@@ -53,5 +59,6 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 - Android 8 (API 26) et Android 17 (API 37).
 - Export et import avec le vrai sélecteur de fichiers d'Android : seule la lecture et l'écriture sont testées.
 - Rappel sur un vrai téléphone : veille profonde, économie de batterie, redémarrage.
-- Lecteur d'écran, icône de l'app sur l'écran d'accueil.
+- Lecteur d'écran.
+- Widgets sur un vrai écran d'accueil : tailles réelles, passage de minuit.
 - Contraste : à la note 0,6 le texte atteint 4,48 au lieu des 4,5 conseillés, le maximum avec les deux encres de la charte.
