@@ -36,6 +36,19 @@ interface JournalDao {
         updateGlobalScore(date, globalScore, reason)
     }
 
+    /**
+     * Clôt ou corrige la journée avec ses critères, en une seule fois.
+     * Dans [criterionScores], une note nulle fait suivre au critère la note globale ;
+     * un critère absent n'est pas modifié.
+     */
+    @Transaction
+    suspend fun saveDay(date: LocalDate, globalScore: Int, reason: String?, criterionScores: Map<Long, Int?>) {
+        closeDay(date, globalScore, reason)
+        criterionScores.forEach { (criterionId, score) ->
+            if (score == null) followGlobalScore(date, criterionId) else setCriterionScore(date, criterionId, score)
+        }
+    }
+
     @Transaction
     suspend fun setManuallyMemorable(date: LocalDate, memorable: Boolean) {
         insertDayIfMissing(DayEntity(date))
