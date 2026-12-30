@@ -27,6 +27,8 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 | Thème clair et sombre, polices | `ui/theme/` | captures Robolectric relues à la main, pas de test |
 | Permissions : notifications et redémarrage seulement ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
 
+Essayé aussi dans un émulateur Android 15 (Pixel 6), le 2026-12-30 : noter et enregistrer, accepter les notifications, recevoir le rappel du soir et ouvrir la journée depuis celui-ci, importer un fichier de 356 journées avec le sélecteur d'Android, afficher l'année, poser les widgets Année, Bilan et Dernier jour mémorable, passer minuit le 31 décembre.
+
 ## Choix à connaître
 - La proposition de note globale est la moyenne de **tous** les moments, y compris ceux qui visent un critère, comme sur la maquette.
 - Si une note extrême est atteinte plusieurs fois dans l'année, toutes ses dates sont gardées.
@@ -55,10 +57,10 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 - Pas de build de release ni de clé de signature stable.
 
 ## Non vérifié
-- Lancement sur un vrai téléphone ou un émulateur : seulement simulé avec Robolectric (API 36).
+- Un vrai téléphone.
+- Fluidité : l'émulateur, sans carte graphique, était trop lent pour en juger.
 - Android 8 (API 26) et Android 17 (API 37).
-- Export et import avec le vrai sélecteur de fichiers d'Android : seule la lecture et l'écriture sont testées.
-- Rappel sur un vrai téléphone : veille profonde, économie de batterie, redémarrage.
+- Rappel en veille profonde, avec l'économie de batterie ou après un redémarrage ; relance du lendemain matin.
+- Export avec le vrai sélecteur de fichiers, widget Jours restants posé, redimensionnement à la main.
 - Lecteur d'écran.
-- Widgets sur un vrai écran d'accueil : tailles réelles, passage de minuit.
 - Contraste : à la note 0,6 le texte atteint 4,48 au lieu des 4,5 conseillés, le maximum avec les deux encres de la charte.
