@@ -9,7 +9,12 @@ Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui
 - `dev` : intégration, uniquement par PR. Seul Timothe fusionne.
 - Branches courtes `feat/`, `fix/`, `chore/`, `docs/` depuis `dev`, PR vers `dev`. Pas de jalons : petit projet.
 - Commits petits : `type(ID): résumé` en français.
+- Les étapes s'enchaînent sans attendre la fusion : chacune a sa branche, créée depuis la précédente, et sa PR vers `dev`. Le corps de la PR dit l'ordre de fusion. Une correction faite sur une branche est ensuite fusionnée dans les suivantes.
 - Interdits : push forcé, `--no-verify`, réécriture d'historique partagé, suppression de branche non fusionnée, secrets, APK ou gros binaires.
+
+## Revue
+- Les PR sont relues par **Revuo** (GitHub App `revuo-ia`, outil de Timothe), à l'ouverture et à chaque push. Il ignore les brouillons.
+- Attendre la fin de la CI et de la revue, puis trier : corriger, ou répondre avec la raison du désaccord.
 
 ## Règles de travail
 - Preuve avant « fait » : fichier + test ou commande + résultat, notés dans `STATUS.md`.

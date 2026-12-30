@@ -1,9 +1,0 @@
-# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
-language: fr-FR
-reviews:
-  auto_review:
-    enabled: true
-    # Sans cette liste, seules les PR vers la branche par défaut sont relues.
-    base_branches:
-      - main
-      - dev
