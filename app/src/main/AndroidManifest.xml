@@ -35,5 +35,57 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".widget.YearWidget"
+            android:exported="false"
+            android:label="@string/widget_year_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_year" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.SummaryWidget"
+            android:exported="false"
+            android:label="@string/widget_summary_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_summary" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.DaysLeftWidget"
+            android:exported="false"
+            android:label="@string/widget_days_left_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_days_left" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.MemorableWidget"
+            android:exported="false"
+            android:label="@string/widget_memorable_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_memorable" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.MidnightReceiver"
+            android:exported="false" />
     </application>
 </manifest>

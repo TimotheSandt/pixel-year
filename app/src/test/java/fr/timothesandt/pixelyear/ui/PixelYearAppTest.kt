@@ -34,7 +34,6 @@ import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.MomentEntity
-import fr.timothesandt.pixelyear.reminder.Reminders
 import fr.timothesandt.pixelyear.ui.settings.BackupStep
 import fr.timothesandt.pixelyear.ui.settings.SettingsViewModel
 import kotlinx.coroutines.flow.first
@@ -74,9 +73,9 @@ class PixelYearAppTest {
         app.database.close()
     }
 
-    private fun launch(dayToOpen: LocalDate? = null) {
-        val intent = Intent(app, MainActivity::class.java)
-        dayToOpen?.let { intent.putExtra(Reminders.EXTRA_DAY, it.toString()) }
+    private fun launch(destination: Destination? = null) {
+        val intent = destination?.let { shadowOf(it.pendingIntent(app)).savedIntent }
+            ?: Intent(app, MainActivity::class.java)
         scenario = ActivityScenario.launch(intent)
     }
 
@@ -434,10 +433,22 @@ class PixelYearAppTest {
     @Test
     fun `la relance du matin ouvre la journee d'hier`() {
         app.now = { today.plusDays(1).atTime(9, 5) }
-        launch(dayToOpen = today)
+        launch(Destination.Rate(today))
         waitFor("Mercredi 16 septembre")
         compose.onNode(hasContentDescription("Retour")).performClick()
         waitFor("Jeudi 17 septembre")
+    }
+
+    @Test
+    fun `les widgets ouvrent l'annee, un jour memorable, et ignorent un lien inconnu`() {
+        launch(Destination.Year)
+        waitFor("jours restants")
+        scenario?.close()
+        launch(Destination.Read(yesterday))
+        waitFor("Mardi 15 septembre")
+        assertNull(Destination.of(Intent("fr.timothesandt.pixelyear.OPEN/read/hier")))
+        assertNull(Destination.of(Intent("fr.timothesandt.pixelyear.OPEN/autre")))
+        assertNull(Destination.of(Intent(Intent.ACTION_MAIN)))
     }
 
     @Test

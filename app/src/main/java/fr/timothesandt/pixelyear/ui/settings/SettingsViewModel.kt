@@ -60,7 +60,10 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
         app.reminders.scheduleNext()
     }
 
-    fun setThresholds(thresholds: MemorableThresholds) = app.settings.save(settings.value.copy(thresholds = thresholds))
+    fun setThresholds(thresholds: MemorableThresholds) {
+        app.settings.save(settings.value.copy(thresholds = thresholds))
+        app.widgets.refresh()
+    }
 
     fun addCriterion(name: String) = launch { criterionDao.add(name) }
 
@@ -123,6 +126,7 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
             backupDao.replaceAll(backup.content)
             app.settings.save(backup.settings)
             app.reminders.scheduleNext()
+            app.widgets.refresh()
             backup.content.days.filter { it.globalScore != null }.forEach { app.reminders.dismiss(it.date) }
             BackupStep.Imported(backup.content.days.size)
         } catch (e: CancellationException) {

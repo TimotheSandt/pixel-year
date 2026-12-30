@@ -33,6 +33,7 @@ class DayViewModel(
     criteria: CriterionDao,
     private val savedState: SavedStateHandle,
     private val onClosed: (LocalDate) -> Unit,
+    private val onDaysChanged: () -> Unit,
 ) : ViewModel() {
     /** Nul tant que la base n'a pas répondu. */
     val stored: StateFlow<StoredDay?> = combine(
@@ -66,7 +67,10 @@ class DayViewModel(
 
     /** Enregistré tout de suite : marquer une journée ne la clôt pas. */
     fun setMemorable(memorable: Boolean) {
-        viewModelScope.launch { journal.setManuallyMemorable(date, memorable) }
+        viewModelScope.launch {
+            journal.setManuallyMemorable(date, memorable)
+            onDaysChanged()
+        }
     }
 
     /** Clôt la journée avec [global], choisi explicitement par la personne. */
@@ -76,6 +80,7 @@ class DayViewModel(
             val reason = (saving.reason ?: stored.first { it != null }?.day?.reason)?.trim()?.ifEmpty { null }
             journal.saveDay(date, global, reason, saving.criteria)
             onClosed(date)
+            onDaysChanged()
             // Attend de relire la note avant d'effacer le brouillon, sinon l'écran clignote.
             stored.first { it?.day?.globalScore == global && it.day.reason == reason }
             if (draft == saving) discard()
@@ -137,6 +142,7 @@ fun dayViewModel(
                     criteria = app.database.criterionDao(),
                     savedState = createSavedStateHandle(),
                     onClosed = app.reminders::dismiss,
+                    onDaysChanged = app.widgets::refresh,
                 )
             }
         },

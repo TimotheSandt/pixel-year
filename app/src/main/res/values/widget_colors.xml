@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mêmes valeurs que PixelYearColors : l'écran d'accueil ne lit que des ressources. -->
+<resources>
+    <color name="widget_background">#FFFFFF</color>
+    <color name="widget_text">#1D1829</color>
+    <color name="widget_muted">#655D75</color>
+</resources>

@@ -11,12 +11,12 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
-import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.domain.Reminder
 import fr.timothesandt.pixelyear.domain.ReminderKind
 import fr.timothesandt.pixelyear.domain.ReminderRules
+import fr.timothesandt.pixelyear.ui.Destination
 import kotlinx.coroutines.flow.first
 import java.time.Duration
 import java.time.LocalDate
@@ -100,14 +100,6 @@ class Reminders(private val app: PixelYearApplication) {
         notifications.createNotificationChannel(
             NotificationChannel(CHANNEL, app.getString(R.string.reminder_channel), NotificationManager.IMPORTANCE_DEFAULT),
         )
-        val open = PendingIntent.getActivity(
-            app,
-            0,
-            Intent(app, MainActivity::class.java)
-                .putExtra(EXTRA_DAY, reminder.day.toString())
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
         val title = if (evening) R.string.reminder_evening_title else R.string.reminder_morning_title
         val text = if (evening) R.string.reminder_evening_text else R.string.reminder_morning_text
         // La relance remplace le rappel de la veille au lieu de s'y ajouter : même étiquette.
@@ -118,7 +110,7 @@ class Reminders(private val app: PixelYearApplication) {
                 .setSmallIcon(R.drawable.ic_year)
                 .setContentTitle(app.getString(title))
                 .setContentText(app.getString(text))
-                .setContentIntent(open)
+                .setContentIntent(Destination.Rate(reminder.day).pendingIntent(app))
                 .setAutoCancel(true)
                 .build(),
         )

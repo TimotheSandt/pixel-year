@@ -194,6 +194,34 @@
     <string name="reminder_accept">Oui, me le rappeler</string>
     <string name="reminder_decline">Non merci</string>
 
+    <string name="widget_year_name">Année en pixels</string>
+    <string name="widget_year_about">Toute l’année et les jours restants</string>
+    <string name="widget_summary_name">Bilan de l’année</string>
+    <string name="widget_summary_about">Moyenne, plus haut, plus bas et jours mémorables</string>
+    <string name="widget_days_left_name">Jours restants</string>
+    <string name="widget_days_left_about">Ce qu’il reste de l’année, et la couleur de chaque mois</string>
+    <string name="widget_memorable_name">Dernier jour mémorable</string>
+    <string name="widget_memorable_about">Le jour mémorable le plus récent</string>
+    <plurals name="widget_days_left">
+        <item quantity="one">jour restant</item>
+        <item quantity="many">jours restants</item>
+        <item quantity="other">jours restants</item>
+    </plurals>
+    <plurals name="widget_memorable_days">
+        <item quantity="one">%1$d jour mémorable</item>
+        <item quantity="many">%1$d jours mémorables</item>
+        <item quantity="other">%1$d jours mémorables</item>
+    </plurals>
+    <string name="widget_average">Moyenne %1$s</string>
+    <string name="widget_highest">Le plus haut</string>
+    <string name="widget_lowest">Le plus bas</string>
+    <string name="widget_more_dates">%1$s, +%2$s</string>
+    <string name="widget_no_rating">Aucune journée notée en %1$s. Touche pour commencer.</string>
+    <string name="widget_no_memorable">Pas encore de jour mémorable</string>
+    <string name="widget_year_description">Année %1$s en pixels. %2$s. %3$s.</string>
+    <string name="widget_summary_description">Moyenne %1$s : %2$s sur 10. Le plus haut : %3$s, %4$s. Le plus bas : %5$s, %6$s. %7$s.</string>
+    <string name="widget_memorable_description">Dernier jour mémorable, %1$s : %2$s. %3$s</string>
+
     <string-array name="default_criteria">
         <item>Travail</item>
         <item>Santé</item>
