@@ -20,7 +20,7 @@ class ReminderReceiver : BroadcastReceiver() {
             Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
-            -> reminders.scheduleNext()
+            -> reminders.reschedule()
 
             Reminders.ACTION_REMIND -> {
                 // Programmé d'abord : un échec plus bas ne doit pas arrêter les rappels suivants.

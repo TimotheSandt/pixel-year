@@ -20,7 +20,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        (application as PixelYearApplication).reminders.scheduleNext()
+        (application as PixelYearApplication).reminders.ensureScheduled()
         // Ni après une rotation, ni en revenant par les apps récentes : la notification a déjà été suivie.
         val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (savedInstanceState == null && !fromHistory) dayToOpen = intent.reminderDay()

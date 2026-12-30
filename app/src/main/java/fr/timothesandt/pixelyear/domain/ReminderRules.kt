@@ -33,6 +33,19 @@ object ReminderRules {
     }
 
     /**
+     * Le rappel d'aujourd'hui dont l'heure est passée sans qu'il ait été envoyé, s'il y en a un.
+     * Android peut le livrer en retard : le reprogrammer ne doit pas le perdre.
+     */
+    fun overdue(now: LocalDateTime, sentFor: (ReminderKind) -> LocalDate?): Reminder? {
+        val today = now.toLocalDate()
+        return listOf(Reminder(ReminderKind.EVENING, today), Reminder(ReminderKind.MORNING, today.minusDays(1)))
+            .filter { it.at <= now }
+            // Le soir venu, la relance du matin n'a plus lieu d'être.
+            .maxByOrNull { it.at }
+            ?.takeIf { reminder -> sentFor(reminder.kind).let { it == null || it < reminder.day } }
+    }
+
+    /**
      * Faut-il vraiment notifier, au moment où l'alarme sonne ?
      * Non si la journée est close, si ce rappel a déjà été envoyé, si l'alarme arrive
      * un autre jour que prévu, ou si la journée précède l'installation ([firstDay]).

@@ -28,11 +28,27 @@ class Reminders(private val app: PixelYearApplication) {
     private val notifications = app.getSystemService(NotificationManager::class.java)
     private val preferences = app.getSharedPreferences("reminders", Context.MODE_PRIVATE)
 
+    /** À l'ouverture de l'app : programme un rappel seulement si aucun n'est déjà en attente. */
+    fun ensureScheduled() {
+        val pending = PendingIntent.getBroadcast(
+            app, 0, alarmIntent(), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        )
+        if (pending == null) scheduleNext()
+    }
+
+    /**
+     * Après un redémarrage ou un changement d'heure : reprend aussi le rappel du jour
+     * qui attendait encore d'être livré. Il sonne alors tout de suite.
+     */
+    fun reschedule() = schedule(ReminderRules.overdue(app.now(), ::sentFor) ?: ReminderRules.next(app.now()))
+
     /** Programme le prochain rappel ; remplace celui qui était prévu. */
-    fun scheduleNext() {
-        val reminder = ReminderRules.next(app.now())
-        val intent = Intent(app, ReminderReceiver::class.java)
-            .setAction(ACTION_REMIND)
+    fun scheduleNext() = schedule(ReminderRules.next(app.now()))
+
+    private fun alarmIntent() = Intent(app, ReminderReceiver::class.java).setAction(ACTION_REMIND)
+
+    private fun schedule(reminder: Reminder) {
+        val intent = alarmIntent()
             .putExtra(EXTRA_KIND, reminder.kind.name)
             .putExtra(EXTRA_DAY, reminder.day.toString())
         val pending = PendingIntent.getBroadcast(
@@ -44,19 +60,23 @@ class Reminders(private val app: PixelYearApplication) {
 
     /** Envoie [reminder] s'il a toujours lieu d'être. */
     suspend fun remind(reminder: Reminder) {
-        val key = "sent_${reminder.kind.name}"
         val day = app.database.journalDao().observeDay(reminder.day).first()
         val notify = ReminderRules.shouldNotify(
             reminder = reminder,
             today = app.now().toLocalDate(),
             globalScore = day?.globalScore,
             firstDay = app.firstDay,
-            alreadySentFor = preferences.getString(key, null)?.let(LocalDate::parse),
+            alreadySentFor = sentFor(reminder.kind),
         )
         if (!notify || !notifications.areNotificationsEnabled()) return
-        preferences.edit { putString(key, reminder.day.toString()) }
+        preferences.edit { putString(sentKey(reminder.kind), reminder.day.toString()) }
         show(reminder)
     }
+
+    private fun sentKey(kind: ReminderKind) = "sent_${kind.name}"
+
+    private fun sentFor(kind: ReminderKind): LocalDate? =
+        preferences.getString(sentKey(kind), null)?.let(LocalDate::parse)
 
     /** Retire le rappel affiché pour [day], une fois la journée close. */
     fun dismiss(day: LocalDate) = notifications.cancel(day.toString(), NOTIFICATION_ID)

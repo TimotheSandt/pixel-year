@@ -4,6 +4,7 @@ import fr.timothesandt.pixelyear.domain.ReminderKind.EVENING
 import fr.timothesandt.pixelyear.domain.ReminderKind.MORNING
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -18,6 +19,17 @@ class ReminderRulesTest {
         assertEquals(Reminder(EVENING, day), ReminderRules.next(day.atTime(21, 29)))
         assertEquals(Reminder(MORNING, day), ReminderRules.next(day.atTime(21, 30)))
         assertEquals(day.plusDays(1).atTime(9, 0), Reminder(MORNING, day).at)
+    }
+
+    @Test
+    fun `un rappel passe mais pas encore envoye reste du`() {
+        assertEquals(Reminder(EVENING, day), ReminderRules.overdue(day.atTime(21, 32)) { null })
+        assertEquals(Reminder(MORNING, day.minusDays(1)), ReminderRules.overdue(day.atTime(9, 5)) { day.minusDays(2) })
+        assertNull(ReminderRules.overdue(day.atTime(8, 0)) { null })
+        assertNull(
+            "le rappel du soir envoyé, la relance du matin ne revient pas",
+            ReminderRules.overdue(day.atTime(21, 32)) { if (it == EVENING) day else null },
+        )
     }
 
     private fun shouldNotify(

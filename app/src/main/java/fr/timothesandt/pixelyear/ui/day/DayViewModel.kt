@@ -7,8 +7,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -119,9 +121,13 @@ class DayViewModel(
 }
 
 @Composable
-fun dayViewModel(date: LocalDate): DayViewModel {
+fun dayViewModel(
+    date: LocalDate,
+    owner: ViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current),
+): DayViewModel {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     return viewModel(
+        viewModelStoreOwner = owner,
         key = "day-$date",
         factory = viewModelFactory {
             initializer {

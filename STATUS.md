@@ -30,7 +30,7 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 
 - Rien n'est écrit avant d'appuyer sur Enregistrer, sauf l'étoile et les moments. Un brouillon reste attaché à son jour, même si minuit passe.
 - Un critère réglé exactement sur la note globale la suit de nouveau après l'enregistrement.
-- Le rappel n'a pas d'alarme exacte : il arrive entre 21 h 30 et 21 h 40, plus tard si le téléphone est en veille profonde. Arrivé après minuit, il est abandonné et la relance de 9 h prend le relais.
+- Le rappel n'a pas d'alarme exacte : il arrive entre 21 h 30 et 21 h 40, plus tard si le téléphone est en veille profonde. Un redémarrage ou un changement d'heure dans la soirée ne le perd pas : il sonne alors tout de suite. Arrivé après minuit, il est abandonné et la relance de 9 h prend le relais.
 - La permission de notifier est proposée une seule fois, après une journée enregistrée. Refusée, l'app marche normalement.
 - Au lecteur d'écran, le curseur avance par pas de 0,5.
 
