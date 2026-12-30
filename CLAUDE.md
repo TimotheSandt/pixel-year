@@ -25,6 +25,7 @@ Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui
 ## Architecture
 - `domain/` : règles en Kotlin pur. Aucun import Android, Room ou Compose.
 - `data/` : base Room. Peut utiliser `domain/`, pas `ui/`.
+- `reminder/` : alarme et notification du rappel ; ses règles sont dans `domain/ReminderRules.kt`.
 - `ui/` : Compose. Textes dans `strings.xml`, couleurs par `PixelYearTheme.colors`, couleurs des notes par `MoodGradient`.
 
 ## Terminé
@@ -44,6 +45,8 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - AGP 9 compile Kotlin lui-même : ne pas ajouter le plugin `kotlin-android`. La version de Kotlin vient du `classpath` de `build.gradle.kts`.
 - Robolectric simule l'API 36 (`robolectric.properties`), pas la 37.
 - Base : tout changement d'entité demande une nouvelle version, une migration et le nouveau schéma versionné dans `app/schemas/`. La CI échoue si le schéma n'est pas à jour.
+- L'heure vient de `PixelYearApplication.now`, jamais de `LocalDate.now()` : les tests la remplacent.
+- Room répond hors du fil de l'interface : dans un test d'écran, attendre le texte avec `waitUntil`.
 - Notes en entier de 0 à 100 (7,4 = 74), jamais en décimal.
 - Un critère sans ligne dans `criterion_scores` suit la note globale : ne pas y écrire une copie de celle-ci.
 - La clé de signature de debug change d'une machine à l'autre : passer de l'APK de la CI à celui du PC demande de désinstaller, ce qui efface les données.

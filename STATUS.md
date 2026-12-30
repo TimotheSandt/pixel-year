@@ -12,9 +12,14 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 | Jours mémorables, seuils réglables | `domain/Memorable.kt` | `MemorableTest` |
 | Mots et couleurs des notes, lisibilité du texte | `domain/MoodLevel.kt`, `MoodGradient.kt` | `MoodTest` |
 | Base locale : journées, critères, notes, moments | `data/`, schéma dans `app/schemas/` | `DatabaseTest` |
-| Trois onglets d'attente | `ui/PixelYearApp.kt` | `PixelYearAppTest` |
+| Noter et corriger une journée, note par critère, raison, étoile | `ui/day/DayScreen.kt`, `DayEditor.kt`, `DayViewModel.kt` | `PixelYearAppTest`, `DayEditorStateTest` |
+| Moments : ajouter, modifier, supprimer | `ui/day/MomentsScreen.kt` | `PixelYearAppTest` |
+| Clôture : la moyenne des moments est proposée, à valider | `ui/day/ClosingScreen.kt` | `PixelYearAppTest` |
+| Hier non noté, passage de minuit | `TodayScreen` dans `DayScreen.kt` | `PixelYearAppTest` |
+| Rappel vers 21 h 30, une relance le lendemain vers 9 h | `domain/ReminderRules.kt`, `reminder/` | `ReminderRulesTest`, `RemindersTest` |
+| Onglets Année et Mémorables : écrans d'attente | `ui/PixelYearApp.kt` | `PixelYearAppTest` |
 | Thème clair et sombre, polices | `ui/theme/` | captures Robolectric relues à la main, pas de test |
-| Aucune permission, sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
+| Permissions : notifications et redémarrage seulement ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
 
 ## Choix à connaître
 - La proposition de note globale est la moyenne de **tous** les moments, y compris ceux qui visent un critère, comme sur la maquette.
@@ -23,15 +28,21 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 - Corriger la note globale ne change pas les critères qui ont leur propre note.
 - Le transfert vers un nouveau téléphone est bloqué lui aussi, pas seulement le cloud : sans export, changer de téléphone perd les données.
 
+- Rien n'est écrit avant d'appuyer sur Enregistrer, sauf l'étoile et les moments. Un brouillon reste attaché à son jour, même si minuit passe.
+- Un critère réglé exactement sur la note globale la suit de nouveau après l'enregistrement.
+- Le rappel n'a pas d'alarme exacte : il arrive entre 21 h 30 et 21 h 40, plus tard si le téléphone est en veille profonde. Arrivé après minuit, il est abandonné et la relance de 9 h prend le relais.
+- La permission de notifier est proposée une seule fois, après une journée enregistrée. Refusée, l'app marche normalement.
+- Au lecteur d'écran, le curseur avance par pas de 0,5.
+
 ## Manque
-- Écrans Aujourd'hui, Année et Mémorables ; réglages ; widgets ; rappel quotidien ; export.
-- La base n'est pas encore ouverte par l'app : aucun écran ne s'en sert.
+- Écrans Année et Mémorables ; réglages, dont l'heure du rappel ; widgets ; export.
+- Une journée plus ancienne qu'hier ne peut pas encore être ouverte.
 - Les seuils des jours mémorables sont des paramètres du code : rien ne les enregistre encore.
-- Les mots des notes n'ont pas encore leur texte dans `strings.xml`.
 - Pas de build de release ni de clé de signature stable.
 
 ## Non vérifié
 - Lancement sur un vrai téléphone ou un émulateur : seulement simulé avec Robolectric (API 36).
 - Android 8 (API 26) et Android 17 (API 37).
+- Rappel sur un vrai téléphone : veille profonde, économie de batterie, redémarrage.
 - Lecteur d'écran, icône de l'app sur l'écran d'accueil.
 - Contraste : à la note 0,6 le texte atteint 4,48 au lieu des 4,5 conseillés, le maximum avec les deux encres de la charte.

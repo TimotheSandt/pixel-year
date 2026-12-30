@@ -2,9 +2,9 @@
 
 Application Android pour noter chaque journée de 0 à 10, dire pourquoi, et voir l'année entière en pixels, un par jour.
 
-Les données restent sur le téléphone : aucune permission Internet, sauvegarde Android désactivée.
+Les données restent sur le téléphone : pas d'accès à Internet, sauvegarde Android désactivée.
 
-État actuel : le socle (thème, règles, base de données, trois onglets d'attente). Voir [STATUS.md](STATUS.md).
+État actuel : on peut noter sa journée, ses critères et ses moments, avec un rappel le soir. L'année et les widgets arrivent. Voir [STATUS.md](STATUS.md).
 
 ## Compiler
 
