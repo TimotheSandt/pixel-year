@@ -42,6 +42,13 @@ class Reminders(private val app: PixelYearApplication) {
      */
     fun reschedule() = schedule(ReminderRules.overdue(app.now(), ::sentFor) ?: ReminderRules.next(app.now()))
 
+    /**
+     * Quand l'alarme de [handled] sonne. Livrée très en retard, l'heure du rappel suivant
+     * peut être déjà passée : il est alors repris au lieu d'être sauté.
+     */
+    fun scheduleAfter(handled: Reminder) =
+        schedule(ReminderRules.overdue(app.now(), ::sentFor)?.takeIf { it != handled } ?: ReminderRules.next(app.now()))
+
     /** Programme le prochain rappel ; remplace celui qui était prévu. */
     fun scheduleNext() = schedule(ReminderRules.next(app.now()))
 
