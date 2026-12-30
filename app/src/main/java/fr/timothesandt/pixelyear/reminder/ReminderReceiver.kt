@@ -27,16 +27,17 @@ class ReminderReceiver : BroadcastReceiver() {
             }
 
             Reminders.ACTION_REMIND -> {
-                // Programmé d'abord : un échec plus bas ne doit pas arrêter les rappels suivants.
-                reminders.scheduleNext()
                 val kind = ReminderKind.valueOf(intent.getStringExtra(Reminders.EXTRA_KIND) ?: return)
                 val day = LocalDate.parse(intent.getStringExtra(Reminders.EXTRA_DAY) ?: return)
-                val pending = goAsync()
+                val reminder = Reminder(kind, day)
+                // Programmé d'abord : un échec plus bas ne doit pas arrêter les rappels suivants.
+                reminders.scheduleAfter(reminder)
+                val pending: PendingResult? = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        reminders.remind(Reminder(kind, day))
+                        reminders.remind(reminder)
                     } finally {
-                        pending.finish()
+                        pending?.finish()
                     }
                 }
             }

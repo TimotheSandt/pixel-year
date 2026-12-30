@@ -120,9 +120,23 @@ class RemindersTest {
 
     @Test
     fun `une alarme programme la suivante`() {
-        ReminderReceiver().onReceive(app, Intent(Reminders.ACTION_REMIND))
+        ReminderReceiver().onReceive(app, alarm(evening))
         assertEquals(day.plusDays(1).atTime(9, 0), nextAlarm())
+        // Le récepteur travaille hors du test : on attend sa notification avant de fermer la base.
+        val limit = System.currentTimeMillis() + 10_000
+        while (titles().isEmpty() && System.currentTimeMillis() < limit) Thread.sleep(20)
+        assertEquals(listOf("Comment était ta journée ?"), titles())
     }
+
+    @Test
+    fun `une relance livree apres l'heure du soir ne fait pas sauter le rappel du soir`() {
+        app.reminders.scheduleAfter(Reminder(ReminderKind.MORNING, day.minusDays(1)))
+        assertEquals(day.atTime(21, 30), nextAlarm())
+    }
+
+    private fun alarm(reminder: Reminder) = Intent(Reminders.ACTION_REMIND)
+        .putExtra(Reminders.EXTRA_KIND, reminder.kind.name)
+        .putExtra(Reminders.EXTRA_DAY, reminder.day.toString())
 
     @Test
     fun `le rappel n'est propose qu'une fois`() {
