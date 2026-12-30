@@ -131,6 +131,8 @@ fun DayEditorScreen(
         DayHeader(model.date, state, model::setMemorable, { onOpenMoments(model.date) }, onBack)
         Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
             notice()
+            // En haut : sous le bouton, elle serait hors de l'écran et personne ne la verrait.
+            if (state.closed && !state.dirty) ReminderOffer(app.reminders)
             ScoreSlider(stringResource(R.string.day_score), state.global, model::setGlobal, Modifier.fillMaxWidth())
             CriteriaSection(state, model::setCriterion)
             Spacer(Modifier.size(8.dp))
@@ -141,7 +143,6 @@ fun DayEditorScreen(
                 onSave = { model.save(it) { onBack?.invoke() } },
                 onClose = { onOpenClosing(model.date) },
             )
-            if (state.closed && !state.dirty) ReminderOffer(app.reminders)
         }
     }
 }
@@ -354,7 +355,6 @@ private fun ReminderOffer(reminders: Reminders) {
         offered = false
     }
     if (!offered) return
-    Spacer(Modifier.size(16.dp))
     Notice(stringResource(R.string.reminder_offer)) {
         TextButton(
             onClick = {
