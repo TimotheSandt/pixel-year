@@ -30,7 +30,8 @@ class Reminders(private val app: PixelYearApplication) {
 
     /** Programme le prochain rappel ; remplace celui qui était prévu. */
     fun scheduleNext() {
-        val reminder = ReminderRules.next(app.now())
+        val settings = app.settings.settings.value.reminder
+        val reminder = ReminderRules.next(app.now(), settings)
         val intent = Intent(app, ReminderReceiver::class.java)
             .setAction(ACTION_REMIND)
             .putExtra(EXTRA_KIND, reminder.kind.name)
@@ -38,7 +39,7 @@ class Reminders(private val app: PixelYearApplication) {
         val pending = PendingIntent.getBroadcast(
             app, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val at = reminder.at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val at = settings.timeOf(reminder.kind, reminder.day).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         alarms.setWindow(AlarmManager.RTC_WAKEUP, at, WINDOW.toMillis(), pending)
     }
 
@@ -48,6 +49,7 @@ class Reminders(private val app: PixelYearApplication) {
         val day = app.database.journalDao().observeDay(reminder.day).first()
         val notify = ReminderRules.shouldNotify(
             reminder = reminder,
+            settings = app.settings.settings.value.reminder,
             today = app.now().toLocalDate(),
             globalScore = day?.globalScore,
             firstDay = app.firstDay,
@@ -65,6 +67,8 @@ class Reminders(private val app: PixelYearApplication) {
     fun shouldOffer(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
         !preferences.getBoolean(KEY_OFFER_ANSWERED, false)
+
+    fun areAllowed(): Boolean = notifications.areNotificationsEnabled()
 
     fun markOfferAnswered() = preferences.edit { putBoolean(KEY_OFFER_ANSWERED, true) }
 

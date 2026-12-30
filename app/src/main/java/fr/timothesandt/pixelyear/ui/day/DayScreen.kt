@@ -72,9 +72,11 @@ import fr.timothesandt.pixelyear.ui.components.moodWord
 import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.fullLabel
+import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.theme.PixelShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
+import java.time.LocalTime
 
 /** L'onglet Aujourd'hui. Passe au jour suivant à minuit, sauf si une note est en cours de saisie. */
 @Composable
@@ -141,7 +143,9 @@ fun DayEditorScreen(
                 onSave = { model.save(it) { onBack?.invoke() } },
                 onClose = { onOpenClosing(model.date) },
             )
-            if (state.closed && !state.dirty) ReminderOffer(app.reminders)
+            if (state.closed && !state.dirty) {
+                ReminderOffer(app.reminders, app.settings.settings.value.reminder.evening)
+            }
         }
     }
 }
@@ -347,7 +351,7 @@ private fun SaveButton(state: DayEditorState, onSave: (Int) -> Unit, onClose: ()
 
 /** Proposé juste après une journée enregistrée : c'est là que le rappel prend son sens. */
 @Composable
-private fun ReminderOffer(reminders: Reminders) {
+private fun ReminderOffer(reminders: Reminders, time: LocalTime) {
     var offered by remember { mutableStateOf(reminders.shouldOffer()) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         reminders.markOfferAnswered()
@@ -355,7 +359,7 @@ private fun ReminderOffer(reminders: Reminders) {
     }
     if (!offered) return
     Spacer(Modifier.size(16.dp))
-    Notice(stringResource(R.string.reminder_offer)) {
+    Notice(stringResource(R.string.reminder_offer, time.label())) {
         TextButton(
             onClick = {
                 @Suppress("InlinedApi") // shouldOffer() n'est vrai qu'à partir d'Android 13.

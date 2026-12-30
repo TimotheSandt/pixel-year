@@ -87,7 +87,7 @@
     <string name="reminder_evening_text">Il manque sa note globale.</string>
     <string name="reminder_morning_title">Comment était ta journée d’hier ?</string>
     <string name="reminder_morning_text">Elle n’a pas encore de note globale.</string>
-    <string name="reminder_offer">Veux-tu un rappel vers 21 h 30, les soirs où tu n’as pas noté ta journée ?</string>
+    <string name="reminder_offer">Veux-tu un rappel vers %1$s, les soirs où tu n’as pas noté ta journée ?</string>
     <string name="reminder_accept">Oui, me le rappeler</string>
     <string name="reminder_decline">Non merci</string>
 

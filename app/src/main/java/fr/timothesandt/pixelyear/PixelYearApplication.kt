@@ -2,6 +2,7 @@ package fr.timothesandt.pixelyear
 
 import android.app.Application
 import fr.timothesandt.pixelyear.data.PixelYearDatabase
+import fr.timothesandt.pixelyear.data.SettingsStore
 import fr.timothesandt.pixelyear.reminder.Reminders
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -17,6 +18,7 @@ import java.time.temporal.ChronoUnit
 
 class PixelYearApplication : Application() {
     val database by lazy { PixelYearDatabase.open(this) }
+    val settings by lazy { SettingsStore(this) }
     val reminders by lazy { Reminders(this) }
 
     /** Heure locale du téléphone. Remplacée dans les tests. */
