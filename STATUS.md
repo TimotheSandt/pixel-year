@@ -57,6 +57,8 @@ Essayé dans l'émulateur Android 15 le 2026-12-31, version de la PR 12 install�
 
 Essayé dans l'émulateur Android 15 le 2026-12-31, base version 6 mise à jour en version 7 sans perte : période de janvier prolongée jusqu'en décembre de l'année d'avant, retour aux pixels depuis la saisie, étoile, périodes sous le jour touché, bout déplacé en vue Mois et en sombre, liste, tri des mémorables.
 
+Essayé dans l'émulateur Android 15 le 2026-12-31, base mise à jour en version 8 sans perte, avec des images de test : accès refusé, partiel puis total, sélecteur d'Android sans accès, photo tournée avec position GPS remise à l'endroit et sans position, photo reçue plus tard, photo en grand, retrait, jour sans note, export en archive, archive abîmée refusée sans rien changer, import complet.
+
 ## Choix à connaître
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
 - Sans note globale, la journée est **estimée** : moyenne des catégories notées, où une note de la journée compte double de celle d'un moment. Sans aucune catégorie, moyenne des notes globales des moments. L'estimation n'est jamais enregistrée comme note globale.
