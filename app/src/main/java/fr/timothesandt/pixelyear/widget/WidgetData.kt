@@ -1,5 +1,7 @@
 package fr.timothesandt.pixelyear.widget
 
+import fr.timothesandt.pixelyear.data.CriterionEntity
+import fr.timothesandt.pixelyear.data.DayRecord
 import fr.timothesandt.pixelyear.data.DaySummary
 import fr.timothesandt.pixelyear.data.MemorableDay
 import fr.timothesandt.pixelyear.data.YearData
@@ -9,7 +11,7 @@ import fr.timothesandt.pixelyear.domain.YearCalendar
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
-/** Ce que montrent les quatre widgets. */
+/** Ce que montrent les widgets. */
 data class WidgetData(
     val today: LocalDate,
     val year: YearData,
@@ -17,11 +19,29 @@ data class WidgetData(
     /** Moyenne de chaque mois, de janvier à décembre ; nulle sans journée notée. */
     val monthAverages: List<Int?>,
     val memorableCount: Int,
+    val todayNotes: TodayNotes,
 ) {
     val daysLeft: Int = YearCalendar.daysRemaining(today)
 
     companion object {
-        fun of(today: LocalDate, days: List<DaySummary>, thresholds: MemorableThresholds): WidgetData {
+        fun of(
+            today: LocalDate,
+            records: List<DayRecord>,
+            thresholds: MemorableThresholds,
+            categories: List<CriterionEntity>,
+        ): WidgetData = of(
+            today,
+            records.map { it.summary() },
+            thresholds,
+            TodayNotes.of(records.find { it.day.date == today }, categories),
+        )
+
+        fun of(
+            today: LocalDate,
+            days: List<DaySummary>,
+            thresholds: MemorableThresholds,
+            todayNotes: TodayNotes = TodayNotes(),
+        ): WidgetData {
             // Un import peut contenir des jours à venir : ils n'existent pas encore.
             val past = days.filter { it.date <= today }
             val inYear = past.filter { it.date.year == today.year }
@@ -35,6 +55,33 @@ data class WidgetData(
                         .takeIf { it.isNotEmpty() }?.average()?.roundToInt()
                 },
                 memorableCount = memorable.count { it.day.date.year == today.year },
+                todayNotes = todayNotes,
+            )
+        }
+    }
+}
+
+/** La journée en cours, pour le widget « Aujourd'hui ». */
+data class TodayNotes(
+    /** Note globale, sinon estimation ; nulle si rien n'est noté. */
+    val score: Int? = null,
+    val estimated: Boolean = false,
+    /** Nom et valeur des catégories notées, dans leur ordre, pour la journée ou dans un moment. */
+    val categories: List<Pair<String, Int>> = emptyList(),
+    val memorable: Boolean = false,
+    val reason: String? = null,
+) {
+    companion object {
+        fun of(record: DayRecord?, categories: List<CriterionEntity>): TodayNotes {
+            val summary = record?.summary() ?: return TodayNotes()
+            return TodayNotes(
+                score = summary.score,
+                estimated = summary.estimated && summary.score != null,
+                categories = categories.mapNotNull { category ->
+                    record.categoryValue(category.id)?.let { category.name to it.score }
+                },
+                memorable = summary.manuallyMemorable,
+                reason = summary.reason,
             )
         }
     }

@@ -25,11 +25,14 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 | Réglages : rappel, relance, catégories, seuils | `ui/settings/`, `data/Settings.kt` | `PixelYearAppTest`, `ReminderRulesTest`, `BackupTest` |
 | Export et import JSON | `data/BackupFile.kt`, `data/BackupDao.kt` | `BackupTest`, `PixelYearAppTest` |
 | Widgets : année, bilan, jours restants, dernier jour mémorable | `widget/`, `res/layout/widget_*.xml` | `WidgetDataTest`, `WidgetsTest`, captures relues à la main |
+| Widget « Aujourd'hui » : lire la journée, étoile, petite fenêtre de saisie | `widget/WidgetViews.kt`, `ui/quick/` | `WidgetsTest`, `QuickEntryTest` |
 | Ouverture depuis un widget ou une notification | `ui/Destination.kt` | `PixelYearAppTest` |
 | Thème clair et sombre, polices | `ui/theme/` | captures Robolectric relues à la main, pas de test |
 | Permissions : notifications et redémarrage seulement ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
 
 Essayé aussi dans un émulateur Android 15 (Pixel 6), le 2026-12-30 : noter et enregistrer, accepter les notifications, recevoir le rappel du soir et ouvrir la journée depuis celui-ci, importer un fichier de 356 journées avec le sélecteur d'Android, afficher l'année, poser les widgets Année, Bilan et Dernier jour mémorable, passer minuit le 31 décembre.
+
+Essayé dans le même émulateur le 2026-12-30, version des PR 5 à 8 installée par-dessus celle de la PR 4 : 357 journées et 2 moments conservés, moment à plusieurs catégories, année par catégorie, relance du matin, rappel d'une catégorie reçu et suivi, widget « Aujourd'hui » posé, étoile, note enregistrée depuis sa fenêtre.
 
 ## Choix à connaître
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
@@ -58,6 +61,8 @@ Essayé aussi dans un émulateur Android 15 (Pixel 6), le 2026-12-30 : noter et 
 - Widgets en `RemoteViews`, sans Glance : Glance passe par WorkManager, qui ajoute trois permissions, dont l'état du réseau.
 - Les widgets se mettent à jour après chaque enregistrement, à minuit et au changement d'heure ou de fuseau. L'alarme de minuit ne réveille pas le téléphone.
 - Les textes des widgets utilisent la police du téléphone : l'écran d'accueil n'accepte pas les polices de l'app. Les nombres sont dessinés en image, en Jersey 10.
+- Le widget « Aujourd'hui » ouvre une petite fenêtre par-dessus l'écran d'accueil : un widget Android n'accepte ni curseur ni champ de texte. L'étoile, elle, bascule directement.
+- Dans cette fenêtre, toucher à côté ferme, sauf si une saisie n'est pas enregistrée.
 - Le widget Année passe à trois bandes de quatre mois quand il est assez haut.
 
 ## Manque
@@ -67,7 +72,7 @@ Essayé aussi dans un émulateur Android 15 (Pixel 6), le 2026-12-30 : noter et 
 - Un vrai téléphone.
 - Fluidité : l'émulateur, sans carte graphique, était trop lent pour en juger.
 - Android 8 (API 26) et Android 17 (API 37).
-- Rappel en veille profonde, avec l'économie de batterie ou après un redémarrage ; relance du lendemain matin.
+- Rappels en veille profonde, avec l'économie de batterie ou après un vrai redémarrage.
 - Export avec le vrai sélecteur de fichiers, widget Jours restants posé, redimensionnement à la main.
 - Lecteur d'écran.
 - Contraste : à la note 0,6 le texte atteint 4,48 au lieu des 4,5 conseillés, le maximum avec les deux encres de la charte.

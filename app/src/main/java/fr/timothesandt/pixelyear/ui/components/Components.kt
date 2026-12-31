@@ -59,8 +59,11 @@ fun scoreColors(score: Int?): ScoreColors {
 }
 
 @Composable
-fun moodWord(score: Int): String = stringResource(
-    when (MoodLevel.of(score)) {
+fun moodWord(score: Int): String = stringResource(MoodLevel.of(score).label)
+
+@get:StringRes
+val MoodLevel.label: Int
+    get() = when (this) {
         MoodLevel.BLACK -> R.string.mood_black
         MoodLevel.HARD -> R.string.mood_hard
         MoodLevel.MIXED -> R.string.mood_mixed
@@ -68,8 +71,7 @@ fun moodWord(score: Int): String = stringResource(
         MoodLevel.GOOD -> R.string.mood_good
         MoodLevel.VERY_GOOD -> R.string.mood_very_good
         MoodLevel.EXCEPTIONAL -> R.string.mood_exceptional
-    },
-)
+    }
 
 /**
  * Une note en gros pixels. Sa taille est en dp : déjà très grande, elle ne grossit pas

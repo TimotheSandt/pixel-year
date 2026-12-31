@@ -85,6 +85,27 @@
         </receiver>
 
         <receiver
+            android:name=".widget.TodayWidget"
+            android:exported="false"
+            android:label="@string/widget_today_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today" />
+        </receiver>
+
+        <!-- Fenêtre du widget : à part de l'app, pour se refermer sur l'écran d'accueil. -->
+        <activity
+            android:name=".ui.quick.QuickEntryActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.PixelYear.Quick"
+            android:windowSoftInputMode="adjustResize" />
+
+        <receiver
             android:name=".widget.MidnightReceiver"
             android:exported="false" />
     </application>

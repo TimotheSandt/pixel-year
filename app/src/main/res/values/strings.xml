@@ -20,6 +20,7 @@
     <string name="score_state_none">Pas encore noté</string>
 
     <string name="back">Retour</string>
+    <string name="close">Fermer</string>
     <string name="cancel">Annuler</string>
     <string name="ok">OK</string>
     <string name="choose">Choisir</string>
@@ -200,6 +201,14 @@
     <string name="reminder_accept">Oui, me le rappeler</string>
     <string name="reminder_decline">Non merci</string>
 
+    <string name="widget_today_name">Aujourd’hui</string>
+    <string name="widget_today_about">Voir et noter la journée, la marquer mémorable, ajouter un commentaire</string>
+    <string name="widget_today_empty">À noter</string>
+    <string name="widget_today_no_category">Aucune catégorie notée</string>
+    <string name="widget_today_no_reason">Touche pour noter ou commenter</string>
+    <string name="widget_today_mark">Marquer la journée comme mémorable</string>
+    <string name="widget_today_unmark">Ne plus marquer la journée comme mémorable</string>
+    <string name="widget_today_description">%1$s : %2$s. %3$s. %4$s. Toucher pour noter ou modifier.</string>
     <string name="widget_year_name">Année en pixels</string>
     <string name="widget_year_about">Toute l’année et les jours restants</string>
     <string name="widget_summary_name">Bilan de l’année</string>
