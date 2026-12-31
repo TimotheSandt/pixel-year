@@ -9,4 +9,7 @@ object Score {
         require(value in MIN..MAX) { "Note hors limites : $value (attendu $MIN..$MAX)" }
         return value
     }
+
+    /** Texte affiché : 74 devient « 7,4 ». */
+    fun format(value: Int): String = "${value / 10},${value % 10}"
 }

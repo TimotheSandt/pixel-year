@@ -8,9 +8,88 @@
     <string name="memorable_title">Jours mémorables</string>
 
     <string name="upcoming">Arrive dans une prochaine version.</string>
-    <string name="today_upcoming">Ici, tu noteras ta journée de 0 à 10 et tu écriras pourquoi.</string>
     <string name="year_upcoming">Ici, tu verras toute l’année, un pixel par jour.</string>
     <string name="memorable_upcoming">Ici, tu retrouveras tes journées extrêmes et celles que tu auras marquées.</string>
+
+    <string name="mood_black">Journée noire</string>
+    <string name="mood_hard">Difficile</string>
+    <string name="mood_mixed">Mitigée</string>
+    <string name="mood_fair">Correcte</string>
+    <string name="mood_good">Bonne journée</string>
+    <string name="mood_very_good">Très bonne</string>
+    <string name="mood_exceptional">Exceptionnelle</string>
+    <string name="score_none">—</string>
+    <string name="score_state">%1$s sur 10, %2$s</string>
+    <string name="score_state_following">%1$s sur 10, suit la note du jour</string>
+    <string name="score_state_none">Pas encore noté</string>
+
+    <string name="back">Retour</string>
+    <string name="cancel">Annuler</string>
+    <string name="reason_day">Pourquoi cette note ?</string>
+    <string name="reason_moment">Pourquoi ?</string>
+
+    <string name="day_memorable">Journée mémorable</string>
+    <string name="day_not_rated">Pas encore notée</string>
+    <string name="day_not_saved">Pas encore enregistrée</string>
+    <string name="day_changes_not_saved">Changements non enregistrés</string>
+    <string name="day_add_moment">Moment</string>
+    <string name="day_score">Note globale du jour</string>
+    <string name="day_criteria">Par critère</string>
+    <string name="day_criteria_hint">suit la note du jour si tu n’y touches pas</string>
+    <string name="day_follow_again">%1$s : suivre à nouveau la note du jour</string>
+    <string name="day_slide_to_rate">Glisse le curseur pour noter</string>
+    <string name="day_save">Enregistrer la journée</string>
+    <string name="day_save_changes">Enregistrer les changements</string>
+    <string name="day_saved">Journée enregistrée</string>
+    <string name="day_past_midnight">Minuit est passé : tu notes encore le %1$s.</string>
+    <string name="day_discard">Passer à aujourd’hui sans enregistrer</string>
+    <string name="yesterday_open">Hier n’a pas encore de note globale.</string>
+    <string name="yesterday_close">Noter hier</string>
+    <plurals name="day_moments">
+        <item quantity="one">%1$d moment noté</item>
+        <item quantity="many">%1$d moments notés</item>
+        <item quantity="other">%1$d moments notés</item>
+    </plurals>
+
+    <string name="moments_title">Moments du jour</string>
+    <string name="moments_empty">Aucun moment noté pour l’instant.</string>
+    <string name="moment_new">Nouveau moment</string>
+    <string name="moment_edit">Modifier le moment</string>
+    <string name="moment_edit_action">Modifier</string>
+    <string name="moment_target">Ce que tu notes</string>
+    <string name="moment_target_global">Global</string>
+    <string name="moment_score">Note du moment</string>
+    <string name="moment_time">Heure : %1$s</string>
+    <string name="moment_time_change">Changer l’heure</string>
+    <string name="moment_time_confirm">Choisir</string>
+    <string name="moment_add">Ajouter ce moment</string>
+    <string name="moment_save">Enregistrer le moment</string>
+    <string name="moment_delete">Supprimer</string>
+    <string name="moment_delete_question">Supprimer ce moment ?</string>
+    <string name="moment_note">Un moment ne remplace pas la note globale du soir.</string>
+
+    <string name="close_title">Clore la journée</string>
+    <string name="close_missing">Il manque ta note globale. C’est elle qui colore le pixel du %1$s.</string>
+    <string name="close_validate">Valider la note globale</string>
+    <plurals name="close_proposal">
+        <item quantity="one">Proposition : la note de ton seul moment</item>
+        <item quantity="many">Proposition : moyenne de tes %1$d moments</item>
+        <item quantity="other">Proposition : moyenne de tes %1$d moments</item>
+    </plurals>
+    <plurals name="close_average">
+        <item quantity="one">Note de ton seul moment : %2$s</item>
+        <item quantity="many">Moyenne de tes %1$d moments : %2$s</item>
+        <item quantity="other">Moyenne de tes %1$d moments : %2$s</item>
+    </plurals>
+
+    <string name="reminder_channel">Rappel du soir</string>
+    <string name="reminder_evening_title">Comment était ta journée ?</string>
+    <string name="reminder_evening_text">Il manque sa note globale.</string>
+    <string name="reminder_morning_title">Comment était ta journée d’hier ?</string>
+    <string name="reminder_morning_text">Elle n’a pas encore de note globale.</string>
+    <string name="reminder_offer">Veux-tu un rappel vers 21 h 30, les soirs où tu n’as pas noté ta journée ?</string>
+    <string name="reminder_accept">Oui, me le rappeler</string>
+    <string name="reminder_decline">Non merci</string>
 
     <string-array name="default_criteria">
         <item>Travail</item>

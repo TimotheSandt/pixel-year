@@ -95,6 +95,20 @@ class DatabaseTest {
     }
 
     @Test
+    fun `enregistrer une journee ecrit la note et les criteres touches ensemble`() = runTest {
+        val (work, health, relations) = criteria.observeActive().first().map { it.id }
+        journal.setCriterionScore(today, health, 20)
+        journal.setCriterionScore(today, relations, 90)
+
+        journal.saveDay(today, 74, "Présentation", mapOf(work to 88, health to null))
+        assertEquals(DayEntity(today, 74, "Présentation"), day())
+        assertEquals(mapOf(work to 88, relations to 90), ownScores().associate { it.criterionId to it.score })
+
+        assertTrue(runCatching { journal.saveDay(today, 50, null, mapOf(work to 101)) }.isFailure)
+        assertEquals("tout ou rien", 74, day()!!.globalScore)
+    }
+
+    @Test
     fun `un moment ne clot jamais la journee`() = runTest {
         val id = firstCriterion()
         journal.addMoment(MomentEntity(date = today, time = LocalTime.of(21, 0), score = 40, criterionId = id))
