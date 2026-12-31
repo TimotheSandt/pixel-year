@@ -24,11 +24,12 @@ Vérifié le 2026-12-31 sur Linux, JDK 21.
 | Note automatique distincte d'une note choisie, effacement définitif | `JournalDao.applyAutomatic`, `data/Migrations.kt`, `data/BackupFile.kt` | `DatabaseTest`, `MigrationTest`, `BackupTest` |
 | Année en pixels, vues Semaines et Mois, choix d'un jour au doigt | `ui/year/` | `PixelLayoutTest`, `PixelYearAppTest` |
 | Périodes de plusieurs jours, qui peuvent se superposer : note globale, catégories, texte | `domain/Period.kt`, `data/PeriodRecord.kt`, `data/PeriodDao.kt`, `data/DaySummaries.kt`, `ui/period/` | `PeriodTest`, `PeriodDataTest`, `PeriodScreenTest`, `MigrationTest` |
-| Choisir une période au doigt dans l'année : maintenir, glisser, corriger avec une poignée | `domain/DaySelection.kt`, `ui/year/PixelGrid.kt` | `DaySelectionTest`, `PeriodScreenTest` |
+| Choisir les jours d'une période au doigt, à la création et ensuite, y compris sur deux années | `domain/DaySelection.kt`, `ui/year/PixelGrid.kt` | `DaySelectionTest`, `PeriodScreenTest` |
+| Périodes sous le jour touché, étoile, « Voir les périodes » | `ui/year/YearScreen.kt`, `ui/period/PeriodListScreen.kt` | `PeriodScreenTest`, `PeriodDataTest`, `MigrationTest` |
 | Pixels collés d'une période notée, dans l'année et le widget | `domain/PixelGlue.kt` | `PixelGlueTest`, captures relues à la main |
 | Année par catégorie, avec ses propres statistiques | `data/YearData.kt`, `ui/year/YearScreen.kt` | `YearSourceTest`, `PixelYearAppTest` |
 | Relire et corriger un jour, y compris un jour passé jamais noté | `ui/day/DayDetailScreen.kt` | `PixelYearAppTest` |
-| Jours mémorables, filtres, records de l'année | `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
+| Jours et périodes mémorables, filtres, tri retenu, records de l'année | `data/MemorableDays.kt`, `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
 | Réglages : rappel, relance, catégories, seuils | `ui/settings/`, `data/Settings.kt` | `PixelYearAppTest`, `ReminderRulesTest`, `BackupTest` |
 | Suppression définitive d'une catégorie, avec ce qu'elle efface | `CriterionDao.deleteForever`, `data/DeletionImpact.kt`, `ui/settings/SettingsDialogs.kt` | `DatabaseTest`, `CategoryRemindersTest`, `BackupTest`, `PixelYearAppTest` |
 | Export et import JSON | `data/BackupFile.kt`, `data/BackupDao.kt` | `BackupTest`, `PixelYearAppTest` |
@@ -50,6 +51,8 @@ Essayé dans un émulateur neuf (Android 15, Pixel 6) le 2026-12-30, version des
 Essayé dans l'émulateur Android 15 le 2026-12-31, version de la PR 11 installée par-dessus celle de la PR 10, avec une fausse montre écrite à part : explication, refus, accord partiel puis complet, vraie alarme de 5 h app fermée, nuit en retard, nuit corrigée, « Garder », page de vérification, accord retiré, « Tout arrêter ». Note du widget : base, widgets 2 × 2 et 4 × 2, fenêtre et app comparés après chaque geste, y compris app arrêtée.
 
 Essayé dans l'émulateur Android 15 le 2026-12-31, version de la PR 12 installée par-dessus celle de la PR 11 : période de 24 jours créée avec le calendrier, pixels collés en vues Semaines et Mois, en clair et en sombre, au changement de bloc, de mois et d'année, dans le widget de l'année ; jour noté à part ; texte seul ; suppression. Puis, base version 5 mise à jour en version 6 sans perte : vrais gestes en vues Semaines et Mois, en clair et en sombre (appui long, glissement, reprise de chaque extrémité, croisement, Retour, défilement rapide inchangé), deux périodes superposées avec une catégorie.
+
+Essayé dans l'émulateur Android 15 le 2026-12-31, base version 6 mise à jour en version 7 sans perte : période de janvier prolongée jusqu'en décembre de l'année d'avant, retour aux pixels depuis la saisie, étoile, périodes sous le jour touché, bout déplacé en vue Mois et en sombre, liste, tri des mémorables.
 
 ## Choix à connaître
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
@@ -96,7 +99,11 @@ Essayé dans l'émulateur Android 15 le 2026-12-31, version de la PR 12 install�
 - Catégorie d'un jour : la sienne (journée ou moments), sinon la moyenne des périodes qui la notent, sinon rien. Une note globale ne remplit jamais une catégorie. L'estimation compte une catégorie venue d'une période comme une catégorie de la journée.
 - Moyenne simple, toutes les périodes à égalité. Ce qui vient d'une période est annoncé comme tel et n'est jamais proposé à l'enregistrement.
 - Les périodes se superposent librement. Deux jours voisins sont collés s'ils prennent leur valeur d'une période commune ; chacun garde sa couleur. Une période avec seulement un texte ne change aucun pixel.
-- La sélection au doigt reste dans l'année affichée. Pour une période à cheval, on change les dates dans l'écran suivant. Au lecteur d'écran, l'action « Noter plusieurs jours » remplace le geste.
+- Les jours d'une période se changent seulement sur les pixels. « Changer les jours » n'écrit rien avant « Enregistrer » et garde note, catégories, texte et étoile. Depuis la saisie, on revient aux pixels sans perdre ce qui est en cours.
+- La sélection reste active quand on change d'année. Si un bout est ailleurs, un appui long y amène le plus proche, et une phrase l'explique. Un simple toucher n'abandonne alors pas la sélection.
+- Au lecteur d'écran, des actions commencent la sélection, puis avancent ou reculent chaque bout d'un jour ou d'une semaine.
+- Une période n'est mémorable que par son étoile, jamais par sa note. Elle apparaît une fois dans Mémorables, à la place de son dernier jour, et porte un seul repère dans les pixels, sur son premier jour montré.
+- Mémorables va du plus récent au plus ancien par défaut. Pour les tris par note, ce qui n'a pas de note va à la fin, et à note égale le plus récent passe d'abord. Le tri choisi est retenu, mais pas exporté. Le widget reste du plus récent au plus ancien.
 - Chaque jour couvert compte dans la moyenne. La plus haute et la plus basse journée sont cherchées parmi les jours notés un par un, sauf s'il n'y en a aucun. Une période ne rend pas ses jours mémorables ; l'étoile, si.
 - « Sommeil au réveil » est désactivé au départ. Désactivé, Santé Connect n'est jamais appelé.
 - La nuit est la période de sommeil la plus longue qui finit ce jour-là, d'au moins 3 heures et finie depuis 15 minutes. Une seule source : deux applications qui décrivent la même nuit ne s'ajoutent pas.

@@ -52,4 +52,54 @@ class MemorableDaysTest {
         assertEquals(null, records["2026-06-21"])
         assertEquals(null, records["2025-06-01"])
     }
+
+    private fun period(id: Long, start: String, end: String, score: Int?, star: Boolean = true) =
+        PeriodRecord(PeriodEntity(id, LocalDate.parse(start), LocalDate.parse(end), score, "Voyage", star))
+
+    private val periods = listOf(
+        period(1, "2026-05-01", "2026-06-21", 20),
+        period(2, "2026-06-10", "2026-06-21", 93),
+        period(3, "2025-12-20", "2026-01-04", null),
+        period(4, "2026-08-01", "2026-08-20", 99, star = false),
+    )
+    private val mixed = memorables(days, periods, MemorableThresholds())
+
+    private fun names(sort: MemorableSort, filter: MemorableFilter = MemorableFilter.ALL) = mixed.filter(filter::accepts).sorted(sort).map {
+        when (it) {
+            is MemorableDay -> it.date.toString()
+            is MemorablePeriod -> "p${it.record.period.id}"
+        }
+    }
+
+    @Test
+    fun `jours et periodes melanges, une periode a son dernier jour, une seule fois`() {
+        val newest = listOf("2026-09-01", "2026-07-18", "2026-06-21", "p2", "p1", "2026-03-03", "2026-02-14", "p3", "2025-06-01")
+        assertEquals(newest, names(MemorableSort.NEWEST))
+        assertEquals("ordre par défaut", newest, mixed.map { if (it is MemorablePeriod) "p${it.record.period.id}" else "${it.date}" })
+        assertEquals(
+            listOf("2025-06-01", "p3", "2026-02-14", "2026-03-03", "2026-06-21", "p2", "p1", "2026-07-18", "2026-09-01"),
+            names(MemorableSort.OLDEST),
+        )
+    }
+
+    @Test
+    fun `tri par note - sans note a la fin, a egalite le plus recent d'abord`() {
+        assertEquals(
+            listOf("2026-07-18", "2025-06-01", "2026-06-21", "p2", "2026-02-14", "p1", "2026-03-03", "2026-09-01", "p3"),
+            names(MemorableSort.BEST),
+        )
+        assertEquals(
+            listOf("2026-03-03", "p1", "2026-02-14", "2026-06-21", "p2", "2025-06-01", "2026-07-18", "2026-09-01", "p3"),
+            names(MemorableSort.WORST),
+        )
+    }
+
+    @Test
+    fun `une periode n'est memorable que par son etoile, jamais par sa note`() {
+        assertEquals(listOf("2026-07-18", "2026-06-21", "2025-06-01"), names(MemorableSort.NEWEST, MemorableFilter.HIGH))
+        assertEquals(
+            listOf("2026-09-01", "2026-07-18", "p2", "p1", "2026-02-14", "p3"),
+            names(MemorableSort.NEWEST, MemorableFilter.MANUAL),
+        )
+    }
 }

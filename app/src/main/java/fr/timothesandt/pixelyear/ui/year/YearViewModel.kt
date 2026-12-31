@@ -12,22 +12,36 @@ import fr.timothesandt.pixelyear.data.AppSettings
 import fr.timothesandt.pixelyear.data.CriterionDao
 import fr.timothesandt.pixelyear.data.JournalDao
 import fr.timothesandt.pixelyear.data.PeriodDao
+import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.YearSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 class YearViewModel(
     year: Int,
     journal: JournalDao,
     criteria: CriterionDao,
-    periods: PeriodDao,
+    private val periods: PeriodDao,
     settings: Flow<AppSettings>,
     today: () -> LocalDate,
+    private val onPeriodChanged: (PeriodEntity) -> Unit,
 ) : ViewModel() {
+    fun setPeriodDays(id: Long, start: LocalDate, end: LocalDate) = edit(id) { periods.setDays(id, start, end) }
+
+    fun setPeriodMemorable(id: Long, memorable: Boolean) = edit(id) { periods.setManuallyMemorable(id, memorable) }
+
+    private fun edit(id: Long, change: suspend () -> Unit) {
+        viewModelScope.launch {
+            change()
+            periods.find(id)?.let(onPeriodChanged)
+        }
+    }
+
     /** Nul tant que la base n'a pas répondu. */
     val source: StateFlow<YearSource?> = combine(
         journal.observeRecords(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)),
@@ -55,6 +69,7 @@ fun yearViewModel(year: Int): YearViewModel {
                     periods = app.database.periodDao(),
                     settings = app.settings.settings,
                     today = { app.now().toLocalDate() },
+                    onPeriodChanged = app::onPeriodChanged,
                 )
             }
         },

@@ -23,10 +23,10 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
  * et plusieurs critères. Version 3 : l'heure de rappel d'un critère.
  * Version 4 : notes automatiques, et critères effacés par la personne.
  * Version 5 : périodes de plusieurs jours. Version 6 : leurs notes de critères, et superpositions permises.
- * Toutes se lisent.
+ * Version 7 : leur étoile. Toutes se lisent.
  */
 object BackupFile {
-    const val VERSION = 6
+    const val VERSION = 7
     private const val FORMAT = "pixel-year"
 
     fun write(backup: Backup): String {
@@ -94,6 +94,7 @@ object BackupFile {
                     JSONObject()
                         .put("start", it.start.toString()).put("end", it.end.toString())
                         .putOpt("score", it.score).putOpt("text", it.text)
+                        .put("memorable", it.manuallyMemorable)
                         .put(
                             "criteria",
                             periodScores[it.id].orEmpty().toJson { score ->
@@ -205,6 +206,7 @@ object BackupFile {
                 end = LocalDate.parse(it.text("end")),
                 score = it.optional("score") { key -> int(key) },
                 text = it.optional("text") { key -> text(key) },
+                manuallyMemorable = it.optional("memorable") { key -> bool(key) } ?: false,
             )
             check(period.score != null || own.isNotEmpty() || !period.text.isNullOrBlank()) { "Période vide" }
             period

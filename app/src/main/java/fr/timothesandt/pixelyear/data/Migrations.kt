@@ -123,3 +123,10 @@ internal object Migration5To6 : Migration(5, 6) {
         db.execSQL("CREATE INDEX `index_period_scores_criterion_id` ON `period_scores` (`criterion_id`)")
     }
 }
+
+/** Version 7 : une période peut être marquée d'une étoile. */
+internal object Migration6To7 : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `periods` ADD COLUMN `manually_memorable` INTEGER NOT NULL DEFAULT 0")
+    }
+}

@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.data.PeriodEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -145,12 +146,26 @@ class TabsTest {
     fun `apres une periode enregistree`() {
         launch(Destination.Year)
         waitFor(SCREENS.getValue(YEAR))
-        val actions = compose.onNodeWithContentDescription("Année 2026 en pixels", substring = true)
-            .fetchSemanticsNode().config[SemanticsActions.CustomActions]
-        compose.runOnUiThread { actions.single { it.label == "Noter plusieurs jours" }.action() }
-        waitFor("Premier jour")
+        listOf("Noter plusieurs jours", "Commencer une semaine plus tôt").forEach { name ->
+            val actions = compose.onNodeWithContentDescription("Année 2026 en pixels", substring = true)
+                .fetchSemanticsNode().config[SemanticsActions.CustomActions]
+            compose.runOnUiThread { actions.single { it.label == name }.action() }
+            compose.waitForIdle()
+        }
+        compose.onNode(hasText("Noter ces jours") and hasClickAction()).performClick()
+        waitFor("Changer les jours sur les pixels")
         back()
         waitFor(SCREENS.getValue(YEAR))
+        openEachTab()
+    }
+
+    @Test
+    fun `ouverte sur une periode, dans son annee`() {
+        val period = PeriodEntity(start = LocalDate.of(2025, 12, 1), end = LocalDate.of(2025, 12, 20), text = "Voyage")
+        val id = runBlocking { app.database.periodDao().save(period) }
+        launch(Destination.Period(id))
+        waitFor("Voyage")
+        waitFor("Samedi 20 décembre")
         openEachTab()
     }
 

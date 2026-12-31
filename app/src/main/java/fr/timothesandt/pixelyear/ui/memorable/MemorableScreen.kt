@@ -2,6 +2,7 @@ package fr.timothesandt.pixelyear.ui.memorable
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -12,13 +13,17 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,7 +33,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,16 +45,21 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.Memorable
 import fr.timothesandt.pixelyear.data.MemorableDay
 import fr.timothesandt.pixelyear.data.MemorableFilter
+import fr.timothesandt.pixelyear.data.MemorablePeriod
+import fr.timothesandt.pixelyear.data.MemorableSort
 import fr.timothesandt.pixelyear.data.daySummaries
-import fr.timothesandt.pixelyear.data.memorableDays
+import fr.timothesandt.pixelyear.data.memorables
+import fr.timothesandt.pixelyear.data.sorted
 import fr.timothesandt.pixelyear.domain.MemorableReason
 import fr.timothesandt.pixelyear.domain.YearRecord
 import fr.timothesandt.pixelyear.ui.components.Chip
 import fr.timothesandt.pixelyear.ui.components.ScoreTile
 import fr.timothesandt.pixelyear.ui.components.moodWord
 import fr.timothesandt.pixelyear.ui.dayAndMonth
+import fr.timothesandt.pixelyear.ui.rangeLabel
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -57,25 +69,32 @@ import java.time.LocalDate
 
 class MemorableViewModel(app: PixelYearApplication) : ViewModel() {
     /** Nul tant que la base n'a pas répondu. */
-    val days: StateFlow<List<MemorableDay>?> =
+    val memorables: StateFlow<List<Memorable>?> =
         combine(
             app.database.journalDao().observeAllRecords(),
             app.database.periodDao().observeAll(),
             app.settings.settings,
         ) { days, periods, settings ->
-            memorableDays(daySummaries(days, periods, to = app.now().toLocalDate()), settings.thresholds)
+            val today = app.now().toLocalDate()
+            memorables(daySummaries(days, periods, to = today), periods.filter { it.period.start <= today }, settings.thresholds)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 }
 
-/** L'onglet Mémorables. [onOpen] reçoit le jour et s'il est déjà noté. */
+/** L'onglet Mémorables. [onOpen] reçoit le jour et s'il est déjà noté, [onOpenPeriod] l'identifiant d'une période. */
 @Composable
-fun MemorableScreen(today: LocalDate, onOpen: (date: LocalDate, rated: Boolean) -> Unit, onSettings: () -> Unit) {
+fun MemorableScreen(
+    today: LocalDate,
+    onOpen: (date: LocalDate, rated: Boolean) -> Unit,
+    onOpenPeriod: (Long) -> Unit,
+    onSettings: () -> Unit,
+) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val model: MemorableViewModel = viewModel(factory = viewModelFactory { initializer { MemorableViewModel(app) } })
-    val loaded by model.days.collectAsStateWithLifecycle()
+    val loaded by model.memorables.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(MemorableFilter.ALL) }
+    val sort by app.settings.memorableSort.collectAsStateWithLifecycle()
     val all = loaded ?: return
-    val shown = all.filter(filter::accepts)
+    val shown = remember(all, filter, sort) { all.filter(filter::accepts).sorted(sort) }
 
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding()) {
         item {
@@ -106,6 +125,7 @@ fun MemorableScreen(today: LocalDate, onOpen: (date: LocalDate, rated: Boolean) 
                 MemorableFilter.entries.forEach { Chip(stringResource(it.label), it == filter) { filter = it } }
             }
         }
+        if (all.isNotEmpty()) item { SortChoice(sort, app.settings::saveMemorableSort) }
         if (shown.isEmpty()) {
             item {
                 Text(
@@ -116,11 +136,48 @@ fun MemorableScreen(today: LocalDate, onOpen: (date: LocalDate, rated: Boolean) 
                 )
             }
         }
-        items(shown, key = { it.day.date.toString() }) { memorable ->
-            MemorableRow(memorable, today) { onOpen(memorable.day.date, memorable.day.score != null) }
+        items(shown, key = ::keyOf) { memorable ->
+            when (memorable) {
+                is MemorableDay -> MemorableRow(memorable, today) { onOpen(memorable.date, memorable.score != null) }
+                is MemorablePeriod -> MemorableRow(memorable, today) { onOpenPeriod(memorable.record.period.id) }
+            }
         }
     }
 }
+
+private fun keyOf(memorable: Memorable): String = when (memorable) {
+    is MemorableDay -> "${memorable.date}"
+    is MemorablePeriod -> "period-${memorable.record.period.id}"
+}
+
+/** « Trier : Plus récents », avec les autres ordres dans un petit menu. */
+@Composable
+private fun SortChoice(sort: MemorableSort, onSort: (MemorableSort) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Box(Modifier.padding(start = 8.dp)) {
+        TextButton(onClick = { open = true }) { Text(stringResource(R.string.memorable_sort, stringResource(sort.label))) }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            MemorableSort.entries.forEach {
+                DropdownMenuItem(
+                    text = { Text(stringResource(it.label), fontWeight = if (it == sort) FontWeight.Bold else FontWeight.Normal) },
+                    onClick = {
+                        onSort(it)
+                        open = false
+                    },
+                    modifier = Modifier.semantics { selected = it == sort },
+                )
+            }
+        }
+    }
+}
+
+private val MemorableSort.label: Int
+    get() = when (this) {
+        MemorableSort.NEWEST -> R.string.memorable_newest
+        MemorableSort.OLDEST -> R.string.memorable_oldest
+        MemorableSort.BEST -> R.string.memorable_best
+        MemorableSort.WORST -> R.string.memorable_worst
+    }
 
 private val MemorableFilter.label: Int
     get() = when (this) {
@@ -131,24 +188,27 @@ private val MemorableFilter.label: Int
     }
 
 @Composable
-private fun MemorableRow(memorable: MemorableDay, today: LocalDate, onOpen: () -> Unit) {
-    val day = memorable.day
+private fun MemorableRow(memorable: Memorable, today: LocalDate, onOpen: () -> Unit) {
+    val (heading, text) = when (memorable) {
+        is MemorableDay -> {
+            val day = memorable.day.date
+            val date = if (day.year == today.year) day.dayAndMonth() else "${day.dayAndMonth()} ${day.year}"
+            "$date · ${why(memorable)}" to (memorable.day.reason ?: memorable.score?.let { moodWord(it) } ?: stringResource(R.string.day_not_rated))
+        }
+        is MemorablePeriod -> {
+            val period = memorable.record.period
+            val dates = rangeLabel(period.start, period.end, today.year)
+            "$dates · ${stringResource(R.string.period_of_day)}" to (period.text ?: memorable.score?.let { moodWord(it) }.orEmpty())
+        }
+    }
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 20.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        ScoreTile(day.score, 68.dp, 44.dp)
+        ScoreTile(memorable.score, 68.dp, 44.dp)
         Column(Modifier.weight(1f)) {
-            val date = if (day.date.year == today.year) day.date.dayAndMonth() else "${day.date.dayAndMonth()} ${day.date.year}"
-            Text(
-                "$date · ${why(memorable)}",
-                color = PixelYearTheme.colors.mutedText,
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text(
-                day.reason ?: day.score?.let { moodWord(it) } ?: stringResource(R.string.day_not_rated),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            Text(heading, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall)
+            Text(text, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

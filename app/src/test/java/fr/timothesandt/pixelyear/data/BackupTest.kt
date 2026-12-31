@@ -44,7 +44,7 @@ class BackupTest {
         journalDao().setManuallyMemorable(LocalDate.of(2028, 2, 29), true)
         // Dans l'ordre des dates : l'import les renumérote ainsi.
         periodDao().save(PeriodEntity(start = first.minusDays(400), end = first, text = "Études"))
-        periodDao().save(PeriodEntity(start = first.minusDays(9), end = first.minusDays(3), score = 70, text = "Vacances"), mapOf(work to 20, health to 90))
+        periodDao().save(PeriodEntity(start = first.minusDays(9), end = first.minusDays(3), score = 70, text = "Vacances", manuallyMemorable = true), mapOf(work to 20, health to 90))
         periodDao().save(PeriodEntity(start = first.minusDays(5), end = first.minusDays(1)), mapOf(work to 45))
         criterionDao().archive(health)
         criterionDao().add("Loisirs")
@@ -139,6 +139,7 @@ class BackupTest {
             "effacement inconnu" to valid.replace("\"memorable\":false", "\"memorable\":false,\"erased\":[{\"criterion\":9}]"),
             "période d'un jour" to withPeriods("""{"start":"2026-01-01","end":"2026-01-01","score":50}"""),
             "période vide" to withPeriods("""{"start":"2026-01-01","end":"2026-01-02"}"""),
+            "période, étoile illisible" to withPeriods("""{"start":"2026-01-01","end":"2026-01-02","score":5,"memorable":1}"""),
             "période, critère inconnu" to
                 withPeriods("""{"start":"2026-01-01","end":"2026-01-02","criteria":[{"criterion":9,"score":5}]}"""),
             "période, critère en double" to
@@ -189,7 +190,7 @@ class BackupTest {
     @Test
     fun `une version plus recente est reconnue comme telle`() {
         assertThrows(BackupException.TooRecent::class.java) {
-            BackupFile.read(valid.replace("\"version\":3", "\"version\":7"))
+            BackupFile.read(valid.replace("\"version\":3", "\"version\":8"))
         }
     }
 

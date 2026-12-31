@@ -1,11 +1,11 @@
 package fr.timothesandt.pixelyear.ui.year
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -46,9 +46,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -68,6 +70,7 @@ import fr.timothesandt.pixelyear.domain.YearCalendar
 import fr.timothesandt.pixelyear.ui.components.Chip
 import fr.timothesandt.pixelyear.ui.components.ScoreTile
 import fr.timothesandt.pixelyear.ui.components.moodWord
+import fr.timothesandt.pixelyear.ui.day.MemorableButton
 import fr.timothesandt.pixelyear.ui.fullLabel
 import fr.timothesandt.pixelyear.ui.period.PeriodCard
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
@@ -77,9 +80,14 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
+/** Jours d'une période en cours de saisie, à changer sur les pixels. [onDone] reçoit nul si rien ne doit changer. */
+class DaysToChange(val current: DaySelection, val onDone: (DaySelection?) -> Unit)
+
 /**
  * L'onglet Année. [onOpen] reçoit le jour choisi et s'il est déjà noté.
  * [onOpenPeriod] ouvre une période existante, [onNewPeriod] en propose une sur les jours choisis.
+ * [show] : période à montrer dans son année ; [onShown] confirme que c'est fait.
+ * [change] : l'écran ne sert alors qu'à changer les jours d'une période en cours de saisie.
  */
 @Composable
 fun YearScreen(
@@ -87,8 +95,12 @@ fun YearScreen(
     onOpen: (date: LocalDate, rated: Boolean) -> Unit,
     onOpenPeriod: (PeriodRecord) -> Unit,
     onNewPeriod: (start: LocalDate, end: LocalDate) -> Unit,
+    onListPeriods: () -> Unit,
+    show: Long? = null,
+    onShown: () -> Unit = {},
+    change: DaysToChange? = null,
 ) {
-    var year by rememberSaveable { mutableIntStateOf(today.year) }
+    var year by rememberSaveable { mutableIntStateOf(minOf(change?.current?.end ?: today, today).year) }
     var followedYear by rememberSaveable { mutableIntStateOf(today.year) }
     var mode by rememberSaveable { mutableStateOf(YearMode.WEEKS) }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
@@ -98,7 +110,14 @@ fun YearScreen(
         followedYear = today.year
     }
     var categoryId by rememberSaveable { mutableStateOf<Long?>(null) }
-    val loaded by yearViewModel(year).source.collectAsStateWithLifecycle()
+    // Avant le chargement : changer d'année ne doit rien en perdre.
+    val scroll = rememberScrollState()
+    var held by rememberSaveable { mutableStateOf(change?.current.toText()) }
+    // La période déjà enregistrée dont on change les jours.
+    var edited by rememberSaveable { mutableStateOf<Long?>(null) }
+    var shown by rememberSaveable { mutableStateOf<Long?>(null) }
+    val model = yearViewModel(year)
+    val loaded by model.source.collectAsStateWithLifecycle()
     val source = loaded ?: return
     // Une catégorie disparue, après un import par exemple, ramène à la note globale.
     val category = source.categories.find { it.id == categoryId }
@@ -107,20 +126,37 @@ fun YearScreen(
     val selected = chosen?.let(LocalDate::parse)?.takeIf { it.year == year }
         // Sans choix : aujourd'hui, ou la dernière journée notée d'une année passée.
         ?: if (year == today.year) today else data.days.keys.maxOrNull()
-    val scroll = rememberScrollState()
-    var held by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
-    // Une sélection ne vaut que pour l'année où elle a été faite.
-    val selection = held.map(LocalDate::parse).takeIf { it.size == 2 && it.all { day -> day.year == year } }
-        ?.let { (fixed, moving) -> DaySelection(fixed, moving) }
-    fun change(new: DaySelection?) {
-        held = new?.let { listOf(it.fixed.toString(), it.moving.toString()) }.orEmpty()
+    // Reste active quand on change d'année : une période peut être à cheval sur deux.
+    val selection = held.takeIf { it.isNotEmpty() }?.map(LocalDate::parse)?.let { (fixed, moving) -> DaySelection(fixed, moving) }
+    fun select(new: DaySelection?) {
+        held = new.toText()
+        if (new == null) edited = null else shown = null
     }
-    BackHandler(enabled = selection != null) { change(null) }
+    fun cancel() = if (change != null) change.onDone(null) else select(null)
+    BackHandler(enabled = change == null && (selection != null || shown != null)) {
+        if (selection != null) select(null) else shown = null
+    }
     val card = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(show) {
+        val period = source.allPeriods.find { it.period.id == show }?.period
+        if (period != null) {
+            select(null)
+            val day = minOf(period.end, today)
+            year = day.year
+            chosen = day.toString()
+            shown = period.id
+        }
+        if (show != null) onShown()
+    }
+    val selectedPeriods = source.periods.filter { selected != null && selected in it }
+        // Celle qu'on a demandé à voir d'abord, puis la plus récente.
+        .sortedWith(compareByDescending<PeriodRecord> { it.period.id == shown }.thenByDescending { it.period.end })
+    val highlight = selectedPeriods.find { it.period.id == shown }?.period?.let { DaySelection(it.start, it.end) }
+    val adjustments = if (selection == null) emptyList() else adjustments(selection, today, ::select)
 
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(scroll)) {
-        YearHeader(data, today, mode, { mode = it }, { year = it })
+        YearHeader(data, today, mode, { mode = it }, { year = it }, oldest = selection?.start?.year)
         CategoryChoice(source.categories, category?.id) { categoryId = it }
         PixelGrid(
             data = data,
@@ -134,45 +170,146 @@ fun YearScreen(
             },
             selectedDescription = selected?.let { dayDescription(data, it, category?.name) } ?: stringResource(R.string.year_pick),
             canScroll = { scroll.maxValue > 0 },
-            onSelect = { chosen = it.toString() },
+            onSelect = {
+                chosen = it.toString()
+                shown = null
+            },
             onOpen = { selected?.let { onOpen(it, data.hasNotes(it)) } },
             selection = selection,
-            onSelection = ::change,
+            keepSelection = change != null || edited != null,
+            highlight = highlight,
+            selectionActions = adjustments,
+            onSelection = ::select,
             onSelectionEnd = { scope.launch { card.bringIntoView() } },
-            onRateSeveral = { (selected ?: lastDay).let { onNewPeriod(it, it) } },
+            onRateSeveral = {
+                (selected ?: lastDay).let { select(DaySelection(it, it)) }
+                scope.launch { card.bringIntoView() }
+            },
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
         )
         Text(
-            stringResource(if (selection == null) R.string.year_select_hint else R.string.year_select_adjust),
+            when {
+                selection == null -> stringResource(R.string.year_select_hint)
+                selection.leaves(year) -> stringResource(R.string.year_select_far, "$year")
+                else -> stringResource(R.string.year_select_adjust)
+            },
             Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             color = PixelYearTheme.colors.mutedText,
             style = MaterialTheme.typography.bodySmall,
         )
-        Box(Modifier.bringIntoViewRequester(card)) {
+        Column(Modifier.bringIntoViewRequester(card)) {
             if (selection == null) {
-                val texts = source.periods.filter { selected != null && selected in it }.mapNotNull { it.period.text }
-                SelectedDay(data, category?.name, selected, today, texts.joinToString(" · ").ifEmpty { null }) {
-                    onOpen(it, data.hasNotes(it))
+                SelectedDay(data, category?.name, selected, today) { onOpen(it, data.hasNotes(it)) }
+                selectedPeriods.forEach { record ->
+                    val id = record.period.id
+                    DayPeriod(
+                        record = record,
+                        categories = source.allCategories,
+                        today = today,
+                        onMemorable = { model.setPeriodMemorable(id, it) },
+                        onOpen = { onOpenPeriod(record) },
+                        onChangeDays = {
+                            select(DaySelection(record.period.start, record.period.end))
+                            edited = id
+                        },
+                    )
                 }
             } else {
                 SelectedPeriod(
                     selection = selection,
-                    onRate = {
-                        change(null)
-                        onNewPeriod(selection.start, selection.end)
+                    year = year,
+                    action = when {
+                        change != null -> R.string.year_keep_days
+                        edited != null -> R.string.save
+                        else -> R.string.year_rate_these_days
                     },
-                    onCancel = { change(null) },
+                    adjustments = adjustments,
+                    onDone = {
+                        val id = edited
+                        when {
+                            change != null -> change.onDone(selection)
+                            id != null -> {
+                                model.setPeriodDays(id, selection.start, selection.end)
+                                // Montre la période là où elle est maintenant.
+                                listOf(selection.end, selection.start).find { it.year == year }?.let { chosen = it.toString() }
+                                select(null)
+                            }
+                            else -> {
+                                select(null)
+                                onNewPeriod(selection.start, selection.end)
+                            }
+                        }
+                    },
+                    onCancel = ::cancel,
                 )
             }
         }
         Legend()
-        PeriodList(source.periods, source.allCategories, today) { onOpenPeriod(it) }
+        if (selection == null && source.allPeriods.isNotEmpty()) {
+            TextButton(onClick = onListPeriods, Modifier.padding(start = 8.dp, bottom = 12.dp)) {
+                Text(stringResource(R.string.period_see_all))
+            }
+        }
+    }
+}
+
+private fun DaySelection?.toText(): List<String> = this?.let { listOf(it.fixed.toString(), it.moving.toString()) }.orEmpty()
+
+/** Avancer ou reculer chaque bout, pour qui ne peut pas glisser le doigt. Seulement ce qui est possible. */
+@Composable
+private fun adjustments(
+    selection: DaySelection,
+    today: LocalDate,
+    onChange: (DaySelection) -> Unit,
+): List<CustomAccessibilityAction> = listOf(
+    Triple(R.string.year_end_day_after, 0L, 1L),
+    Triple(R.string.year_end_day_before, 0L, -1L),
+    Triple(R.string.year_end_week_after, 0L, 7L),
+    Triple(R.string.year_end_week_before, 0L, -7L),
+    Triple(R.string.year_start_day_before, -1L, 0L),
+    Triple(R.string.year_start_day_after, 1L, 0L),
+    Triple(R.string.year_start_week_before, -7L, 0L),
+    Triple(R.string.year_start_week_after, 7L, 0L),
+).mapNotNull { (label, startBy, endBy) ->
+    val name = stringResource(label)
+    selection.shift(startBy, endBy, today)?.let { CustomAccessibilityAction(name) { onChange(it); true } }
+}
+
+/** Une période du jour choisi, et ce qu'on peut en changer. */
+@Composable
+private fun DayPeriod(
+    record: PeriodRecord,
+    categories: List<CriterionEntity>,
+    today: LocalDate,
+    onMemorable: (Boolean) -> Unit,
+    onOpen: () -> Unit,
+    onChangeDays: () -> Unit,
+) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
+        PeriodCard(
+            record,
+            categories,
+            today.year,
+            trailing = { MemorableButton(record.period.manuallyMemorable, R.string.period_memorable, onMemorable) },
+            onOpen = onOpen,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onOpen) { Text(stringResource(R.string.period_change)) }
+            TextButton(onClick = onChangeDays) { Text(stringResource(R.string.period_change_days)) }
+        }
     }
 }
 
 /** Les jours choisis au doigt, et ce qu'on peut en faire. */
 @Composable
-private fun SelectedPeriod(selection: DaySelection, onRate: () -> Unit, onCancel: () -> Unit) {
+private fun SelectedPeriod(
+    selection: DaySelection,
+    year: Int,
+    @StringRes action: Int,
+    adjustments: List<CustomAccessibilityAction>,
+    onDone: () -> Unit,
+    onCancel: () -> Unit,
+) {
     val colors = PixelYearTheme.colors
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -183,33 +320,21 @@ private fun SelectedPeriod(selection: DaySelection, onRate: () -> Unit, onCancel
     ) {
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)) {
             Text(
-                selectionLabel(selection, selection.start.year),
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                selectionLabel(selection, year),
+                Modifier.semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    customActions = adjustments
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onRate, enabled = selection.isPeriod, shape = ButtonShape) {
-                    Text(stringResource(R.string.year_rate_these_days))
+                Button(onClick = onDone, enabled = selection.isPeriod, shape = ButtonShape) {
+                    Text(stringResource(action))
                 }
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
             }
         }
-    }
-}
-
-/** Les périodes de l'année : celles qui n'ont qu'un texte ne se voient pas dans les pixels. */
-@Composable
-private fun PeriodList(periods: List<PeriodRecord>, categories: List<CriterionEntity>, today: LocalDate, onOpen: (PeriodRecord) -> Unit) {
-    if (periods.isEmpty()) return
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 20.dp)) {
-        Text(
-            stringResource(R.string.period_list),
-            Modifier.padding(top = 8.dp).semantics { heading() },
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-        )
-        periods.asReversed().forEach { PeriodCard(it, categories, today.year) { onOpen(it) } }
     }
 }
 
@@ -220,6 +345,8 @@ private fun YearHeader(
     mode: YearMode,
     onMode: (YearMode) -> Unit,
     onYear: (Int) -> Unit,
+    /** Année où commence la sélection en cours : on peut remonter avant elle. */
+    oldest: Int?,
 ) {
     val size = with(LocalDensity.current) { 62.dp.toSp() }
     Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp)) {
@@ -244,8 +371,8 @@ private fun YearHeader(
                 style = MaterialTheme.typography.bodyMedium,
             )
             // On peut remonter d'un an avant la première journée, pour rattraper des jours passés.
-            val oldest = (data.firstYear ?: today.year).coerceAtMost(today.year) - 1
-            IconButton(onClick = { onYear(data.year - 1) }, enabled = data.year > oldest) {
+            val first = minOf(data.firstYear ?: today.year, oldest ?: today.year, today.year) - 1
+            IconButton(onClick = { onYear(data.year - 1) }, enabled = data.year > first) {
                 Icon(painterResource(R.drawable.ic_back), stringResource(R.string.year_previous))
             }
             IconButton(onClick = { onYear(data.year + 1) }, enabled = data.year < today.year) {
@@ -309,7 +436,11 @@ private fun dayDescription(data: YearData, date: LocalDate, category: String?): 
         else -> ", " + stringResource(R.string.year_from_moments)
     }
     val subject = category?.let { "$it, " }.orEmpty()
-    val memorable = if (data.memorable(date).isEmpty()) "" else ", " + stringResource(R.string.day_memorable)
+    val memorable = when {
+        data.memorable(date).isNotEmpty() -> ", " + stringResource(R.string.day_memorable)
+        data.isMarked(date) -> ", " + stringResource(R.string.period_memorable)
+        else -> ""
+    }
     return "${date.fullLabel()}, $subject$state$estimated$memorable"
 }
 
@@ -319,7 +450,6 @@ private fun SelectedDay(
     category: String?,
     selected: LocalDate?,
     today: LocalDate,
-    periodText: String?,
     onOpen: (LocalDate) -> Unit,
 ) {
     val colors = PixelYearTheme.colors
@@ -354,7 +484,7 @@ private fun SelectedDay(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    selectedText(data, category, selected, periodText),
+                    selectedText(data, category, selected),
                     color = colors.mutedText,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2,
@@ -366,9 +496,9 @@ private fun SelectedDay(
 }
 
 @Composable
-private fun selectedText(data: YearData, category: String?, date: LocalDate, periodText: String?): String {
+private fun selectedText(data: YearData, category: String?, date: LocalDate): String {
     val score = data.scoreOf(date)
-    val reason = data.days[date]?.reason ?: periodText
+    val reason = data.days[date]?.reason
     val fromPeriod = data.periodsOf(date).isNotEmpty()
     if (category != null) {
         val state = when {

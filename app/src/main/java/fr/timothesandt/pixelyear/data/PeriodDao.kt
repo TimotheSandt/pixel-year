@@ -6,6 +6,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
 
 /** Les périodes peuvent se superposer librement. */
 @Dao
@@ -35,6 +36,16 @@ interface PeriodDao {
         insertScores(scores.map { (criterionId, score) -> PeriodScoreEntity(id, criterionId, score) })
         return id
     }
+
+    /** Change seulement ses jours : notes, texte et étoile restent. */
+    @Query("UPDATE periods SET start = :start, last_day = :end WHERE id = :id")
+    suspend fun setDays(id: Long, start: LocalDate, end: LocalDate)
+
+    @Query("UPDATE periods SET manually_memorable = :memorable WHERE id = :id")
+    suspend fun setManuallyMemorable(id: Long, memorable: Boolean)
+
+    @Query("SELECT * FROM periods WHERE id = :id")
+    suspend fun find(id: Long): PeriodEntity?
 
     @Query("DELETE FROM periods WHERE id = :id")
     suspend fun delete(id: Long)

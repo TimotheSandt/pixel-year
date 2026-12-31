@@ -1,6 +1,8 @@
 package fr.timothesandt.pixelyear.domain
 
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 
 /**
  * Des jours d'affilée en train d'être choisis au doigt. [moving] suit le doigt, [fixed] ne bouge pas :
@@ -18,6 +20,23 @@ data class DaySelection(val fixed: LocalDate, val moving: LocalDate) {
 
     /** Amène l'extrémité tenue sur [day], sans dépasser [last]. */
     fun moveTo(day: LocalDate, last: LocalDate): DaySelection = copy(moving = minOf(day, last))
+
+    /** Reprend l'extrémité la plus proche de [day], par exemple quand elle est dans une autre année. */
+    fun holdingNearest(day: LocalDate): DaySelection {
+        val toStart = abs(ChronoUnit.DAYS.between(start, day))
+        val toEnd = abs(ChronoUnit.DAYS.between(end, day))
+        return if (toStart < toEnd) holdingStart() else holdingEnd()
+    }
+
+    /** Déplace chaque extrémité sans qu'elles se croisent ni dépassent [last] ; nul si c'est impossible. */
+    fun shift(startBy: Long, endBy: Long, last: LocalDate): DaySelection? {
+        val newStart = start.plusDays(startBy)
+        val newEnd = end.plusDays(endBy)
+        return DaySelection(newStart, newEnd).takeIf { newStart <= newEnd && newEnd <= last }
+    }
+
+    /** Une extrémité est-elle hors de [year] ? */
+    fun leaves(year: Int): Boolean = start.year != year || end.year != year
 
     /** Reprend le premier jour ; le dernier ne bouge plus. */
     fun holdingStart() = DaySelection(fixed = end, moving = start)

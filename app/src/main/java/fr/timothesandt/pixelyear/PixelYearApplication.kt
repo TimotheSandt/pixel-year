@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear
 
 import android.app.Application
+import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.PixelYearDatabase
 import fr.timothesandt.pixelyear.data.QuickNoteStore
 import fr.timothesandt.pixelyear.data.SettingsStore
@@ -41,6 +42,14 @@ class PixelYearApplication : Application() {
      * applications, qui ne doivent pas pouvoir y glisser une note par le lien.
      */
     var handedDraft: HandedDraft? = null
+
+    /** À appeler après toute écriture d'une période. */
+    fun onPeriodChanged(period: PeriodEntity) {
+        // La veille est maintenant notée : sa relance n'a plus lieu d'être.
+        val yesterday = now().toLocalDate().minusDays(1)
+        if (period.score != null && yesterday in period.start..period.end) reminders.dismiss(yesterday)
+        widgets.refresh()
+    }
 
     /** Heure locale du téléphone. Remplacée dans les tests. */
     @Volatile
