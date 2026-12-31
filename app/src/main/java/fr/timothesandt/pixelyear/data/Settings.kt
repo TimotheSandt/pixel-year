@@ -14,12 +14,62 @@ data class AppSettings(
     val thresholds: MemorableThresholds = MemorableThresholds(),
 )
 
+/** Lecture du sommeil dans Santé Connect. Hors de l'export : l'accord ne vaut que pour ce téléphone. */
+data class SleepSettings(
+    val enabled: Boolean = false,
+    val categoryId: Long? = null,
+    /** Plage du matin où l'app cherche la nuit. [from] précède toujours [to]. */
+    val from: LocalTime = LocalTime.of(5, 0),
+    val to: LocalTime = LocalTime.of(12, 0),
+) {
+    /** Change le début ; pousse la fin s'il le faut. */
+    fun startingAt(time: LocalTime): SleepSettings {
+        val start = minOf(time, LAST_START)
+        return copy(from = start, to = maxOf(to, start.plusHours(1)))
+    }
+
+    /** Change la fin ; avance le début s'il le faut. */
+    fun endingAt(time: LocalTime): SleepSettings {
+        val end = maxOf(time, FIRST_END)
+        return copy(to = end, from = minOf(from, end.minusHours(1)))
+    }
+
+    private companion object {
+        val LAST_START: LocalTime = LocalTime.of(22, 0)
+        val FIRST_END: LocalTime = LocalTime.of(1, 0)
+    }
+}
+
 /** Réglages enregistrés sur le téléphone. */
 class SettingsStore(context: Context) {
     private val preferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(read())
 
     val settings: StateFlow<AppSettings> = state.asStateFlow()
+
+    private val sleepState = MutableStateFlow(readSleep())
+
+    val sleep: StateFlow<SleepSettings> = sleepState.asStateFlow()
+
+    fun saveSleep(sleep: SleepSettings) {
+        preferences.edit {
+            putBoolean(SLEEP, sleep.enabled)
+            putLong(SLEEP_CATEGORY, sleep.categoryId ?: 0)
+            putString(SLEEP_FROM, sleep.from.toString())
+            putString(SLEEP_TO, sleep.to.toString())
+        }
+        sleepState.value = sleep
+    }
+
+    private fun readSleep(): SleepSettings {
+        val default = SleepSettings()
+        return SleepSettings(
+            enabled = preferences.getBoolean(SLEEP, default.enabled),
+            categoryId = preferences.getLong(SLEEP_CATEGORY, 0).takeIf { it != 0L },
+            from = preferences.getString(SLEEP_FROM, null)?.let(LocalTime::parse) ?: default.from,
+            to = preferences.getString(SLEEP_TO, null)?.let(LocalTime::parse) ?: default.to,
+        )
+    }
 
     fun save(settings: AppSettings) {
         preferences.edit {
@@ -50,5 +100,9 @@ class SettingsStore(context: Context) {
         const val FOLLOW_UP = "reminder_follow_up"
         const val HIGH = "memorable_high"
         const val LOW = "memorable_low"
+        const val SLEEP = "sleep_enabled"
+        const val SLEEP_CATEGORY = "sleep_category"
+        const val SLEEP_FROM = "sleep_from"
+        const val SLEEP_TO = "sleep_to"
     }
 }

@@ -58,6 +58,8 @@ import fr.timothesandt.pixelyear.ui.day.dayViewModel
 import fr.timothesandt.pixelyear.ui.day.momentViewModel
 import fr.timothesandt.pixelyear.ui.memorable.MemorableScreen
 import fr.timothesandt.pixelyear.ui.settings.SettingsScreen
+import fr.timothesandt.pixelyear.ui.sleep.SleepDataScreen
+import fr.timothesandt.pixelyear.ui.sleep.SleepScreen
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import fr.timothesandt.pixelyear.ui.year.YearScreen
 import java.time.LocalDate
@@ -79,6 +81,8 @@ private fun detailRoute(date: LocalDate) = "detail/$date"
 private fun momentRoute(date: LocalDate, id: Long) = "moment/$date/$id"
 private fun closingRoute(date: LocalDate) = "closing/$date"
 private const val SETTINGS = "settings"
+private const val SLEEP = "sleep"
+private const val SLEEP_DATA = "sleep/data"
 
 /** [destination] vient d'une notification ou d'un widget ; [onOpened] confirme qu'elle a été suivie. */
 @Composable
@@ -128,7 +132,13 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             composable(Tab.MEMORABLE.route) {
                 MemorableScreen(today, ::open, onSettings = { navController.navigate(SETTINGS) })
             }
-            composable(SETTINGS) { entry -> SettingsScreen { navController.closeScreen(entry) } }
+            composable(SETTINGS) { entry ->
+                SettingsScreen(onOpenSleep = { navController.navigate(SLEEP) }) { navController.closeScreen(entry) }
+            }
+            composable(SLEEP) { entry ->
+                SleepScreen(onOpenData = { navController.navigate(SLEEP_DATA) }) { navController.closeScreen(entry) }
+            }
+            composable(SLEEP_DATA) { entry -> SleepDataScreen { navController.closeScreen(entry) } }
             composable("detail/{$DATE}") { entry ->
                 DayDetailScreen(
                     model = dayViewModel(entry.date()),

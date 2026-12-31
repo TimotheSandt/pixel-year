@@ -23,13 +23,29 @@ data class EntryDraft(
 data class HandedDraft(val date: LocalDate, val draft: EntryDraft)
 
 /** Une catégorie à l'écran. [score] nul : pas notée. */
-data class CategoryRow(val id: Long, val name: String, val score: Int?)
+data class CategoryRow(
+    val id: Long,
+    val name: String,
+    val score: Int?,
+    /** La note vient de la nuit et n'a pas encore été touchée. */
+    val automatic: Boolean = false,
+)
 
 /** Les catégories actives, et celles archivées depuis mais déjà notées ici, avec le brouillon par-dessus. */
-internal fun categoryRows(all: List<CriterionEntity>, saved: Map<Long, Int>, draft: EntryDraft): List<CategoryRow> =
+internal fun categoryRows(
+    all: List<CriterionEntity>,
+    saved: Map<Long, Int>,
+    draft: EntryDraft,
+    automatic: Set<Long> = emptySet(),
+): List<CategoryRow> =
     all.filter { !it.archived || it.id in saved }.map { category ->
         val edit = draft.categories[category.id]
-        CategoryRow(category.id, category.name, if (edit != null) edit.score else saved[category.id])
+        CategoryRow(
+            id = category.id,
+            name = category.name,
+            score = if (edit != null) edit.score else saved[category.id],
+            automatic = edit == null && category.id in automatic,
+        )
     }
 
 /** Garde le brouillon si Android ferme l'app en arrière-plan. */

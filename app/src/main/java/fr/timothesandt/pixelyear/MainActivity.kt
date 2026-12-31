@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
+import fr.timothesandt.pixelyear.sleep.SleepWatch
 import fr.timothesandt.pixelyear.ui.Destination
 import fr.timothesandt.pixelyear.ui.PixelYearApp
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
@@ -29,6 +30,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             PixelYearTheme { PixelYearApp(destination, onOpened = { destination = null }) }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (application as PixelYearApplication).sleep.check(SleepWatch.Reading.APP_OPEN)
     }
 
     override fun onNewIntent(intent: Intent) {

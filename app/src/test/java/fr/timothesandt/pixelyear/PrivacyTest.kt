@@ -15,12 +15,17 @@ class PrivacyTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test
-    fun `l'app ne demande que ce qu'il faut au rappel, jamais Internet`() {
+    fun `l'app ne demande que les rappels et la lecture du sommeil, jamais Internet ni une ecriture`() {
         val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
         // Les bibliothèques AndroidX déclarent une permission interne, préfixée par le nom du paquet.
         val requested = info.requestedPermissions.orEmpty().filterNot { it.startsWith(context.packageName) }
         assertEquals(
-            setOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECEIVE_BOOT_COMPLETED),
+            setOf(
+                Manifest.permission.POST_NOTIFICATIONS,
+                Manifest.permission.RECEIVE_BOOT_COMPLETED,
+                "android.permission.health.READ_SLEEP",
+                "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND",
+            ),
             requested.toSet(),
         )
     }

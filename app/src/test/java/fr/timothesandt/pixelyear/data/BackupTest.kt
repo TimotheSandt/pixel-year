@@ -39,6 +39,8 @@ class BackupTest {
         journalDao().setManuallyMemorable(first, true)
         journalDao().saveMoment(MomentEntity(date = first, time = LocalTime.of(8, 40)), mapOf(health to 35, work to 50))
         journalDao().saveMoment(MomentEntity(date = first, time = LocalTime.of(12, 0), globalScore = 60, reason = "Midi"))
+        journalDao().applyAutomatic(first.plusDays(1), work, 65)
+        journalDao().saveDay(first.plusDays(1), null, null, mapOf(health to null))
         journalDao().setManuallyMemorable(LocalDate.of(2028, 2, 29), true)
         criterionDao().archive(health)
         criterionDao().add("Loisirs")
@@ -112,6 +114,8 @@ class BackupTest {
             "identifiant nul" to valid.replace("\"id\":1", "\"id\":0"),
             "seuils inversés" to valid.replace("\"memorableHigh\":90", "\"memorableHigh\":5"),
             "heure de rappel impossible" to valid.replace("\"archived\":false", "\"archived\":false,\"reminderTime\":\"9h\""),
+            "automatique illisible" to valid.replace("\"score\":88", "\"score\":88,\"automatic\":1"),
+            "effacement inconnu" to valid.replace("\"memorable\":false", "\"memorable\":false,\"erased\":[{\"criterion\":9}]"),
             "champ manquant" to valid.replace("\"memorable\":false,", ""),
             "version nulle" to valid.replace("\"version\":3", "\"version\":0"),
         )
@@ -149,9 +153,16 @@ class BackupTest {
     }
 
     @Test
+    fun `un export de la version 3 se lit toujours, avec des notes choisies`() {
+        val content = BackupFile.read(valid).content
+        assertEquals(listOf(false), content.criterionScores.map { it.automatic })
+        assertEquals(emptyList<AutomaticRefusalEntity>(), content.refusals)
+    }
+
+    @Test
     fun `une version plus recente est reconnue comme telle`() {
         assertThrows(BackupException.TooRecent::class.java) {
-            BackupFile.read(valid.replace("\"version\":3", "\"version\":4"))
+            BackupFile.read(valid.replace("\"version\":3", "\"version\":5"))
         }
     }
 

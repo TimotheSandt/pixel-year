@@ -5,6 +5,9 @@ import fr.timothesandt.pixelyear.data.PixelYearDatabase
 import fr.timothesandt.pixelyear.data.SettingsStore
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.reminder.Reminders
+import fr.timothesandt.pixelyear.sleep.HealthConnectSource
+import fr.timothesandt.pixelyear.sleep.SleepSource
+import fr.timothesandt.pixelyear.sleep.SleepWatch
 import fr.timothesandt.pixelyear.ui.day.HandedDraft
 import fr.timothesandt.pixelyear.widget.Widgets
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +27,12 @@ class PixelYearApplication : Application() {
     val settings by lazy { SettingsStore(this) }
     val reminders by lazy { Reminders(this) }
     val categoryReminders by lazy { CategoryReminders(this) }
+    val sleep by lazy { SleepWatch(this) }
     val widgets by lazy { Widgets(this) }
+
+    /** Remplacée dans les tests. */
+    @Volatile
+    var sleepSource: SleepSource = HealthConnectSource(this)
 
     /**
      * Saisie que la petite fenêtre passe à l'app. En mémoire seulement : l'app est ouverte aux autres

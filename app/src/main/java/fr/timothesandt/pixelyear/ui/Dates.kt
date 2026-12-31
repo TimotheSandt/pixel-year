@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.ui
 
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -27,6 +28,12 @@ fun LocalDate.numericDayAndMonth(): String = "%d/%02d".format(Locale.FRENCH, day
 fun LocalDate.fullLabel(): String {
     val weekday = dayOfWeek.getDisplayName(TextStyle.FULL, Locale.FRENCH)
     return "${weekday.replaceFirstChar { it.titlecase(Locale.FRENCH) }} ${dayAndMonth()}"
+}
+
+/** « 7 h 42 », ou « 42 min » en dessous d'une heure. */
+fun Duration.label(): String {
+    val minutes = toMinutes()
+    return if (minutes < 60) "$minutes min" else "%d h %02d".format(Locale.FRENCH, minutes / 60, minutes % 60)
 }
 
 fun LocalTime.label(): String = format(HourMinute)

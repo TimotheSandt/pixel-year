@@ -132,6 +132,22 @@ class MigrationTest {
 
     private suspend fun names(database: PixelYearDatabase) = database.criterionDao().observeAll().first().map { it.name }
 
+    @Test
+    fun `version 3 - les notes gardees sont celles de la personne`() = runTest {
+        createOld(3) {
+            criteria("Travail", "Sommeil")
+            execSQL("UPDATE criteria SET reminder_time = '09:00' WHERE id = 2")
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO criterion_scores VALUES ('2026-09-16', 2, 40)")
+        }
+        val database = openCurrent()
+        val record = database.journalDao().observeRecord(day).first()!!
+        assertEquals(DayEntity(day, 74, "Raison", manuallyMemorable = true), record.day)
+        assertEquals(listOf(CriterionScoreEntity(day, 2, 40, automatic = false)), record.scores)
+        assertEquals(false, database.journalDao().applyAutomatic(day, 2, 90))
+        assertEquals(LocalTime.of(9, 0), database.criterionDao().observeAll().first()[1].reminderTime)
+    }
+
     private companion object {
         const val NAME = "migration-test.db"
     }

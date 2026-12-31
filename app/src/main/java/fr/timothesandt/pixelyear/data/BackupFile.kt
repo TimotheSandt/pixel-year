@@ -20,10 +20,11 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
 /**
  * Le fichier d'export : du JSON versionné, lisible sans l'app.
  * Version 1 : un moment avait une note et une seule cible. Version 2 : une note globale facultative
- * et plusieurs critères. Version 3 : l'heure de rappel d'un critère. Toutes se lisent.
+ * et plusieurs critères. Version 3 : l'heure de rappel d'un critère.
+ * Version 4 : notes automatiques, et critères effacés par la personne. Toutes se lisent.
  */
 object BackupFile {
-    const val VERSION = 3
+    const val VERSION = 4
     private const val FORMAT = "pixel-year"
 
     fun write(backup: Backup): String {
@@ -31,6 +32,7 @@ object BackupFile {
         val scores = content.criterionScores.groupBy { it.date }
         val moments = content.moments.groupBy { it.date }
         val momentScores = content.momentScores.groupBy { it.momentId }
+        val refusals = content.refusals.groupBy { it.date }
         return JSONObject()
             .put("format", FORMAT)
             .put("version", VERSION)
@@ -62,8 +64,10 @@ object BackupFile {
                             "criteria",
                             scores[day.date].orEmpty().toJson {
                                 JSONObject().put("criterion", it.criterionId).put("score", it.score)
+                                    .put("automatic", it.automatic)
                             },
                         )
+                        .put("erased", refusals[day.date].orEmpty().toJson { JSONObject().put("criterion", it.criterionId) })
                         .put(
                             "moments",
                             moments[day.date].orEmpty().toJson {
@@ -120,11 +124,20 @@ object BackupFile {
         val scores = mutableListOf<CriterionScoreEntity>()
         val moments = mutableListOf<MomentEntity>()
         val momentScores = mutableListOf<MomentScoreEntity>()
+        val refusals = mutableListOf<AutomaticRefusalEntity>()
         val days = root.getJSONArray("days").map { day ->
             val date = LocalDate.parse(day.text("date"))
             scores += day.getJSONArray("criteria").map {
-                CriterionScoreEntity(date, known(it.long("criterion")), it.int("score"))
+                CriterionScoreEntity(
+                    date = date,
+                    criterionId = known(it.long("criterion")),
+                    score = it.int("score"),
+                    automatic = it.optional("automatic") { key -> bool(key) } == true,
+                )
             }
+            refusals += day.optional("erased") { key -> getJSONArray(key) }?.map {
+                AutomaticRefusalEntity(date, known(it.long("criterion")))
+            }.orEmpty()
             day.getJSONArray("moments").map {
                 // Numérotés ici : les notes de critères doivent retrouver leur moment dans la base.
                 val id = moments.size + 1L
@@ -156,13 +169,14 @@ object BackupFile {
         }
         check(days.distinctBy { it.date }.size == days.size) { "Journée en double" }
         check(scores.distinctBy { it.date to it.criterionId }.size == scores.size) { "Note de critère en double" }
+        check(refusals.distinct().size == refusals.size) { "Critère effacé deux fois" }
         check(momentScores.distinctBy { it.momentId to it.criterionId }.size == momentScores.size) {
             "Note de critère en double dans un moment"
         }
 
         val settings = root.getJSONObject("settings")
         return Backup(
-            JournalContent(criteria, days, scores, moments, momentScores),
+            JournalContent(criteria, days, scores, moments, momentScores, refusals),
             AppSettings(
                 ReminderSettings(LocalTime.parse(settings.text("reminderTime")), settings.bool("reminderFollowUp")),
                 MemorableThresholds(settings.int("memorableHigh"), settings.int("memorableLow")),

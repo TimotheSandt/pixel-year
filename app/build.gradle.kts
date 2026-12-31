@@ -61,6 +61,7 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.health.connect)
     ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)
