@@ -240,10 +240,13 @@ private fun NavController.rate(date: LocalDate, today: LocalDate) {
     if (date < today) navigate(dayRoute(date)) { launchSingleTop = true }
 }
 
+/** Montre [tab] comme on l'avait laissé. */
 private fun NavController.openTab(tab: Tab) = navigate(tab.route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
     launchSingleTop = true
-    restoreState = true
+    // Aujourd'hui est la racine : toujours là, jamais à rétablir. Navigation range sous son nom l'état de
+    // l'onglet qu'on quitte, et rouvrirait donc cet onglet-là quand un lien l'a montré en premier.
+    restoreState = tab != Tab.TODAY
 }
 
 @Composable

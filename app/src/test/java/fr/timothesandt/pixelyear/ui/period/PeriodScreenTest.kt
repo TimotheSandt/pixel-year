@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -234,6 +235,8 @@ class PeriodScreenTest {
     fun `une periode superposee note une categorie, puis se supprime`() {
         save(PeriodEntity(start = day(11), end = day(13), score = 60, text = "Rhume"))
         openNew(12, 16)
+        // Les catégories arrivent de la base juste après l'écran.
+        waitUntilIdle { compose.onAllNodes(hasContentDescription("Travail")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Travail").performScrollTo()
             .performSemanticsAction(SemanticsActions.SetProgress) { val _ = it(30f) }
         waitFor("Enregistrer la période")
