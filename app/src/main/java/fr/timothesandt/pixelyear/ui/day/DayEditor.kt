@@ -3,6 +3,7 @@ package fr.timothesandt.pixelyear.ui.day
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.DayRecord
 import fr.timothesandt.pixelyear.data.MomentRecord
+import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.QuickNote
 import fr.timothesandt.pixelyear.domain.DayRules
 
@@ -15,6 +16,8 @@ data class StoredDay(
     val previousDayHasNotes: Boolean = false,
     /** Renseigné si la note globale vient de la barre du widget. */
     val quickNote: QuickNote? = null,
+    /** Celles qui couvrent la journée, avec ou sans note. */
+    val periods: List<PeriodEntity> = emptyList(),
 ) {
     val moments: List<MomentRecord>
         get() = record?.moments.orEmpty().sortedWith(compareBy({ it.moment.time }, { it.moment.id }))
@@ -25,6 +28,8 @@ data class DayEditorState(
     val global: Int?,
     /** Valeur tirée des catégories et des moments, saisie en cours comprise. */
     val estimate: Int?,
+    /** Note de la période qui couvre la journée ; ne la clôt pas. */
+    val period: Int?,
     val reason: String,
     val memorable: Boolean,
     val categories: List<CategoryRow>,
@@ -46,6 +51,7 @@ data class DayEditorState(
             return DayEditorState(
                 global = draft.global?.score ?: day?.globalScore,
                 estimate = stored.record?.estimate(scores) ?: DayRules.estimate(scores),
+                period = stored.periods.firstNotNullOfOrNull { it.score },
                 reason = draft.reason ?: day?.reason.orEmpty(),
                 memorable = day?.manuallyMemorable == true,
                 categories = categories,

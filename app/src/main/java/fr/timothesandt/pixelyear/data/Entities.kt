@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import fr.timothesandt.pixelyear.domain.PeriodRules
 import fr.timothesandt.pixelyear.domain.Score
 import java.time.LocalDate
 import java.time.LocalTime
@@ -106,4 +107,27 @@ data class MomentScoreEntity(
     init {
         Score.requireValid(score)
     }
+}
+
+/**
+ * Plusieurs jours d'affilée, bornes comprises, avec une note, un texte ou les deux. Jamais recopiée dans
+ * ses journées : la supprimer les rend à leur état d'avant.
+ */
+@Entity(tableName = "periods")
+data class PeriodEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val start: LocalDate,
+    @ColumnInfo(name = "last_day") val end: LocalDate,
+    val score: Int? = null,
+    val text: String? = null,
+) {
+    init {
+        score?.let(Score::requireValid)
+        require(PeriodRules.length(start, end) >= PeriodRules.SHORTEST) { "Période de moins de deux jours" }
+        require(score != null || !text.isNullOrBlank()) { "Période sans note ni texte" }
+    }
+
+    operator fun contains(date: LocalDate): Boolean = date in start..end
+
+    fun overlaps(other: PeriodEntity): Boolean = PeriodRules.overlap(start, end, other.start, other.end)
 }

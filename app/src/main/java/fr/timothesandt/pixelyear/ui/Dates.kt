@@ -24,6 +24,17 @@ fun LocalDate.shortDayAndMonth(): String {
 /** « 16/09 », quand même le mois abrégé ne tient pas. */
 fun LocalDate.numericDayAndMonth(): String = "%d/%02d".format(Locale.FRENCH, dayOfMonth, monthValue)
 
+/** « 3 au 9 mars », « 28 février au 3 mars ». L'année n'est dite que si ce n'est pas [currentYear]. */
+fun rangeLabel(start: LocalDate, end: LocalDate, currentYear: Int): String {
+    val first = when {
+        start.year != end.year -> "${start.dayAndMonth()} ${start.year}"
+        start.month != end.month -> start.dayAndMonth()
+        else -> if (start.dayOfMonth == 1) "1er" else "${start.dayOfMonth}"
+    }
+    val last = if (start.year == end.year && end.year == currentYear) end.dayAndMonth() else "${end.dayAndMonth()} ${end.year}"
+    return "$first au $last"
+}
+
 /** « Mercredi 16 septembre ». */
 fun LocalDate.fullLabel(): String {
     val weekday = dayOfWeek.getDisplayName(TextStyle.FULL, Locale.FRENCH)

@@ -42,6 +42,9 @@ class BackupTest {
         journalDao().applyAutomatic(first.plusDays(1), work, 65)
         journalDao().saveDay(first.plusDays(1), null, null, mapOf(health to null))
         journalDao().setManuallyMemorable(LocalDate.of(2028, 2, 29), true)
+        // Dans l'ordre des dates : l'import les renumérote ainsi.
+        periodDao().save(PeriodEntity(start = first.minusDays(400), end = first, text = "Études"))
+        periodDao().save(PeriodEntity(start = first.minusDays(9), end = first.minusDays(3), score = 70, text = "Vacances"))
         criterionDao().archive(health)
         criterionDao().add("Loisirs")
         criterionDao().setReminder(work, LocalTime.of(9, 0))
@@ -93,6 +96,15 @@ class BackupTest {
                   "moments":[{"time":"08:40","criteria":[{"criterion":1,"score":35}]}]}]}
     """.trimIndent()
 
+    private fun withPeriods(periods: String) = valid.replaceFirst("\"days\":", "\"periods\":[$periods],\"days\":")
+
+    @Test
+    fun `les periodes se lisent, et manquent sans mal dans un ancien export`() {
+        assertEquals(emptyList<PeriodEntity>(), BackupFile.read(valid).content.periods)
+        val read = BackupFile.read(withPeriods("""{"start":"2026-01-01","end":"2026-01-02","text":"Fête"}""")).content.periods
+        assertEquals(listOf(PeriodEntity(1, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 2), null, "Fête")), read)
+    }
+
     @Test
     fun `les fichiers invalides sont refuses en entier`() {
         assertEquals(1, BackupFile.read(valid).content.days.size)
@@ -116,6 +128,10 @@ class BackupTest {
             "heure de rappel impossible" to valid.replace("\"archived\":false", "\"archived\":false,\"reminderTime\":\"9h\""),
             "automatique illisible" to valid.replace("\"score\":88", "\"score\":88,\"automatic\":1"),
             "effacement inconnu" to valid.replace("\"memorable\":false", "\"memorable\":false,\"erased\":[{\"criterion\":9}]"),
+            "période d'un jour" to withPeriods("""{"start":"2026-01-01","end":"2026-01-01","score":50}"""),
+            "période vide" to withPeriods("""{"start":"2026-01-01","end":"2026-01-02"}"""),
+            "périodes qui se chevauchent" to
+                withPeriods("""{"start":"2026-01-01","end":"2026-01-02","score":5},{"start":"2026-01-02","end":"2026-01-03","score":6}"""),
             "champ manquant" to valid.replace("\"memorable\":false,", ""),
             "version nulle" to valid.replace("\"version\":3", "\"version\":0"),
         )
@@ -162,7 +178,7 @@ class BackupTest {
     @Test
     fun `une version plus recente est reconnue comme telle`() {
         assertThrows(BackupException.TooRecent::class.java) {
-            BackupFile.read(valid.replace("\"version\":3", "\"version\":5"))
+            BackupFile.read(valid.replace("\"version\":3", "\"version\":6"))
         }
     }
 

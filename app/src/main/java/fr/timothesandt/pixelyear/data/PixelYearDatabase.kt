@@ -17,13 +17,15 @@ import fr.timothesandt.pixelyear.R
         MomentEntity::class,
         MomentScoreEntity::class,
         AutomaticRefusalEntity::class,
+        PeriodEntity::class,
     ],
-    version = 4,
+    version = 5,
 )
 @TypeConverters(Converters::class)
 abstract class PixelYearDatabase : RoomDatabase() {
     abstract fun journalDao(): JournalDao
     abstract fun criterionDao(): CriterionDao
+    abstract fun periodDao(): PeriodDao
     abstract fun backupDao(): BackupDao
 
     companion object {
@@ -35,7 +37,7 @@ abstract class PixelYearDatabase : RoomDatabase() {
                 .build()
 
         internal fun migrations(context: Context): Array<Migration> =
-            arrayOf(Migration1To2(context.getString(R.string.category_sleep)), Migration2To3, Migration3To4)
+            arrayOf(Migration1To2(context.getString(R.string.category_sleep)), Migration2To3, Migration3To4, Migration4To5)
 
         /** Crée les critères de départ, seulement à la création de la base. */
         internal fun defaultCriteria(context: Context) = object : Callback() {

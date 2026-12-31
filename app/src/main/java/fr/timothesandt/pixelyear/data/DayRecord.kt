@@ -47,13 +47,18 @@ data class DayRecord(
         return DayRules.categoryScore(own, fromMoments)?.let { CategoryValue(it, fromMoments = own == null) }
     }
 
-    fun summary() = DaySummary(
-        date = day.date,
-        score = day.globalScore ?: estimate,
-        estimated = !DayRules.isClosed(day.globalScore),
-        reason = day.reason,
-        manuallyMemorable = day.manuallyMemorable,
-    )
+    /** [period] : la période notée qui couvre la journée. Sa note passe avant une simple estimation. */
+    fun summary(period: PeriodEntity? = null): DaySummary {
+        val fromPeriod = period?.takeIf { day.globalScore == null && it.score != null }
+        return DaySummary(
+            date = day.date,
+            score = day.globalScore ?: fromPeriod?.score ?: estimate,
+            estimated = !DayRules.isClosed(day.globalScore) && fromPeriod == null,
+            periodId = fromPeriod?.id,
+            reason = day.reason,
+            manuallyMemorable = day.manuallyMemorable,
+        )
+    }
 }
 
 data class CategoryValue(
@@ -65,10 +70,12 @@ data class CategoryValue(
 /** Une journée telle que l'année, les statistiques et les widgets la montrent. */
 data class DaySummary(
     val date: LocalDate,
-    /** Note globale, sinon estimation ; nulle si rien n'est noté. */
+    /** Note globale, sinon celle de la période, sinon estimation ; nulle si rien n'est noté. */
     val score: Int?,
-    /** Vrai si [score] n'est pas la note globale. */
+    /** Vrai si [score] est calculé d'après les catégories et les moments. */
     val estimated: Boolean = false,
+    /** La période dont vient [score] ; nulle si la journée a sa propre note. */
+    val periodId: Long? = null,
     val reason: String? = null,
     val manuallyMemorable: Boolean = false,
 )

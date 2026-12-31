@@ -1,15 +1,12 @@
 package fr.timothesandt.pixelyear.ui.year
 
+import fr.timothesandt.pixelyear.domain.PixelBox
+import fr.timothesandt.pixelyear.domain.PixelGrid
 import fr.timothesandt.pixelyear.domain.YearCalendar
 import java.time.LocalDate
 import java.time.YearMonth
 
 enum class YearMode { WEEKS, MONTHS }
-
-data class PixelBox(val left: Float, val top: Float, val width: Float, val height: Float) {
-    val right get() = left + width
-    val bottom get() = top + height
-}
 
 data class PixelLabel(val text: String, val left: Float, val top: Float)
 
@@ -73,6 +70,9 @@ class PixelLayout(val year: Int, private val mode: YearMode, width: Float, priva
             dayLabels = listOf(1, 5, 10, 15, 20, 25, 30).map { PixelLabel("$it", 0f, top(it) - dp) }
         }
     }
+
+    /** Quels pixels se touchent dans cette présentation. */
+    val grid: PixelGrid get() = if (mode == YearMode.WEEKS) PixelGrid.WEEK_BLOCKS else PixelGrid.MONTHS
 
     fun boxOf(date: LocalDate): PixelBox = boxes[date.dayOfYear - 1]
 

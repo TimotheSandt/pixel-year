@@ -11,6 +11,7 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.AppSettings
 import fr.timothesandt.pixelyear.data.CriterionDao
 import fr.timothesandt.pixelyear.data.JournalDao
+import fr.timothesandt.pixelyear.data.PeriodDao
 import fr.timothesandt.pixelyear.data.YearSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,7 +24,9 @@ class YearViewModel(
     year: Int,
     journal: JournalDao,
     criteria: CriterionDao,
+    periods: PeriodDao,
     settings: Flow<AppSettings>,
+    today: () -> LocalDate,
 ) : ViewModel() {
     /** Nul tant que la base n'a pas répondu. */
     val source: StateFlow<YearSource?> = combine(
@@ -31,7 +34,10 @@ class YearViewModel(
         journal.observeFirstDay(),
         criteria.observeAll(),
         settings,
-    ) { records, first, all, current -> YearSource(year, records, current.thresholds, first?.year, all) }
+        periods.observeAll(),
+    ) { records, first, all, current, allPeriods ->
+        YearSource(year, records, current.thresholds, first?.year, all, allPeriods, today())
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 }
 
@@ -42,7 +48,14 @@ fun yearViewModel(year: Int): YearViewModel {
         key = "year-$year",
         factory = viewModelFactory {
             initializer {
-                YearViewModel(year, app.database.journalDao(), app.database.criterionDao(), app.settings.settings)
+                YearViewModel(
+                    year = year,
+                    journal = app.database.journalDao(),
+                    criteria = app.database.criterionDao(),
+                    periods = app.database.periodDao(),
+                    settings = app.settings.settings,
+                    today = { app.now().toLocalDate() },
+                )
             }
         },
     )

@@ -13,6 +13,7 @@ data class JournalContent(
     val moments: List<MomentEntity>,
     val momentScores: List<MomentScoreEntity>,
     val refusals: List<AutomaticRefusalEntity> = emptyList(),
+    val periods: List<PeriodEntity> = emptyList(),
 )
 
 @Dao
@@ -20,6 +21,7 @@ interface BackupDao {
     @Transaction
     suspend fun readAll() = JournalContent(
         allCriteria(), allDays(), allCriterionScores(), allMoments(), allMomentScores(), allRefusals(),
+        allPeriods(),
     )
 
     /** Remplace tout, ou rien si une ligne est refusée. */
@@ -32,12 +34,14 @@ interface BackupDao {
         // Emporte aussi les refus de note automatique.
         deleteDays()
         deleteCriteria()
+        deletePeriods()
         insertCriteria(content.criteria)
         insertDays(content.days)
         insertCriterionScores(content.criterionScores)
         insertMoments(content.moments)
         insertMomentScores(content.momentScores)
         insertRefusals(content.refusals)
+        insertPeriods(content.periods)
     }
 
     @Query("SELECT COUNT(*) FROM days")
@@ -65,6 +69,15 @@ interface BackupDao {
 
     @Insert
     suspend fun insertRefusals(refusals: List<AutomaticRefusalEntity>)
+
+    @Query("SELECT * FROM periods ORDER BY start, id")
+    suspend fun allPeriods(): List<PeriodEntity>
+
+    @Insert
+    suspend fun insertPeriods(periods: List<PeriodEntity>)
+
+    @Query("DELETE FROM periods")
+    suspend fun deletePeriods()
 
     @Query("DELETE FROM moment_scores")
     suspend fun deleteMomentScores()

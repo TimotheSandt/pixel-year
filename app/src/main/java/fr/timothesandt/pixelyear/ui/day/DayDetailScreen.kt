@@ -53,7 +53,7 @@ import fr.timothesandt.pixelyear.ui.year.yearViewModel
 
 /** Relire une journée notée. */
 @Composable
-fun DayDetailScreen(model: DayViewModel, onEdit: () -> Unit, onBack: () -> Unit) {
+fun DayDetailScreen(model: DayViewModel, onEdit: () -> Unit, onOpenPeriod: (Long) -> Unit, onBack: () -> Unit) {
     val stored by model.stored.collectAsStateWithLifecycle()
     val yearSource by yearViewModel(model.date.year).source.collectAsStateWithLifecycle()
     val day = stored ?: return
@@ -66,6 +66,7 @@ fun DayDetailScreen(model: DayViewModel, onEdit: () -> Unit, onBack: () -> Unit)
         Column(Modifier.padding(horizontal = 20.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
             day.quickNote?.let { QuickNoteNotice(it, model::validateQuickNote, model::undoQuickNote) }
             if (state.reason.isNotEmpty()) Text(state.reason, style = MaterialTheme.typography.bodyLarge)
+            DayPeriods(day.periods, model.date.year, onOpenPeriod)
             CategoryList(state.categories.filter { it.score != null })
             if (state.moments.isNotEmpty()) {
                 Column {
@@ -87,7 +88,7 @@ private fun DetailHeader(
     onEdit: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val score = state.global ?: state.estimate
+    val score = state.global ?: state.period ?: state.estimate
     val colors = scoreColors(score)
     StatusBarIcons(darkIcons = colors.background.luminance() > 0.18f)
     CompositionLocalProvider(LocalContentColor provides colors.ink) {
@@ -116,7 +117,11 @@ private fun DetailHeader(
                     style = MaterialTheme.typography.titleMedium,
                 )
                 if (score != null && !state.closed) {
-                    Text(stringResource(R.string.estimated_detail), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        stringResource(if (state.period != null) R.string.period_from else R.string.estimated_detail)
+                            .replaceFirstChar { it.uppercase() },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
             }
         }

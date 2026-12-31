@@ -17,6 +17,7 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.MomentEntity
+import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.QuickNote
 import fr.timothesandt.pixelyear.data.QuickNoteStore
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
@@ -359,5 +360,27 @@ class WidgetsTest {
         TodayWidget().onReceive(app, old)
         refresh()
         assertEquals(70, day()!!.globalScore)
+    }
+
+    @Test
+    fun `aujourd'hui dans une periode - sa note et son texte, sans clore la journee`() {
+        val id = place(TodayWidget::class.java, R.layout.widget_today)
+        runBlocking { app.database.periodDao().save(PeriodEntity(start = today.minusDays(3), end = today, score = 70, text = "Vacances")) }
+        refresh()
+        assertEquals("Période : bonne journée", text(id, R.id.today_state))
+        assertEquals("Vacances", text(id, R.id.today_reason))
+        assertNull(day())
+        tap(id, R.id.rate_9)
+        assertEquals("Exceptionnelle", text(id, R.id.today_state))
+        tap(id, R.id.today_undo)
+        assertEquals("Période : bonne journée", text(id, R.id.today_state))
+    }
+
+    @Test
+    fun `l'annee compte les jours d'une periode`() {
+        val id = place(YearWidget::class.java, R.layout.widget_year)
+        runBlocking { app.database.periodDao().save(PeriodEntity(start = today.minusDays(3), end = today, score = 70)) }
+        refresh()
+        assertTrue(description(id).contains("4 jours notés"))
     }
 }

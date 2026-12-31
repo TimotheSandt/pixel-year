@@ -77,9 +77,11 @@ data class Entry(
     val estimate: Int?,
     val categories: List<CategoryRow>,
     val reason: String,
+    /** Note de la période qui couvre la journée. */
+    val period: Int? = null,
 ) {
-    /** La note montrée en grand : la note globale, sinon l'estimation. */
-    val shown: Int? get() = global ?: estimate
+    /** La note montrée en grand : la note globale, sinon celle de la période, sinon l'estimation. */
+    val shown: Int? get() = global ?: period ?: estimate
 }
 
 /** Ce que la saisie peut faire. [onGlobal] et [onCategory] reçoivent `null` pour effacer. */
@@ -146,7 +148,7 @@ fun EntryFields(
             value = entry.global,
             onChange = actions.onGlobal,
             modifier = Modifier.weight(1f),
-            rest = entry.estimate,
+            rest = entry.period ?: entry.estimate,
         )
         if (canClearGlobal) ClearButton(stringResource(globalLabel)) { actions.onGlobal(null) }
     }
@@ -193,10 +195,11 @@ private fun EntryHeader(
     }
 }
 
-/** « Bonne journée », « Estimée : bonne journée » ou « Pas encore notée ». */
+/** « Bonne journée », « Période : bonne journée », « Estimée : bonne journée » ou « Pas encore notée ». */
 @Composable
 internal fun entryWord(entry: Entry): String = when {
     entry.global != null -> moodWord(entry.global)
+    entry.period != null -> stringResource(R.string.period_word, moodWord(entry.period).lowercase())
     entry.estimate != null -> stringResource(R.string.estimated_word, moodWord(entry.estimate).lowercase())
     else -> stringResource(R.string.day_not_rated)
 }

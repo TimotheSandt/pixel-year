@@ -13,8 +13,12 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.createBitmap
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.domain.MoodGradient
+import fr.timothesandt.pixelyear.domain.PixelBox
+import fr.timothesandt.pixelyear.domain.PixelGrid
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.YearCalendar
+import fr.timothesandt.pixelyear.domain.glue
+import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.abs
 import kotlin.math.max
@@ -99,10 +103,16 @@ class WidgetImages(context: Context, private val maxPixels: Int) {
                 color = Color.WHITE
                 textSize = 12f
             }
+            val grid = if (tall) PixelGrid.WEEK_BLOCKS else PixelGrid.WEEKS
             blocks.forEachIndexed { index, block ->
+                fun boxOf(date: LocalDate) = PixelBox(
+                    left = block.weekOf(date) * (cellWidth + gap),
+                    top = index * step + gridTop + (date.dayOfWeek.value - 1) * (cellHeight + gap),
+                    width = cellWidth,
+                    height = cellHeight,
+                )
                 for (date in block.days) {
-                    val left = block.weekOf(date) * (cellWidth + gap)
-                    val top = index * step + gridTop + (date.dayOfWeek.value - 1) * (cellHeight + gap)
+                    val (left, top) = boxOf(date)
                     val score = data.year.scoreOf(date)
                     when {
                         score != null -> colors.cell(left, top, cellWidth, cellHeight, MoodGradient.colorOf(score))
@@ -117,6 +127,7 @@ class WidgetImages(context: Context, private val maxPixels: Int) {
                         mask.drawText(name, min(start, width - text.measureText(name)), baseline, text)
                     }
                 }
+                colors.join(data, glue(block.days, grid, data.year::periodOf, ::boxOf))
             }
         }
     }
@@ -129,9 +140,15 @@ class WidgetImages(context: Context, private val maxPixels: Int) {
         val cellWidth = (width - gap * 11) / 12
         val cellHeight = (height - gap * 30) / 31
         return layers(width, height) { colors, mask ->
-            for (date in YearCalendar.wholeYear(data.today.year).days) {
-                val left = (date.monthValue - 1) * (cellWidth + gap)
-                val top = (date.dayOfMonth - 1) * (cellHeight + gap)
+            val days = YearCalendar.wholeYear(data.today.year).days
+            fun boxOf(date: LocalDate) = PixelBox(
+                left = (date.monthValue - 1) * (cellWidth + gap),
+                top = (date.dayOfMonth - 1) * (cellHeight + gap),
+                width = cellWidth,
+                height = cellHeight,
+            )
+            for (date in days) {
+                val (left, top) = boxOf(date)
                 val score = data.year.scoreOf(date)
                 when {
                     score != null -> colors.cell(left, top, cellWidth, cellHeight, MoodGradient.colorOf(score))
@@ -140,6 +157,7 @@ class WidgetImages(context: Context, private val maxPixels: Int) {
                     else -> mask.cell(left, top, cellWidth, cellHeight, UNRATED)
                 }
             }
+            colors.join(data, glue(days, PixelGrid.MONTHS, data.year::periodOf, ::boxOf))
         }
     }
 
@@ -202,6 +220,12 @@ class WidgetImages(context: Context, private val maxPixels: Int) {
 
     private fun Canvas.cell(left: Float, top: Float, width: Float, height: Float, color: Int, radius: Float = 1f) =
         drawRoundRect(left, top, left + width, top + height, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+
+    /** Colle les pixels d'une même période. */
+    private fun Canvas.join(data: WidgetData, joints: List<Pair<LocalDate, PixelBox>>) = joints.forEach { (date, joint) ->
+        val paint = Paint().apply { color = MoodGradient.colorOf(checkNotNull(data.year.scoreOf(date))) }
+        drawRect(joint.left, joint.top, joint.right, joint.bottom, paint)
+    }
 
     private fun Canvas.outline(left: Float, top: Float, width: Float, height: Float) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

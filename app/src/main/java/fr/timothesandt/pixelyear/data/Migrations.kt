@@ -87,3 +87,20 @@ internal object Migration3To4 : Migration(3, 4) {
         db.execSQL("CREATE INDEX `index_automatic_refusals_criterion_id` ON `automatic_refusals` (`criterion_id`)")
     }
 }
+
+/** Version 5 : les périodes de plusieurs jours. */
+internal object Migration4To5 : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE `periods` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `start` TEXT NOT NULL,
+                `last_day` TEXT NOT NULL,
+                `score` INTEGER,
+                `text` TEXT
+            )
+            """.trimIndent(),
+        )
+    }
+}

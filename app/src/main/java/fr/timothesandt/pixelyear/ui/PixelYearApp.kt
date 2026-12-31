@@ -57,6 +57,8 @@ import fr.timothesandt.pixelyear.ui.day.TodayScreen
 import fr.timothesandt.pixelyear.ui.day.dayViewModel
 import fr.timothesandt.pixelyear.ui.day.momentViewModel
 import fr.timothesandt.pixelyear.ui.memorable.MemorableScreen
+import fr.timothesandt.pixelyear.ui.period.PeriodScreen
+import fr.timothesandt.pixelyear.ui.period.periodViewModel
 import fr.timothesandt.pixelyear.ui.settings.SettingsScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepDataScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepScreen
@@ -80,6 +82,8 @@ private fun dayRoute(date: LocalDate) = "day/$date"
 private fun detailRoute(date: LocalDate) = "detail/$date"
 private fun momentRoute(date: LocalDate, id: Long) = "moment/$date/$id"
 private fun closingRoute(date: LocalDate) = "closing/$date"
+private const val PERIOD = "period"
+private fun periodRoute(id: Long, day: LocalDate) = "period/$id/$day"
 private const val SETTINGS = "settings"
 private const val SLEEP = "sleep"
 private const val SLEEP_DATA = "sleep/data"
@@ -119,6 +123,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onOpenMoment = { date, id -> navController.navigate(momentRoute(date, id)) },
                     onOpenClosing = { navController.navigate(closingRoute(it)) },
                     onOpenDay = { navController.navigate(dayRoute(it)) },
+                    onOpenPeriod = { navController.navigate(periodRoute(it, today)) },
                     focusOn = ::focusOn,
                     onFocused = { focus = null },
                     // Celle d'une journée passée s'ouvre dans son propre écran.
@@ -128,7 +133,9 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             }
             // Une journée notée se relit d'abord ; les autres s'ouvrent directement pour être notées.
             fun open(date: LocalDate, rated: Boolean) = navController.navigate(if (rated) detailRoute(date) else dayRoute(date))
-            composable(Tab.YEAR.route) { YearScreen(today, ::open) }
+            composable(Tab.YEAR.route) {
+                YearScreen(today, ::open) { id, day -> navController.navigate(periodRoute(id, day)) }
+            }
             composable(Tab.MEMORABLE.route) {
                 MemorableScreen(today, ::open, onSettings = { navController.navigate(SETTINGS) })
             }
@@ -143,6 +150,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 DayDetailScreen(
                     model = dayViewModel(entry.date()),
                     onEdit = { navController.navigate(dayRoute(entry.date())) },
+                    onOpenPeriod = { navController.navigate(periodRoute(it, entry.date())) },
                     onBack = { navController.closeScreen(entry) },
                 )
             }
@@ -151,6 +159,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     model = dayViewModel(entry.date()),
                     onOpenMoment = { date, id -> navController.navigate(momentRoute(date, id)) },
                     onOpenClosing = { navController.navigate(closingRoute(it)) },
+                    onOpenPeriod = { navController.navigate(periodRoute(it, entry.date())) },
                     focusCategory = focusOn(entry.date()),
                     onFocused = { focus = null },
                     handed = handed?.takeIf { it.date != today },
@@ -161,6 +170,19 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             composable("moment/{$DATE}/{$MOMENT}") { entry ->
                 val id = checkNotNull(entry.arguments?.getString(MOMENT)).toLong()
                 MomentEditorScreen(momentViewModel(entry.date(), id)) { navController.closeScreen(entry) }
+            }
+            composable("period/{$PERIOD}/{$DATE}") { entry ->
+                val id = checkNotNull(entry.arguments?.getString(PERIOD)).toLong()
+                PeriodScreen(
+                    model = periodViewModel(id, entry.date()),
+                    today = today,
+                    // Celle qui gêne remplace la saisie en cours, qui ne pouvait pas être enregistrée.
+                    onOpenPeriod = {
+                        navController.closeScreen(entry)
+                        navController.navigate(periodRoute(it.id, it.start))
+                    },
+                    onBack = { navController.closeScreen(entry) },
+                )
             }
             composable("closing/{$DATE}") { entry ->
                 // Même brouillon que l'écran d'où l'on vient : une raison déjà écrite suit.

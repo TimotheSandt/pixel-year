@@ -14,6 +14,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.CriterionDao
 import fr.timothesandt.pixelyear.data.JournalDao
+import fr.timothesandt.pixelyear.data.PeriodDao
 import fr.timothesandt.pixelyear.data.QuickNoteStore
 import fr.timothesandt.pixelyear.data.of
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,6 +30,7 @@ class DayViewModel(
     val date: LocalDate,
     private val journal: JournalDao,
     private val criteria: CriterionDao,
+    periods: PeriodDao,
     private val savedState: SavedStateHandle,
     private val onClosed: (LocalDate) -> Unit,
     private val quickNotes: QuickNoteStore,
@@ -54,13 +56,17 @@ class DayViewModel(
         criteria.observeAll(),
         journal.observeRecord(date.minusDays(1)),
         quickNotes.notes,
-    ) { record, all, previous, notes ->
+        periods.observeAll(),
+    ) { record, all, previous, notes, allPeriods ->
         StoredDay(
             record = record,
             allCriteria = all,
-            previousDayClosed = previous?.day?.globalScore != null,
+            // Passée et couverte par une période notée, la veille n'a plus rien à demander.
+            previousDayClosed = previous?.day?.globalScore != null ||
+                allPeriods.any { it.score != null && date.minusDays(1) in it },
             previousDayHasNotes = previous?.estimate != null,
             quickNote = notes.of(date, record?.day?.globalScore),
+            periods = allPeriods.filter { date in it },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -156,6 +162,7 @@ fun dayViewModel(
                     date = date,
                     journal = app.database.journalDao(),
                     criteria = app.database.criterionDao(),
+                    periods = app.database.periodDao(),
                     savedState = createSavedStateHandle(),
                     onClosed = app.reminders::dismiss,
                     quickNotes = app.quickNotes,

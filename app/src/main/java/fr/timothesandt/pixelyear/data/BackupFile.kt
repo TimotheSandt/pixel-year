@@ -21,10 +21,11 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
  * Le fichier d'export : du JSON versionné, lisible sans l'app.
  * Version 1 : un moment avait une note et une seule cible. Version 2 : une note globale facultative
  * et plusieurs critères. Version 3 : l'heure de rappel d'un critère.
- * Version 4 : notes automatiques, et critères effacés par la personne. Toutes se lisent.
+ * Version 4 : notes automatiques, et critères effacés par la personne.
+ * Version 5 : périodes de plusieurs jours. Toutes se lisent.
  */
 object BackupFile {
-    const val VERSION = 4
+    const val VERSION = 5
     private const val FORMAT = "pixel-year"
 
     fun write(backup: Backup): String {
@@ -83,6 +84,14 @@ object BackupFile {
                                     )
                             },
                         )
+                },
+            )
+            .put(
+                "periods",
+                content.periods.toJson {
+                    JSONObject()
+                        .put("start", it.start.toString()).put("end", it.end.toString())
+                        .putOpt("score", it.score).putOpt("text", it.text)
                 },
             )
             .toString(2)
@@ -174,9 +183,20 @@ object BackupFile {
             "Note de critère en double dans un moment"
         }
 
+        val periods = root.optional("periods") { key -> getJSONArray(key) }?.map { it }.orEmpty().mapIndexed { index, it ->
+            PeriodEntity(
+                id = index + 1L,
+                start = LocalDate.parse(it.text("start")),
+                end = LocalDate.parse(it.text("end")),
+                score = it.optional("score") { key -> int(key) },
+                text = it.optional("text") { key -> text(key) },
+            )
+        }
+        check(periods.none { periods.clashing(it) != null }) { "Deux notes de période pour un même jour" }
+
         val settings = root.getJSONObject("settings")
         return Backup(
-            JournalContent(criteria, days, scores, moments, momentScores, refusals),
+            JournalContent(criteria, days, scores, moments, momentScores, refusals, periods),
             AppSettings(
                 ReminderSettings(LocalTime.parse(settings.text("reminderTime")), settings.bool("reminderFollowUp")),
                 MemorableThresholds(settings.int("memorableHigh"), settings.int("memorableLow")),

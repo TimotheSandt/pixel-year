@@ -39,6 +39,10 @@ interface JournalDao {
     @Query("SELECT * FROM days ORDER BY date")
     fun observeAllRecords(): Flow<List<DayRecord>>
 
+    /** Journées qui ont leur propre note globale. */
+    @Query("SELECT date FROM days WHERE global_score IS NOT NULL")
+    fun observeNotedDays(): Flow<List<LocalDate>>
+
     @Query("SELECT MIN(date) FROM days")
     fun observeFirstDay(): Flow<LocalDate?>
 

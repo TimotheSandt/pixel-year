@@ -61,6 +61,7 @@ class Widgets(private val app: PixelYearApplication) {
             thresholds = app.settings.settings.value.thresholds,
             categories = app.database.criterionDao().observeAll().first(),
             canUndo = app.quickNotes.of(today, global) != null,
+            periods = app.database.periodDao().all(),
         )
         placed.forEach { (widget, ids) ->
             ids.forEach { manager.updateAppWidget(it, build(views.getValue(widget), data, manager.getAppWidgetOptions(it))) }

@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.YearData
 import fr.timothesandt.pixelyear.domain.MoodGradient
+import fr.timothesandt.pixelyear.domain.PixelBox
+import fr.timothesandt.pixelyear.domain.YearCalendar
+import fr.timothesandt.pixelyear.domain.glue
 import fr.timothesandt.pixelyear.ui.theme.Onest
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
@@ -68,6 +71,8 @@ fun PixelGrid(
         val layout = remember(data.year, mode, width, density.density) {
             PixelLayout(data.year, mode, width, density.density)
         }
+        val days = remember(data.year) { YearCalendar.wholeYear(data.year).days }
+        val joints = remember(layout, data) { glue(days, layout.grid, data::periodOf, layout::boxOf) }
         val haptics = LocalHapticFeedback.current
         val current by rememberUpdatedState(selected)
         val select by rememberUpdatedState { date: LocalDate? ->
@@ -113,8 +118,7 @@ fun PixelGrid(
         ) {
             layout.monthLabels.forEach { drawText(measurer, it.text, Offset(it.left, it.top), labelStyle, softWrap = false) }
             layout.dayLabels.forEach { drawText(measurer, it.text, Offset(it.left, it.top), smallStyle, softWrap = false) }
-            for (index in 1..layout.size) {
-                val date = LocalDate.ofYearDay(data.year, index)
+            for (date in days) {
                 val box = layout.boxOf(date)
                 val score = data.scoreOf(date)
                 when {
@@ -122,15 +126,21 @@ fun PixelGrid(
                     date > lastDay -> pixel(box, colors.futureDay)
                     else -> outline(box, colors.mutedText, inset = 0.75.dp.toPx(), width = 1.5.dp.toPx())
                 }
-                if (data.memorable(date).isNotEmpty()) {
-                    val ink = score?.let { Color(MoodGradient.inkOn(MoodGradient.colorOf(it))) } ?: colors.mutedText
-                    val side = 6.dp.toPx()
-                    drawRect(
-                        ink,
-                        Offset(box.left + (box.width - side) / 2, box.top + (box.height - side) / 2),
-                        Size(side, side),
-                    )
-                }
+            }
+            joints.forEach { (date, joint) ->
+                val color = Color(MoodGradient.colorOf(checkNotNull(data.scoreOf(date))))
+                drawRect(color, Offset(joint.left, joint.top), Size(joint.width, joint.height))
+            }
+            // Après les raccords, qui les couvriraient.
+            days.filter { data.memorable(it).isNotEmpty() }.forEach { date ->
+                val box = layout.boxOf(date)
+                val ink = data.scoreOf(date)?.let { Color(MoodGradient.inkOn(MoodGradient.colorOf(it))) } ?: colors.mutedText
+                val side = 6.dp.toPx()
+                drawRect(
+                    ink,
+                    Offset(box.left + (box.width - side) / 2, box.top + (box.height - side) / 2),
+                    Size(side, side),
+                )
             }
             selected?.takeIf { it.year == data.year }?.let {
                 outline(layout.boxOf(it), colors.text, inset = -2.dp.toPx(), width = 2.dp.toPx())

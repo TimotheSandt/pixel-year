@@ -74,11 +74,14 @@ class Reminders(private val app: PixelYearApplication) {
     /** Envoie [reminder] s'il a toujours lieu d'être. */
     suspend fun remind(reminder: Reminder) {
         val day = app.database.journalDao().observeDay(reminder.day).first()
+        // Une période notée répond pour la veille, jamais pour le jour même : la note du soir reste demandée.
+        val fromPeriod = app.database.periodDao().all()
+            .find { reminder.kind == ReminderKind.MORNING && it.score != null && reminder.day in it }?.score
         val notify = ReminderRules.shouldNotify(
             reminder = reminder,
             settings = settings,
             now = app.now(),
-            globalScore = day?.globalScore,
+            globalScore = day?.globalScore ?: fromPeriod,
             firstDay = app.firstDay,
             alreadySentFor = sentFor(reminder.kind),
         )

@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.MomentEntity
+import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.domain.Reminder
 import fr.timothesandt.pixelyear.domain.ReminderKind
 import kotlinx.coroutines.runBlocking
@@ -152,4 +153,15 @@ class RemindersTest {
         Instant.ofEpochMilli(alarms.peekNextScheduledAlarm()!!.triggerAtMs),
         ZoneId.systemDefault(),
     )
+
+    @Test
+    fun `une periode notee repond pour la veille, pas pour le soir meme`() = runTest {
+        app.database.periodDao().save(PeriodEntity(start = day.minusDays(3), end = day, score = 60))
+        app.reminders.remind(evening)
+        assertEquals("la note du soir reste demandée", 1, titles().size)
+        app.reminders.dismiss(day)
+        app.now = { day.plusDays(1).atTime(9, 1) }
+        app.reminders.remind(morning)
+        assertTrue(titles().isEmpty())
+    }
 }

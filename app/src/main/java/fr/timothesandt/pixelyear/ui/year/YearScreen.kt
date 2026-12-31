@@ -50,23 +50,34 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
+import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.YearData
 import fr.timothesandt.pixelyear.domain.MoodGradient
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.YearCalendar
+import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.components.Chip
+import fr.timothesandt.pixelyear.ui.components.ScoreColors
 import fr.timothesandt.pixelyear.ui.components.ScoreTile
 import fr.timothesandt.pixelyear.ui.components.moodWord
 import fr.timothesandt.pixelyear.ui.fullLabel
+import fr.timothesandt.pixelyear.ui.period.PeriodCard
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.Jersey10
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
-/** L'onglet Année. [onOpen] reçoit le jour choisi et s'il est déjà noté. */
+/**
+ * L'onglet Année. [onOpen] reçoit le jour choisi et s'il est déjà noté.
+ * [onOpenPeriod] reçoit 0 pour une nouvelle période, proposée à partir du jour choisi.
+ */
 @Composable
-fun YearScreen(today: LocalDate, onOpen: (date: LocalDate, rated: Boolean) -> Unit) {
+fun YearScreen(
+    today: LocalDate,
+    onOpen: (date: LocalDate, rated: Boolean) -> Unit,
+    onOpenPeriod: (id: Long, day: LocalDate) -> Unit,
+) {
     var year by rememberSaveable { mutableIntStateOf(today.year) }
     var followedYear by rememberSaveable { mutableIntStateOf(today.year) }
     var mode by rememberSaveable { mutableStateOf(YearMode.WEEKS) }
@@ -107,8 +118,31 @@ fun YearScreen(today: LocalDate, onOpen: (date: LocalDate, rated: Boolean) -> Un
             onOpen = { selected?.let { onOpen(it, data.hasNotes(it)) } },
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
         )
-        SelectedDay(data, category?.name, selected, today) { onOpen(it, data.hasNotes(it)) }
+        val texts = source.periods.filter { selected != null && selected in it }.mapNotNull { it.text }
+        SelectedDay(data, category?.name, selected, today, texts.joinToString(" · ").ifEmpty { null }) { onOpen(it, data.hasNotes(it)) }
+        BigButton(
+            stringResource(R.string.period_new),
+            onClick = { onOpenPeriod(0, selected ?: lastDay) },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
+            colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text),
+        )
         Legend()
+        PeriodList(source.periods, today) { onOpenPeriod(it.id, it.start) }
+    }
+}
+
+/** Les périodes de l'année : celles qui n'ont qu'un texte ne se voient pas dans les pixels. */
+@Composable
+private fun PeriodList(periods: List<PeriodEntity>, today: LocalDate, onOpen: (PeriodEntity) -> Unit) {
+    if (periods.isEmpty()) return
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 20.dp)) {
+        Text(
+            stringResource(R.string.period_list),
+            Modifier.padding(top = 8.dp).semantics { heading() },
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        periods.asReversed().forEach { PeriodCard(it, today.year) { onOpen(it) } }
     }
 }
 
@@ -202,6 +236,7 @@ private fun dayDescription(data: YearData, date: LocalDate, category: String?): 
         stringResource(R.string.score_state, Score.format(score), moodWord(score))
     }
     val estimated = when {
+        data.periodOf(date) != null -> ", " + stringResource(R.string.period_from)
         !data.isEstimated(date) -> ""
         category == null -> ", " + stringResource(R.string.estimated)
         else -> ", " + stringResource(R.string.year_from_moments)
@@ -217,6 +252,7 @@ private fun SelectedDay(
     category: String?,
     selected: LocalDate?,
     today: LocalDate,
+    periodText: String?,
     onOpen: (LocalDate) -> Unit,
 ) {
     val colors = PixelYearTheme.colors
@@ -251,7 +287,7 @@ private fun SelectedDay(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    selectedText(data, category, selected),
+                    selectedText(data, category, selected, periodText),
                     color = colors.mutedText,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2,
@@ -263,9 +299,9 @@ private fun SelectedDay(
 }
 
 @Composable
-private fun selectedText(data: YearData, category: String?, date: LocalDate): String {
+private fun selectedText(data: YearData, category: String?, date: LocalDate, periodText: String?): String {
     val score = data.scoreOf(date)
-    val reason = data.days[date]?.reason
+    val reason = data.days[date]?.reason ?: periodText
     if (category != null) {
         val state = when {
             !data.hasNotes(date) -> return stringResource(R.string.year_rate)
@@ -276,6 +312,7 @@ private fun selectedText(data: YearData, category: String?, date: LocalDate): St
         return listOfNotNull(state, reason).joinToString(" · ")
     }
     return listOfNotNull(
+        stringResource(R.string.period_from).replaceFirstChar { it.uppercase() }.takeIf { data.periodOf(date) != null },
         stringResource(R.string.estimated_detail).takeIf { data.isEstimated(date) },
         reason ?: score?.let { moodWord(it) } ?: stringResource(R.string.year_rate),
     ).joinToString(" · ")

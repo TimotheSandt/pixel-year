@@ -12,14 +12,16 @@ data class DeletionImpact(
     val changedEstimates: Int,
 ) {
     companion object {
-        fun of(records: List<DayRecord>, categoryId: Long): DeletionImpact {
+        /** [periods] : leur note cache l'estimation des jours qu'elles couvrent. */
+        fun of(records: List<DayRecord>, categoryId: Long, periods: List<PeriodEntity> = emptyList()): DeletionImpact {
             val moments = records.flatMap { it.moments }.filter { moment -> moment.scores.any { it.criterionId == categoryId } }
             return DeletionImpact(
                 days = records.count { record -> record.scores.any { it.criterionId == categoryId } },
                 moments = moments.size,
                 emptiedMoments = moments.count { it.without(categoryId) == null },
                 changedEstimates = records.count {
-                    it.day.globalScore == null && it.estimate != it.without(categoryId).estimate
+                    it.day.globalScore == null && periods.none { period -> period.score != null && it.day.date in period } &&
+                        it.estimate != it.without(categoryId).estimate
                 },
             )
         }

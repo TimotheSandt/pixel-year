@@ -4,7 +4,6 @@ import fr.timothesandt.pixelyear.domain.MemorableReason
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ScoredDay
 import fr.timothesandt.pixelyear.domain.YearStats
-import fr.timothesandt.pixelyear.domain.memorableReasons
 import java.time.LocalDate
 
 /** Une année telle qu'on la montre : par la note globale, ou par une seule catégorie. */
@@ -34,12 +33,15 @@ data class YearData(
         days[date]?.run { score != null && estimated } == true
     }
 
+    /** La période dont [date] prend la couleur. Aucune quand on montre une seule catégorie. */
+    fun periodOf(date: LocalDate): Long? = if (categoryValues != null) null else days[date]?.periodId
+
     /** La journée a-t-elle quelque chose à relire, même si la catégorie montrée n'y est pas notée ? */
     fun hasNotes(date: LocalDate): Boolean = days[date]?.score != null
 
     /** Mémorable est une propriété de la journée : la catégorie montrée n'y change rien. */
     fun memorable(date: LocalDate): Set<MemorableReason> =
-        days[date]?.let { memorableReasons(it.score, it.manuallyMemorable, thresholds) }.orEmpty()
+        days[date]?.let { it.memorableReasons(thresholds) }.orEmpty()
 
     companion object {
         fun of(year: Int, days: List<DaySummary>, thresholds: MemorableThresholds, firstYear: Int?) =
@@ -54,6 +56,10 @@ data class YearSource(
     val thresholds: MemorableThresholds,
     val firstYear: Int?,
     val allCategories: List<CriterionEntity>,
+    /** Toutes les périodes, avec ou sans note. */
+    val allPeriods: List<PeriodEntity> = emptyList(),
+    /** Aucune journée n'est remplie après ce jour. */
+    val today: LocalDate = LocalDate.MAX,
 ) {
     /** Catégories à proposer : les actives, et les archivées notées cette année-là. */
     val categories: List<CriterionEntity> = run {
@@ -63,9 +69,17 @@ data class YearSource(
         allCategories.filter { !it.archived || it.id in used }
     }
 
+    /** Celles qui touchent cette année, dans l'ordre. */
+    val periods: List<PeriodEntity> = allPeriods.filter { it.start.year <= year && it.end.year >= year }
+
     /** [categoryId] nul : la note globale, estimée quand elle manque. */
     fun data(categoryId: Long?): YearData {
-        val general = YearData.of(year, records.map { it.summary() }, thresholds, firstYear)
+        val general = YearData.of(
+            year,
+            daySummaries(records, periods, LocalDate.of(year, 1, 1), minOf(today, LocalDate.of(year, 12, 31))),
+            thresholds,
+            listOfNotNull(firstYear, allPeriods.minOfOrNull { it.start.year }).minOrNull(),
+        )
         if (categoryId == null) return general
         return general.copy(
             categoryValues = records.mapNotNull { record ->
@@ -76,4 +90,4 @@ data class YearSource(
 }
 
 fun List<DaySummary>.scored(): List<ScoredDay> =
-    mapNotNull { day -> day.score?.let { ScoredDay(day.date, it) } }
+    mapNotNull { day -> day.score?.let { ScoredDay(day.date, it, fromPeriod = day.periodId != null) } }
