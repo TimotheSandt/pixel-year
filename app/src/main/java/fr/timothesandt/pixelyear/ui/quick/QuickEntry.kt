@@ -147,7 +147,7 @@ fun QuickEntry(date: LocalDate, onClose: () -> Unit, onOpenApp: (EntryDraft) -> 
                                 )
                             }
                         }
-                        MemorableButton(state.memorable, model::setMemorable)
+                        MemorableButton(state.memorable, onChange = model::setMemorable)
                         IconButton(onClick = onClose) {
                             Icon(painterResource(R.drawable.ic_clear), stringResource(R.string.close))
                         }

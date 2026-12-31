@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.domain.DaySelection
 import fr.timothesandt.pixelyear.ui.day.ClosingScreen
 import fr.timothesandt.pixelyear.ui.day.DayDetailScreen
 import fr.timothesandt.pixelyear.ui.day.DayEditorScreen
@@ -57,6 +59,7 @@ import fr.timothesandt.pixelyear.ui.day.TodayScreen
 import fr.timothesandt.pixelyear.ui.day.dayViewModel
 import fr.timothesandt.pixelyear.ui.day.momentViewModel
 import fr.timothesandt.pixelyear.ui.memorable.MemorableScreen
+import fr.timothesandt.pixelyear.ui.period.PeriodListScreen
 import fr.timothesandt.pixelyear.ui.period.PeriodScreen
 import fr.timothesandt.pixelyear.ui.period.periodViewModel
 import fr.timothesandt.pixelyear.ui.photo.DayPhotos
@@ -67,6 +70,7 @@ import fr.timothesandt.pixelyear.ui.settings.SettingsScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepDataScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepScreen
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import fr.timothesandt.pixelyear.ui.year.DaysToChange
 import fr.timothesandt.pixelyear.ui.year.YearScreen
 import java.time.LocalDate
 
@@ -92,6 +96,8 @@ private fun periodRoute(id: Long, start: LocalDate, end: LocalDate = start) = "p
 private const val PHOTO = "photo"
 private fun photosRoute(date: LocalDate) = "photos/$date"
 private fun photoRoute(date: LocalDate, id: Long) = "photo/$date/$id"
+private const val PERIODS = "periods"
+private fun daysRoute(start: LocalDate, end: LocalDate) = "days/$start/$end"
 private const val SETTINGS = "settings"
 private const val SLEEP = "sleep"
 private const val SLEEP_DATA = "sleep/data"
@@ -107,6 +113,8 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
     val currentRoute = backStackEntry?.destination?.route ?: Tab.TODAY.route
     // Catégorie visée par un rappel : la saisie de ce jour-là la montre, puis l'oublie.
     var focus by remember { mutableStateOf<Destination.RateCategory?>(null) }
+    // Période à montrer dans l'année, puis oubliée.
+    var shownPeriod by rememberSaveable { mutableStateOf<Long?>(null) }
     var handed by remember { mutableStateOf<HandedDraft?>(null) }
     fun focusOn(date: LocalDate) = focus?.takeIf { it.date == date }?.categoryId
 
@@ -148,10 +156,32 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onOpen = ::open,
                     onOpenPeriod = { navController.navigate(periodRoute(it.period.id, it.period.start)) },
                     onNewPeriod = { start, end -> navController.navigate(periodRoute(0, start, end)) },
+                    onListPeriods = { navController.navigate(PERIODS) },
+                    show = shownPeriod,
+                    onShown = { shownPeriod = null },
                 )
             }
             composable(Tab.MEMORABLE.route) {
-                MemorableScreen(today, ::open, onSettings = { navController.navigate(SETTINGS) })
+                MemorableScreen(
+                    today = today,
+                    onOpen = ::open,
+                    onOpenPeriod = {
+                        shownPeriod = it
+                        navController.showTab(Tab.YEAR)
+                    },
+                    onSettings = { navController.navigate(SETTINGS) },
+                )
+            }
+            composable(PERIODS) { entry ->
+                PeriodListScreen(
+                    today = today,
+                    // L'année est juste dessous : elle garde la vue choisie.
+                    onShow = {
+                        shownPeriod = it
+                        navController.closeScreen(entry)
+                    },
+                    onBack = { navController.closeScreen(entry) },
+                )
             }
             composable(SETTINGS) { entry ->
                 SettingsScreen(onOpenSleep = { navController.navigate(SLEEP) }) { navController.closeScreen(entry) }
@@ -188,11 +218,10 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 MomentEditorScreen(momentViewModel(entry.date(), id)) { navController.closeScreen(entry) }
             }
             composable("period/{$PERIOD}/{$DATE}/{$END}") { entry ->
-                val end = LocalDate.parse(checkNotNull(entry.arguments?.getString(END)))
-                val id = checkNotNull(entry.arguments?.getString(PERIOD)).toLong()
                 PeriodScreen(
-                    model = periodViewModel(id, entry.date(), end),
+                    model = periodViewModel(entry.period(), entry.date(), entry.end()),
                     today = today,
+                    onChangeDays = { start, end -> navController.navigate(daysRoute(start, end)) },
                     onBack = { navController.closeScreen(entry) },
                 )
             }
@@ -202,6 +231,24 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             composable("photo/{$DATE}/{$PHOTO}") { entry ->
                 val id = checkNotNull(entry.arguments?.getString(PHOTO)).toLong()
                 PhotoScreen(photoViewModel(entry.date()), id) { navController.closeScreen(entry) }
+            }
+            // Les pixels de l'année, par-dessus la saisie d'une période qui attend ses nouveaux jours.
+            composable("days/{$DATE}/{$END}") { entry ->
+                val opener = remember(entry) { navController.previousBackStackEntry } ?: return@composable
+                val form = periodViewModel(opener.period(), opener.date(), opener.end(), opener)
+                YearScreen(
+                    today = today,
+                    onOpen = { _, _ -> },
+                    onOpenPeriod = {},
+                    onNewPeriod = { _, _ -> },
+                    onListPeriods = {},
+                    change = DaysToChange(DaySelection(entry.date(), entry.end())) { days ->
+                        if (navController.currentBackStackEntry?.id == entry.id) {
+                            days?.let { form.setDays(it.start, it.end) }
+                            navController.popBackStack()
+                        }
+                    },
+                )
             }
             composable("closing/{$DATE}") { entry ->
                 // Même brouillon que l'écran d'où l'on vient : une raison déjà écrite suit.
@@ -226,6 +273,10 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 focus = destination
                 navController.rate(destination.date, today)
             }
+            is Destination.Period -> {
+                shownPeriod = destination.id
+                navController.showTab(Tab.YEAR)
+            }
             is Destination.Read -> {
                 navController.showTab(Tab.MEMORABLE)
                 navController.navigate(detailRoute(destination.date)) { launchSingleTop = true }
@@ -243,6 +294,9 @@ private fun DayPhotosOf(date: LocalDate, navController: NavController) = DayPhot
 )
 
 private fun NavBackStackEntry.date(): LocalDate = LocalDate.parse(checkNotNull(arguments?.getString(DATE)))
+
+private fun NavBackStackEntry.end(): LocalDate = LocalDate.parse(checkNotNull(arguments?.getString(END)))
+private fun NavBackStackEntry.period(): Long = checkNotNull(arguments?.getString(PERIOD)).toLong()
 
 /** Ferme [entry] s'il est encore affiché : un double appui ne doit pas fermer l'écran d'en dessous. */
 private fun NavController.closeScreen(entry: NavBackStackEntry) {
@@ -264,10 +318,13 @@ private fun NavController.rate(date: LocalDate, today: LocalDate) {
     if (date < today) navigate(dayRoute(date)) { launchSingleTop = true }
 }
 
+/** Montre [tab] comme on l'avait laissé. */
 private fun NavController.openTab(tab: Tab) = navigate(tab.route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
     launchSingleTop = true
-    restoreState = true
+    // Aujourd'hui est la racine : toujours là, jamais à rétablir. Navigation range sous son nom l'état de
+    // l'onglet qu'on quitte, et rouvrirait donc cet onglet-là quand un lien l'a montré en premier.
+    restoreState = tab != Tab.TODAY
 }
 
 @Composable

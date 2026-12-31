@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 7,
-    "identityHash": "495e6f920bd7ff6b6b3da129504f8779",
+    "identityHash": "d12fe46d5665729e1c2c112686dbd3dc",
     "entities": [
       {
         "tableName": "days",
@@ -345,7 +345,7 @@
       },
       {
         "tableName": "periods",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `start` TEXT NOT NULL, `last_day` TEXT NOT NULL, `score` INTEGER, `text` TEXT)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `start` TEXT NOT NULL, `last_day` TEXT NOT NULL, `score` INTEGER, `text` TEXT, `manually_memorable` INTEGER NOT NULL DEFAULT 0)",
         "fields": [
           {
             "fieldPath": "id",
@@ -374,6 +374,13 @@
             "fieldPath": "text",
             "columnName": "text",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "manuallyMemorable",
+            "columnName": "manually_memorable",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -448,74 +455,11 @@
             ]
           }
         ]
-      },
-      {
-        "tableName": "photos",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `date` TEXT NOT NULL, `file` TEXT NOT NULL, FOREIGN KEY(`date`) REFERENCES `days`(`date`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "date",
-            "columnName": "date",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "file",
-            "columnName": "file",
-            "affinity": "TEXT",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_photos_date",
-            "unique": false,
-            "columnNames": [
-              "date"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_photos_date` ON `${TABLE_NAME}` (`date`)"
-          },
-          {
-            "name": "index_photos_file",
-            "unique": true,
-            "columnNames": [
-              "file"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_photos_file` ON `${TABLE_NAME}` (`file`)"
-          }
-        ],
-        "foreignKeys": [
-          {
-            "table": "days",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "date"
-            ],
-            "referencedColumns": [
-              "date"
-            ]
-          }
-        ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '495e6f920bd7ff6b6b3da129504f8779')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd12fe46d5665729e1c2c112686dbd3dc')"
     ]
   }
 }

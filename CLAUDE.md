@@ -64,6 +64,8 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - `criterion_scores.automatic` : note proposée d'après la nuit. Lire les notes d'une journée par `DayRecord.ownScores`, qui l'écarte devant celle d'un moment. Toute écriture par la personne passe par `saveDay`.
 - « Catégorie » à l'écran, `criterion` dans le code. Sans ligne dans `criterion_scores`, elle n'est pas notée : ne jamais la remplir avec la note globale.
 - Une catégorie peut disparaître (`deleteForever`) : un écran ou un brouillon qui garde son identifiant doit supporter qu'elle n'existe plus.
+- Après toute écriture d'une période, appeler `app.onPeriodChanged(period)` : widgets et relance de la veille.
+- `YearScreen` : tout état à garder d'une année à l'autre se déclare avant `loaded ?: return`, sinon il est perdu au chargement.
 - La valeur d'une journée se lit par `daySummaries(records, periods)` (note globale, sinon moyenne des périodes, sinon estimation), et ses catégories par `completedDays(...)`, qui ajoutent aussi les jours couverts sans rien d'enregistré. `DayRecord.summary()` et `categoryValue()` sans `PeriodValues` ignorent les périodes. Pour proposer une note à enregistrer, utiliser `ownEstimate`, jamais une valeur venue d'une période. `DayEntity.globalScore` seul ne sert qu'à savoir si elle est close.
 - Photos : toute écriture ou suppression passe par `app.photos` (`PhotoStore`), qui garde base et fichiers ensemble. Supprimer une ligne sans lui laisse un fichier, enlevé au lancement suivant par `sweep()`. Un nom de fichier lu dans une archive n'est jamais utilisé sans être validé.
 - Images : toujours lues hors du fil de l'interface et réduites (`PhotoFiles`), jamais en taille réelle.

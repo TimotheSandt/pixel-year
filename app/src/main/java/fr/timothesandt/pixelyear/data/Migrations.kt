@@ -124,8 +124,15 @@ internal object Migration5To6 : Migration(5, 6) {
     }
 }
 
-/** Version 7 : les photos d'une journée. */
+/** Version 7 : une période peut être marquée d'une étoile. */
 internal object Migration6To7 : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `periods` ADD COLUMN `manually_memorable` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** Version 8 : les photos d'une journée. */
+internal object Migration7To8 : Migration(7, 8) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(
             """

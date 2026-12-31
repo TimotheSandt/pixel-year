@@ -188,4 +188,28 @@ class PeriodDataTest {
         assertEquals(listOf(date(3)), database.journalDao().observeNotedDays().first())
         assertEquals(2, database.journalDao().observeAllRecords().first().size)
     }
+
+    @Test
+    fun `changer les jours garde tout le reste, l'etoile se change seule`() = runTest {
+        val work = database.criterionDao().add("Travail")
+        val id = periods.save(PeriodEntity(start = date(2), end = date(6), score = 80, text = "Vacances"), mapOf(work to 30))
+        periods.setManuallyMemorable(id, true)
+        periods.setDays(id, date(4), date(9))
+        val expected = PeriodEntity(id, date(4), date(9), 80, "Vacances", manuallyMemorable = true)
+        assertEquals(PeriodRecord(expected, listOf(PeriodScoreEntity(id, work, 30))), periods.all().single())
+        periods.setManuallyMemorable(id, false)
+        assertEquals(expected.copy(manuallyMemorable = false), periods.find(id))
+    }
+
+    @Test
+    fun `une periode memorable a un seul repere, sur son premier jour montre`() {
+        fun star(start: LocalDate, end: LocalDate) = PeriodRecord(PeriodEntity(1, start, end, 95, manuallyMemorable = true))
+        val inYear = source(star(date(2), date(6))).data(null)
+        assertEquals(listOf(date(2)), (1..31).map(::date).filter(inYear::isMarked))
+        assertTrue("ses jours ne sont pas mémorables", inYear.memorable(date(2)).isEmpty())
+        val across = source(star(LocalDate.of(2025, 12, 20), date(6))).data(null)
+        assertTrue(across.isMarked(LocalDate.of(2026, 1, 1)))
+        assertEquals(setOf(LocalDate.of(2026, 1, 1)), across.periodStars)
+        assertEquals("pas encore", emptySet<LocalDate>(), source(star(date(20), date(25)), today = date(10)).data(null).periodStars)
+    }
 }

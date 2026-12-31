@@ -47,6 +47,18 @@ class SettingsStore(context: Context) {
 
     val settings: StateFlow<AppSettings> = state.asStateFlow()
 
+    private val sortState = MutableStateFlow(
+        MemorableSort.entries.find { it.name == preferences.getString(SORT, null) } ?: MemorableSort.NEWEST,
+    )
+
+    /** Ordre choisi dans Mémorables. Hors de l'export : c'est un choix d'affichage. */
+    val memorableSort: StateFlow<MemorableSort> = sortState.asStateFlow()
+
+    fun saveMemorableSort(sort: MemorableSort) {
+        preferences.edit { putString(SORT, sort.name) }
+        sortState.value = sort
+    }
+
     private val sleepState = MutableStateFlow(readSleep())
 
     val sleep: StateFlow<SleepSettings> = sleepState.asStateFlow()
@@ -100,6 +112,7 @@ class SettingsStore(context: Context) {
         const val FOLLOW_UP = "reminder_follow_up"
         const val HIGH = "memorable_high"
         const val LOW = "memorable_low"
+        const val SORT = "memorable_sort"
         const val SLEEP = "sleep_enabled"
         const val SLEEP_CATEGORY = "sleep_category"
         const val SLEEP_FROM = "sleep_from"

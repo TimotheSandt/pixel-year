@@ -5,7 +5,12 @@ import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.IdRes
+import androidx.annotation.StringRes
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.DaySummary
+import fr.timothesandt.pixelyear.data.MemorableDay
+import fr.timothesandt.pixelyear.data.MemorablePeriod
+import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.domain.Extreme
 import fr.timothesandt.pixelyear.domain.MoodGradient
 import fr.timothesandt.pixelyear.domain.Score
@@ -13,6 +18,7 @@ import fr.timothesandt.pixelyear.domain.YearStats
 import fr.timothesandt.pixelyear.ui.Destination
 import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.numericDayAndMonth
+import fr.timothesandt.pixelyear.ui.rangeLabel
 import fr.timothesandt.pixelyear.ui.shortDayAndMonth
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -103,7 +109,7 @@ val SummaryView = WidgetView { context, data, size, images ->
 
 val MemorableView = WidgetView { context, data, size, images ->
     val memorable = data.lastMemorable
-    val colored = memorable?.day?.score != null
+    val colored = memorable?.score != null
     // Un autre identifiant sans note, pour que l'écran d'accueil n'en garde pas les couleurs.
     val views = RemoteViews(context.packageName, if (colored) R.layout.widget_memorable else R.layout.widget_memorable_empty)
     if (memorable == null) {
@@ -114,15 +120,15 @@ val MemorableView = WidgetView { context, data, size, images ->
         views.setOnClickPendingIntent(R.id.widget_root, Destination.Memorable.pendingIntent(context))
         return@WidgetView views
     }
-    val day = memorable.day
-    val score = day.score
-    val year = if (day.date.year == data.today.year) "" else " ${day.date.year}"
-    val date = "${day.date.dayAndMonth()}$year"
-    val scoreText = score?.let(Score::format) ?: context.getString(R.string.day_not_rated)
-    val forms = arrayOf(date, "${day.date.shortDayAndMonth()}$year", "${day.date.numericDayAndMonth()}${year.replace(' ', '/')}")
+    val score = memorable.score
+    val label = when (memorable) {
+        is MemorableDay -> dayLabel(context, memorable.day, data.today.year)
+        is MemorablePeriod -> periodLabel(context, memorable.record, data.today.year)
+    }
+    val scoreText = score?.let(Score::format) ?: label.noScore
     // Marges et étoile retirées.
-    views.setLine(R.id.memorable_date, TextFit(context), size.width - 56, 15f, *forms)
-    views.setTextViewText(R.id.memorable_reason, day.reason ?: if (score == null) scoreText else "")
+    views.setLine(R.id.memorable_date, TextFit(context), size.width - 56, 15f, *label.dates)
+    views.setTextViewText(R.id.memorable_reason, label.reason ?: if (score == null) scoreText else "")
     if (score != null) {
         val color = MoodGradient.colorOf(score)
         val ink = MoodGradient.inkOn(color)
@@ -141,11 +147,49 @@ val MemorableView = WidgetView { context, data, size, images ->
     }
     views.setContentDescription(
         R.id.widget_root,
-        context.getString(R.string.widget_memorable_description, date, scoreText, day.reason.orEmpty()),
+        context.getString(label.description, label.dates.first(), scoreText, label.reason.orEmpty()),
     )
-    val open = if (score == null) Destination.Rate(day.date) else Destination.Read(day.date)
-    views.setOnClickPendingIntent(R.id.widget_root, open.pendingIntent(context))
+    views.setOnClickPendingIntent(R.id.widget_root, label.open.pendingIntent(context))
     views
+}
+
+/** Ce qui change entre une journée et une période dans ce widget. [dates] : de la plus longue écriture à la plus courte. */
+private class MemorableLabel(
+    val dates: Array<String>,
+    val reason: String?,
+    val noScore: String,
+    @param:StringRes val description: Int,
+    val open: Destination,
+)
+
+private fun dayLabel(context: Context, day: DaySummary, currentYear: Int): MemorableLabel {
+    val year = if (day.date.year == currentYear) "" else " ${day.date.year}"
+    return MemorableLabel(
+        dates = arrayOf(
+            "${day.date.dayAndMonth()}$year",
+            "${day.date.shortDayAndMonth()}$year",
+            "${day.date.numericDayAndMonth()}${year.replace(' ', '/')}",
+        ),
+        reason = day.reason,
+        noScore = context.getString(R.string.day_not_rated),
+        description = R.string.widget_memorable_description,
+        open = if (day.score == null) Destination.Rate(day.date) else Destination.Read(day.date),
+    )
+}
+
+private fun periodLabel(context: Context, record: PeriodRecord, currentYear: Int): MemorableLabel {
+    val period = record.period
+    val year = if (period.end.year == currentYear) "" else "/${period.end.year}"
+    return MemorableLabel(
+        dates = arrayOf(
+            rangeLabel(period.start, period.end, currentYear),
+            "${period.start.numericDayAndMonth()} – ${period.end.numericDayAndMonth()}$year",
+        ),
+        reason = period.text,
+        noScore = context.getString(R.string.period_without_score),
+        description = R.string.widget_memorable_period_description,
+        open = Destination.Period(period.id),
+    )
 }
 
 /** En dessous de cette largeur, en dp, un widget prend sa présentation en 2 × 2. */

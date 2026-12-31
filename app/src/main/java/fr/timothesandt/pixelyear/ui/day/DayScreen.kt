@@ -3,6 +3,7 @@ package fr.timothesandt.pixelyear.ui.day
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -151,7 +152,7 @@ fun DayEditorScreen(
                 Modifier.weight(1f).semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
             )
-            MemorableButton(state.memorable, model::setMemorable)
+            MemorableButton(state.memorable, onChange = model::setMemorable)
         },
         headerAction = {
             // Lue ici : dans le bouton, elle vaudrait la couleur du bouton, illisible sur une note.
@@ -214,8 +215,12 @@ internal fun statusLine(state: DayEditorState): String? = when {
 }
 
 @Composable
-internal fun MemorableButton(memorable: Boolean, onChange: (Boolean) -> Unit) {
-    val label = stringResource(R.string.day_memorable)
+internal fun MemorableButton(
+    memorable: Boolean,
+    @StringRes name: Int = R.string.day_memorable,
+    onChange: (Boolean) -> Unit,
+) {
+    val label = stringResource(name)
     IconToggleButton(memorable, onChange, Modifier.semantics { contentDescription = label }) {
         Icon(
             painterResource(if (memorable) R.drawable.ic_memorable_filled else R.drawable.ic_memorable),

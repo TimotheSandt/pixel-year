@@ -187,11 +187,25 @@ class MigrationTest {
     }
 
     @Test
-    fun `version 6 - tout reste, et une journee peut n'avoir que des photos`() = runTest {
+    fun `version 6 - les periodes restent, sans etoile`() = runTest {
         createOld(6) {
             criteria("Travail")
+            execSQL("INSERT INTO periods VALUES (3, '2026-09-10', '2026-09-12', 60, 'Rhume')")
+            execSQL("INSERT INTO period_scores VALUES (3, 1, 40)")
+        }
+        val periods = openCurrent().periodDao()
+        val old = PeriodEntity(3, day.minusDays(6), day.minusDays(4), 60, "Rhume", manuallyMemorable = false)
+        assertEquals(listOf(PeriodRecord(old, listOf(PeriodScoreEntity(3, 1, 40)))), periods.all())
+        periods.setManuallyMemorable(3, true)
+        assertEquals(old.copy(manuallyMemorable = true), periods.find(3))
+    }
+
+    @Test
+    fun `version 7 - tout reste, et une journee peut n'avoir que des photos`() = runTest {
+        createOld(7) {
+            criteria("Travail")
             execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
-            execSQL("INSERT INTO periods VALUES (3, '2026-09-01', '2026-09-05', 60, 'Vacances')")
+            execSQL("INSERT INTO periods VALUES (3, '2026-09-01', '2026-09-05', 60, 'Vacances', 1)")
             execSQL("INSERT INTO period_scores VALUES (3, 1, 40)")
         }
         val database = openCurrent()

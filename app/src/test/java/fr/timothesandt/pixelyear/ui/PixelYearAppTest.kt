@@ -39,9 +39,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.DayEntity
+import fr.timothesandt.pixelyear.data.MemorableSort
 import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.MomentRecord
+import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.QuickNote
+import fr.timothesandt.pixelyear.data.SettingsStore
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.ui.day.Edit
 import fr.timothesandt.pixelyear.ui.day.EntryDraft
@@ -260,6 +263,38 @@ class PixelYearAppTest {
     }
 
     @Test
+    fun `memorables - le tri choisi est retenu`() {
+        runBlocking {
+            journal.saveDay(yesterday, 95, "Belle")
+            journal.saveDay(today.minusDays(5), 3, "Triste")
+            app.database.periodDao().save(PeriodEntity(start = today.minusDays(4), end = today.minusDays(2), score = 50, text = "Voyage", manuallyMemorable = true))
+        }
+        fun order() = listOf("Belle", "Voyage", "Triste").sortedBy {
+            compose.onNode(hasText(it, substring = true)).fetchSemanticsNode().positionInRoot.y
+        }
+        fun sort(from: String, to: String) {
+            press("Trier : $from")
+            waitFor(to)
+            compose.onNode(hasText(to) and hasClickAction()).performClick()
+            waitFor("Trier : $to")
+        }
+        launch()
+        openTab("Mémorables")
+        waitFor("Voyage")
+        assertEquals(listOf("Belle", "Voyage", "Triste"), order())
+        sort("Plus récents", "Plus anciens")
+        assertEquals(listOf("Triste", "Voyage", "Belle"), order())
+        sort("Plus anciens", "Meilleures notes")
+        assertEquals(listOf("Belle", "Voyage", "Triste"), order())
+        sort("Meilleures notes", "Moins bonnes notes")
+        assertEquals(listOf("Triste", "Voyage", "Belle"), order())
+        press("Ajoutés par moi")
+        waitGone("Triste")
+        waitFor("Voyage")
+        assertEquals(MemorableSort.WORST, SettingsStore(app).memorableSort.value)
+    }
+
+    @Test
     fun `reglages - categories, seuils et relance sont enregistres`() {
         launch()
         openTab("Mémorables")
@@ -301,7 +336,7 @@ class PixelYearAppTest {
 
     private fun openSettings() {
         openTab("Mémorables")
-        waitFor("Jours mémorables")
+        waitFor("Ajoutés par moi")
         compose.onNodeWithContentDescription("Réglages").performClick()
         waitFor("Me demander ma journée")
     }
@@ -347,7 +382,7 @@ class PixelYearAppTest {
         assertEquals(0, runBlocking { journal.observeRecord(yesterday).first() }!!.moments.size)
 
         compose.onNodeWithContentDescription("Retour").performClick()
-        waitFor("Jours mémorables")
+        waitFor("Ajoutés par moi")
         openTab("Année")
         waitFor("moyenne 6,0")
         openTab("Aujourd’hui")
@@ -374,7 +409,7 @@ class PixelYearAppTest {
         pressInDialog("Supprimer définitivement")
         waitGone("Catégories archivées")
         compose.onNodeWithContentDescription("Retour").performClick()
-        waitFor("Jours mémorables")
+        waitFor("Ajoutés par moi")
         openTab("Année")
         waitFor("jours restants")
         openTab("Aujourd’hui")
