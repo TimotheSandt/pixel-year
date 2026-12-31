@@ -11,6 +11,15 @@ import fr.timothesandt.pixelyear.domain.Score
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
+/** Une note posée en un toucher depuis le widget, et de quoi l'annuler. */
+data class QuickNote(
+    val date: LocalDate,
+    val written: Int,
+    /** Note globale d'avant ; nulle si la journée n'était pas close. */
+    val previous: Int?,
+    val existed: Boolean,
+)
+
 @Dao
 interface JournalDao {
     @Query("SELECT * FROM days WHERE date = :date")
@@ -58,6 +67,28 @@ interface JournalDao {
         }
     }
 
+    /**
+     * Note rapide : ne change que la note globale. Renvoie la note d'avant, avec [QuickNote.existed]
+     * faux si rien n'était enregistré ce jour-là.
+     */
+    @Transaction
+    suspend fun quickRate(date: LocalDate, score: Int): QuickNote {
+        Score.requireValid(score)
+        val before = findDay(date)
+        insertDayIfMissing(DayEntity(date))
+        replaceGlobalScore(date, score)
+        return QuickNote(date, score, before?.globalScore, existed = before != null)
+    }
+
+    /** Remet la note globale d'avant [note], sauf si elle a changé depuis. Renvoie vrai si c'est fait. */
+    @Transaction
+    suspend fun undo(note: QuickNote): Boolean {
+        if (findDay(note.date)?.globalScore != note.written) return false
+        replaceGlobalScore(note.date, note.previous)
+        if (!note.existed) deleteIfEmpty(note.date)
+        return true
+    }
+
     @Transaction
     suspend fun setManuallyMemorable(date: LocalDate, memorable: Boolean) {
         insertDayIfMissing(DayEntity(date))
@@ -87,6 +118,21 @@ interface JournalDao {
     suspend fun deleteMoment(id: Long)
 
     // Briques des transactions ci-dessus : ne pas les appeler directement.
+
+    @Query("SELECT * FROM days WHERE date = :date")
+    suspend fun findDay(date: LocalDate): DayEntity?
+
+    @Query("UPDATE days SET global_score = :score WHERE date = :date")
+    suspend fun replaceGlobalScore(date: LocalDate, score: Int?)
+
+    @Query(
+        """
+        DELETE FROM days WHERE date = :date AND global_score IS NULL AND reason IS NULL AND manually_memorable = 0
+        AND NOT EXISTS (SELECT 1 FROM criterion_scores WHERE date = :date)
+        AND NOT EXISTS (SELECT 1 FROM moments WHERE date = :date)
+        """,
+    )
+    suspend fun deleteIfEmpty(date: LocalDate)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertDayIfMissing(day: DayEntity)

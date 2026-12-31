@@ -176,7 +176,7 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
             app.reminders.scheduleNext()
             app.categoryReminders.forgetSent()
             app.categoryReminders.sync(CategoryReminders.Sync.NEXT)
-            app.widgets.refresh()
+            app.widgets.dayEdited()
             backup.content.days.filter { it.globalScore != null }.forEach { app.reminders.dismiss(it.date) }
             BackupStep.Imported(backup.content.days.size)
         } catch (e: CancellationException) {

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -231,5 +232,42 @@ class DatabaseTest {
             criteria.observeActive().first().map { it.name },
         )
         assertTrue(runCatching { criteria.add(" ") }.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test
+    fun `la note rapide ne change que la note globale, et s'annule`() = runTest {
+        val id = firstCriterion()
+        journal.saveDay(today, 62, "Écrit avant", mapOf(id to 40))
+        journal.setManuallyMemorable(today, true)
+        val before = day()
+
+        val note = journal.quickRate(today, 70)
+        assertEquals(QuickNote(today, written = 70, previous = 62, existed = true), note)
+        assertEquals(before!!.copy(globalScore = 70), day())
+        assertEquals(40, ownScores().single().score)
+
+        assertTrue(journal.undo(note))
+        assertEquals(before, day())
+        assertEquals(40, ownScores().single().score)
+    }
+
+    @Test
+    fun `annuler la premiere note du jour ne laisse rien`() = runTest {
+        val note = journal.quickRate(today, 70)
+        assertTrue(journal.undo(note))
+        assertNull(day())
+    }
+
+    @Test
+    fun `annuler garde ce qui a ete ajoute depuis, et n'ecrase pas une note plus recente`() = runTest {
+        val first = journal.quickRate(today, 70)
+        journal.setManuallyMemorable(today, true)
+        assertTrue(journal.undo(first))
+        assertEquals(DayEntity(today, null, null, manuallyMemorable = true), day())
+
+        val second = journal.quickRate(today, 70)
+        journal.saveDay(today, 55, "Plus tard")
+        assertFalse(journal.undo(second))
+        assertEquals(55, day()!!.globalScore)
     }
 }

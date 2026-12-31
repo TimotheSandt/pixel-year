@@ -5,6 +5,7 @@ import fr.timothesandt.pixelyear.data.PixelYearDatabase
 import fr.timothesandt.pixelyear.data.SettingsStore
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.reminder.Reminders
+import fr.timothesandt.pixelyear.ui.day.HandedDraft
 import fr.timothesandt.pixelyear.widget.Widgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -24,6 +25,12 @@ class PixelYearApplication : Application() {
     val reminders by lazy { Reminders(this) }
     val categoryReminders by lazy { CategoryReminders(this) }
     val widgets by lazy { Widgets(this) }
+
+    /**
+     * Saisie que la petite fenêtre passe à l'app. En mémoire seulement : l'app est ouverte aux autres
+     * applications, qui ne doivent pas pouvoir y glisser une note par le lien.
+     */
+    var handedDraft: HandedDraft? = null
 
     /** Heure locale du téléphone. Remplacée dans les tests. */
     @Volatile

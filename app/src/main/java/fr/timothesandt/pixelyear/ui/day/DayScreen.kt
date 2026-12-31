@@ -65,6 +65,8 @@ fun TodayScreen(
     onOpenDay: (LocalDate) -> Unit,
     focusOn: (LocalDate) -> Long?,
     onFocused: () -> Unit,
+    handed: HandedDraft?,
+    onHandedTaken: () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     var shownText by rememberSaveable { mutableStateOf(today.toString()) }
@@ -74,7 +76,7 @@ fun TodayScreen(
     LaunchedEffect(today, dirty) { if (!dirty) shownText = today.toString() }
 
     val stored by model.stored.collectAsStateWithLifecycle()
-    DayEditorScreen(model, onOpenMoment, onOpenClosing, focusOn(shown), onFocused) {
+    DayEditorScreen(model, onOpenMoment, onOpenClosing, focusOn(shown), onFocused, handed, onHandedTaken) {
         val yesterday = shown.minusDays(1)
         if (shown != today) {
             Notice(stringResource(R.string.day_past_midnight, shown.dayAndMonth())) {
@@ -94,6 +96,7 @@ fun TodayScreen(
 
 /**
  * Noter ou corriger une journée. [onOpenMoment] reçoit 0 pour un moment nouveau.
+ * [handed] est une saisie commencée dans la petite fenêtre du widget, à reprendre ici.
  * [onBack] n'est donné que si l'écran est ouvert depuis un autre ; il se referme alors après l'enregistrement.
  */
 @Composable
@@ -103,9 +106,17 @@ fun DayEditorScreen(
     onOpenClosing: (LocalDate) -> Unit,
     focusCategory: Long? = null,
     onFocused: () -> Unit = {},
+    handed: HandedDraft? = null,
+    onHandedTaken: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     notice: @Composable () -> Unit = {},
 ) {
+    LaunchedEffect(handed, model) {
+        if (handed?.date == model.date) {
+            model.merge(handed.draft)
+            onHandedTaken()
+        }
+    }
     val loaded by model.stored.collectAsStateWithLifecycle()
     // Rien n'est affiché avant la réponse de la base : une journée notée ne doit pas paraître vide.
     val stored = loaded ?: return

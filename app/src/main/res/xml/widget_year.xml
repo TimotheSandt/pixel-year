@@ -5,7 +5,7 @@
     android:initialLayout="@layout/widget_year"
     android:minWidth="250dp"
     android:minHeight="110dp"
-    android:minResizeWidth="220dp"
+    android:minResizeWidth="140dp"
     android:minResizeHeight="90dp"
     android:previewImage="@drawable/preview_year"
     android:resizeMode="horizontal|vertical"

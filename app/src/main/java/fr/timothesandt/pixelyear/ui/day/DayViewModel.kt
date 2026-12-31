@@ -63,6 +63,8 @@ class DayViewModel(
     /** [score] nul : efface la note de la catégorie. */
     fun setCategory(id: Long, score: Int?) = holder.setCategory(id, score)
 
+    fun merge(other: EntryDraft) = holder.merge(other)
+
     fun discard() = holder.clear()
 
     fun addCategory(name: String) {
@@ -118,7 +120,7 @@ fun dayViewModel(
                     criteria = app.database.criterionDao(),
                     savedState = createSavedStateHandle(),
                     onClosed = app.reminders::dismiss,
-                    onDaysChanged = app.widgets::refresh,
+                    onDaysChanged = app.widgets::dayEdited,
                     onCategoriesNoted = app.categoryReminders::dismiss,
                 )
             }

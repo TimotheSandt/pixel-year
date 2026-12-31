@@ -1,7 +1,7 @@
 package fr.timothesandt.pixelyear.ui
 
-import android.content.Intent
 import android.app.AlarmManager
+import android.content.Intent
 import android.net.Uri
 import android.os.Looper
 import androidx.compose.ui.geometry.Offset
@@ -42,6 +42,9 @@ import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
+import fr.timothesandt.pixelyear.ui.day.Edit
+import fr.timothesandt.pixelyear.ui.day.EntryDraft
+import fr.timothesandt.pixelyear.ui.day.HandedDraft
 import fr.timothesandt.pixelyear.ui.settings.BackupStep
 import fr.timothesandt.pixelyear.ui.settings.SettingsViewModel
 import kotlinx.coroutines.flow.first
@@ -686,5 +689,35 @@ class PixelYearAppTest {
             compose.onAllNodes(hasText("Veux-tu un rappel", substring = true)).fetchSemanticsNodes().isEmpty()
         }
         assertEquals(false, app.reminders.shouldOffer())
+    }
+
+    @Test
+    fun `la saisie de la petite fenetre continue dans l'app, sans etre enregistree`() {
+        launch()
+        waitFor("Mercredi 16 septembre")
+        slide("Note globale du jour", 30)
+        waitFor("Pas encore enregistrée")
+        app.handedDraft = HandedDraft(today, EntryDraft(global = Edit(81), reason = "Écrit dans la fenêtre"))
+        scenario!!.onActivity {
+            val intent = shadowOf(Destination.Rate(today).pendingIntent(app)).savedIntent
+            InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, intent)
+        }
+        waitFor("Écrit dans la fenêtre")
+        waitFor("8,1")
+        waitFor("Pas encore enregistrée")
+        assertNull(stored(today))
+        assertNull(app.handedDraft)
+        press("Enregistrer la journée")
+        waitForStored(today) { it.globalScore == 81 && it.reason == "Écrit dans la fenêtre" }
+    }
+
+    @Test
+    fun `la saisie d'hier continue dans l'ecran d'hier`() {
+        app.handedDraft = HandedDraft(yesterday, EntryDraft(global = Edit(81)))
+        launch(Destination.Rate(yesterday))
+        waitFor("Mardi 15 septembre")
+        waitFor("Changements non enregistrés")
+        waitFor("8,1")
+        assertEquals(60, stored(yesterday)!!.globalScore)
     }
 }

@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.ui.quick
 
+import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -10,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.net.toUri
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.ui.Destination
+import fr.timothesandt.pixelyear.ui.day.HandedDraft
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
 
@@ -25,8 +27,12 @@ class QuickEntryActivity : ComponentActivity() {
                 QuickEntry(
                     date = date,
                     onClose = ::finish,
-                    onOpenApp = {
-                        startActivity(Destination.Rate(date).intent(this))
+                    onOpenApp = { draft ->
+                        (application as PixelYearApplication).handedDraft =
+                            HandedDraft(date, draft).takeIf { !draft.isEmpty }
+                        // La fenêtre couvre déjà l'écran : l'app apparaît à sa place, sans glisser.
+                        val fade = ActivityOptions.makeCustomAnimation(this, android.R.anim.fade_in, android.R.anim.fade_out)
+                        startActivity(Destination.Rate(date).intent(this), fade.toBundle())
                         finish()
                     },
                 )

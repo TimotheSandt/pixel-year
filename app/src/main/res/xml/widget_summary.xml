@@ -5,7 +5,7 @@
     android:initialLayout="@layout/widget_summary"
     android:minWidth="250dp"
     android:minHeight="110dp"
-    android:minResizeWidth="220dp"
+    android:minResizeWidth="100dp"
     android:minResizeHeight="100dp"
     android:previewImage="@drawable/preview_summary"
     android:resizeMode="horizontal|vertical"

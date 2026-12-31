@@ -233,10 +233,21 @@
     <string name="reminder_decline">Non merci</string>
 
     <string name="widget_today_name">Aujourd’hui</string>
+    <string name="widget_today_small_name">Aujourd’hui, petit</string>
+    <string name="widget_summary_small_name">Bilan de l’année, petit</string>
+    <string name="widget_rate_bar">Noter la journée</string>
+    <string name="widget_rate">Noter %1$s sur 10</string>
+    <string name="widget_average_short">Moyenne</string>
+    <string name="widget_estimated">Estimée</string>
+    <string name="quick_open_app">Ouvrir l’app</string>
+    <string name="quick_not_closed">Enregistre d’abord, ou ferme avec la croix pour abandonner.</string>
+    <string name="widget_undo">Annuler</string>
+    <string name="widget_undo_description">Annuler la note rapide</string>
+    <string name="widget_more_categories">+%1$s</string>
     <string name="widget_today_about">Voir et noter la journée, la marquer mémorable, ajouter un commentaire</string>
     <string name="widget_today_empty">À noter</string>
     <string name="widget_today_no_category">Aucune catégorie notée</string>
-    <string name="widget_today_no_reason">Touche pour noter ou commenter</string>
+    <string name="widget_today_no_reason">Touche pour commenter</string>
     <string name="widget_today_mark">Marquer la journée comme mémorable</string>
     <string name="widget_today_unmark">Ne plus marquer la journée comme mémorable</string>
     <string name="widget_today_description">%1$s : %2$s. %3$s. %4$s. Toucher pour noter ou modifier.</string>
