@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -346,11 +347,13 @@ class PeriodScreenTest {
         )
         waitFor("Voir les périodes")
         compose.onNode(hasText("Rhume", substring = true)).assertDoesNotExist()
+        press("Mois")
         compose.onNode(hasText("Voir les périodes") and hasClickAction()).performScrollTo().performClick()
         waitFor("Rhume")
         press("Voyage")
         waitFor("Dimanche 20 juillet")
         waitFor("Changer les jours")
+        compose.onNode(hasText("Mois") and isSelectable()).assertIsSelected()
         waitFor("Voyage")
         compose.onNodeWithContentDescription("Période mémorable").performScrollTo().performClick()
         waitUntilIdle { periods().any { it.text == "Voyage" && it.manuallyMemorable } }

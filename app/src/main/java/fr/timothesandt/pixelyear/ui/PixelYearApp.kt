@@ -167,9 +167,10 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             composable(PERIODS) { entry ->
                 PeriodListScreen(
                     today = today,
+                    // L'année est juste dessous : elle garde la vue choisie.
                     onShow = {
                         shownPeriod = it
-                        navController.showTab(Tab.YEAR)
+                        navController.closeScreen(entry)
                     },
                     onBack = { navController.closeScreen(entry) },
                 )
