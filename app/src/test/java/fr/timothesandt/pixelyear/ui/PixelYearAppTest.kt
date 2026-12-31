@@ -761,7 +761,7 @@ class PixelYearAppTest {
         press("Enregistrer les changements")
         waitForStored(today) { it.globalScore == 60 }
         waitGone("Note du widget")
-        assertEquals(0, app.quickNotes.notes.value.size)
+        waitUntilIdle { app.quickNotes.notes.value.isEmpty() }
     }
 
     @Test
