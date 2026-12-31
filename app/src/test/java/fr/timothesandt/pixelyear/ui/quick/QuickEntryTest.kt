@@ -294,6 +294,7 @@ class QuickEntryTest {
         waitFor("7,4")
         waitFor("4,0")
         waitFor("Changements non enregistrés")
-        assertFalse(pending())
+        // La base change juste avant que la note du widget soit oubliée.
+        compose.waitUntil(10_000) { !pending() }
     }
 }
