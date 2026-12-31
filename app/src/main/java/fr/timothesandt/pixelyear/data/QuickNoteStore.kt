@@ -17,17 +17,35 @@ class QuickNoteStore(context: Context) {
 
     val notes: StateFlow<Map<LocalDate, QuickNote>> = state.asStateFlow()
 
+    private val gestureState = MutableStateFlow(readGestures())
+
+    /**
+     * Combien de fois le widget a changé la note de chaque jour, par la barre ou « Annuler ».
+     * Une note en cours dans l'app, plus ancienne que ce geste, est dépassée.
+     */
+    val gestures: StateFlow<Map<LocalDate, Int>> = gestureState.asStateFlow()
+
+    fun gestureOf(date: LocalDate): Int = gestures.value[date] ?: 0
+
+    @Synchronized
+    fun countGesture(date: LocalDate) {
+        val counts = gestures.value + (date to gestureOf(date) + 1)
+        preferences.edit { putStringSet(GESTURES, counts.map { (day, count) -> "$day|$count" }.toSet()) }
+        gestureState.value = counts
+    }
+
     /** La note du widget pour [date], si [global] est toujours celle qu'elle a écrite. */
     fun of(date: LocalDate, global: Int?): QuickNote? = notes.value.of(date, global)
 
     /**
      * Retient [note], qui vient d'être écrite. Après plusieurs cases touchées, « Annuler » revient toujours
-     * à la dernière note entrée normalement : on garde celle d'avant la première.
+     * à la dernière note entrée normalement : on garde celle d'avant la première. Retomber sur cette note,
+     * c'est l'avoir de nouveau : il n'y a plus rien à annuler.
      */
     @Synchronized
     fun record(note: QuickNote) {
-        val first = of(note.date, note.previous)
-        store(state.value + (note.date to (first?.copy(written = note.written) ?: note)))
+        val kept = of(note.date, note.previous)?.copy(written = note.written) ?: note
+        store(if (kept.written == kept.previous) state.value - note.date else state.value + (note.date to kept))
     }
 
     /** La note de [date] devient une note normale. */
@@ -51,7 +69,13 @@ class QuickNoteStore(context: Context) {
         QuickNote(LocalDate.parse(date), written.toInt(), previous.toIntOrNull(), existed.toBoolean())
     }.associateBy { it.date }
 
+    private fun readGestures(): Map<LocalDate, Int> = preferences.getStringSet(GESTURES, null).orEmpty().associate { line ->
+        val (date, count) = line.split('|')
+        LocalDate.parse(date) to count.toInt()
+    }
+
     private companion object {
+        const val GESTURES = "gestures"
         const val NOTES = "notes"
     }
 }

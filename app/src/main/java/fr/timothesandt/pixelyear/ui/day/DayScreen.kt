@@ -162,7 +162,7 @@ fun DayEditorScreen(
         },
         notice = {
             notice()
-            stored.quickNote?.let { QuickNoteNotice(it, model::undoQuickNote) }
+            stored.quickNote?.let { QuickNoteNotice(it, model::validateQuickNote, model::undoQuickNote) }
             // En haut : plus bas, elle serait hors de l'écran et personne ne la verrait.
             if (state.closed && !state.dirty) ReminderOffer(app.reminders, settings.reminder.evening)
         },
@@ -170,7 +170,7 @@ fun DayEditorScreen(
         bottomBar = {
             SaveButton(
                 state = state,
-                onSave = { model.save(state.global) { onBack?.invoke() } },
+                onSave = { model.save { onBack?.invoke() } },
                 onClose = { onOpenClosing(model.date) },
             )
         },
@@ -268,11 +268,12 @@ private fun ReminderOffer(reminders: Reminders, time: LocalTime) {
     }
 }
 
-/** Dit que la note vient de la barre du widget, et permet de revenir à la dernière entrée normalement. */
+/** Dit que la note vient de la barre du widget, et permet de la garder ou de revenir à la dernière entrée normalement. */
 @Composable
-internal fun QuickNoteNotice(note: QuickNote, onUndo: () -> Unit) {
+internal fun QuickNoteNotice(note: QuickNote, onValidate: () -> Unit, onUndo: () -> Unit) {
     val previous = note.previous?.let { stringResource(R.string.quick_note_before, Score.format(it)) }
     Notice(listOfNotNull(stringResource(R.string.quick_note), previous).joinToString("\n")) {
+        TextButton(onClick = onValidate) { Text(stringResource(R.string.quick_note_validate)) }
         TextButton(onClick = onUndo) { Text(stringResource(R.string.quick_note_undo)) }
     }
 }

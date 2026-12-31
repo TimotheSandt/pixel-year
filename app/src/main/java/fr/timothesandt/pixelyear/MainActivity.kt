@@ -31,6 +31,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Rattrape un affichage qu'Android n'aurait pas mis à jour.
+        (application as PixelYearApplication).widgets.refresh()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         destination = Destination.of(intent)

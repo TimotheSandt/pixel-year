@@ -24,7 +24,8 @@ import java.time.ZoneId
 /** Met à jour les widgets posés sur l'écran d'accueil. */
 class Widgets(private val app: PixelYearApplication) {
     private val manager = AppWidgetManager.getInstance(app)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // Un seul fil : deux touchers rapprochés s'exécutent dans l'ordre où ils ont eu lieu.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
     private val turn = Mutex()
 
     private val views = mapOf(
@@ -71,6 +72,7 @@ class Widgets(private val app: PixelYearApplication) {
         turn.withLock {
             val note = app.database.journalDao().quickRate(date, score)
             app.quickNotes.record(note)
+            app.quickNotes.countGesture(date)
             app.reminders.dismiss(date)
             redraw()
         }
@@ -81,11 +83,12 @@ class Widgets(private val app: PixelYearApplication) {
         turn.withLock {
             app.quickNotes.notes.value[date]?.let { app.database.journalDao().undo(it) }
             app.quickNotes.validate(date)
+            app.quickNotes.countGesture(date)
             redraw()
         }
     }
 
-    /** La personne a ouvert la petite fenêtre : la note du widget lui convient, elle devient normale. */
+    /** La note du widget convient telle quelle : elle devient normale. */
     fun validateQuickRate(date: LocalDate): Job = scope.launch {
         turn.withLock {
             app.quickNotes.validate(date)

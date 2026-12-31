@@ -102,7 +102,7 @@ fun ClosingScreen(model: DayViewModel, onBack: () -> Unit) {
             ScoreSlider(stringResource(R.string.day_score), score, model::setGlobal, Modifier.fillMaxWidth())
             ReasonField(state.reason, model::setReason, R.string.reason_day)
             if (score != null) {
-                BigButton(stringResource(R.string.close_validate), { model.save(score, onBack) }, colors = colors)
+                BigButton(stringResource(R.string.close_validate), { model.save(score, onSaved = onBack) }, colors = colors)
             }
         }
     }

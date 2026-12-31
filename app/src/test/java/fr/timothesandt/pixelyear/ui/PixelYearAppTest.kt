@@ -739,7 +739,7 @@ class PixelYearAppTest {
 
         slide("Travail", 55)
         waitFor("Changements non enregistrés")
-        press("Annuler la note du widget")
+        press("Annuler")
         waitForStored(today) { it.globalScore == 74 && it.reason == "Écrit avant" }
         waitGone("Note du widget")
         waitFor("Changements non enregistrés")
@@ -771,9 +771,40 @@ class PixelYearAppTest {
         launch(Destination.Read(yesterday))
         waitFor("Mardi 15 septembre")
         waitFor("Note du widget")
-        press("Annuler la note du widget")
+        press("Annuler")
         waitForStored(yesterday) { it.globalScore == null }
         waitGone("Note du widget")
         waitFor("4,0")
+    }
+
+    @Test
+    fun `note du widget - valider la garde telle quelle`() {
+        runBlocking { journal.saveDay(today, 74, null) }
+        rateFromWidget(today, 90)
+        launch()
+        waitFor("Avant : 7,4")
+        press("Valider")
+        waitGone("Note du widget")
+        assertEquals(90, stored(today)!!.globalScore)
+    }
+
+    @Test
+    fun `la barre remplace une note en cours dans l'app, puis annuler se voit aussi`() {
+        runBlocking { journal.saveDay(today, 74, "Écrit avant") }
+        launch()
+        waitFor("7,4")
+        slide("Note globale du jour", 20)
+        waitFor("2,0")
+        rateFromWidget(today, 50)
+        waitFor("5,0")
+        waitFor("Avant : 7,4")
+        waitGone("Changements non enregistrés")
+        slide("Note globale du jour", 10)
+        waitFor("1,0")
+        runBlocking { app.widgets.undoQuickRate(today).join() }
+        waitFor("7,4")
+        waitGone("Note du widget")
+        waitGone("Changements non enregistrés")
+        assertEquals(74, stored(today)!!.globalScore)
     }
 }
