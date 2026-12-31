@@ -20,8 +20,9 @@ import fr.timothesandt.pixelyear.R
         PeriodEntity::class,
         PeriodScoreEntity::class,
         PhotoEntity::class,
+        PeriodPhotoEntity::class,
     ],
-    version = 8,
+    version = 9,
 )
 @TypeConverters(Converters::class)
 abstract class PixelYearDatabase : RoomDatabase() {
@@ -42,7 +43,7 @@ abstract class PixelYearDatabase : RoomDatabase() {
         internal fun migrations(context: Context): Array<Migration> =
             arrayOf(
                 Migration1To2(context.getString(R.string.category_sleep)),
-                Migration2To3, Migration3To4, Migration4To5, Migration5To6, Migration6To7, Migration7To8,
+                Migration2To3, Migration3To4, Migration4To5, Migration5To6, Migration6To7, Migration7To8, Migration8To9,
             )
 
         /** Crée les critères de départ, seulement à la création de la base. */

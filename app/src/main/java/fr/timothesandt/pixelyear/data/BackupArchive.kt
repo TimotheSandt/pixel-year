@@ -33,9 +33,9 @@ object BackupArchive {
             zip.putNextEntry(ZipEntry(JSON))
             zip.write(BackupFile.write(backup).toByteArray())
             zip.closeEntry()
-            backup.content.photos.forEach { photo ->
-                zip.putNextEntry(ZipEntry("$FOLDER${photo.file}"))
-                fileOf(photo.file).inputStream().use { it.copyTo(zip) }
+            backup.content.photoFiles.forEach { name ->
+                zip.putNextEntry(ZipEntry("$FOLDER$name"))
+                fileOf(name).inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
             }
         }
@@ -53,7 +53,7 @@ object BackupArchive {
         start.reset()
         if (!zipped) {
             val backup = BackupFile.read(start.limitedTo(MAX_JSON).readBytes().decodeToString())
-            if (backup.content.photos.isNotEmpty()) throw BackupException.Invalid("Photos annoncées mais absentes")
+            if (backup.content.photoFiles.isNotEmpty()) throw BackupException.Invalid("Photos annoncées mais absentes")
             return backup
         }
         val backup = try {
@@ -61,8 +61,8 @@ object BackupArchive {
         } catch (e: IOException) {
             throw BackupException.Invalid("Archive abîmée", e)
         }
-        backup.content.photos.forEach { photo ->
-            val file = File(staging, photo.file)
+        backup.content.photoFiles.forEach { name ->
+            val file = File(staging, name)
             if (!file.isFile || !isImage(file)) throw BackupException.Invalid("Photo absente ou illisible")
         }
         return backup

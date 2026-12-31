@@ -6,12 +6,16 @@ import androidx.core.net.toUri
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.Backup
 import fr.timothesandt.pixelyear.data.BackupArchive
+import fr.timothesandt.pixelyear.data.PeriodEntity
+import fr.timothesandt.pixelyear.data.PeriodPhotoEntity
 import fr.timothesandt.pixelyear.data.PhotoEntity
+import fr.timothesandt.pixelyear.data.StoredPhoto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -33,58 +37,110 @@ class PhotoStore(private val app: PixelYearApplication) {
     /** Un ajout, un import et un nettoyage ne se croisent jamais. */
     private val turn = Mutex()
 
-    fun file(photo: PhotoEntity): File = File(folder, photo.file)
+    fun file(photo: StoredPhoto): File = File(folder, photo.file)
 
     /** Copie [addresses] sur la journée [date]. Renvoie combien n'ont pas pu être lues. */
-    suspend fun add(date: LocalDate, addresses: List<String>): Int = exclusive {
-        folder.mkdirs()
+    suspend fun add(date: LocalDate, addresses: List<String>): Int =
+        addEach(addresses) { dao.add(PhotoEntity(date = date, file = it)) }
+
+    /** Copie [addresses] sur la période [id], déjà enregistrée. Renvoie combien n'ont pas pu l'être. */
+    suspend fun add(id: Long, addresses: List<String>): Int =
+        addEach(addresses) { app.database.periodDao().insertPhotos(listOf(PeriodPhotoEntity(periodId = id, file = it))) }
+
+    private suspend fun addEach(addresses: List<String>, record: suspend (String) -> Unit): Int = exclusive {
         addresses.count { address ->
-            val name = newName()
-            val target = File(folder, name)
+            val name = copy(address) ?: return@count true
             try {
-                PhotoFiles.copy(app, address.toUri(), target)
-                dao.add(PhotoEntity(date = date, file = name))
+                record(name)
                 false
             } catch (_: Exception) {
-                target.delete()
-                true
-            } catch (_: OutOfMemoryError) {
-                // Image démesurée : les autres peuvent passer.
-                target.delete()
+                File(folder, name).delete()
                 true
             }
         }
     }
 
-    /** Retire [photo] de sa journée et efface la copie. L'original n'est pas concerné. */
-    suspend fun remove(photo: PhotoEntity) = exclusive {
-        dao.remove(photo)
+    /** Copie [address] sous un nouveau nom, ou renvoie nul sans rien laisser si elle est illisible. */
+    private fun copy(address: String): String? {
+        folder.mkdirs()
+        val name = newName()
+        val target = File(folder, name)
+        return try {
+            PhotoFiles.copy(app, address.toUri(), target)
+            name
+        } catch (_: Exception) {
+            target.delete()
+            null
+        } catch (_: OutOfMemoryError) {
+            // Image démesurée : les autres peuvent passer.
+            target.delete()
+            null
+        }
+    }
+
+    /**
+     * Enregistre [period] avec ses photos choisies, en une fois. Si certaines ne se lisent plus, rien n'est
+     * enregistré et leurs adresses sont renvoyées, pour que la personne le sache avant.
+     */
+    suspend fun savePeriod(period: PeriodEntity, scores: Map<Long, Int>, addresses: List<String>): Set<String> = exclusive {
+        val copies = addresses.associateWith(::copy)
+        val names = copies.values.filterNotNull()
+        val unreadable = copies.filterValues { it == null }.keys
+        try {
+            if (unreadable.isEmpty()) app.database.periodDao().saveWithPhotos(period, scores, names)
+        } catch (e: Exception) {
+            names.forEach { File(folder, it).delete() }
+            throw e
+        }
+        if (unreadable.isNotEmpty()) names.forEach { File(folder, it).delete() }
+        unreadable
+    }
+
+    /** Retire [photo] de sa journée ou de sa période, et efface la copie. L'original n'est pas concerné. */
+    suspend fun remove(photo: StoredPhoto) = exclusive {
+        when (photo) {
+            is PhotoEntity -> dao.remove(photo)
+            is PeriodPhotoEntity -> app.database.periodDao().removePhoto(photo)
+        }
         file(photo).delete()
         Unit
     }
 
-    /** La copie de [photo] réduite à [side], ou nul si le fichier a disparu. */
-    suspend fun load(photo: PhotoEntity, side: Int): Bitmap? = withContext(Dispatchers.IO) {
+    /** Supprime la période [id] avec les copies de ses photos. */
+    suspend fun removePeriod(id: Long) = exclusive {
+        val periods = app.database.periodDao()
+        val photos = periods.observePhotos(id).first()
+        periods.delete(id)
+        photos.forEach { file(it).delete() }
+    }
+
+    /** La copie [file] réduite à [side], ou nul si elle a disparu. */
+    suspend fun load(file: String, side: Int): Bitmap? = reading { PhotoFiles.read(File(folder, file), side) }
+
+    /** Une photo du téléphone choisie mais pas encore copiée. */
+    suspend fun loadOriginal(address: String, side: Int): Bitmap? = reading { PhotoFiles.read(app, address.toUri(), side) }
+
+    private suspend fun reading(read: () -> Bitmap?): Bitmap? = withContext(Dispatchers.IO) {
         try {
-            PhotoFiles.read(file(photo), side)
+            read()
         } catch (_: Exception) {
             null
         }
     }
 
     /** Taille des copies, en octets. */
-    suspend fun size(): Long = withContext(Dispatchers.IO) { dao.all().sumOf { file(it).length() } }
+    suspend fun size(): Long = withContext(Dispatchers.IO) { dao.files().sumOf { File(folder, it).length() } }
 
     private val swept = AtomicBoolean()
 
     /**
-     * Efface les fichiers sans journée et les restes d'un import interrompu. Une seule fois par lancement :
+     * Efface les fichiers sans journée ni période, et les restes d'un import interrompu. Une seule fois par lancement :
      * après une rotation, un import peut attendre sa confirmation.
      */
     fun sweep(): Job = scope.launch { if (!swept.getAndSet(true)) exclusive { sweepNow() } }
 
     private suspend fun sweepNow() {
-        val known = dao.all().map { it.file }.toSet()
+        val known = dao.files().toSet()
         folder.listFiles().orEmpty().filter { it.name !in known }.forEach { it.delete() }
         app.filesDir.listFiles().orEmpty().filter { it.name.startsWith(STAGING) }.forEach { it.deleteRecursively() }
     }
@@ -103,13 +159,19 @@ class PhotoStore(private val app: PixelYearApplication) {
         folder.mkdirs()
         val moved = mutableListOf<File>()
         try {
-            val photos = backup.content.photos.map { photo ->
+            fun store(name: String): String {
                 val target = File(folder, newName())
                 moved += target
-                check(File(checkNotNull(staging), photo.file).renameTo(target)) { "Photo impossible à ranger" }
-                photo.copy(id = 0, file = target.name)
+                check(File(checkNotNull(staging), name).renameTo(target)) { "Photo impossible à ranger" }
+                return target.name
             }
-            app.database.backupDao().replaceAll(backup.content.copy(photos = photos))
+            val content = backup.content
+            app.database.backupDao().replaceAll(
+                content.copy(
+                    photos = content.photos.map { it.copy(id = 0, file = store(it.file)) },
+                    periodPhotos = content.periodPhotos.map { it.copy(id = 0, file = store(it.file)) },
+                ),
+            )
         } catch (e: Exception) {
             moved.forEach { it.delete() }
             throw e
@@ -120,8 +182,8 @@ class PhotoStore(private val app: PixelYearApplication) {
     /** Toutes les données, avec les photos dont le fichier existe encore, ou aucune. */
     suspend fun export(withPhotos: Boolean, write: suspend (Backup, (String) -> File) -> Unit): Int = exclusive {
         val content = app.database.backupDao().readAll()
-        val photos = if (withPhotos) content.photos.filter { file(it).isFile } else emptyList()
-        write(Backup(content.copy(photos = photos), app.settings.settings.value)) { File(folder, it) }
+        val kept = content.withPhotos { withPhotos && File(folder, it).isFile }
+        write(Backup(kept, app.settings.settings.value)) { File(folder, it) }
         content.days.size
     }
 

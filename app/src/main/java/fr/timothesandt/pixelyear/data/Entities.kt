@@ -149,17 +149,39 @@ data class PeriodScoreEntity(
     }
 }
 
-/** Une photo ajoutée à une journée. [file] est le nom de la copie privée, jamais un chemin. */
+/** Une photo ajoutée dans l'app. [file] est le nom de la copie privée, jamais un chemin. */
+interface StoredPhoto {
+    val id: Long
+    val file: String
+}
+
+/** Une photo ajoutée à une journée. */
 @Entity(
     tableName = "photos",
     foreignKeys = [ForeignKey(DayEntity::class, ["date"], ["date"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("date"), Index("file", unique = true)],
 )
 data class PhotoEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @PrimaryKey(autoGenerate = true) override val id: Long = 0,
     val date: LocalDate,
-    val file: String,
-) {
+    override val file: String,
+) : StoredPhoto {
+    init {
+        require(BackupArchive.isPhotoName(file)) { "Nom de photo refusé" }
+    }
+}
+
+/** Une photo ajoutée à une période, et non à l'un de ses jours. */
+@Entity(
+    tableName = "period_photos",
+    foreignKeys = [ForeignKey(PeriodEntity::class, ["id"], ["period_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("period_id"), Index("file", unique = true)],
+)
+data class PeriodPhotoEntity(
+    @PrimaryKey(autoGenerate = true) override val id: Long = 0,
+    @ColumnInfo(name = "period_id") val periodId: Long,
+    override val file: String,
+) : StoredPhoto {
     init {
         require(BackupArchive.isPhotoName(file)) { "Nom de photo refusé" }
     }

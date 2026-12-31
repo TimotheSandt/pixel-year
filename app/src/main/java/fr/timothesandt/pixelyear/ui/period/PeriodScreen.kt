@@ -36,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +62,7 @@ import fr.timothesandt.pixelyear.ui.day.EntryFields
 import fr.timothesandt.pixelyear.ui.day.MemorableButton
 import fr.timothesandt.pixelyear.ui.day.categoryRows
 import fr.timothesandt.pixelyear.ui.day.entryWord
+import fr.timothesandt.pixelyear.ui.photo.PhotoPreview
 import fr.timothesandt.pixelyear.ui.rangeLabel
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
@@ -71,6 +74,7 @@ fun PeriodScreen(
     today: LocalDate,
     /** Change les jours sur les pixels. La saisie en cours attend ici. */
     onChangeDays: (start: LocalDate, end: LocalDate) -> Unit,
+    photos: @Composable () -> Unit,
     onBack: () -> Unit,
 ) {
     val form = model.form
@@ -123,9 +127,17 @@ fun PeriodScreen(
                 reasonHint = R.string.period_text,
                 canClearGlobal = form.score != null,
             )
+            photos()
             Spacer(Modifier.height(16.dp))
         }
         Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp)) {
+            if (model.lostPhotos > 0) {
+                Text(
+                    pluralStringResource(R.plurals.period_photos_lost, model.lostPhotos, model.lostPhotos),
+                    Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             val ready = check?.canSave == true
             BigButton(
                 stringResource(saveLabel(check?.problem)),
@@ -144,7 +156,11 @@ fun PeriodScreen(
         AlertDialog(
             onDismissRequest = { deleting = false },
             title = { Text(stringResource(R.string.period_delete_question)) },
-            text = { Text(stringResource(R.string.period_delete_detail)) },
+            text = {
+                val count by model.storedPhotos.collectAsStateWithLifecycle()
+                val photos = if (count > 0) "\n\n" + pluralStringResource(R.plurals.period_delete_photos, count, count) else ""
+                Text(stringResource(R.string.period_delete_detail) + photos)
+            },
             confirmButton = {
                 TextButton(onClick = { model.delete(onBack) }) { Text(stringResource(R.string.period_delete)) }
             },
@@ -179,6 +195,7 @@ fun PeriodCard(
     categories: List<CriterionEntity>,
     currentYear: Int,
     @StringRes openLabel: Int = R.string.period_edit,
+    showPhotos: Boolean = true,
     trailing: @Composable () -> Unit = { PeriodMark(record.period.manuallyMemorable) },
     onOpen: () -> Unit,
 ) {
@@ -208,6 +225,7 @@ fun PeriodCard(
                 if (scores.isNotEmpty()) {
                     Text(scores.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                 }
+                if (showPhotos && record.photos.isNotEmpty()) PhotoPreview(record.photos, Modifier.padding(top = 6.dp))
             }
         }
         trailing()

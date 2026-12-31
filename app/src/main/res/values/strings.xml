@@ -49,6 +49,28 @@
     <string name="photos_partial">Tu ne montres que certaines photos à l’app.</string>
     <string name="photos_partial_change">Changer</string>
     <string name="photos_same_day">Ce jour-là</string>
+    <string name="photos_during">Pendant ces jours</string>
+    <string name="photos_none_during">Aucune photo de ces jours.</string>
+    <string name="photos_searching">Recherche des photos…</string>
+    <string name="photos_why_period">Autorise l’accès aux images pour que l’app te propose celles de ces jours et des 7 jours suivants. Elle les lit seulement : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
+    <string name="photo_favorite">favori</string>
+    <string name="photo_remove_period_detail">Elle disparaît de cette période. L’original reste dans ta galerie.</string>
+    <string name="period_photos">Photos de la période</string>
+    <plurals name="period_photo_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="many">%1$d photos</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <plurals name="period_delete_photos">
+        <item quantity="one">%1$d photo ajoutée sera effacée de l’app. L’original reste dans ta galerie.</item>
+        <item quantity="many">%1$d photos ajoutées seront effacées de l’app. Les originaux restent dans ta galerie.</item>
+        <item quantity="other">%1$d photos ajoutées seront effacées de l’app. Les originaux restent dans ta galerie.</item>
+    </plurals>
+    <plurals name="period_photos_lost">
+        <item quantity="one">%1$d photo choisie ne se lit plus et a été retirée. Rien n’est encore enregistré.</item>
+        <item quantity="many">%1$d photos choisies ne se lisent plus et ont été retirées. Rien n’est encore enregistré.</item>
+        <item quantity="other">%1$d photos choisies ne se lisent plus et ont été retirées. Rien n’est encore enregistré.</item>
+    </plurals>
     <string name="photos_none_same_day">Aucune photo de ce jour.</string>
     <string name="photos_next_days">Les 7 jours suivants</string>
     <string name="photos_none_next_days">Aucune photo des jours suivants.</string>

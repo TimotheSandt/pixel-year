@@ -12,7 +12,9 @@ import fr.timothesandt.pixelyear.data.BackupArchive
 import fr.timothesandt.pixelyear.data.BackupException
 import fr.timothesandt.pixelyear.data.BackupFile
 import fr.timothesandt.pixelyear.data.DayEntity
+import fr.timothesandt.pixelyear.data.DeletionImpact
 import fr.timothesandt.pixelyear.data.MomentEntity
+import fr.timothesandt.pixelyear.data.PeriodEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -251,5 +253,111 @@ class PhotoStoreTest {
         add(image("a.jpg"), image("b.jpg"))
         val observed = runBlocking { app.database.photoDao().observe(day).first() }
         assertEquals(photos(), observed)
+    }
+
+    private val periods get() = app.database.periodDao()
+    private fun period(start: Int = 1, score: Int? = 60, text: String? = "Voyage", id: Long = 0) =
+        PeriodEntity(id, LocalDate.of(2026, 9, start), LocalDate.of(2026, 9, start + 3), score, text)
+    private fun save(period: PeriodEntity, vararg files: File, scores: Map<Long, Int> = emptyMap()) =
+        runBlocking { app.photos.savePeriod(period, scores, files.map(::address)) }
+    private fun records() = runBlocking { periods.all() }
+    private fun known() = runBlocking { app.database.photoDao().files() }.toSet()
+
+    @Test
+    fun `une periode s'enregistre avec ses photos, qui la suivent jusqu'a sa suppression`() {
+        assertEquals(emptySet<String>(), save(period(), image("a.jpg"), image("b.jpg")))
+        val record = records().single()
+        assertEquals(2, record.photos.size)
+        assertEquals(record.photos.map { it.file }.toSet(), files())
+        assertNull("pas sur ses jours", runBlocking { journal.findDay(record.period.start) })
+        runBlocking { periods.setDays(record.period.id, day, day.plusDays(1)) }
+        save(record.period.copy(score = 20))
+        assertEquals(2, records().single().photos.size)
+        add(image("c.jpg"))
+        assertEquals(3, runBlocking { app.database.photoDao().count() })
+
+        runBlocking { app.photos.removePeriod(record.period.id) }
+        assertTrue(records().isEmpty())
+        assertEquals("celle de la journée reste", photos().map { it.file }.toSet(), files())
+    }
+
+    @Test
+    fun `le nettoyage au lancement garde les photos des periodes`() {
+        save(period(), image("a.jpg"))
+        add(image("b.jpg"))
+        val before = files()
+        File(folder, "00000000-0000-0000-0000-000000000009.jpg").writeText("orphelin")
+        runBlocking { app.photos.sweep().join() }
+        assertEquals(before, files())
+        assertEquals(known(), files())
+    }
+
+    @Test
+    fun `une photo choisie qui ne se lit plus - rien n'est enregistre, et on sait laquelle`() {
+        val gone = File(app.cacheDir, "partie.jpg")
+        assertEquals(setOf(address(gone)), save(period(), image("a.jpg"), gone))
+        assertTrue(records().isEmpty() && files().isEmpty())
+        // Refusée par la base : aucune copie ne reste non plus.
+        assertTrue(runCatching { save(period(score = null, text = null), image("b.jpg")) }.isFailure)
+        assertTrue(records().isEmpty() && files().isEmpty())
+    }
+
+    @Test
+    fun `supprimer une categorie garde une periode qui a des photos, jusqu'a la derniere`() {
+        val criteria = app.database.criterionDao()
+        val work = runBlocking { criteria.add("Voyages") }
+        save(period(1, null, null), image("a.jpg"), scores = mapOf(work to 40))
+        save(period(5, null, null), scores = mapOf(work to 40))
+        val impact = DeletionImpact.of(emptyList(), work, records())
+        assertEquals(2 to 1, impact.periods to impact.emptiedPeriods)
+        runBlocking { criteria.deleteForever(work) }
+        val kept = records().single()
+        assertEquals(1, kept.period.start.dayOfMonth)
+        // Elle se modifie, s'exporte et s'importe encore.
+        save(kept.period.copy(manuallyMemorable = true))
+        val (backup, staging) = read(export())
+        runBlocking { app.photos.replaceAll(backup, staging) }
+        val back = records().single()
+        assertTrue(back.period.manuallyMemorable && back.photos.size == 1)
+        assertEquals(known(), files())
+
+        runBlocking { app.photos.remove(back.photos.single()) }
+        assertTrue("plus rien à garder", records().isEmpty() && files().isEmpty())
+    }
+
+    @Test
+    fun `retirer la derniere photo garde une periode notee`() {
+        save(period(), image("a.jpg"))
+        runBlocking { app.photos.remove(records().single().photos.single()) }
+        assertEquals(60, records().single().period.score)
+        assertTrue(files().isEmpty())
+    }
+
+    @Test
+    fun `aller-retour des photos de journees et de periodes, chacune a sa place`() {
+        add(image("a.jpg", width = 100))
+        save(period(1), image("b.jpg", width = 300), image("c.jpg", width = 200))
+        save(period(8, 70, null))
+        fun widths(names: List<String>) = names.map { PhotoFiles.read(File(folder, it), 5000).width }
+        val (backup, staging) = read(export())
+        assertEquals(3, backup.content.photoFiles.size)
+        runBlocking { app.photos.replaceAll(backup, staging) }
+        assertEquals(listOf(100), widths(photos().map { it.file }))
+        assertEquals(listOf(listOf(300, 200), emptyList()), records().map { record -> widths(record.photos.sortedBy { it.id }.map { it.file }) })
+        assertEquals(known(), files())
+    }
+
+    @Test
+    fun `export sans photos - une periode qui n'avait qu'elles n'y est pas, et le fichier se lit`() {
+        val work = runBlocking { app.database.criterionDao().add("Voyages") }
+        save(period(1, null, null), image("a.jpg"), scores = mapOf(work to 40))
+        save(period(8), image("b.jpg"))
+        runBlocking { app.database.criterionDao().deleteForever(work) }
+        assertEquals(2, records().size)
+        var text = ""
+        runBlocking { app.photos.export(withPhotos = false) { backup, _ -> text = BackupFile.write(backup) } }
+        val content = BackupFile.read(text).content
+        assertEquals(listOf("Voyage"), content.periods.map { it.text })
+        assertTrue(content.photoFiles.isEmpty())
     }
 }

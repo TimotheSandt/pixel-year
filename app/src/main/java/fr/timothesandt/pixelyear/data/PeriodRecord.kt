@@ -5,12 +5,17 @@ import androidx.room.Relation
 import fr.timothesandt.pixelyear.domain.DayRules
 import java.time.LocalDate
 
-/** Une période et les notes de ses catégories. */
+/** Une période, les notes de ses catégories et ses photos. */
 data class PeriodRecord(
     @Embedded val period: PeriodEntity,
     @Relation(parentColumn = "id", entityColumn = "period_id")
     val scores: List<PeriodScoreEntity> = emptyList(),
+    @Relation(parentColumn = "id", entityColumn = "period_id")
+    val photos: List<PeriodPhotoEntity> = emptyList(),
 ) {
+    /** Reste-t-il quelque chose à garder ? Des photos seules suffisent une fois la période créée. */
+    val hasContent: Boolean get() = value != null || !period.text.isNullOrBlank() || photos.isNotEmpty()
+
     /** Sa note globale, sinon la moyenne de ses catégories ; nulle si elle n'a qu'un texte. */
     val value: Int? get() = period.score ?: DayRules.estimate(scores.map { it.score })
 

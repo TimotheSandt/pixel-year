@@ -13,28 +13,32 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.timothesandt.pixelyear.PixelYearApplication
-import fr.timothesandt.pixelyear.data.PhotoEntity
+import fr.timothesandt.pixelyear.domain.LibraryPhoto
 import fr.timothesandt.pixelyear.domain.PhotoRules
 import fr.timothesandt.pixelyear.domain.PhotoSuggestions
 import fr.timothesandt.pixelyear.photo.PhotoAccess
+import fr.timothesandt.pixelyear.photo.PhotoStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** Les photos d'une journée, et celles qu'on peut lui ajouter. */
-class PhotoViewModel(val date: LocalDate, private val app: PixelYearApplication) : ViewModel() {
+/** Les photos de [source], et celles qu'on peut lui ajouter. */
+class PhotoViewModel(val source: PhotoSource, private val app: PixelYearApplication) : ViewModel() {
     /** Nul tant que la base n'a pas répondu. */
-    val photos: StateFlow<List<PhotoEntity>?> =
-        app.database.photoDao().observe(date).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val photos: StateFlow<List<ShownPhoto>?> =
+        source.photos.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     var access by mutableStateOf(PhotoAccess.DENIED)
         private set
 
-    /** Nul pendant la recherche. */
+    /** Nul tant que rien n'est trouvé ; se remplit au fur et à mesure pour une longue période. */
     var suggestions by mutableStateOf<PhotoSuggestions?>(null)
         private set
 
@@ -49,27 +53,42 @@ class PhotoViewModel(val date: LocalDate, private val app: PixelYearApplication)
     var failed by mutableIntStateOf(0)
         private set
 
+    var searching by mutableStateOf(false)
+        private set
+    private var search: Job? = null
+
     /** Relit l'accès et cherche les photos à proposer. */
     fun refresh() {
         access = app.photoLibrary.access()
-        if (access == PhotoAccess.DENIED) {
+        search?.cancel()
+        searching = access != PhotoAccess.DENIED
+        if (!searching) {
             suggestions = null
             return
         }
-        viewModelScope.launch {
+        // Déjà affichées : les remplacer d'un coup, pour ne pas perdre l'endroit où l'on regardait.
+        val progressive = suggestions == null
+        search = viewModelScope.launch {
             val zone = ZoneId.systemDefault()
-            val found = try {
-                app.photoLibrary.between(
-                    date.atStartOfDay(zone).toInstant(),
-                    PhotoRules.lastDay(date).plusDays(1).atStartOfDay(zone).toInstant(),
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Accès retiré pendant la recherche.
-                emptyList()
+            val found = mutableListOf<LibraryPhoto>()
+            suspend fun show() {
+                val all = found.toList()
+                suggestions = withContext(Dispatchers.Default) { PhotoRules.suggest(all, source.first, source.last, zone) }
             }
-            suggestions = PhotoRules.suggest(found, date, zone)
+            for ((from, to) in PhotoRules.windows(source.first, source.last)) {
+                val more = try {
+                    app.photoLibrary.between(from.atStartOfDay(zone).toInstant(), to.atStartOfDay(zone).toInstant())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Accès retiré pendant la recherche.
+                    emptyList()
+                }
+                found += more
+                if (progressive && more.isNotEmpty()) show()
+            }
+            show()
+            searching = false
             // Une photo qui n'est plus visible ne doit pas rester cochée en secret.
             val visible = found.map { it.address }.toSet()
             chosen = chosen.filter { it in visible }
@@ -84,27 +103,35 @@ class PhotoViewModel(val date: LocalDate, private val app: PixelYearApplication)
         if (addresses.isEmpty() || adding) return
         adding = true
         viewModelScope.launch {
-            failed = app.photos.add(date, addresses)
+            failed = source.add(addresses)
             adding = false
             chosen = emptyList()
             if (failed == 0) onAdded()
         }
     }
 
-    fun remove(photo: PhotoEntity, onRemoved: () -> Unit) {
+    fun remove(photo: ShownPhoto, onRemoved: () -> Unit) {
         viewModelScope.launch {
-            app.photos.remove(photo)
+            source.remove(photo)
             onRemoved()
         }
     }
 
-    suspend fun load(photo: PhotoEntity, side: Int): Bitmap? = app.photos.load(photo, side)
+    suspend fun load(photo: ShownPhoto, side: Int): Bitmap? = app.photos.load(photo, side)
 
     suspend fun thumbnail(address: String, side: Int): Bitmap? = app.photoLibrary.thumbnail(address, side)
 }
 
+/** [key] distingue les sources d'un même écran. */
 @Composable
-fun photoViewModel(date: LocalDate): PhotoViewModel {
+fun photoViewModel(key: String, source: (PixelYearApplication) -> PhotoSource): PhotoViewModel {
     val app = LocalContext.current.applicationContext as PixelYearApplication
-    return viewModel(key = "photos-$date", factory = viewModelFactory { initializer { PhotoViewModel(date, app) } })
+    return viewModel(key = "photos-$key", factory = viewModelFactory { initializer { PhotoViewModel(source(app), app) } })
 }
+
+@Composable
+fun dayPhotoViewModel(date: LocalDate): PhotoViewModel = photoViewModel("$date") { DayPhotoSource(it, date) }
+
+/** La copie de l'app, ou l'original si la photo n'est que choisie. */
+suspend fun PhotoStore.load(photo: ShownPhoto, side: Int): Bitmap? =
+    if (photo.stored != null) load(photo.key, side) else loadOriginal(photo.key, side)

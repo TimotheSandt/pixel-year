@@ -226,7 +226,7 @@ private fun confirmText(step: BackupStep.Confirm): String {
         " " + stringResource(R.string.backup_period, days.minOf { it.date }.withYear(), days.maxOf { it.date }.withYear())
     }
     val current = pluralStringResource(R.plurals.backup_current_days, step.currentDays, step.currentDays)
-    val newPhotos = step.backup.content.photos.size
+    val newPhotos = step.backup.content.photoFiles.size
     val photos = listOfNotNull(
         newPhotos.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.backup_file_photos, it, it) },
         step.currentPhotos.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.backup_current_photos, it, it) },

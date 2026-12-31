@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.domain.MemorableReason
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.Score
@@ -57,6 +58,7 @@ fun DayDetailScreen(
     model: DayViewModel,
     onEdit: () -> Unit,
     onOpenPeriod: (Long) -> Unit,
+    onOpenPeriodPhoto: (PeriodRecord, Int) -> Unit,
     photos: @Composable () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -73,7 +75,7 @@ fun DayDetailScreen(
             day.quickNote?.let { QuickNoteNotice(it, model::validateQuickNote, model::undoQuickNote) }
             if (state.reason.isNotEmpty()) Text(state.reason, style = MaterialTheme.typography.bodyLarge)
             photos()
-            DayPeriods(day.periods, day.allCriteria, model.date.year, onOpenPeriod)
+            DayPeriods(day.periods, day.allCriteria, model.date.year, onOpenPeriod, onOpenPeriodPhoto)
             CategoryList(state.categories.filter { it.score != null || it.fromPeriods != null })
             if (state.moments.isNotEmpty()) {
                 Column {
