@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import fr.timothesandt.pixelyear.data.CriterionEntity
+import java.time.LocalDate
 
 /** Une note touchée. [score] nul : elle a été effacée. */
 data class Edit(val score: Int?)
@@ -17,6 +18,9 @@ data class EntryDraft(
 ) {
     val isEmpty: Boolean get() = this == EntryDraft()
 }
+
+/** Une saisie commencée dans la petite fenêtre et continuée dans l'app, toujours pas enregistrée. */
+data class HandedDraft(val date: LocalDate, val draft: EntryDraft)
 
 /** Une catégorie à l'écran. [score] nul : pas notée. */
 data class CategoryRow(val id: Long, val name: String, val score: Int?)
@@ -38,6 +42,15 @@ class DraftHolder(private val savedState: SavedStateHandle) {
     fun setReason(reason: String) = update(draft.copy(reason = reason))
 
     fun setCategory(id: Long, score: Int?) = update(draft.copy(categories = draft.categories + (id to Edit(score))))
+
+    /** Reprend une saisie commencée ailleurs. Elle est plus récente : elle l'emporte, champ par champ. */
+    fun merge(other: EntryDraft) = update(
+        EntryDraft(
+            global = other.global ?: draft.global,
+            categories = draft.categories + other.categories,
+            reason = other.reason ?: draft.reason,
+        ),
+    )
 
     fun clear() = update(EntryDraft())
 

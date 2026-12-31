@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.createBitmap
@@ -15,6 +16,7 @@ import fr.timothesandt.pixelyear.domain.MoodGradient
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.YearCalendar
 import java.time.YearMonth
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -119,6 +121,61 @@ class WidgetImages(context: Context, private val maxPixels: Int) {
         }
     }
 
+    /**
+     * L'année en petit : un mois par colonne, un jour par ligne. Sans repères, faute de place.
+     */
+    fun yearByMonth(data: WidgetData, width: Float, height: Float): LayeredImage {
+        val gap = 1f
+        val cellWidth = (width - gap * 11) / 12
+        val cellHeight = (height - gap * 30) / 31
+        return layers(width, height) { colors, mask ->
+            for (date in YearCalendar.wholeYear(data.today.year).days) {
+                val left = (date.monthValue - 1) * (cellWidth + gap)
+                val top = (date.dayOfMonth - 1) * (cellHeight + gap)
+                val score = data.year.scoreOf(date)
+                when {
+                    score != null -> colors.cell(left, top, cellWidth, cellHeight, MoodGradient.colorOf(score))
+                    date > data.today -> mask.cell(left, top, cellWidth, cellHeight, FUTURE)
+                    // Trop petit pour un contour : un ton entre « à venir » et une note.
+                    else -> mask.cell(left, top, cellWidth, cellHeight, UNRATED)
+                }
+            }
+        }
+    }
+
+    /**
+     * La barre à toucher, une case par note de [scores], avec un repère sur [current].
+     * Il est pâle si [current] n'est qu'une estimation. Hauteur : 48 dp, comme la zone à toucher.
+     */
+    fun rateBar(scores: List<Int>, current: Int?, estimated: Boolean, width: Float): LayeredImage =
+        layers(width, 48f) { colors, mask ->
+            val gap = 2f
+            val cell = (width - gap * (scores.size - 1)) / scores.size
+            val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = jersey
+                textAlign = Paint.Align.CENTER
+                textSize = 20f
+            }
+            val step = (scores.last() - scores.first()).toFloat() / (scores.size - 1)
+            val marker = current?.let {
+                ((it - scores.first()) / step).coerceIn(0f, scores.size - 1f) * (cell + gap) + cell / 2
+            }
+            scores.forEachIndexed { index, score ->
+                val left = index * (cell + gap)
+                val color = MoodGradient.colorOf(score)
+                colors.cell(left, 9f, cell, 30f, color, 6f)
+                text.color = MoodGradient.inkOn(color)
+                // Le repère couperait le chiffre en deux.
+                if (marker != null && abs(marker - left - cell / 2) < 11) return@forEachIndexed
+                colors.drawText("${score / 10}", left + cell / 2, 30.5f, text)
+            }
+            if (marker == null) return@layers
+            val clear = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
+            // Entre deux cases, comme le curseur de l'app : un trait bordé de la couleur du fond.
+            colors.drawRoundRect(marker - 6f, 2f, marker + 6f, 46f, 6f, 6f, clear)
+            mask.cell(marker - 3.5f, 4f, 7f, 40f, if (estimated) PALE else Color.WHITE, 3.5f)
+        }
+
     /** Une case par mois : couleur de sa moyenne, ou éteinte. */
     fun months(data: WidgetData, width: Float): LayeredImage = layers(width, 10f) { colors, mask ->
         val gap = 2f
@@ -158,6 +215,8 @@ class WidgetImages(context: Context, private val maxPixels: Int) {
     private companion object {
         /** Blanc à 24 % : teinté, il redonne la couleur « trait » de la charte dans les deux thèmes. */
         const val FUTURE = 0x3DFFFFFF
+        const val UNRATED = 0x80FFFFFF.toInt()
+        const val PALE = 0x73FFFFFF
         val MONTHS = listOf(
             "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.",
         )

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    L'écran d'accueil réutilise les vues d'un widget tant que sa mise en page garde le même identifiant,
+    avec les couleurs de la note précédente. Ces alias l'obligent à repartir de zéro quand il n'y a plus de note.
+-->
+<resources>
+    <item name="widget_today_empty" type="layout">@layout/widget_today</item>
+    <item name="widget_today_small_empty" type="layout">@layout/widget_today_small</item>
+    <item name="widget_memorable_empty" type="layout">@layout/widget_memorable</item>
+</resources>

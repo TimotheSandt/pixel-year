@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.ui.day
 
+import androidx.lifecycle.SavedStateHandle
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.CriterionScoreEntity
 import fr.timothesandt.pixelyear.data.DayEntity
@@ -79,5 +80,19 @@ class DayEditorStateTest {
         val saved = StoredMoment(MomentRecord(MomentEntity(4, date, LocalTime.NOON, 60)), categories)
         assertEquals(60, MomentEditorState.of(saved, EntryDraft()).global)
         assertFalse("note globale effacée", MomentEditorState.of(saved, EntryDraft(global = Edit(null))).canSave)
+    }
+
+    @Test
+    fun `la saisie de la petite fenetre l'emporte champ par champ`() {
+        val holder = DraftHolder(SavedStateHandle())
+        holder.setGlobal(Edit(40))
+        holder.setReason("Dans l'app")
+        holder.setCategory(1, 10)
+        holder.setCategory(2, 20)
+        holder.merge(EntryDraft(global = Edit(80), categories = mapOf(2L to Edit(null))))
+        assertEquals(
+            EntryDraft(Edit(80), mapOf(1L to Edit(10), 2L to Edit(null)), "Dans l'app"),
+            holder.draft,
+        )
     }
 }

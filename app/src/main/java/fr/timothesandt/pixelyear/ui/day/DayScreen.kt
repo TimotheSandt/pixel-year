@@ -43,6 +43,8 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.MomentRecord
+import fr.timothesandt.pixelyear.domain.Score
+import fr.timothesandt.pixelyear.data.QuickNote
 import fr.timothesandt.pixelyear.reminder.Reminders
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.components.BigButton
@@ -65,6 +67,8 @@ fun TodayScreen(
     onOpenDay: (LocalDate) -> Unit,
     focusOn: (LocalDate) -> Long?,
     onFocused: () -> Unit,
+    handed: HandedDraft?,
+    onHandedTaken: () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     var shownText by rememberSaveable { mutableStateOf(today.toString()) }
@@ -74,7 +78,7 @@ fun TodayScreen(
     LaunchedEffect(today, dirty) { if (!dirty) shownText = today.toString() }
 
     val stored by model.stored.collectAsStateWithLifecycle()
-    DayEditorScreen(model, onOpenMoment, onOpenClosing, focusOn(shown), onFocused) {
+    DayEditorScreen(model, onOpenMoment, onOpenClosing, focusOn(shown), onFocused, handed, onHandedTaken) {
         val yesterday = shown.minusDays(1)
         if (shown != today) {
             Notice(stringResource(R.string.day_past_midnight, shown.dayAndMonth())) {
@@ -94,6 +98,7 @@ fun TodayScreen(
 
 /**
  * Noter ou corriger une journée. [onOpenMoment] reçoit 0 pour un moment nouveau.
+ * [handed] est une saisie commencée dans la petite fenêtre du widget, à reprendre ici.
  * [onBack] n'est donné que si l'écran est ouvert depuis un autre ; il se referme alors après l'enregistrement.
  */
 @Composable
@@ -103,9 +108,17 @@ fun DayEditorScreen(
     onOpenClosing: (LocalDate) -> Unit,
     focusCategory: Long? = null,
     onFocused: () -> Unit = {},
+    handed: HandedDraft? = null,
+    onHandedTaken: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     notice: @Composable () -> Unit = {},
 ) {
+    LaunchedEffect(handed, model) {
+        if (handed?.date == model.date) {
+            model.merge(handed.draft)
+            onHandedTaken()
+        }
+    }
     val loaded by model.stored.collectAsStateWithLifecycle()
     // Rien n'est affiché avant la réponse de la base : une journée notée ne doit pas paraître vide.
     val stored = loaded ?: return
@@ -149,6 +162,7 @@ fun DayEditorScreen(
         },
         notice = {
             notice()
+            stored.quickNote?.let { QuickNoteNotice(it, model::validateQuickNote, model::undoQuickNote) }
             // En haut : plus bas, elle serait hors de l'écran et personne ne la verrait.
             if (state.closed && !state.dirty) ReminderOffer(app.reminders, settings.reminder.evening)
         },
@@ -156,7 +170,7 @@ fun DayEditorScreen(
         bottomBar = {
             SaveButton(
                 state = state,
-                onSave = { model.save(state.global) { onBack?.invoke() } },
+                onSave = { model.save { onBack?.invoke() } },
                 onClose = { onOpenClosing(model.date) },
             )
         },
@@ -251,6 +265,16 @@ private fun ReminderOffer(reminders: Reminders, time: LocalTime) {
                 offered = false
             },
         ) { Text(stringResource(R.string.reminder_decline)) }
+    }
+}
+
+/** Dit que la note vient de la barre du widget, et permet de la garder ou de revenir à la dernière entrée normalement. */
+@Composable
+internal fun QuickNoteNotice(note: QuickNote, onValidate: () -> Unit, onUndo: () -> Unit) {
+    val previous = note.previous?.let { stringResource(R.string.quick_note_before, Score.format(it)) }
+    Notice(listOfNotNull(stringResource(R.string.quick_note), previous).joinToString("\n")) {
+        TextButton(onClick = onValidate) { Text(stringResource(R.string.quick_note_validate)) }
+        TextButton(onClick = onUndo) { Text(stringResource(R.string.quick_note_undo)) }
     }
 }
 

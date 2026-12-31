@@ -24,15 +24,18 @@ import java.time.ZoneId
 /** Met à jour les widgets posés sur l'écran d'accueil. */
 class Widgets(private val app: PixelYearApplication) {
     private val manager = AppWidgetManager.getInstance(app)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // Un seul fil : deux touchers rapprochés s'exécutent dans l'ordre où ils ont eu lieu.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
     private val turn = Mutex()
 
     private val views = mapOf(
         YearWidget::class.java to YearView,
         SummaryWidget::class.java to SummaryView,
+        SummarySmallWidget::class.java to SummaryView,
         DaysLeftWidget::class.java to DaysLeftView,
         MemorableWidget::class.java to MemorableView,
         TodayWidget::class.java to TodayView,
+        TodaySmallWidget::class.java to TodayView,
     )
 
     /**
@@ -41,20 +44,56 @@ class Widgets(private val app: PixelYearApplication) {
      */
     fun refresh(): Job = scope.launch {
         // Un à la fois : une mise à jour ancienne ne doit pas arriver après une récente.
+        turn.withLock { redraw() }
+    }
+
+    private suspend fun redraw() {
+        val placed = views.keys.associateWith { manager.getAppWidgetIds(ComponentName(app, it)) }
+            .filterValues { it.isNotEmpty() }
+        if (placed.isEmpty()) return
+        scheduleMidnight()
+        val today = app.now().toLocalDate()
+        val records = app.database.journalDao().observeAllRecords().first()
+        val global = records.find { it.day.date == today }?.day?.globalScore
+        val data = WidgetData.of(
+            today = today,
+            records = records,
+            thresholds = app.settings.settings.value.thresholds,
+            categories = app.database.criterionDao().observeAll().first(),
+            canUndo = app.quickNotes.of(today, global) != null,
+        )
+        placed.forEach { (widget, ids) ->
+            ids.forEach { manager.updateAppWidget(it, build(views.getValue(widget), data, manager.getAppWidgetOptions(it))) }
+        }
+    }
+
+    /** Une case de la barre : enregistre tout de suite [score] pour [date], et retient la note d'avant. */
+    fun quickRate(date: LocalDate, score: Int): Job = scope.launch {
         turn.withLock {
-            val placed = views.keys.associateWith { manager.getAppWidgetIds(ComponentName(app, it)) }
-                .filterValues { it.isNotEmpty() }
-            if (placed.isEmpty()) return@withLock
-            scheduleMidnight()
-            val data = WidgetData.of(
-                today = app.now().toLocalDate(),
-                records = app.database.journalDao().observeAllRecords().first(),
-                thresholds = app.settings.settings.value.thresholds,
-                categories = app.database.criterionDao().observeAll().first(),
-            )
-            placed.forEach { (widget, ids) ->
-                ids.forEach { manager.updateAppWidget(it, build(views.getValue(widget), data, manager.getAppWidgetOptions(it))) }
-            }
+            val note = app.database.journalDao().quickRate(date, score)
+            app.quickNotes.record(note)
+            app.quickNotes.countGesture(date)
+            app.reminders.dismiss(date)
+            redraw()
+        }
+    }
+
+    /** Remet la dernière note entrée normalement pour [date], ou aucune. Le reste de la journée ne change pas. */
+    fun undoQuickRate(date: LocalDate): Job = scope.launch {
+        turn.withLock {
+            val undone = app.quickNotes.notes.value[date]?.let { app.database.journalDao().undo(it) } == true
+            app.quickNotes.validate(date)
+            // Un « Annuler » resté affiché trop longtemps n'annule rien : il n'efface pas non plus une note en cours.
+            if (undone) app.quickNotes.countGesture(date)
+            redraw()
+        }
+    }
+
+    /** La note du widget convient telle quelle : elle devient normale. */
+    fun validateQuickRate(date: LocalDate): Job = scope.launch {
+        turn.withLock {
+            app.quickNotes.validate(date)
+            redraw()
         }
     }
 
@@ -64,8 +103,8 @@ class Widgets(private val app: PixelYearApplication) {
             val journal = app.database.journalDao()
             val marked = journal.observeDay(date).first()?.manuallyMemorable == true
             journal.setManuallyMemorable(date, !marked)
+            redraw()
         }
-        refresh().join()
     }
 
     private fun build(view: WidgetView, data: WidgetData, options: Bundle): RemoteViews {

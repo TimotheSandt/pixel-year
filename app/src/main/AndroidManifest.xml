@@ -96,6 +96,30 @@
                 android:resource="@xml/widget_today" />
         </receiver>
 
+        <receiver
+            android:name=".widget.TodaySmallWidget"
+            android:exported="false"
+            android:label="@string/widget_today_small_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today_small" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.SummarySmallWidget"
+            android:exported="false"
+            android:label="@string/widget_summary_small_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_summary_small" />
+        </receiver>
+
         <!-- Fenêtre du widget : à part de l'app, pour se refermer sur l'écran d'accueil. -->
         <activity
             android:name=".ui.quick.QuickEntryActivity"

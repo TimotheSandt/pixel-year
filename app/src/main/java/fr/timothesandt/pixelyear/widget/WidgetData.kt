@@ -29,11 +29,12 @@ data class WidgetData(
             records: List<DayRecord>,
             thresholds: MemorableThresholds,
             categories: List<CriterionEntity>,
+            canUndo: Boolean = false,
         ): WidgetData = of(
             today,
             records.map { it.summary() },
             thresholds,
-            TodayNotes.of(records.find { it.day.date == today }, categories),
+            TodayNotes.of(records.find { it.day.date == today }, categories).copy(canUndo = canUndo),
         )
 
         fun of(
@@ -66,6 +67,8 @@ data class TodayNotes(
     /** Note globale, sinon estimation ; nulle si rien n'est noté. */
     val score: Int? = null,
     val estimated: Boolean = false,
+    /** Une note rapide vient d'être posée depuis le widget et peut être annulée. */
+    val canUndo: Boolean = false,
     /** Nom et valeur des catégories notées, dans leur ordre, pour la journée ou dans un moment. */
     val categories: List<Pair<String, Int>> = emptyList(),
     val memorable: Boolean = false,

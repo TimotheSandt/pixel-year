@@ -51,6 +51,7 @@ import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.ui.day.ClosingScreen
 import fr.timothesandt.pixelyear.ui.day.DayDetailScreen
 import fr.timothesandt.pixelyear.ui.day.DayEditorScreen
+import fr.timothesandt.pixelyear.ui.day.HandedDraft
 import fr.timothesandt.pixelyear.ui.day.MomentEditorScreen
 import fr.timothesandt.pixelyear.ui.day.TodayScreen
 import fr.timothesandt.pixelyear.ui.day.dayViewModel
@@ -90,6 +91,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
     val currentRoute = backStackEntry?.destination?.route ?: Tab.TODAY.route
     // Catégorie visée par un rappel : la saisie de ce jour-là la montre, puis l'oublie.
     var focus by remember { mutableStateOf<Destination.RateCategory?>(null) }
+    var handed by remember { mutableStateOf<HandedDraft?>(null) }
     fun focusOn(date: LocalDate) = focus?.takeIf { it.date == date }?.categoryId
 
     Scaffold(
@@ -115,6 +117,9 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onOpenDay = { navController.navigate(dayRoute(it)) },
                     focusOn = ::focusOn,
                     onFocused = { focus = null },
+                    // Celle d'une journée passée s'ouvre dans son propre écran.
+                    handed = handed?.takeIf { it.date == today },
+                    onHandedTaken = { handed = null },
                 )
             }
             // Une journée notée se relit d'abord ; les autres s'ouvrent directement pour être notées.
@@ -138,6 +143,8 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onOpenClosing = { navController.navigate(closingRoute(it)) },
                     focusCategory = focusOn(entry.date()),
                     onFocused = { focus = null },
+                    handed = handed?.takeIf { it.date != today },
+                    onHandedTaken = { handed = null },
                     onBack = { navController.closeScreen(entry) },
                 )
             }
@@ -159,7 +166,11 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             Destination.Today -> navController.showTab(Tab.TODAY)
             Destination.Year -> navController.showTab(Tab.YEAR)
             Destination.Memorable -> navController.showTab(Tab.MEMORABLE)
-            is Destination.Rate -> navController.rate(destination.date, today)
+            is Destination.Rate -> {
+                app.handedDraft?.let { handed = it }
+                app.handedDraft = null
+                navController.rate(destination.date, today)
+            }
             is Destination.RateCategory -> {
                 focus = destination
                 navController.rate(destination.date, today)
