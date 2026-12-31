@@ -22,6 +22,13 @@ interface JournalDao {
     @Query("SELECT * FROM days WHERE date BETWEEN :from AND :to ORDER BY date")
     fun observeDays(from: LocalDate, to: LocalDate): Flow<List<DayEntity>>
 
+    /** Toutes les journées, closes ou non. */
+    @Query("SELECT * FROM days ORDER BY date")
+    fun observeAllDays(): Flow<List<DayEntity>>
+
+    @Query("SELECT MIN(date) FROM days")
+    fun observeFirstDay(): Flow<LocalDate?>
+
     @Query("SELECT * FROM moments WHERE date = :date ORDER BY time, id")
     fun observeMoments(date: LocalDate): Flow<List<MomentEntity>>
 

@@ -1,0 +1,75 @@
+package fr.timothesandt.pixelyear.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Transaction
+
+/** Tout le contenu de la base. */
+data class JournalContent(
+    val criteria: List<CriterionEntity>,
+    val days: List<DayEntity>,
+    val criterionScores: List<CriterionScoreEntity>,
+    val moments: List<MomentEntity>,
+)
+
+@Dao
+interface BackupDao {
+    @Transaction
+    suspend fun readAll() = JournalContent(allCriteria(), allDays(), allCriterionScores(), allMoments())
+
+    /** Remplace tout, ou rien si une ligne est refusée. */
+    @Transaction
+    suspend fun replaceAll(content: JournalContent) {
+        // Les enfants d'abord : un critère encore utilisé ne peut pas être supprimé.
+        deleteMoments()
+        deleteCriterionScores()
+        deleteDays()
+        deleteCriteria()
+        insertCriteria(content.criteria)
+        insertDays(content.days)
+        insertCriterionScores(content.criterionScores)
+        insertMoments(content.moments)
+    }
+
+    @Query("SELECT COUNT(*) FROM days")
+    suspend fun countDays(): Int
+
+    // Briques des transactions ci-dessus : ne pas les appeler directement.
+
+    @Query("SELECT * FROM criteria ORDER BY position, id")
+    suspend fun allCriteria(): List<CriterionEntity>
+
+    @Query("SELECT * FROM days ORDER BY date")
+    suspend fun allDays(): List<DayEntity>
+
+    @Query("SELECT * FROM criterion_scores ORDER BY date, criterion_id")
+    suspend fun allCriterionScores(): List<CriterionScoreEntity>
+
+    @Query("SELECT * FROM moments ORDER BY date, time, id")
+    suspend fun allMoments(): List<MomentEntity>
+
+    @Query("DELETE FROM moments")
+    suspend fun deleteMoments()
+
+    @Query("DELETE FROM criterion_scores")
+    suspend fun deleteCriterionScores()
+
+    @Query("DELETE FROM days")
+    suspend fun deleteDays()
+
+    @Query("DELETE FROM criteria")
+    suspend fun deleteCriteria()
+
+    @Insert
+    suspend fun insertCriteria(criteria: List<CriterionEntity>)
+
+    @Insert
+    suspend fun insertDays(days: List<DayEntity>)
+
+    @Insert
+    suspend fun insertCriterionScores(scores: List<CriterionScoreEntity>)
+
+    @Insert
+    suspend fun insertMoments(moments: List<MomentEntity>)
+}

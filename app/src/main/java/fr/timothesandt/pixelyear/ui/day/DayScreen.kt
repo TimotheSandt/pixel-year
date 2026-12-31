@@ -72,9 +72,11 @@ import fr.timothesandt.pixelyear.ui.components.moodWord
 import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.fullLabel
+import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.theme.PixelShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
+import java.time.LocalTime
 
 /** L'onglet Aujourd'hui. Passe au jour suivant à minuit, sauf si une note est en cours de saisie. */
 @Composable
@@ -126,13 +128,14 @@ fun DayEditorScreen(
     // Rien n'est affiché avant la réponse de la base : une journée notée ne doit pas paraître vide.
     val state = DayEditorState.of(stored ?: return, model.draft)
     val app = LocalContext.current.applicationContext as PixelYearApplication
+    val settings by app.settings.settings.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
         DayHeader(model.date, state, model::setMemorable, { onOpenMoments(model.date) }, onBack)
         Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
             notice()
             // En haut : sous le bouton, elle serait hors de l'écran et personne ne la verrait.
-            if (state.closed && !state.dirty) ReminderOffer(app.reminders)
+            if (state.closed && !state.dirty) ReminderOffer(app.reminders, settings.reminder.evening)
             ScoreSlider(stringResource(R.string.day_score), state.global, model::setGlobal, Modifier.fillMaxWidth())
             CriteriaSection(state, model::setCriterion)
             Spacer(Modifier.size(8.dp))
@@ -348,14 +351,14 @@ private fun SaveButton(state: DayEditorState, onSave: (Int) -> Unit, onClose: ()
 
 /** Proposé juste après une journée enregistrée : c'est là que le rappel prend son sens. */
 @Composable
-private fun ReminderOffer(reminders: Reminders) {
+private fun ReminderOffer(reminders: Reminders, time: LocalTime) {
     var offered by remember { mutableStateOf(reminders.shouldOffer()) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         reminders.markOfferAnswered()
         offered = false
     }
     if (!offered) return
-    Notice(stringResource(R.string.reminder_offer)) {
+    Notice(stringResource(R.string.reminder_offer, time.label())) {
         TextButton(
             onClick = {
                 @Suppress("InlinedApi") // shouldOffer() n'est vrai qu'à partir d'Android 13.
@@ -387,7 +390,7 @@ private fun Notice(text: String, actions: @Composable () -> Unit) {
 
 /** Icônes d'état sombres sur une note claire, claires sinon ; rend son réglage à l'écran suivant. */
 @Composable
-private fun StatusBarIcons(darkIcons: Boolean) {
+internal fun StatusBarIcons(darkIcons: Boolean) {
     val view = LocalView.current
     val window = LocalActivity.current?.window ?: return
     val fallback = PixelYearTheme.colors.background == Color.White

@@ -16,6 +16,7 @@ import fr.timothesandt.pixelyear.R
 abstract class PixelYearDatabase : RoomDatabase() {
     abstract fun journalDao(): JournalDao
     abstract fun criterionDao(): CriterionDao
+    abstract fun backupDao(): BackupDao
 
     companion object {
         /** Ouvre la base du téléphone. À n'appeler qu'une fois par processus. */

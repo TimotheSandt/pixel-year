@@ -1,5 +1,7 @@
 package fr.timothesandt.pixelyear.domain
 
+import java.time.LocalDate
+
 enum class MemorableReason { MANUAL, VERY_HIGH, VERY_LOW }
 
 /** Seuils, inclus, au-delà desquels une journée close est mémorable d'elle-même. */
@@ -20,4 +22,18 @@ fun memorableReasons(
     if (manuallyMemorable) add(MemorableReason.MANUAL)
     if (globalScore != null && globalScore >= thresholds.high) add(MemorableReason.VERY_HIGH)
     if (globalScore != null && globalScore <= thresholds.low) add(MemorableReason.VERY_LOW)
+}
+
+/** Ce qui distingue une journée dans son année. */
+enum class YearRecord { HIGHEST, LOWEST }
+
+/**
+ * Record de l'année tenu par [day], s'il y en a un.
+ * Aucun tant que toutes les journées ont la même note : il n'y a rien à comparer.
+ */
+fun YearStats.recordOf(day: LocalDate): YearRecord? = when {
+    highest.score == lowest.score -> null
+    day in highest.dates -> YearRecord.HIGHEST
+    day in lowest.dates -> YearRecord.LOWEST
+    else -> null
 }

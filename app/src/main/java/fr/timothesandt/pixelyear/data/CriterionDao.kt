@@ -26,8 +26,15 @@ interface CriterionDao {
     @Query("UPDATE criteria SET name = :name WHERE id = :id")
     suspend fun rename(id: Long, name: String)
 
-    @Query("UPDATE criteria SET archived = :archived WHERE id = :id")
-    suspend fun setArchived(id: Long, archived: Boolean)
+    @Query("UPDATE criteria SET archived = 1 WHERE id = :id")
+    suspend fun archive(id: Long)
+
+    /** Remet un critère archivé à la fin de la liste. */
+    @Transaction
+    suspend fun restore(id: Long) {
+        setPosition(id, nextPosition())
+        unarchive(id)
+    }
 
     /** Range les critères dans l'ordre de [ids]. */
     @Transaction
@@ -36,6 +43,9 @@ interface CriterionDao {
     }
 
     // Briques des transactions ci-dessus : ne pas les appeler directement.
+
+    @Query("UPDATE criteria SET archived = 0 WHERE id = :id")
+    suspend fun unarchive(id: Long)
 
     @Insert
     suspend fun insert(criterion: CriterionEntity): Long

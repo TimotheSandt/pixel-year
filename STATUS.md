@@ -17,7 +17,11 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 | Clôture : la moyenne des moments est proposée, à valider | `ui/day/ClosingScreen.kt` | `PixelYearAppTest` |
 | Hier non noté, passage de minuit | `TodayScreen` dans `DayScreen.kt` | `PixelYearAppTest` |
 | Rappel vers 21 h 30, une relance le lendemain vers 9 h | `domain/ReminderRules.kt`, `reminder/` | `ReminderRulesTest`, `RemindersTest` |
-| Onglets Année et Mémorables : écrans d'attente | `ui/PixelYearApp.kt` | `PixelYearAppTest` |
+| Année en pixels, vues Semaines et Mois, choix d'un jour au doigt | `ui/year/` | `PixelLayoutTest`, `PixelYearAppTest` |
+| Relire et corriger un jour, y compris un jour passé jamais noté | `ui/day/DayDetailScreen.kt` | `PixelYearAppTest` |
+| Jours mémorables, filtres, records de l'année | `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
+| Réglages : rappel, relance, critères, seuils | `ui/settings/`, `data/Settings.kt` | `PixelYearAppTest`, `ReminderRulesTest`, `BackupTest` |
+| Export et import JSON | `data/BackupFile.kt`, `data/BackupDao.kt` | `BackupTest`, `PixelYearAppTest` |
 | Thème clair et sombre, polices | `ui/theme/` | captures Robolectric relues à la main, pas de test |
 | Permissions : notifications et redémarrage seulement ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
 
@@ -26,7 +30,7 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 - Si une note extrême est atteinte plusieurs fois dans l'année, toutes ses dates sont gardées.
 - Une journée non close peut être mémorable si elle a été marquée à la main.
 - Corriger la note globale ne change pas les critères qui ont leur propre note.
-- Le transfert vers un nouveau téléphone est bloqué lui aussi, pas seulement le cloud : sans export, changer de téléphone perd les données.
+- Le transfert vers un nouveau téléphone est bloqué lui aussi, pas seulement le cloud : il faut exporter ses données avant d'en changer.
 
 - Rien n'est écrit avant d'appuyer sur Enregistrer, sauf l'étoile et les moments. Un brouillon reste attaché à son jour, même si minuit passe.
 - Un critère réglé exactement sur la note globale la suit de nouveau après l'enregistrement.
@@ -34,15 +38,20 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 - La permission de notifier est proposée une seule fois, après une journée enregistrée. Refusée, l'app marche normalement.
 - Au lecteur d'écran, le curseur avance par pas de 0,5.
 
+- Un rappel réglé entre 0 h et 5 h parle de la journée qui vient de finir.
+- Un import remplace tout : journées, critères et réglages. Il est vérifié en entier puis confirmé avant d'écrire, et la base ne change pas s'il échoue.
+- Le nom d'un critère archivé reste pris : il faut le restaurer plutôt que d'en créer un second.
+- On peut remonter jusqu'à l'année qui précède la première journée enregistrée.
+- Sur la grille, glisser à l'horizontale ou après un appui long parcourt les jours ; à la verticale, la page défile si elle dépasse de l'écran.
+
 ## Manque
-- Écrans Année et Mémorables ; réglages, dont l'heure du rappel ; widgets ; export.
-- Une journée plus ancienne qu'hier ne peut pas encore être ouverte.
-- Les seuils des jours mémorables sont des paramètres du code : rien ne les enregistre encore.
+- Widgets.
 - Pas de build de release ni de clé de signature stable.
 
 ## Non vérifié
 - Lancement sur un vrai téléphone ou un émulateur : seulement simulé avec Robolectric (API 36).
 - Android 8 (API 26) et Android 17 (API 37).
+- Export et import avec le vrai sélecteur de fichiers d'Android : seule la lecture et l'écriture sont testées.
 - Rappel sur un vrai téléphone : veille profonde, économie de batterie, redémarrage.
 - Lecteur d'écran, icône de l'app sur l'écran d'accueil.
 - Contraste : à la note 0,6 le texte atteint 4,48 au lieu des 4,5 conseillés, le maximum avec les deux encres de la charte.

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -16,12 +15,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,8 +34,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,35 +47,33 @@ import androidx.navigation.compose.rememberNavController
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.ui.day.ClosingScreen
+import fr.timothesandt.pixelyear.ui.day.DayDetailScreen
 import fr.timothesandt.pixelyear.ui.day.DayEditorScreen
 import fr.timothesandt.pixelyear.ui.day.MomentsScreen
 import fr.timothesandt.pixelyear.ui.day.TodayScreen
 import fr.timothesandt.pixelyear.ui.day.dayViewModel
+import fr.timothesandt.pixelyear.ui.memorable.MemorableScreen
+import fr.timothesandt.pixelyear.ui.settings.SettingsScreen
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import fr.timothesandt.pixelyear.ui.year.YearScreen
 import java.time.LocalDate
 
 private enum class Tab(
     val route: String,
     @param:StringRes val label: Int,
-    @param:StringRes val title: Int,
-    @param:StringRes val upcoming: Int?,
     @param:DrawableRes val icon: Int,
 ) {
-    TODAY("today", R.string.tab_today, R.string.tab_today, null, R.drawable.ic_today),
-    YEAR("year", R.string.tab_year, R.string.tab_year, R.string.year_upcoming, R.drawable.ic_year),
-    MEMORABLE(
-        "memorable",
-        R.string.tab_memorable,
-        R.string.memorable_title,
-        R.string.memorable_upcoming,
-        R.drawable.ic_memorable,
-    ),
+    TODAY("today", R.string.tab_today, R.drawable.ic_today),
+    YEAR("year", R.string.tab_year, R.drawable.ic_year),
+    MEMORABLE("memorable", R.string.tab_memorable, R.drawable.ic_memorable),
 }
 
 private const val DATE = "date"
 private fun dayRoute(date: LocalDate) = "day/$date"
+private fun detailRoute(date: LocalDate) = "detail/$date"
 private fun momentsRoute(date: LocalDate) = "moments/$date"
 private fun closingRoute(date: LocalDate) = "closing/$date"
+private const val SETTINGS = "settings"
 
 /** [dayToOpen] vient d'une notification ; [onDayOpened] confirme qu'elle a été suivie. */
 @Composable
@@ -116,8 +108,19 @@ fun PixelYearApp(dayToOpen: LocalDate?, onDayOpened: () -> Unit) {
                     onOpenDay = { navController.navigate(dayRoute(it)) },
                 )
             }
-            Tab.entries.forEach { tab ->
-                if (tab.upcoming != null) composable(tab.route) { UpcomingScreen(tab.title, tab.upcoming) }
+            // Une journée notée se relit d'abord ; les autres s'ouvrent directement pour être notées.
+            fun open(date: LocalDate, rated: Boolean) = navController.navigate(if (rated) detailRoute(date) else dayRoute(date))
+            composable(Tab.YEAR.route) { YearScreen(today, ::open) }
+            composable(Tab.MEMORABLE.route) {
+                MemorableScreen(today, ::open, onSettings = { navController.navigate(SETTINGS) })
+            }
+            composable(SETTINGS) { entry -> SettingsScreen { navController.closeScreen(entry) } }
+            composable("detail/{$DATE}") { entry ->
+                DayDetailScreen(
+                    model = dayViewModel(entry.date()),
+                    onEdit = { navController.navigate(dayRoute(entry.date())) },
+                    onBack = { navController.closeScreen(entry) },
+                )
             }
             composable("day/{$DATE}") { entry ->
                 DayEditorScreen(
@@ -192,30 +195,5 @@ private fun TabBar(currentRoute: String, onSelect: (Tab) -> Unit) {
                 }
             }
         }
-    }
-}
-
-/** Écran d'attente : dit ce qui viendra, sans rien simuler. */
-@Composable
-private fun UpcomingScreen(@StringRes title: Int, @StringRes upcoming: Int) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(
-            text = stringResource(title),
-            modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineLarge,
-        )
-        Text(stringResource(R.string.upcoming), style = MaterialTheme.typography.titleMedium)
-        Text(
-            text = stringResource(upcoming),
-            color = PixelYearTheme.colors.mutedText,
-            style = MaterialTheme.typography.bodyMedium,
-        )
     }
 }

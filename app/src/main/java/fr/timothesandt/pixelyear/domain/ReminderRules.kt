@@ -4,46 +4,56 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
-enum class ReminderKind(val time: LocalTime) {
+enum class ReminderKind {
     /** Le soir même. */
-    EVENING(LocalTime.of(21, 30)),
+    EVENING,
 
     /** L'unique relance, le lendemain matin. */
-    MORNING(LocalTime.of(9, 0)),
+    MORNING,
 }
 
-/** Un rappel prévu à [at], au sujet de la journée [day]. */
-data class Reminder(val kind: ReminderKind, val day: LocalDate) {
-    val at: LocalDateTime
-        get() = when (kind) {
-            ReminderKind.EVENING -> day.atTime(kind.time)
-            ReminderKind.MORNING -> day.plusDays(1).atTime(kind.time)
-        }
+data class ReminderSettings(val evening: LocalTime = LocalTime.of(21, 30), val followUp: Boolean = true) {
+    /** Quand sonne le rappel [kind] de la journée [day]. */
+    fun timeOf(kind: ReminderKind, day: LocalDate): LocalDateTime = when {
+        kind == ReminderKind.MORNING -> day.plusDays(1).atTime(MORNING)
+        // Réglé sur 0 h 30, le rappel parle de la journée qui vient de finir.
+        evening < END_OF_NIGHT -> day.plusDays(1).atTime(evening)
+        else -> day.atTime(evening)
+    }
+
+    companion object {
+        val MORNING: LocalTime = LocalTime.of(9, 0)
+        private val END_OF_NIGHT = LocalTime.of(5, 0)
+    }
 }
+
+/** Un rappel au sujet de la journée [day]. */
+data class Reminder(val kind: ReminderKind, val day: LocalDate)
 
 object ReminderRules {
     /** Le premier rappel strictement après [now]. */
-    fun next(now: LocalDateTime): Reminder {
-        val today = now.toLocalDate()
-        return listOf(
-            Reminder(ReminderKind.MORNING, today.minusDays(1)),
-            Reminder(ReminderKind.EVENING, today),
-            Reminder(ReminderKind.MORNING, today),
-        ).first { it.at > now }
-    }
+    fun next(now: LocalDateTime, settings: ReminderSettings): Reminder =
+        around(now.toLocalDate(), settings)
+            .filter { settings.timeOf(it.kind, it.day) > now }
+            .minBy { settings.timeOf(it.kind, it.day) }
 
     /**
      * Le rappel d'aujourd'hui dont l'heure est passée sans qu'il ait été envoyé, s'il y en a un.
      * Android peut le livrer en retard : le reprogrammer ne doit pas le perdre.
      */
-    fun overdue(now: LocalDateTime, sentFor: (ReminderKind) -> LocalDate?): Reminder? {
+    fun overdue(now: LocalDateTime, settings: ReminderSettings, sentFor: (ReminderKind) -> LocalDate?): Reminder? {
         val today = now.toLocalDate()
-        return listOf(Reminder(ReminderKind.EVENING, today), Reminder(ReminderKind.MORNING, today.minusDays(1)))
-            .filter { it.at <= now }
+        return around(today, settings)
+            .filter { settings.timeOf(it.kind, it.day).let { at -> at <= now && at.toLocalDate() == today } }
             // Le soir venu, la relance du matin n'a plus lieu d'être.
-            .maxByOrNull { it.at }
+            .maxByOrNull { settings.timeOf(it.kind, it.day) }
             ?.takeIf { reminder -> sentFor(reminder.kind).let { it == null || it < reminder.day } }
     }
+
+    private fun around(today: LocalDate, settings: ReminderSettings): List<Reminder> =
+        listOf(today.minusDays(1), today, today.plusDays(1))
+            .flatMap { day -> ReminderKind.entries.map { Reminder(it, day) } }
+            .filter { it.kind == ReminderKind.EVENING || settings.followUp }
 
     /**
      * Faut-il vraiment notifier, au moment où l'alarme sonne ?
@@ -52,12 +62,14 @@ object ReminderRules {
      */
     fun shouldNotify(
         reminder: Reminder,
+        settings: ReminderSettings,
         today: LocalDate,
         globalScore: Int?,
         firstDay: LocalDate,
         alreadySentFor: LocalDate?,
     ): Boolean = !DayRules.isClosed(globalScore) &&
-        reminder.at.toLocalDate() == today &&
+        (reminder.kind == ReminderKind.EVENING || settings.followUp) &&
+        settings.timeOf(reminder.kind, reminder.day).toLocalDate() == today &&
         reminder.day >= firstDay &&
         (alreadySentFor == null || reminder.day > alreadySentFor)
 }

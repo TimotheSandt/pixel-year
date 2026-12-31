@@ -127,10 +127,13 @@ class DatabaseTest {
     fun `archiver un critere garde ses notes`() = runTest {
         val id = firstCriterion()
         journal.setCriterionScore(today, id, 20)
-        criteria.setArchived(id, true)
+        criteria.archive(id)
         assertTrue(criteria.observeActive().first().none { it.id == id })
         assertTrue(criteria.observeAll().first().single { it.id == id }.archived)
         assertEquals(20, ownScores().single().score)
+
+        criteria.restore(id)
+        assertEquals("restauré à la fin", id, criteria.observeActive().first().last().id)
     }
 
     @Test
