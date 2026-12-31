@@ -277,7 +277,7 @@ private fun CategoryName(row: CategoryRow, modifier: Modifier) {
                 PixelShape,
             ),
         )
-        Column(Modifier.padding(horizontal = 8.dp)) {
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             Text(
                 row.name,
                 style = MaterialTheme.typography.bodyMedium,

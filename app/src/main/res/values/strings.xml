@@ -250,12 +250,12 @@
     <string name="sleep_background_unsupported">Ce téléphone ne permet pas la lecture en arrière-plan : ta nuit est lue quand tu ouvres l’app, sans notification.</string>
     <string name="sleep_settings">Au réveil</string>
     <string name="sleep_category">Catégorie notée</string>
-    <string name="sleep_category_missing">La catégorie n’existe plus : choisis-en une autre.</string>
+    <string name="sleep_category_missing">Aucune catégorie choisie : rien ne sera noté.</string>
     <string name="sleep_from">Chercher ma nuit à partir de</string>
     <string name="sleep_from_detail">toutes les 15 à 25 minutes, jusqu’à la trouver</string>
     <string name="sleep_to">Arrêter de chercher à</string>
     <string name="sleep_score_title">Note proposée</string>
-    <string name="sleep_score_detail">Elle est calculée par Pixel Year : 9 pour 7 h 30 à 9 h de sommeil, moins si tu dors moins ou plus, et jusqu’à 3 points de moins si tu restes longtemps éveillé.</string>
+    <string name="sleep_score_detail">La note proposée est calculée par Pixel Year : 9 pour 7 h 30 à 9 h de sommeil, moins si tu dors moins ou plus, et jusqu’à 3 points de moins si tu restes longtemps éveillé.</string>
     <string name="sleep_score_yours">Ce n’est pas la note de ta montre : Santé Connect ne la transmet pas. Dès que tu notes ou effaces, c’est ton choix qui compte pour la journée.</string>
     <string name="sleep_data_title">Ce que Santé Connect donne</string>
     <string name="sleep_data_detail">Tes dernières nuits, telles que l’app les lit</string>
