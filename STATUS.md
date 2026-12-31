@@ -23,6 +23,7 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 | Relire et corriger un jour, y compris un jour passé jamais noté | `ui/day/DayDetailScreen.kt` | `PixelYearAppTest` |
 | Jours mémorables, filtres, records de l'année | `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
 | Réglages : rappel, relance, catégories, seuils | `ui/settings/`, `data/Settings.kt` | `PixelYearAppTest`, `ReminderRulesTest`, `BackupTest` |
+| Suppression définitive d'une catégorie, avec ce qu'elle efface | `CriterionDao.deleteForever`, `data/DeletionImpact.kt`, `ui/settings/SettingsDialogs.kt` | `DatabaseTest`, `CategoryRemindersTest`, `BackupTest`, `PixelYearAppTest` |
 | Export et import JSON | `data/BackupFile.kt`, `data/BackupDao.kt` | `BackupTest`, `PixelYearAppTest` |
 | Widgets : année, bilan, jours restants, dernier jour mémorable | `widget/`, `res/layout/widget_*.xml` | `WidgetDataTest`, `WidgetsTest`, captures relues à la main |
 | Widget « Aujourd'hui » : lire la journée, étoile, petite fenêtre de saisie | `widget/WidgetViews.kt`, `ui/quick/` | `WidgetsTest`, `QuickEntryTest` |
@@ -53,7 +54,8 @@ Essayé dans le même émulateur le 2026-12-30, version des PR 5 à 8 installée
 - Le rappel d'une catégorie est désactivé par défaut et se règle dans « Rappels par catégorie ». Il part même si la note globale est donnée, mais pas si la catégorie est déjà notée ce jour-là, y compris dans un moment. Il n'a pas de relance.
 - Un rappel réglé entre 0 h et 5 h parle de la journée qui vient de finir.
 - Un import remplace tout : journées, catégories et réglages. Il est vérifié en entier puis confirmé avant d'écrire, et la base ne change pas s'il échoue.
-- Le nom d'une catégorie archivée reste pris : il faut la restaurer plutôt que d'en créer un second.
+- Le nom d'une catégorie archivée reste pris : il faut la restaurer ou la supprimer.
+- Supprimer une catégorie efface toutes ses notes. Un moment qui n'avait pas d'autre note disparaît avec son commentaire. Les notes globales, commentaires et étoiles des journées restent.
 - Dans l'année, une catégorie vaut sa note de la journée, sinon la moyenne de ses moments, sinon le pixel reste vide. Les jours mémorables restent marqués par la journée entière, quelle que soit la catégorie montrée.
 - On peut remonter jusqu'à l'année qui précède la première journée enregistrée.
 - Sur la grille, glisser à l'horizontale ou après un appui long parcourt les jours ; à la verticale, la page défile si elle dépasse de l'écran.
