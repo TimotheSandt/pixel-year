@@ -44,6 +44,7 @@ class QuickNoteSyncTest {
         date = today,
         journal = journal,
         criteria = app.database.criterionDao(),
+        periods = app.database.periodDao(),
         savedState = saved,
         onClosed = {},
         quickNotes = app.quickNotes,

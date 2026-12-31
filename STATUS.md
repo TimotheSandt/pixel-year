@@ -11,7 +11,7 @@ Vérifié le 2026-12-31 sur Linux, JDK 21.
 | Jours restants, grille par semaines du lundi | `domain/YearCalendar.kt` | `YearCalendarTest`, années 2000 à 2060 |
 | Jours mémorables, seuils réglables | `domain/Memorable.kt` | `MemorableTest` |
 | Mots et couleurs des notes, lisibilité du texte | `domain/MoodLevel.kt`, `MoodGradient.kt` | `MoodTest` |
-| Base locale : journées, catégories, notes, moments ; passage des versions 1 à 3 à la 4 | `data/`, `data/Migrations.kt`, schémas dans `app/schemas/` | `DatabaseTest`, `MigrationTest` |
+| Base locale : journées, catégories, notes, moments ; passage des versions 1 à 4 à la 5 | `data/`, `data/Migrations.kt`, schémas dans `app/schemas/` | `DatabaseTest`, `MigrationTest` |
 | Noter et corriger une journée : note, catégories, raison, étoile | `ui/day/EntryEditor.kt`, `DayScreen.kt`, `DayViewModel.kt` | `PixelYearAppTest`, `DayEditorStateTest` |
 | Moments à plusieurs catégories, avec la même saisie que la journée | `ui/day/MomentScreen.kt`, `MomentViewModel.kt` | `PixelYearAppTest`, `DayEditorStateTest` |
 | Clôture : l'estimation est proposée, à valider | `ui/day/ClosingScreen.kt` | `PixelYearAppTest` |
@@ -23,6 +23,9 @@ Vérifié le 2026-12-31 sur Linux, JDK 21.
 | Réglage « Sommeil au réveil » et page « Ce que Santé Connect donne » | `ui/sleep/` | `SleepScreenTest` |
 | Note automatique distincte d'une note choisie, effacement définitif | `JournalDao.applyAutomatic`, `data/Migrations.kt`, `data/BackupFile.kt` | `DatabaseTest`, `MigrationTest`, `BackupTest` |
 | Année en pixels, vues Semaines et Mois, choix d'un jour au doigt | `ui/year/` | `PixelLayoutTest`, `PixelYearAppTest` |
+| Périodes de plusieurs jours, qui peuvent se superposer : note globale, catégories, texte | `domain/Period.kt`, `data/PeriodRecord.kt`, `data/PeriodDao.kt`, `data/DaySummaries.kt`, `ui/period/` | `PeriodTest`, `PeriodDataTest`, `PeriodScreenTest`, `MigrationTest` |
+| Choisir une période au doigt dans l'année : maintenir, glisser, corriger avec une poignée | `domain/DaySelection.kt`, `ui/year/PixelGrid.kt` | `DaySelectionTest`, `PeriodScreenTest` |
+| Pixels collés d'une période notée, dans l'année et le widget | `domain/PixelGlue.kt` | `PixelGlueTest`, captures relues à la main |
 | Année par catégorie, avec ses propres statistiques | `data/YearData.kt`, `ui/year/YearScreen.kt` | `YearSourceTest`, `PixelYearAppTest` |
 | Relire et corriger un jour, y compris un jour passé jamais noté | `ui/day/DayDetailScreen.kt` | `PixelYearAppTest` |
 | Jours mémorables, filtres, records de l'année | `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
@@ -34,7 +37,7 @@ Vérifié le 2026-12-31 sur Linux, JDK 21.
 | Widgets en 2 × 2, présentation selon la taille | `widget/TodayView.kt`, `widget/TextFit.kt`, `res/layout/widget_*_small.xml` | `TodayPresentationTest`, `WidgetsTest`, captures relues à la main |
 | Note rapide depuis le widget, et « Annuler » | `JournalDao.quickRate`, `Widgets.quickRate`, `data/QuickNoteStore.kt` | `DatabaseTest`, `WidgetsTest`, `QuickNoteSyncTest`, `QuickEntryTest`, `PixelYearAppTest` |
 | Petite fenêtre : glisser vers le haut ouvre l'app avec la saisie, vers le bas ferme | `ui/quick/SheetSwipe.kt`, `PixelYearApplication.handedDraft` | `SheetSwipeTest`, `QuickEntryTest`, `PixelYearAppTest` |
-| Ouverture depuis un widget ou une notification | `ui/Destination.kt` | `PixelYearAppTest` |
+| Ouverture depuis un widget ou une notification, puis passage d'un onglet à l'autre | `ui/Destination.kt`, `ui/PixelYearApp.kt` | `PixelYearAppTest`, `TabsTest` |
 | Thème clair et sombre, polices | `ui/theme/` | captures Robolectric relues à la main, pas de test |
 | Permissions : notifications, redémarrage, lecture du sommeil et lecture en arrière-plan, rien d'autre ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
 
@@ -45,6 +48,8 @@ Essayé dans le même émulateur le 2026-12-30, version des PR 5 à 8 installée
 Essayé dans un émulateur neuf (Android 15, Pixel 6) le 2026-12-30, version des PR 9 et 10 installée par-dessus celle de la PR 8 : 356 journées conservées et widget déjà posé intact, « Aujourd'hui » et « Bilan » posés en 2 × 2, « Aujourd'hui » redimensionné dans les deux sens, « Année » réduite en 2 × 2, cases, étoile et « Annuler », petite fenêtre tirée vers le haut avec une saisie puis vers le bas, bouton retour, suppression d'une catégorie.
 
 Essayé dans l'émulateur Android 15 le 2026-12-31, version de la PR 11 installée par-dessus celle de la PR 10, avec une fausse montre écrite à part : explication, refus, accord partiel puis complet, vraie alarme de 5 h app fermée, nuit en retard, nuit corrigée, « Garder », page de vérification, accord retiré, « Tout arrêter ». Note du widget : base, widgets 2 × 2 et 4 × 2, fenêtre et app comparés après chaque geste, y compris app arrêtée.
+
+Essayé dans l'émulateur Android 15 le 2026-12-31, version de la PR 12 installée par-dessus celle de la PR 11 : période de 24 jours créée avec le calendrier, pixels collés en vues Semaines et Mois, en clair et en sombre, au changement de bloc, de mois et d'année, dans le widget de l'année ; jour noté à part ; texte seul ; suppression. Puis, base version 5 mise à jour en version 6 sans perte : vrais gestes en vues Semaines et Mois, en clair et en sombre (appui long, glissement, reprise de chaque extrémité, croisement, Retour, défilement rapide inchangé), deux périodes superposées avec une catégorie.
 
 ## Choix à connaître
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
@@ -69,7 +74,7 @@ Essayé dans l'émulateur Android 15 le 2026-12-31, version de la PR 11 install�
 - Supprimer une catégorie efface toutes ses notes. Un moment qui n'avait pas d'autre note disparaît avec son commentaire. Les notes globales, commentaires et étoiles des journées restent.
 - Dans l'année, une catégorie vaut sa note de la journée, sinon la moyenne de ses moments, sinon le pixel reste vide. Les jours mémorables restent marqués par la journée entière, quelle que soit la catégorie montrée.
 - On peut remonter jusqu'à l'année qui précède la première journée enregistrée.
-- Sur la grille, glisser à l'horizontale ou après un appui long parcourt les jours ; à la verticale, la page défile si elle dépasse de l'écran.
+- Sur la grille, glisser à l'horizontale parcourt les jours ; à la verticale, la page défile si elle dépasse de l'écran ; un appui long commence une sélection de plusieurs jours.
 
 - Widgets en `RemoteViews`, sans Glance : Glance passe par WorkManager, qui ajoute trois permissions, dont l'état du réseau.
 - Les widgets se mettent à jour après chaque enregistrement, à minuit et au changement d'heure ou de fuseau. L'alarme de minuit ne réveille pas le téléphone.
@@ -86,6 +91,13 @@ Essayé dans l'émulateur Android 15 le 2026-12-31, version de la PR 11 install�
 - Glisser vers le haut continue dans l'app. La saisie suit, toujours pas enregistrée ; elle l'emporte champ par champ sur celle que l'app avait en cours pour ce jour.
 - Le widget Année passe à trois bandes de quatre mois quand il est assez haut.
 
+- Une période compte au moins 2 jours, sans maximum, jamais à venir. Elle est enregistrée à part : la supprimer rend les jours à leur état d'avant.
+- Note globale d'un jour : la sienne, sinon la moyenne des notes globales des périodes qui le couvrent, sinon l'estimation. Une période ne clôt pas aujourd'hui : la note du soir reste demandée. Pour un jour passé, sa note globale suffit, et la relance du matin n'est pas envoyée.
+- Catégorie d'un jour : la sienne (journée ou moments), sinon la moyenne des périodes qui la notent, sinon rien. Une note globale ne remplit jamais une catégorie. L'estimation compte une catégorie venue d'une période comme une catégorie de la journée.
+- Moyenne simple, toutes les périodes à égalité. Ce qui vient d'une période est annoncé comme tel et n'est jamais proposé à l'enregistrement.
+- Les périodes se superposent librement. Deux jours voisins sont collés s'ils prennent leur valeur d'une période commune ; chacun garde sa couleur. Une période avec seulement un texte ne change aucun pixel.
+- La sélection au doigt reste dans l'année affichée. Pour une période à cheval, on change les dates dans l'écran suivant. Au lecteur d'écran, l'action « Noter plusieurs jours » remplace le geste.
+- Chaque jour couvert compte dans la moyenne. La plus haute et la plus basse journée sont cherchées parmi les jours notés un par un, sauf s'il n'y en a aucun. Une période ne rend pas ses jours mémorables ; l'étoile, si.
 - « Sommeil au réveil » est désactivé au départ. Désactivé, Santé Connect n'est jamais appelé.
 - La nuit est la période de sommeil la plus longue qui finit ce jour-là, d'au moins 3 heures et finie depuis 15 minutes. Une seule source : deux applications qui décrivent la même nuit ne s'ajoutent pas.
 - La note proposée est celle de Pixel Year, pas celle de la montre : Santé Connect n'a pas de champ pour une note de sommeil. Elle suit la durée (9 de 7 h 30 à 9 h) et baisse d'au plus 3 points si on reste éveillé plus de 20 minutes.

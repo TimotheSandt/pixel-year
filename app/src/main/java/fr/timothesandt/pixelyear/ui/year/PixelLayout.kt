@@ -1,15 +1,12 @@
 package fr.timothesandt.pixelyear.ui.year
 
+import fr.timothesandt.pixelyear.domain.PixelBox
+import fr.timothesandt.pixelyear.domain.PixelGrid
 import fr.timothesandt.pixelyear.domain.YearCalendar
 import java.time.LocalDate
 import java.time.YearMonth
 
 enum class YearMode { WEEKS, MONTHS }
-
-data class PixelBox(val left: Float, val top: Float, val width: Float, val height: Float) {
-    val right get() = left + width
-    val bottom get() = top + height
-}
 
 data class PixelLabel(val text: String, val left: Float, val top: Float)
 
@@ -74,6 +71,9 @@ class PixelLayout(val year: Int, private val mode: YearMode, width: Float, priva
         }
     }
 
+    /** Quels pixels se touchent dans cette présentation. */
+    val grid: PixelGrid get() = if (mode == YearMode.WEEKS) PixelGrid.WEEK_BLOCKS else PixelGrid.MONTHS
+
     fun boxOf(date: LocalDate): PixelBox = boxes[date.dayOfYear - 1]
 
     /** Le jour sous le doigt. Les espaces entre pixels comptent pour le plus proche. */
@@ -81,6 +81,21 @@ class PixelLayout(val year: Int, private val mode: YearMode, width: Float, priva
         .indexOfFirst { x >= it.left - gap / 2 && x < it.right + gap / 2 && y >= it.top - gap / 2 && y < it.bottom + gap / 2 }
         .takeIf { it >= 0 }
         ?.let { LocalDate.ofYearDay(year, it + 1) }
+
+    /** Le jour le plus proche du doigt, même s'il a glissé hors des pixels. */
+    fun nearestDay(x: Float, y: Float): LocalDate {
+        fun gap(value: Float, from: Float, to: Float) = maxOf(from - value, value - to, 0f)
+        val index = boxes.indices.minBy {
+            val box = boxes[it]
+            val across = gap(x, box.left, box.right)
+            val down = gap(y, box.top, box.bottom)
+            across * across + down * down
+        }
+        return LocalDate.ofYearDay(year, index + 1)
+    }
+
+    /** Espace entre deux pixels. */
+    val spacing: Float get() = gap
 
     private companion object {
         val MONTHS = listOf("jan", "fév", "mar", "avr", "mai", "juin", "juil", "août", "sep", "oct", "nov", "déc")

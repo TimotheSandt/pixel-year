@@ -1,10 +1,14 @@
 package fr.timothesandt.pixelyear.widget
 
 import fr.timothesandt.pixelyear.data.CriterionEntity
+import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.DayRecord
 import fr.timothesandt.pixelyear.data.DaySummary
 import fr.timothesandt.pixelyear.data.MemorableDay
+import fr.timothesandt.pixelyear.data.PeriodRecord
+import fr.timothesandt.pixelyear.data.PeriodValues
 import fr.timothesandt.pixelyear.data.YearData
+import fr.timothesandt.pixelyear.data.daySummaries
 import fr.timothesandt.pixelyear.data.memorableDays
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.YearCalendar
@@ -30,11 +34,16 @@ data class WidgetData(
             thresholds: MemorableThresholds,
             categories: List<CriterionEntity>,
             canUndo: Boolean = false,
+            periods: List<PeriodRecord> = emptyList(),
         ): WidgetData = of(
             today,
-            records.map { it.summary() },
+            daySummaries(records, periods, to = today),
             thresholds,
-            TodayNotes.of(records.find { it.day.date == today }, categories).copy(canUndo = canUndo),
+            TodayNotes.of(
+                records.find { it.day.date == today } ?: DayRecord(DayEntity(today)),
+                categories,
+                periods.filter { today in it },
+            ).copy(canUndo = canUndo),
         )
 
         fun of(
@@ -67,6 +76,8 @@ data class TodayNotes(
     /** Note globale, sinon estimation ; nulle si rien n'est noté. */
     val score: Int? = null,
     val estimated: Boolean = false,
+    /** La note est celle d'une période : la journée n'est pas close. */
+    val fromPeriod: Boolean = false,
     /** Une note rapide vient d'être posée depuis le widget et peut être annulée. */
     val canUndo: Boolean = false,
     /** Nom et valeur des catégories notées, dans leur ordre, pour la journée ou dans un moment. */
@@ -75,16 +86,18 @@ data class TodayNotes(
     val reason: String? = null,
 ) {
     companion object {
-        fun of(record: DayRecord?, categories: List<CriterionEntity>): TodayNotes {
-            val summary = record?.summary() ?: return TodayNotes()
+        fun of(record: DayRecord, categories: List<CriterionEntity>, periods: List<PeriodRecord>): TodayNotes {
+            val values = PeriodValues(periods)
+            val summary = record.summary(values)
             return TodayNotes(
                 score = summary.score,
-                estimated = summary.estimated && summary.score != null,
+                estimated = summary.estimated && summary.score != null && summary.periods.isEmpty(),
+                fromPeriod = summary.periods.isNotEmpty(),
                 categories = categories.mapNotNull { category ->
-                    record.categoryValue(category.id)?.let { category.name to it.score }
+                    record.categoryValue(category.id, values)?.let { category.name to it.score }
                 },
                 memorable = summary.manuallyMemorable,
-                reason = summary.reason,
+                reason = summary.reason ?: periods.firstNotNullOfOrNull { it.period.text },
             )
         }
     }

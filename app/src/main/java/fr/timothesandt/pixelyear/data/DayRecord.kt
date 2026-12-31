@@ -30,45 +30,74 @@ data class DayRecord(
             return scores.filterNot { it.automatic && it.criterionId in inMoments }
         }
 
-    val estimate: Int?
-        get() = estimate(ownScores.map { it.score })
+    /** Estimation d'après la journée seule, sans ses périodes. */
+    val estimate: Int? get() = estimate(ownScores.associate { it.criterionId to it.score }, moments)
 
-    /** Estimation avec d'autres notes de la journée que celles enregistrées : une saisie en cours. */
-    fun estimate(dayCategories: Collection<Int>): Int? = DayRules.estimate(
-        dayCategories = dayCategories,
-        momentCategories = moments.flatMap { moment -> moment.scores.map { it.score } },
-        momentGlobals = moments.mapNotNull { it.moment.globalScore },
-    )
-
-    /** La journée vue par une seule catégorie ; `null` si elle n'y est pas notée. */
-    fun categoryValue(categoryId: Long): CategoryValue? {
+    /** La journée vue par une seule catégorie ; `null` si ni elle ni ses [periods] ne la notent. */
+    fun categoryValue(categoryId: Long, periods: PeriodValues = PeriodValues.NONE): CategoryValue? {
         val own = ownScores.find { it.criterionId == categoryId }?.score
         val fromMoments = moments.mapNotNull { moment -> moment.scores.find { it.criterionId == categoryId }?.score }
-        return DayRules.categoryScore(own, fromMoments)?.let { CategoryValue(it, fromMoments = own == null) }
+        DayRules.categoryScore(own, fromMoments)?.let { return CategoryValue(it, fromMoments = own == null) }
+        return periods.categories[categoryId]?.let { CategoryValue(it.score, fromMoments = false, periods = it.periods) }
     }
 
-    fun summary() = DaySummary(
-        date = day.date,
-        score = day.globalScore ?: estimate,
-        estimated = !DayRules.isClosed(day.globalScore),
-        reason = day.reason,
-        manuallyMemorable = day.manuallyMemorable,
-    )
+    /**
+     * La journée telle qu'on la montre : sa note globale, sinon celle de ses [periods], sinon son estimation,
+     * où les périodes complètent les catégories qui manquent.
+     */
+    fun summary(periods: PeriodValues = PeriodValues.NONE): DaySummary {
+        val own = ownScores.associate { it.criterionId to it.score }
+        val fromPeriods = when {
+            day.globalScore != null -> emptySet()
+            periods.global != null -> periods.global.periods
+            // Une estimation où la journée a sa part est la sienne, pas celle d'une période.
+            own.isEmpty() && moments.isEmpty() -> periods.categories.values.flatMap { it.periods }.toSet()
+            else -> emptySet()
+        }
+        return DaySummary(
+            date = day.date,
+            score = day.globalScore ?: periods.global?.score ?: estimate(own, moments, periods),
+            estimated = day.globalScore == null && periods.global == null,
+            periods = fromPeriods,
+            reason = day.reason,
+            manuallyMemorable = day.manuallyMemorable,
+        )
+    }
+
+    companion object {
+        /**
+         * Estimation d'une journée dont les catégories valent [own], saisie en cours comprise. Une catégorie que
+         * ni elle ni un moment ne notent vient des [periods], et pèse alors comme une note de la journée.
+         */
+        fun estimate(own: Map<Long, Int>, moments: List<MomentRecord>, periods: PeriodValues = PeriodValues.NONE): Int? {
+            val inMoments = moments.flatMap { it.scores }
+            val noted = own.keys + inMoments.map { it.criterionId }
+            return DayRules.estimate(
+                dayCategories = own.values + periods.categories.filterKeys { it !in noted }.values.map { it.score },
+                momentCategories = inMoments.map { it.score },
+                momentGlobals = moments.mapNotNull { it.moment.globalScore },
+            )
+        }
+    }
 }
 
 data class CategoryValue(
     val score: Int,
     /** Vrai si la catégorie n'est notée que dans des moments. */
     val fromMoments: Boolean,
+    /** Les périodes dont elle vient ; vide si la journée la note elle-même. */
+    val periods: Set<Long> = emptySet(),
 )
 
 /** Une journée telle que l'année, les statistiques et les widgets la montrent. */
 data class DaySummary(
     val date: LocalDate,
-    /** Note globale, sinon estimation ; nulle si rien n'est noté. */
+    /** Note globale, sinon celle des périodes, sinon estimation ; nulle si rien n'est noté. */
     val score: Int?,
-    /** Vrai si [score] n'est pas la note globale. */
+    /** Vrai si [score] est calculé d'après les catégories et les moments. */
     val estimated: Boolean = false,
+    /** Les périodes dont vient [score] ; vide si la journée a ses propres notes. */
+    val periods: Set<Long> = emptySet(),
     val reason: String? = null,
     val manuallyMemorable: Boolean = false,
 )

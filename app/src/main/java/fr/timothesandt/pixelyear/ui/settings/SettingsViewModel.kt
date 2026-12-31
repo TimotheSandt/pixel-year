@@ -93,7 +93,7 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
     /** Compte ce qui serait effacé, puis demande confirmation. */
     fun askToDelete(category: CriterionEntity) = launch {
         val records = app.database.journalDao().observeAllRecords().first()
-        deletion = PendingDeletion(category, DeletionImpact.of(records, category.id))
+        deletion = PendingDeletion(category, DeletionImpact.of(records, category.id, app.database.periodDao().all()))
     }
 
     fun cancelDeletion() {

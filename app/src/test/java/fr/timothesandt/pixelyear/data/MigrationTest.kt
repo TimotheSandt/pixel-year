@@ -148,6 +148,44 @@ class MigrationTest {
         assertEquals(LocalTime.of(9, 0), database.criterionDao().observeAll().first()[1].reminderTime)
     }
 
+    @Test
+    fun `version 4 - tout reste, et les periodes s'ajoutent`() = runTest {
+        createOld(4) {
+            criteria("Travail")
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO criterion_scores VALUES ('2026-09-16', 1, 40, 1)")
+            execSQL("INSERT INTO days VALUES ('2026-09-17', NULL, NULL, 0)")
+            execSQL("INSERT INTO automatic_refusals VALUES ('2026-09-17', 1)")
+        }
+        val database = openCurrent()
+        val record = database.journalDao().observeRecord(day).first()!!
+        assertEquals(DayEntity(day, 74, "Raison", manuallyMemorable = true), record.day)
+        assertEquals(listOf(CriterionScoreEntity(day, 1, 40, automatic = true)), record.scores)
+        assertEquals(1, database.backupDao().allRefusals().size)
+        database.periodDao().save(PeriodEntity(start = day, end = day.plusDays(1), score = 50))
+        assertEquals(1, database.periodDao().all().size)
+    }
+
+    @Test
+    fun `version 5 - les periodes restent, et peuvent noter des categories`() = runTest {
+        createOld(5) {
+            criteria("Travail")
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO periods VALUES (3, '2026-09-10', '2026-09-12', 60, 'Rhume')")
+            execSQL("INSERT INTO periods VALUES (4, '2026-09-11', '2026-09-20', NULL, 'Voyage')")
+        }
+        val database = openCurrent()
+        val old = PeriodEntity(3, day.minusDays(6), day.minusDays(4), 60, "Rhume")
+        assertEquals(
+            listOf(PeriodRecord(old), PeriodRecord(PeriodEntity(4, day.minusDays(5), day.plusDays(4), null, "Voyage"))),
+            database.periodDao().all(),
+        )
+        assertEquals(74, database.journalDao().observeRecord(day).first()!!.day.globalScore)
+        database.periodDao().save(old, mapOf(1L to 30))
+        assertEquals(listOf(PeriodScoreEntity(3, 1, 30)), database.periodDao().all().first().scores)
+        assertEquals("les numéros continuent", 5L, database.periodDao().save(old.copy(id = 0)))
+    }
+
     private companion object {
         const val NAME = "migration-test.db"
     }

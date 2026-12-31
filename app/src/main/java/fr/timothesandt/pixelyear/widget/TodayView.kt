@@ -104,7 +104,11 @@ val TodayView = WidgetView { context, data, size, images ->
 private fun stateText(context: Context, notes: TodayNotes): String {
     val word = notes.score?.let { context.getString(MoodLevel.of(it).label) }
         ?: return context.getString(R.string.widget_today_empty)
-    return if (notes.estimated) context.getString(R.string.estimated_word, word.lowercase()) else word
+    return when {
+        notes.fromPeriod -> context.getString(R.string.period_word, word.lowercase())
+        notes.estimated -> context.getString(R.string.estimated_word, word.lowercase())
+        else -> word
+    }
 }
 
 private fun RemoteViews.showState(
@@ -118,7 +122,11 @@ private fun RemoteViews.showState(
     val rated = notes.score != null
     setViewVisibility(R.id.today_state, visibleIf(if (rated) shape.showState else !shape.low))
     // Sans la place de dire le mot, « Estimée » suffit : c'est ce qui distingue cette note d'une vraie.
-    val short = if (notes.estimated) context.getString(R.string.widget_estimated) else state
+    val short = when {
+        notes.fromPeriod -> context.getString(R.string.period_short)
+        notes.estimated -> context.getString(R.string.widget_estimated)
+        else -> state
+    }
     if (shape.small || !rated) {
         setLine(R.id.today_state, fit, if (shape.small) size.width - 26 else size.width * WIDE_LEFT - 24, 14f, state, short)
         return
@@ -240,7 +248,7 @@ private fun RemoteViews.showBar(
     images: WidgetImages,
 ) {
     val notes = data.todayNotes
-    val bar = images.rateBar(shape.scores, notes.score, notes.estimated, size.width - 20)
+    val bar = images.rateBar(shape.scores, notes.score, notes.estimated || notes.fromPeriod, size.width - 20)
     setImageViewBitmap(R.id.rate_colors, bar.colors)
     setImageViewBitmap(R.id.rate_mask, bar.mask)
     CELLS.forEachIndexed { index, cell ->

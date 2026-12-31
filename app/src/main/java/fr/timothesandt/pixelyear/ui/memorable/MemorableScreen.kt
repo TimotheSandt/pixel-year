@@ -40,6 +40,7 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.MemorableDay
 import fr.timothesandt.pixelyear.data.MemorableFilter
+import fr.timothesandt.pixelyear.data.daySummaries
 import fr.timothesandt.pixelyear.data.memorableDays
 import fr.timothesandt.pixelyear.domain.MemorableReason
 import fr.timothesandt.pixelyear.domain.YearRecord
@@ -57,8 +58,12 @@ import java.time.LocalDate
 class MemorableViewModel(app: PixelYearApplication) : ViewModel() {
     /** Nul tant que la base n'a pas répondu. */
     val days: StateFlow<List<MemorableDay>?> =
-        combine(app.database.journalDao().observeAllRecords(), app.settings.settings) { days, settings ->
-            memorableDays(days.map { it.summary() }, settings.thresholds)
+        combine(
+            app.database.journalDao().observeAllRecords(),
+            app.database.periodDao().observeAll(),
+            app.settings.settings,
+        ) { days, periods, settings ->
+            memorableDays(daySummaries(days, periods, to = app.now().toLocalDate()), settings.thresholds)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 }
 
@@ -159,5 +164,6 @@ private fun why(memorable: MemorableDay): String {
     }
     val byYou = stringResource(R.string.memorable_by_you).takeIf { MemorableReason.MANUAL in memorable.reasons }
     val estimated = stringResource(R.string.estimated).takeIf { memorable.day.estimated && memorable.day.score != null }
-    return listOfNotNull(automatic, byYou, estimated).joinToString().replaceFirstChar { it.uppercase() }
+    val period = stringResource(R.string.period_from).takeIf { memorable.day.periods.isNotEmpty() }
+    return listOfNotNull(automatic, byYou, estimated, period).joinToString().replaceFirstChar { it.uppercase() }
 }

@@ -43,8 +43,9 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.MomentRecord
-import fr.timothesandt.pixelyear.domain.Score
+import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.data.QuickNote
+import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.reminder.Reminders
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.components.BigButton
@@ -53,6 +54,7 @@ import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.fullLabel
 import fr.timothesandt.pixelyear.ui.label
+import fr.timothesandt.pixelyear.ui.period.PeriodCard
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
@@ -65,6 +67,7 @@ fun TodayScreen(
     onOpenMoment: (LocalDate, Long) -> Unit,
     onOpenClosing: (LocalDate) -> Unit,
     onOpenDay: (LocalDate) -> Unit,
+    onOpenPeriod: (Long) -> Unit,
     focusOn: (LocalDate) -> Long?,
     onFocused: () -> Unit,
     handed: HandedDraft?,
@@ -78,7 +81,7 @@ fun TodayScreen(
     LaunchedEffect(today, dirty) { if (!dirty) shownText = today.toString() }
 
     val stored by model.stored.collectAsStateWithLifecycle()
-    DayEditorScreen(model, onOpenMoment, onOpenClosing, focusOn(shown), onFocused, handed, onHandedTaken) {
+    DayEditorScreen(model, onOpenMoment, onOpenClosing, onOpenPeriod, focusOn(shown), onFocused, handed, onHandedTaken) {
         val yesterday = shown.minusDays(1)
         if (shown != today) {
             Notice(stringResource(R.string.day_past_midnight, shown.dayAndMonth())) {
@@ -106,6 +109,7 @@ fun DayEditorScreen(
     model: DayViewModel,
     onOpenMoment: (LocalDate, Long) -> Unit,
     onOpenClosing: (LocalDate) -> Unit,
+    onOpenPeriod: (Long) -> Unit,
     focusCategory: Long? = null,
     onFocused: () -> Unit = {},
     handed: HandedDraft? = null,
@@ -127,7 +131,7 @@ fun DayEditorScreen(
     val settings by app.settings.settings.collectAsStateWithLifecycle()
 
     EntryEditor(
-        entry = Entry(state.global, state.estimate, state.categories, state.reason),
+        entry = Entry(state.global, state.estimate, state.categories, state.reason, state.period),
         actions = EntryActions(model::setGlobal, model::setCategory, model::setReason, model::addCategory),
         allCategories = stored.allCriteria,
         focusCategory = focusCategory,
@@ -166,7 +170,10 @@ fun DayEditorScreen(
             // En haut : plus bas, elle serait hors de l'écran et personne ne la verrait.
             if (state.closed && !state.dirty) ReminderOffer(app.reminders, settings.reminder.evening)
         },
-        footer = { MomentList(state.moments, stored.allCriteria) { onOpenMoment(model.date, it) } },
+        footer = {
+            DayPeriods(stored.periods, stored.allCriteria, model.date.year, onOpenPeriod)
+            MomentList(state.moments, stored.allCriteria) { onOpenMoment(model.date, it) }
+        },
         bottomBar = {
             SaveButton(
                 state = state,
@@ -175,6 +182,21 @@ fun DayEditorScreen(
             )
         },
     )
+}
+
+/** Les périodes qui couvrent la journée : leur note et leur texte l'expliquent aussi. */
+@Composable
+internal fun DayPeriods(periods: List<PeriodRecord>, categories: List<CriterionEntity>, year: Int, onOpen: (Long) -> Unit) {
+    if (periods.isEmpty()) return
+    Column {
+        Text(
+            stringResource(if (periods.size > 1) R.string.period_list else R.string.period_of_day),
+            Modifier.padding(top = 16.dp).semantics { heading() },
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        periods.forEach { PeriodCard(it, categories, year) { onOpen(it.period.id) } }
+    }
 }
 
 /** Dit si ce qui est affiché est enregistré ou non. */
@@ -232,7 +254,7 @@ internal fun SaveButton(state: DayEditorState, onSave: () -> Unit, onClose: () -
         state.dirty -> BigButton(stringResource(R.string.day_save_without_global), onSave)
 
         // Des notes mais pas de note globale : on passe par l'écran de clôture.
-        state.estimate != null -> BigButton(stringResource(R.string.close_title), onClose)
+        state.ownEstimate != null -> BigButton(stringResource(R.string.close_title), onClose)
 
         else -> BigButton(
             text = stringResource(R.string.day_slide_to_rate),

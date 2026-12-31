@@ -107,7 +107,7 @@ fun QuickEntry(date: LocalDate, onClose: () -> Unit, onOpenApp: (EntryDraft) -> 
     ) {
         val stored = loaded ?: return@Box
         val state = DayEditorState.of(stored, model.draft)
-        val entry = Entry(state.global, state.estimate, state.categories, state.reason)
+        val entry = Entry(state.global, state.estimate, state.categories, state.reason, state.period)
         // Prolonge la fenêtre vers le bas quand elle monte.
         Box(
             Modifier.widthIn(max = 560.dp).fillMaxWidth()

@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import fr.timothesandt.pixelyear.domain.PeriodRules
 import fr.timothesandt.pixelyear.domain.Score
 import java.time.LocalDate
 import java.time.LocalTime
@@ -100,6 +101,44 @@ data class MomentEntity(
 )
 data class MomentScoreEntity(
     @ColumnInfo(name = "moment_id") val momentId: Long,
+    @ColumnInfo(name = "criterion_id") val criterionId: Long,
+    val score: Int,
+) {
+    init {
+        Score.requireValid(score)
+    }
+}
+
+/**
+ * Plusieurs jours d'affilée, bornes comprises, avec une note globale, des notes de critères, un texte, ou
+ * plusieurs à la fois. Jamais recopiée dans ses journées : la supprimer les rend à leur état d'avant.
+ */
+@Entity(tableName = "periods")
+data class PeriodEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val start: LocalDate,
+    @ColumnInfo(name = "last_day") val end: LocalDate,
+    val score: Int? = null,
+    val text: String? = null,
+) {
+    init {
+        score?.let(Score::requireValid)
+        require(PeriodRules.length(start, end) >= PeriodRules.SHORTEST) { "Période de moins de deux jours" }
+    }
+}
+
+/** Note d'un critère pour une période. */
+@Entity(
+    tableName = "period_scores",
+    primaryKeys = ["period_id", "criterion_id"],
+    foreignKeys = [
+        ForeignKey(PeriodEntity::class, ["id"], ["period_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(CriterionEntity::class, ["id"], ["criterion_id"], onDelete = ForeignKey.RESTRICT),
+    ],
+    indices = [Index("criterion_id")],
+)
+data class PeriodScoreEntity(
+    @ColumnInfo(name = "period_id") val periodId: Long,
     @ColumnInfo(name = "criterion_id") val criterionId: Long,
     val score: Int,
 ) {

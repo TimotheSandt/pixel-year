@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.PeriodValues
 import fr.timothesandt.pixelyear.domain.Reminder
 import fr.timothesandt.pixelyear.domain.ReminderKind
 import fr.timothesandt.pixelyear.domain.ReminderRules
@@ -74,11 +75,15 @@ class Reminders(private val app: PixelYearApplication) {
     /** Envoie [reminder] s'il a toujours lieu d'être. */
     suspend fun remind(reminder: Reminder) {
         val day = app.database.journalDao().observeDay(reminder.day).first()
+        // Une période notée répond pour la veille, jamais pour le jour même : la note du soir reste demandée.
+        val fromPeriod = app.database.periodDao().all()
+            .filter { reminder.kind == ReminderKind.MORNING && reminder.day in it }
+            .let { PeriodValues(it).global?.score }
         val notify = ReminderRules.shouldNotify(
             reminder = reminder,
             settings = settings,
             now = app.now(),
-            globalScore = day?.globalScore,
+            globalScore = day?.globalScore ?: fromPeriod,
             firstDay = app.firstDay,
             alreadySentFor = sentFor(reminder.kind),
         )
