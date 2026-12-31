@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pixel Year</string>
+
+    <string name="tab_today">Aujourd’hui</string>
+    <string name="tab_year">Année</string>
+    <string name="tab_memorable">Mémorables</string>
+    <string name="memorable_title">Jours mémorables</string>
+
+    <string name="upcoming">Arrive dans une prochaine version.</string>
+    <string name="today_upcoming">Ici, tu noteras ta journée de 0 à 10 et tu écriras pourquoi.</string>
+    <string name="year_upcoming">Ici, tu verras toute l’année, un pixel par jour.</string>
+    <string name="memorable_upcoming">Ici, tu retrouveras tes journées extrêmes et celles que tu auras marquées.</string>
+
+    <string-array name="default_criteria">
+        <item>Travail</item>
+        <item>Santé</item>
+        <item>Relations</item>
+        <item>Énergie</item>
+    </string-array>
+</resources>
