@@ -79,6 +79,12 @@ fun PixelGrid(
     onSelect: (LocalDate) -> Unit,
     onOpen: () -> Unit,
     selection: DaySelection?,
+    /** Vrai tant que seuls les boutons ou le retour peuvent abandonner la sélection. */
+    keepSelection: Boolean,
+    /** Jours à entourer sans pouvoir les déplacer, quand rien n'est en cours de sélection. */
+    highlight: DaySelection?,
+    /** Ce qui remplace le geste pour un lecteur d'écran, pendant une sélection. */
+    selectionActions: List<CustomAccessibilityAction>,
     /** Nouvelle sélection, ou nul pour l'annuler. */
     onSelection: (DaySelection?) -> Unit,
     /** Le doigt vient de lâcher la sélection. */
@@ -117,6 +123,7 @@ fun PixelGrid(
         val currentSelection by rememberUpdatedState(selection)
         val changeSelection by rememberUpdatedState(onSelection)
         val endSelection by rememberUpdatedState(onSelectionEnd)
+        val keep by rememberUpdatedState(keepSelection)
         val gestures = remember(layout, lastDay) {
             object : GridGestures {
                 /** La sélection tenue par le doigt : l'écran peut avoir un temps de retard sur lui. */
@@ -125,7 +132,12 @@ fun PixelGrid(
                 override fun canScroll() = canScroll()
 
                 override fun pick(at: Offset) {
-                    if (currentSelection != null) changeSelection(null)
+                    val active = currentSelection
+                    if (active != null) {
+                        // Un toucher de trop ne doit pas perdre une période commencée dans une autre année.
+                        if (keep || active.leaves(layout.year)) return
+                        changeSelection(null)
+                    }
                     select(layout.dayAt(at.x, at.y))
                 }
 
@@ -137,10 +149,14 @@ fun PixelGrid(
                 override fun startSelection(at: Offset): Boolean {
                     val day = layout.dayAt(at.x, at.y)?.takeIf { it <= lastDay } ?: return false
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    DaySelection(day, day).let {
-                        held = it
-                        changeSelection(it)
+                    val active = currentSelection
+                    val next = if (active != null && (keep || active.leaves(layout.year))) {
+                        active.holdingNearest(day).moveTo(day, lastDay)
+                    } else {
+                        DaySelection(day, day)
                     }
+                    held = next
+                    changeSelection(next)
                     finger = at
                     return true
                 }
@@ -180,7 +196,7 @@ fun PixelGrid(
                         }
                         progressBarRangeInfo = ProgressBarRangeInfo(index.toFloat(), 0f..last.toFloat(), (last - 1).coerceAtLeast(0))
                         setProgress { moveTo(it.roundToInt()) }
-                        customActions = listOf(
+                        customActions = if (selection != null) selectionActions else listOf(
                             CustomAccessibilityAction(previousWeek) { moveTo(index - 7) },
                             CustomAccessibilityAction(nextWeek) { moveTo(index + 7) },
                             CustomAccessibilityAction(open) { onOpen(); true },
@@ -206,7 +222,7 @@ fun PixelGrid(
                 drawRect(color, Offset(joint.left, joint.top), Size(joint.width, joint.height))
             }
             // Après les raccords, qui les couvriraient.
-            days.filter { data.memorable(it).isNotEmpty() }.forEach { date ->
+            days.filter { data.isMarked(it) }.forEach { date ->
                 val box = layout.boxOf(date)
                 val ink = data.scoreOf(date)?.let { Color(MoodGradient.inkOn(MoodGradient.colorOf(it))) } ?: colors.mutedText
                 val side = 6.dp.toPx()
@@ -216,7 +232,8 @@ fun PixelGrid(
                     Size(side, side),
                 )
             }
-            if (selection == null) {
+            val shown = selection ?: highlight
+            if (shown == null) {
                 selected?.takeIf { it.year == data.year }?.let {
                     outline(layout.boxOf(it), colors.text, inset = -2.dp.toPx(), width = 2.dp.toPx())
                 }
@@ -225,12 +242,14 @@ fun PixelGrid(
                 // D'un seul tenant, espaces compris, pour couvrir aussi les raccords.
                 val reach = layout.spacing / 2
                 val others = Path()
-                days.filter { it !in selection }.map(layout::boxOf).forEach {
+                days.filter { it !in shown }.map(layout::boxOf).forEach {
                     others.addRect(Rect(it.left - reach, it.top - reach, it.right + reach, it.bottom + reach))
                 }
                 drawPath(others, colors.background.copy(alpha = 0.55f))
-                selectionBorder(layout, border(selection, days, layout.grid), colors.text)
-                layout.handles(selection).toList().forEach { handle ->
+                selectionBorder(layout, border(shown, days, layout.grid), colors.text)
+            }
+            if (selection != null) {
+                layout.handles(selection).toList().filterNotNull().forEach { handle ->
                     drawCircle(colors.background, 10.dp.toPx(), handle)
                     drawCircle(colors.text, 7.5.dp.toPx(), handle)
                 }
@@ -291,21 +310,20 @@ private val HANDLE_REACH = 28.dp
 
 private fun Dp.toPx(density: Density): Float = with(density) { this@toPx.toPx() }
 
-/** Les poignées, comme pour du texte : en haut du premier jour, en bas du dernier. */
-private fun PixelLayout.handles(selection: DaySelection): Pair<Offset, Offset> {
-    val first = boxOf(selection.start)
-    val last = boxOf(selection.end)
-    return Offset(first.left, first.top) to Offset(last.right, last.bottom)
+/** Les poignées, comme pour du texte : en haut du premier jour, en bas du dernier. Nulles hors de l'année montrée. */
+private fun PixelLayout.handles(selection: DaySelection): Pair<Offset?, Offset?> {
+    val first = selection.start.takeIf { it.year == year }?.let(::boxOf)
+    val last = selection.end.takeIf { it.year == year }?.let(::boxOf)
+    return first?.let { Offset(it.left, it.top) } to last?.let { Offset(it.right, it.bottom) }
 }
 
 /** [selection] tenue par l'extrémité proche de [at], ou nul s'il n'y en a pas. */
 private fun PixelLayout.handleAt(selection: DaySelection, at: Offset, reach: Float): DaySelection? {
+    fun Offset?.distance() = this?.let { (at - it).getDistance() } ?: Float.MAX_VALUE
     val (first, last) = handles(selection)
-    val toFirst = (at - first).getDistance()
-    val toLast = (at - last).getDistance()
     return when {
-        minOf(toFirst, toLast) > reach -> null
-        toFirst < toLast -> selection.holdingStart()
+        minOf(first.distance(), last.distance()) > reach -> null
+        first.distance() < last.distance() -> selection.holdingStart()
         else -> selection.holdingEnd()
     }
 }
@@ -320,7 +338,7 @@ private interface GridGestures {
     /** Le doigt se pose : tient-il une poignée ? */
     fun hold(at: Offset): Boolean
 
-    /** Appui long : commence une sélection, si c'est sur un jour possible. */
+    /** Appui long : commence une sélection, ou y amène une extrémité, si c'est sur un jour possible. */
     fun startSelection(at: Offset): Boolean
     fun moveSelection(at: Offset)
     fun endSelection()

@@ -39,6 +39,31 @@ class DaySelectionTest {
     }
 
     @Test
+    fun `depuis une autre annee, c'est le bout le plus proche qui vient`() {
+        val end = LocalDate.of(2026, 12, 28)
+        val december = DaySelection(end, LocalDate.of(2026, 12, 31))
+        val january = LocalDate.of(2027, 1, 3)
+        val across = december.holdingNearest(january).moveTo(january, LocalDate.of(2027, 1, 10))
+        assertEquals(end to january, across.start to across.end)
+        assertTrue(across.leaves(2026) && across.leaves(2027))
+        assertFalse(december.leaves(2026))
+        val back = DaySelection(january, LocalDate.of(2027, 1, 5)).holdingNearest(end).moveTo(end, LocalDate.of(2026, 12, 31))
+        assertEquals(end to LocalDate.of(2027, 1, 5), back.start to back.end)
+        val long = DaySelection(LocalDate.of(2024, 3, 1), LocalDate.of(2026, 3, 1))
+        val shorter = long.holdingNearest(LocalDate.of(2025, 11, 1)).moveTo(LocalDate.of(2025, 11, 1), today)
+        assertEquals("plus d'un an", LocalDate.of(2024, 3, 1) to LocalDate.of(2025, 11, 1), shorter.start to shorter.end)
+    }
+
+    @Test
+    fun `un bout avance ou recule sans croiser l'autre ni l'avenir`() {
+        val selection = DaySelection(date(12), date(8))
+        assertEquals(DaySelection(date(7), date(12)), selection.shift(-1, 0, today))
+        assertEquals(DaySelection(date(8), date(19)), selection.shift(0, 7, today))
+        assertEquals(null, selection.shift(0, 14, today))
+        assertEquals(null, selection.shift(7, 0, today))
+    }
+
+    @Test
     fun `le tour ne passe jamais entre deux jours choisis`() {
         // Lundi 2 et mardi 3 mars : une colonne de deux pixels.
         val selection = DaySelection(date(2), date(3))

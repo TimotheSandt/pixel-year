@@ -120,6 +120,8 @@ data class PeriodEntity(
     @ColumnInfo(name = "last_day") val end: LocalDate,
     val score: Int? = null,
     val text: String? = null,
+    /** L'étoile. Une note haute ou basse ne rend jamais une période mémorable toute seule. */
+    @ColumnInfo(name = "manually_memorable", defaultValue = "0") val manuallyMemorable: Boolean = false,
 ) {
     init {
         score?.let(Score::requireValid)

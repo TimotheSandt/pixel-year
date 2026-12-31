@@ -22,6 +22,9 @@ sealed interface Destination {
     /** Relire une journée. */
     data class Read(val date: LocalDate) : Destination
 
+    /** Montrer une période dans son année. */
+    data class Period(val id: Long) : Destination
+
     fun intent(context: Context): Intent = Intent(context, MainActivity::class.java)
         // Android ne compare pas les extras : l'action distingue les liens entre eux.
         .setAction("$PREFIX$text")
@@ -39,6 +42,7 @@ sealed interface Destination {
             is Rate -> "rate/$date"
             is RateCategory -> "category/$date/$categoryId"
             is Read -> "read/$date"
+            is Period -> "period/$id"
         }
 
     companion object {
@@ -49,6 +53,7 @@ sealed interface Destination {
             val action = intent.action ?: return null
             if (!action.startsWith(PREFIX)) return null
             val parts = action.removePrefix(PREFIX).split("/")
+            if (parts[0] == "period") return parts.getOrNull(1)?.toLongOrNull()?.let(::Period)
             val date = try {
                 parts.getOrNull(1)?.let(LocalDate::parse)
             } catch (_: DateTimeParseException) {

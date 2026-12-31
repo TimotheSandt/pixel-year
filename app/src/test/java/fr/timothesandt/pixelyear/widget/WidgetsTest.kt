@@ -23,7 +23,9 @@ import fr.timothesandt.pixelyear.data.QuickNoteStore
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.Reminder
 import fr.timothesandt.pixelyear.domain.ReminderKind
+import fr.timothesandt.pixelyear.ui.Destination
 import fr.timothesandt.pixelyear.ui.quick.QuickEntryActivity
+import fr.timothesandt.pixelyear.ui.rangeLabel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -110,7 +112,7 @@ class WidgetsTest {
         refresh()
         assertEquals("18 juillet", text(id, R.id.highest_date))
         assertEquals("4 mars, +1", text(id, R.id.lowest_date))
-        assertEquals("3 jours mémorables", text(id, R.id.memorable_count))
+        assertEquals("3 mémorables", text(id, R.id.memorable_count))
         assertTrue(description(id).startsWith("Moyenne 2026 : 3,6 sur 10."))
         assertEquals(View.GONE, root(id).findViewById<View>(R.id.empty).visibility)
     }
@@ -385,6 +387,17 @@ class WidgetsTest {
         }
         refresh()
         assertEquals("Période : correcte", text(id, R.id.today_state))
+    }
+
+    @Test
+    fun `la derniere periode memorable s'affiche avec ses dates et ouvre l'annee`() {
+        val id = place(MemorableWidget::class.java, R.layout.widget_memorable)
+        val period = PeriodEntity(1, today.minusDays(3), today, 70, "Vacances", manuallyMemorable = true)
+        runBlocking { app.database.periodDao().save(period.copy(id = 0)) }
+        refresh()
+        assertEquals("Vacances", text(id, R.id.memorable_reason))
+        assertTrue(description(id).startsWith("Dernière période mémorable, ${rangeLabel(period.start, period.end, today.year)}"))
+        assertEquals(Destination.Period(1), Destination.of(Destination.Period(1).intent(app)))
     }
 
     @Test

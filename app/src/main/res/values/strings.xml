@@ -5,7 +5,7 @@
     <string name="tab_today">Aujourd’hui</string>
     <string name="tab_year">Année</string>
     <string name="tab_memorable">Mémorables</string>
-    <string name="memorable_title">Jours mémorables</string>
+    <string name="memorable_title">Mémorables</string>
 
     <string name="mood_black">Journée noire</string>
     <string name="mood_hard">Difficile</string>
@@ -45,14 +45,29 @@
     <string name="period_from">note de la période</string>
     <string name="period_average">Moyenne des périodes</string>
     <string name="score_from_period">d’après la période</string>
+    <string name="period_without_score">Sans note</string>
+    <string name="period_memorable">Période mémorable</string>
+    <string name="period_see_all">Voir les périodes</string>
+    <string name="period_show">Montrer dans l’année</string>
+    <string name="period_change">Modifier</string>
+    <string name="period_change_days">Changer les jours</string>
+    <string name="period_change_days_grid">Changer les jours sur les pixels</string>
+    <string name="year_select_far">L’autre bout de la période est dans une autre année. Maintiens un jour de %1$s pour y amener le bout le plus proche.</string>
+    <string name="year_keep_days">Garder ces jours</string>
+    <string name="year_start_day_before">Commencer un jour plus tôt</string>
+    <string name="year_start_day_after">Commencer un jour plus tard</string>
+    <string name="year_start_week_before">Commencer une semaine plus tôt</string>
+    <string name="year_start_week_after">Commencer une semaine plus tard</string>
+    <string name="year_end_day_before">Finir un jour plus tôt</string>
+    <string name="year_end_day_after">Finir un jour plus tard</string>
+    <string name="year_end_week_before">Finir une semaine plus tôt</string>
+    <string name="year_end_week_after">Finir une semaine plus tard</string>
     <string name="year_select_hint">Maintiens un jour et glisse pour en noter plusieurs.</string>
     <string name="year_select_adjust">Déplace une poignée pour corriger.</string>
     <string name="year_rate_these_days">Noter ces jours</string>
     <string name="year_rate_several">Noter plusieurs jours</string>
     <string name="period_new">Plusieurs jours</string>
     <string name="period_edit">Modifier la période</string>
-    <string name="period_start">Premier jour</string>
-    <string name="period_end">Dernier jour</string>
     <string name="period_too_short">Choisis au moins deux jours. Un seul jour se note depuis l’année ou Aujourd’hui.</string>
     <plurals name="period_days">
         <item quantity="one">%1$d jour</item>
@@ -132,12 +147,17 @@
     <string name="memorable_high">Hauts</string>
     <string name="memorable_low">Bas</string>
     <string name="memorable_manual">Ajoutés par moi</string>
+    <string name="memorable_sort">Trier : %1$s</string>
+    <string name="memorable_newest">Plus récents</string>
+    <string name="memorable_oldest">Plus anciens</string>
+    <string name="memorable_best">Meilleures notes</string>
+    <string name="memorable_worst">Moins bonnes notes</string>
     <string name="memorable_highest">Record de l’année</string>
     <string name="memorable_lowest">Plus bas de l’année</string>
     <string name="memorable_extreme">Note extrême</string>
     <string name="memorable_by_you">ajouté par toi</string>
-    <string name="memorable_empty">Aucun jour mémorable pour l’instant. Les notes extrêmes et les journées marquées d’une étoile apparaîtront ici.</string>
-    <string name="memorable_empty_filter">Aucun jour ne correspond à ce filtre.</string>
+    <string name="memorable_empty">Aucun jour mémorable pour l’instant. Les notes extrêmes, et les journées ou périodes marquées d’une étoile apparaîtront ici.</string>
+    <string name="memorable_empty_filter">Rien ne correspond à ce filtre.</string>
 
     <string name="settings_title">Réglages</string>
     <string name="settings_reminder">Rappel du soir</string>
@@ -370,9 +390,9 @@
         <item quantity="other">jours restants</item>
     </plurals>
     <plurals name="widget_memorable_days">
-        <item quantity="one">%1$d jour mémorable</item>
-        <item quantity="many">%1$d jours mémorables</item>
-        <item quantity="other">%1$d jours mémorables</item>
+        <item quantity="one">%1$d mémorable</item>
+        <item quantity="many">%1$d mémorables</item>
+        <item quantity="other">%1$d mémorables</item>
     </plurals>
     <string name="widget_average">Moyenne %1$s</string>
     <string name="widget_highest">Le plus haut</string>
@@ -382,6 +402,7 @@
     <string name="widget_no_memorable">Pas encore de jour mémorable</string>
     <string name="widget_year_description">Année %1$s en pixels. %2$s. %3$s.</string>
     <string name="widget_summary_description">Moyenne %1$s : %2$s sur 10. Le plus haut : %3$s, %4$s. Le plus bas : %5$s, %6$s. %7$s.</string>
+    <string name="widget_memorable_period_description">Dernière période mémorable, %1$s : %2$s. %3$s</string>
     <string name="widget_memorable_description">Dernier jour mémorable, %1$s : %2$s. %3$s</string>
 
     <string name="category_sleep">Sommeil</string>

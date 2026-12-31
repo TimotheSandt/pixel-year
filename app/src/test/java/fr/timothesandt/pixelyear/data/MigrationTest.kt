@@ -186,6 +186,20 @@ class MigrationTest {
         assertEquals("les numéros continuent", 5L, database.periodDao().save(old.copy(id = 0)))
     }
 
+    @Test
+    fun `version 6 - les periodes restent, sans etoile`() = runTest {
+        createOld(6) {
+            criteria("Travail")
+            execSQL("INSERT INTO periods VALUES (3, '2026-09-10', '2026-09-12', 60, 'Rhume')")
+            execSQL("INSERT INTO period_scores VALUES (3, 1, 40)")
+        }
+        val periods = openCurrent().periodDao()
+        val old = PeriodEntity(3, day.minusDays(6), day.minusDays(4), 60, "Rhume", manuallyMemorable = false)
+        assertEquals(listOf(PeriodRecord(old, listOf(PeriodScoreEntity(3, 1, 40)))), periods.all())
+        periods.setManuallyMemorable(3, true)
+        assertEquals(old.copy(manuallyMemorable = true), periods.find(3))
+    }
+
     private companion object {
         const val NAME = "migration-test.db"
     }
