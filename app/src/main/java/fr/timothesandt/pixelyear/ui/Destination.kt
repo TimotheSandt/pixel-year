@@ -16,6 +16,9 @@ sealed interface Destination {
     /** Noter ou corriger une journée. */
     data class Rate(val date: LocalDate) : Destination
 
+    /** Noter une catégorie précise d'une journée. */
+    data class RateCategory(val date: LocalDate, val categoryId: Long) : Destination
+
     /** Relire une journée. */
     data class Read(val date: LocalDate) : Destination
 
@@ -35,6 +38,7 @@ sealed interface Destination {
             Year -> "year"
             Memorable -> "memorable"
             is Rate -> "rate/$date"
+            is RateCategory -> "category/$date/$categoryId"
             is Read -> "read/$date"
         }
 
@@ -57,6 +61,7 @@ sealed interface Destination {
                 "memorable" -> Memorable
                 "rate" -> date?.let(::Rate)
                 "read" -> date?.let(::Read)
+                "category" -> parts.getOrNull(2)?.toLongOrNull()?.let { id -> date?.let { RateCategory(it, id) } }
                 else -> null
             }
         }

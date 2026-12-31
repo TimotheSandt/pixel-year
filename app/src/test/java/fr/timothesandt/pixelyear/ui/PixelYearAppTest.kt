@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear.ui
 
 import android.content.Intent
+import android.app.AlarmManager
 import android.net.Uri
 import android.os.Looper
 import androidx.compose.ui.geometry.Offset
@@ -18,8 +19,10 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.percentOffset
@@ -37,6 +40,7 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.MomentRecord
+import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.ui.settings.BackupStep
 import fr.timothesandt.pixelyear.ui.settings.SettingsViewModel
 import kotlinx.coroutines.flow.first
@@ -51,8 +55,10 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 
 @RunWith(AndroidJUnit4::class)
 class PixelYearAppTest {
@@ -74,6 +80,8 @@ class PixelYearAppTest {
     @After
     fun tearDown() {
         scenario?.close()
+        // Attend le travail de fond en cours avant de fermer la base.
+        runBlocking { app.categoryReminders.sync(CategoryReminders.Sync.MISSING_ONLY).join() }
         app.database.close()
     }
 
@@ -284,6 +292,52 @@ class PixelYearAppTest {
     private fun waitUntilIdle(condition: () -> Boolean) = compose.waitUntil(10_000) {
         shadowOf(Looper.getMainLooper()).idle()
         condition()
+    }
+
+    private fun alarmTimes(): Set<LocalTime> =
+        shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms
+            .map { Instant.ofEpochMilli(it.triggerAtMs).atZone(ZoneId.systemDefault()).toLocalTime() }.toSet()
+
+    @Test
+    fun `reglages - l'heure du soir et celle d'une categorie deplacent les alarmes`() {
+        launch()
+        openTab("Mémorables")
+        waitFor("Aucun jour mémorable")
+        compose.onNodeWithContentDescription("Réglages").performClick()
+        waitFor("Me demander ma journée")
+        waitUntilIdle { LocalTime.of(21, 30) in alarmTimes() }
+
+        press("Me demander ma journée")
+        setHour("22")
+        waitUntilIdle { LocalTime.of(22, 30) in alarmTimes() && LocalTime.of(21, 30) !in alarmTimes() }
+
+        compose.onAllNodes(hasText("Sommeil") and hasClickAction()).onFirst().performScrollTo().performClick()
+        waitFor("Rappel pour Sommeil")
+        setHour("10")
+        waitUntilIdle { alarmTimes() == setOf(LocalTime.of(22, 30), LocalTime.of(10, 0)) }
+        waitFor("10:00")
+
+        press("10:00")
+        pressInDialog("Désactiver")
+        waitUntilIdle { alarmTimes() == setOf(LocalTime.of(22, 30)) }
+    }
+
+    private fun setHour(hour: String) {
+        compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog())).onFirst().performTextReplacement(hour)
+        pressInDialog("Choisir")
+    }
+
+    @Test
+    fun `le rappel d'une categorie ouvre la saisie sur elle`() {
+        val sleep = runBlocking { app.database.criterionDao().observeActive().first() }.last()
+        launch(Destination.RateCategory(today, sleep.id))
+        waitFor("Mercredi 16 septembre")
+        // Hors de l'écran au départ sur ce petit écran : la saisie a défilé jusqu'à elle.
+        compose.waitUntil(10_000) { compose.onNodeWithContentDescription("Sommeil").isDisplayed() }
+        scenario?.close()
+        launch(Destination.RateCategory(yesterday, sleep.id))
+        waitFor("Mardi 15 septembre")
+        compose.waitUntil(10_000) { compose.onNodeWithContentDescription("Sommeil").isDisplayed() }
     }
 
     private fun pressInDialog(text: String) {

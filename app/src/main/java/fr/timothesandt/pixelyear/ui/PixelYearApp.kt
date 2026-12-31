@@ -26,7 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -86,6 +88,9 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: Tab.TODAY.route
+    // Catégorie visée par un rappel : la saisie de ce jour-là la montre, puis l'oublie.
+    var focus by remember { mutableStateOf<Destination.RateCategory?>(null) }
+    fun focusOn(date: LocalDate) = focus?.takeIf { it.date == date }?.categoryId
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -108,6 +113,8 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onOpenMoment = { date, id -> navController.navigate(momentRoute(date, id)) },
                     onOpenClosing = { navController.navigate(closingRoute(it)) },
                     onOpenDay = { navController.navigate(dayRoute(it)) },
+                    focusOn = ::focusOn,
+                    onFocused = { focus = null },
                 )
             }
             // Une journée notée se relit d'abord ; les autres s'ouvrent directement pour être notées.
@@ -129,6 +136,8 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     model = dayViewModel(entry.date()),
                     onOpenMoment = { date, id -> navController.navigate(momentRoute(date, id)) },
                     onOpenClosing = { navController.navigate(closingRoute(it)) },
+                    focusCategory = focusOn(entry.date()),
+                    onFocused = { focus = null },
                     onBack = { navController.closeScreen(entry) },
                 )
             }
@@ -150,11 +159,10 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             Destination.Today -> navController.openTab(Tab.TODAY)
             Destination.Year -> navController.openTab(Tab.YEAR)
             Destination.Memorable -> navController.openTab(Tab.MEMORABLE)
-            is Destination.Rate -> {
-                navController.openTab(Tab.TODAY)
-                if (destination.date < today) {
-                    navController.navigate(dayRoute(destination.date)) { launchSingleTop = true }
-                }
+            is Destination.Rate -> navController.rate(destination.date, today)
+            is Destination.RateCategory -> {
+                focus = destination
+                navController.rate(destination.date, today)
             }
             is Destination.Read -> {
                 navController.openTab(Tab.MEMORABLE)
@@ -170,6 +178,12 @@ private fun NavBackStackEntry.date(): LocalDate = LocalDate.parse(checkNotNull(a
 /** Ferme [entry] s'il est encore affiché : un double appui ne doit pas fermer l'écran d'en dessous. */
 private fun NavController.closeScreen(entry: NavBackStackEntry) {
     if (currentBackStackEntry?.id == entry.id) popBackStack()
+}
+
+/** Ouvre la saisie de [date] : l'onglet Aujourd'hui, ou l'écran d'une journée passée. */
+private fun NavController.rate(date: LocalDate, today: LocalDate) {
+    openTab(Tab.TODAY)
+    if (date < today) navigate(dayRoute(date)) { launchSingleTop = true }
 }
 
 private fun NavController.openTab(tab: Tab) = navigate(tab.route) {

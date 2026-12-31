@@ -61,3 +61,10 @@ internal class Migration1To2(private val sleep: String) : Migration(1, 2) {
         )
     }
 }
+
+/** Version 3 : une catégorie peut avoir l'heure de son propre rappel. */
+internal object Migration2To3 : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE criteria ADD COLUMN reminder_time TEXT")
+    }
+}

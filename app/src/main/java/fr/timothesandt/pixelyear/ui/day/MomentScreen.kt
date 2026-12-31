@@ -110,7 +110,7 @@ fun MomentEditorScreen(model: MomentViewModel, onBack: () -> Unit) {
     )
 
     if (pickingTime) {
-        TimeDialog(R.string.moment_time_change, time, onDismiss = { pickingTime = false }) {
+        TimeDialog(stringResource(R.string.moment_time_change), time, onDismiss = { pickingTime = false }) {
             model.setTime(it)
             pickingTime = false
         }

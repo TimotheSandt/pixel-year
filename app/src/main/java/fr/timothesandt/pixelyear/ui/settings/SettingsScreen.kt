@@ -1,7 +1,9 @@
 package fr.timothesandt.pixelyear.ui.settings
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -62,6 +64,7 @@ import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.theme.PixelShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import java.time.LocalTime
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
@@ -75,7 +78,9 @@ fun SettingsScreen(onBack: () -> Unit) {
             Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp),
         ) {
             ReminderSection(settings.reminder, model::setReminder)
-            CriteriaSection(criteria ?: return@Column, model)
+            val categories = criteria ?: return@Column
+            CategoryReminderSection(categories.filter { !it.archived }, model::setCategoryReminder)
+            CriteriaSection(categories, model)
             ThresholdSection(settings.thresholds, model::setThresholds)
             BackupSection(model)
             Spacer(Modifier.size(24.dp))
@@ -156,12 +161,57 @@ private fun ReminderSection(reminder: ReminderSettings, onChange: (ReminderSetti
     ) { Switch(reminder.followUp, onCheckedChange = null) }
 
     if (picking) {
-        TimeDialog(R.string.settings_reminder_time, reminder.evening, onDismiss = { picking = false }) {
+        TimeDialog(stringResource(R.string.settings_reminder_time), reminder.evening, onDismiss = { picking = false }) {
             onChange(reminder.copy(evening = it))
             picking = false
         }
     }
 }
+
+/** Une heure facultative par catégorie : le matin pour le sommeil, par exemple. */
+@Composable
+private fun CategoryReminderSection(categories: List<CriterionEntity>, onChange: (Long, LocalTime?) -> Unit) {
+    if (categories.isEmpty()) return
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        app.reminders.markOfferAnswered()
+    }
+
+    SectionTitle(R.string.settings_category_reminders)
+    Text(
+        stringResource(R.string.settings_category_reminders_detail),
+        color = PixelYearTheme.colors.mutedText,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    categories.forEach { category ->
+        val label = stringResource(R.string.settings_category_reminder_edit, category.name)
+        SettingRow(category.name, Modifier.clickable(onClickLabel = label) { editingId = category.id }) {
+            Value(category.reminderTime?.label() ?: stringResource(R.string.settings_no_reminder))
+        }
+    }
+    categories.find { it.id == editingId }?.let { category ->
+        TimeDialog(
+            title = stringResource(R.string.settings_category_reminder_edit, category.name),
+            initial = category.reminderTime ?: DEFAULT_CATEGORY_TIME,
+            onDismiss = { editingId = null },
+            onRemove = category.reminderTime?.let {
+                {
+                    onChange(category.id, null)
+                    editingId = null
+                }
+            },
+        ) {
+            onChange(category.id, it)
+            editingId = null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !app.reminders.areAllowed()) {
+                ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+}
+
+private val DEFAULT_CATEGORY_TIME = LocalTime.of(9, 0)
 
 @Composable
 private fun CriteriaSection(criteria: List<CriterionEntity>, model: SettingsViewModel) {

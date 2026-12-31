@@ -12,18 +12,24 @@ enum class ReminderKind {
     MORNING,
 }
 
+private val END_OF_NIGHT = LocalTime.of(5, 0)
+
+/**
+ * Quand sonne un rappel réglé à [time] au sujet de la journée [day].
+ * Réglé sur 0 h 30, il parle de la journée qui vient de finir.
+ */
+fun eveningOf(day: LocalDate, time: LocalTime): LocalDateTime =
+    if (time < END_OF_NIGHT) day.plusDays(1).atTime(time) else day.atTime(time)
+
 data class ReminderSettings(val evening: LocalTime = LocalTime.of(21, 30), val followUp: Boolean = true) {
     /** Quand sonne le rappel [kind] de la journée [day]. */
     fun timeOf(kind: ReminderKind, day: LocalDate): LocalDateTime = when {
         kind == ReminderKind.MORNING -> day.plusDays(1).atTime(MORNING)
-        // Réglé sur 0 h 30, le rappel parle de la journée qui vient de finir.
-        evening < END_OF_NIGHT -> day.plusDays(1).atTime(evening)
-        else -> day.atTime(evening)
+        else -> eveningOf(day, evening)
     }
 
     companion object {
         val MORNING: LocalTime = LocalTime.of(9, 0)
-        private val END_OF_NIGHT = LocalTime.of(5, 0)
     }
 }
 

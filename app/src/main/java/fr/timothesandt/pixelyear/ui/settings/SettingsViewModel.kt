@@ -19,6 +19,7 @@ import fr.timothesandt.pixelyear.data.BackupFile
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ReminderSettings
+import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,6 +30,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.time.LocalTime
 
 /** Où en est un export ou un import. */
 sealed interface BackupStep {
@@ -69,9 +71,21 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
 
     fun renameCriterion(id: Long, name: String) = launch { criterionDao.rename(id, name.trim()) }
 
-    fun archiveCriterion(id: Long) = launch { criterionDao.archive(id) }
+    fun archiveCriterion(id: Long) = launch {
+        criterionDao.archive(id)
+        app.categoryReminders.sync(CategoryReminders.Sync.MISSING_ONLY)
+    }
 
-    fun restoreCriterion(id: Long) = launch { criterionDao.restore(id) }
+    fun restoreCriterion(id: Long) = launch {
+        criterionDao.restore(id)
+        app.categoryReminders.sync(CategoryReminders.Sync.MISSING_ONLY)
+    }
+
+    /** [time] nul : plus de rappel propre à cette catégorie. */
+    fun setCategoryReminder(id: Long, time: LocalTime?) = launch {
+        criterionDao.setReminder(id, time)
+        app.categoryReminders.sync(CategoryReminders.Sync.NEXT)
+    }
 
     /** Déplace un critère actif d'un cran vers le haut (-1) ou le bas (+1). */
     fun moveCriterion(id: Long, by: Int) {
@@ -126,6 +140,8 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
             backupDao.replaceAll(backup.content)
             app.settings.save(backup.settings)
             app.reminders.scheduleNext()
+            app.categoryReminders.forgetSent()
+            app.categoryReminders.sync(CategoryReminders.Sync.NEXT)
             app.widgets.refresh()
             backup.content.days.filter { it.globalScore != null }.forEach { app.reminders.dismiss(it.date) }
             BackupStep.Imported(backup.content.days.size)

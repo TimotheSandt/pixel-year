@@ -20,10 +20,10 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
 /**
  * Le fichier d'export : du JSON versionné, lisible sans l'app.
  * Version 1 : un moment avait une note et une seule cible. Version 2 : une note globale facultative
- * et plusieurs critères. Les deux se lisent.
+ * et plusieurs critères. Version 3 : l'heure de rappel d'un critère. Toutes se lisent.
  */
 object BackupFile {
-    const val VERSION = 2
+    const val VERSION = 3
     private const val FORMAT = "pixel-year"
 
     fun write(backup: Backup): String {
@@ -47,6 +47,7 @@ object BackupFile {
                 content.criteria.toJson {
                     JSONObject()
                         .put("id", it.id).put("name", it.name).put("position", it.position).put("archived", it.archived)
+                        .putOpt("reminderTime", it.reminderTime?.toString())
                 },
             )
             .put(
@@ -102,7 +103,13 @@ object BackupFile {
         check(version >= 1) { "Version $version invalide" }
 
         val criteria = root.getJSONArray("criteria").map {
-            CriterionEntity(it.long("id"), it.text("name"), it.int("position"), it.bool("archived"))
+            CriterionEntity(
+                id = it.long("id"),
+                name = it.text("name"),
+                position = it.int("position"),
+                archived = it.bool("archived"),
+                reminderTime = it.optional("reminderTime") { key -> LocalTime.parse(text(key)) },
+            )
         }
         val ids = criteria.map { it.id }.toSet()
         check(ids.size == criteria.size) { "Critère en double" }

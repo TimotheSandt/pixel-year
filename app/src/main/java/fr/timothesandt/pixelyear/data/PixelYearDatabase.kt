@@ -17,7 +17,7 @@ import fr.timothesandt.pixelyear.R
         MomentEntity::class,
         MomentScoreEntity::class,
     ],
-    version = 2,
+    version = 3,
 )
 @TypeConverters(Converters::class)
 abstract class PixelYearDatabase : RoomDatabase() {
@@ -34,7 +34,7 @@ abstract class PixelYearDatabase : RoomDatabase() {
                 .build()
 
         internal fun migrations(context: Context): Array<Migration> =
-            arrayOf(Migration1To2(context.getString(R.string.category_sleep)))
+            arrayOf(Migration1To2(context.getString(R.string.category_sleep)), Migration2To3)
 
         /** Crée les critères de départ, seulement à la création de la base. */
         internal fun defaultCriteria(context: Context) = object : Callback() {
