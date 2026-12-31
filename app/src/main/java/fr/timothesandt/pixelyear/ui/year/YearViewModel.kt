@@ -21,10 +21,10 @@ import java.time.LocalDate
 class YearViewModel(year: Int, journal: JournalDao, settings: Flow<AppSettings>) : ViewModel() {
     /** Nul tant que la base n'a pas répondu. */
     val data: StateFlow<YearData?> = combine(
-        journal.observeDays(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)),
+        journal.observeRecords(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)),
         journal.observeFirstDay(),
         settings,
-    ) { days, first, current -> YearData.of(year, days, current.thresholds, first?.year) }
+    ) { days, first, current -> YearData.of(year, days.map { it.summary() }, current.thresholds, first?.year) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 }
 

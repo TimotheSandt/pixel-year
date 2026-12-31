@@ -1,0 +1,63 @@
+package fr.timothesandt.pixelyear.data
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+/**
+ * Version 2 : un moment porte une note globale facultative et plusieurs critères.
+ * L'ancien moment visait soit la note globale, soit un seul critère.
+ * Ajoute aussi [sleep] aux critères, sauf si ce nom existe déjà, archivé ou non.
+ */
+internal class Migration1To2(private val sleep: String) : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE `moments_new` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `date` TEXT NOT NULL,
+                `time` TEXT NOT NULL,
+                `global_score` INTEGER,
+                `reason` TEXT,
+                FOREIGN KEY(`date`) REFERENCES `days`(`date`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            INSERT INTO moments_new (id, date, time, global_score, reason)
+            SELECT id, date, time, CASE WHEN criterion_id IS NULL THEN score END, reason FROM moments
+            """.trimIndent(),
+        )
+        // Mises de côté : la nouvelle table ne peut viser « moments » qu'une fois celle-ci remplacée.
+        db.execSQL(
+            "CREATE TEMP TABLE old_scores AS " +
+                "SELECT id, criterion_id, score FROM moments WHERE criterion_id IS NOT NULL",
+        )
+        db.execSQL("DROP TABLE moments")
+        db.execSQL("ALTER TABLE moments_new RENAME TO moments")
+        db.execSQL("CREATE INDEX `index_moments_date_time` ON `moments` (`date`, `time`)")
+        db.execSQL(
+            """
+            CREATE TABLE `moment_scores` (
+                `moment_id` INTEGER NOT NULL,
+                `criterion_id` INTEGER NOT NULL,
+                `score` INTEGER NOT NULL,
+                PRIMARY KEY(`moment_id`, `criterion_id`),
+                FOREIGN KEY(`moment_id`) REFERENCES `moments`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                FOREIGN KEY(`criterion_id`) REFERENCES `criteria`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX `index_moment_scores_criterion_id` ON `moment_scores` (`criterion_id`)")
+        db.execSQL("INSERT INTO moment_scores SELECT id, criterion_id, score FROM old_scores")
+        db.execSQL("DROP TABLE old_scores")
+        db.execSQL(
+            """
+            INSERT INTO criteria (name, position, archived)
+            SELECT ?, (SELECT COALESCE(MAX(position) + 1, 0) FROM criteria), 0
+            WHERE NOT EXISTS (SELECT 1 FROM criteria WHERE LOWER(TRIM(name)) = LOWER(?))
+            """.trimIndent(),
+            arrayOf<Any>(sleep, sleep),
+        )
+    }
+}

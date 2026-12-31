@@ -35,7 +35,7 @@ import kotlin.math.roundToInt
 
 private val Gradient = Brush.horizontalGradient(MoodGradient.stops.map(::Color))
 
-/** Position du curseur tant qu'aucune note n'est choisie. */
+/** Position du curseur quand rien n'aide à le placer. */
 private const val REST = 50
 
 /** Le geste en cours a-t-il déjà choisi une note ? [ScoreSlider] peut l'apprendre avant de se redessiner. */
@@ -43,9 +43,9 @@ private class Gesture(var moved: Boolean = false)
 
 /**
  * Curseur de 0 à 10 au dixième.
- * [value] nul : rien n'est noté, le curseur attend au milieu, pâle.
- * [following] : le curseur suit la note du jour, pâle et sans gradient.
- * [compact] : version fine des critères.
+ * [value] nul : rien n'est noté, le curseur attend, pâle.
+ * [rest] : où il attend, par exemple sur l'estimation ; le toucher là la choisit.
+ * [compact] : version fine des catégories, sans gradient tant que rien n'est noté.
  */
 @Composable
 fun ScoreSlider(
@@ -53,22 +53,23 @@ fun ScoreSlider(
     value: Int?,
     onChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    following: Boolean = false,
+    rest: Int? = null,
     compact: Boolean = false,
 ) {
     val colors = PixelYearTheme.colors
     val state = when {
+        value == null && rest != null -> stringResource(R.string.score_state_estimated, Score.format(rest))
         value == null -> stringResource(R.string.score_state_none)
-        following -> stringResource(R.string.score_state_following, Score.format(value))
         else -> stringResource(R.string.score_state, Score.format(value), moodWord(value))
     }
     val sliderState = remember { SliderState(trackRange = Score.MIN.toFloat()..Score.MAX.toFloat()) }
-    sliderState.value = (value ?: REST).toFloat()
+    val waiting = rest ?: REST
+    sliderState.value = (value ?: waiting).toFloat()
     val gesture = remember { Gesture() }
     val trackHeight = if (compact) 6.dp else 28.dp
     val track = Modifier.fillMaxWidth().height(trackHeight).clip(CircleShape)
     Box(modifier.height(48.dp), contentAlignment = Alignment.Center) {
-        Spacer(if (following) track.background(colors.line) else track.background(Gradient))
+        Spacer(if (compact && value == null) track.background(colors.line) else track.background(Gradient))
         Slider(
             state = sliderState,
             onValueChange = {
@@ -77,7 +78,7 @@ fun ScoreSlider(
             },
             // Toucher le curseur là où il attend compte aussi comme un choix.
             onValueChangeFinished = {
-                if (value == null && !gesture.moved) onChange(REST)
+                if (value == null && !gesture.moved) onChange(waiting)
                 gesture.moved = false
             },
             modifier = Modifier.fillMaxWidth().semantics {
@@ -89,7 +90,7 @@ fun ScoreSlider(
                 Spacer(
                     Modifier
                         .size(if (compact) 18.dp else 26.dp, if (compact) 30.dp else 44.dp)
-                        .alpha(if (value == null || following) 0.45f else 1f)
+                        .alpha(if (value == null) 0.45f else 1f)
                         .background(colors.text, shape)
                         .border(if (compact) 3.dp else 4.dp, colors.background, shape),
                 )

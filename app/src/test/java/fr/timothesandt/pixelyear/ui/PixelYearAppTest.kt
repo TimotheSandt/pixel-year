@@ -14,6 +14,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -34,7 +35,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.DayEntity
-import fr.timothesandt.pixelyear.data.MomentEntity
+import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.ui.settings.BackupStep
 import fr.timothesandt.pixelyear.ui.settings.SettingsViewModel
 import kotlinx.coroutines.flow.first
@@ -66,7 +67,7 @@ class PixelYearAppTest {
     @Before
     fun setUp() {
         app.now = { today.atTime(20, 0) }
-        runBlocking { journal.closeDay(yesterday, 60, null) }
+        runBlocking { journal.saveDay(yesterday, 60, null) }
     }
 
     @After
@@ -94,7 +95,10 @@ class PixelYearAppTest {
     }
 
     private fun press(text: String) {
-        compose.onNode(hasText(text) and hasClickAction()).performScrollTo().performClick()
+        val button = compose.onNode(hasText(text) and hasClickAction())
+        // Le bouton d'enregistrement est fixé en bas : rien à faire défiler.
+        val scrolls = hasAnyAncestor(hasScrollAction()).matches(button.fetchSemanticsNode())
+        (if (scrolls) button.performScrollTo() else button).performClick()
     }
 
     private fun stored(date: LocalDate): DayEntity? = runBlocking { journal.observeDay(date).first() }
@@ -124,7 +128,7 @@ class PixelYearAppTest {
 
     @Test
     fun `l'annee - choisir un jour, le relire, le corriger`() {
-        runBlocking { journal.closeDay(today.minusDays(10), 97, "Lac") }
+        runBlocking { journal.saveDay(today.minusDays(10), 97, "Lac") }
         launch()
         openTab("Année")
         waitFor("106 jours restants, moyenne 7,9")
@@ -169,7 +173,7 @@ class PixelYearAppTest {
 
     @Test
     fun `l'annee - vue mois et annee precedente`() {
-        runBlocking { journal.closeDay(LocalDate.of(2025, 3, 1), 40, "Mars") }
+        runBlocking { journal.saveDay(LocalDate.of(2025, 3, 1), 40, "Mars") }
         launch()
         openTab("Année")
         waitFor("jours restants")
@@ -203,8 +207,8 @@ class PixelYearAppTest {
     @Test
     fun `memorables - filtres et ouverture`() {
         runBlocking {
-            journal.closeDay(LocalDate.of(2026, 7, 18), 97, "Lac")
-            journal.closeDay(LocalDate.of(2026, 3, 3), 6, "Réveil")
+            journal.saveDay(LocalDate.of(2026, 7, 18), 97, "Lac")
+            journal.saveDay(LocalDate.of(2026, 3, 3), 6, "Réveil")
             journal.setManuallyMemorable(yesterday, true)
         }
         launch()
@@ -220,7 +224,7 @@ class PixelYearAppTest {
     }
 
     @Test
-    fun `reglages - criteres, seuils et relance sont enregistres`() {
+    fun `reglages - categories, seuils et relance sont enregistres`() {
         launch()
         openTab("Mémorables")
         waitFor("Aucun jour mémorable")
@@ -230,21 +234,21 @@ class PixelYearAppTest {
         press("Me relancer si la note globale manque")
         compose.waitUntil(10_000) { !app.settings.settings.value.reminder.followUp }
 
-        press("Ajouter un critère")
+        press("Ajouter une catégorie")
         compose.onNode(hasSetTextAction()).performTextInput("travail")
-        waitFor("Ce critère existe déjà")
-        compose.onNode(hasSetTextAction()).performTextReplacement("Sommeil")
+        waitFor("Cette catégorie existe déjà")
+        compose.onNode(hasSetTextAction()).performTextReplacement("Loisirs")
         pressInDialog("Ajouter")
-        waitFor("Sommeil")
-        compose.onNodeWithContentDescription("Modifier Sommeil").performScrollTo().performClick()
+        waitFor("Loisirs")
+        compose.onNodeWithContentDescription("Modifier Loisirs").performScrollTo().performClick()
         pressInDialog("Monter")
-        waitFor("Position : 4 sur 5")
+        waitFor("Position : 5 sur 6")
         pressInDialog("Archiver")
-        waitFor("Critères archivés")
-        assertEquals(listOf("Travail", "Santé", "Relations", "Énergie"), activeCriteria())
+        waitFor("Catégories archivées")
+        assertEquals(listOf("Travail", "Santé", "Relations", "Énergie", "Sommeil"), activeCriteria())
         press("Restaurer")
-        waitGone("Critères archivés")
-        compose.waitUntil(10_000) { activeCriteria().last() == "Sommeil" }
+        waitGone("Catégories archivées")
+        compose.waitUntil(10_000) { activeCriteria().last() == "Loisirs" }
 
         press("Note haute à partir de")
         compose.onNode(hasContentDescription("Note haute à partir de"))
@@ -274,7 +278,7 @@ class PixelYearAppTest {
             registerOutputStreamSupplier(file) { source.outputStream() }
         }
         val model = SettingsViewModel(app)
-        runBlocking { journal.closeDay(today, 74, "À garder") }
+        runBlocking { journal.saveDay(today, 74, "À garder") }
         launch()
         source.writeText("n'importe quoi")
         model.readImport(file)
@@ -282,7 +286,7 @@ class PixelYearAppTest {
 
         model.export(file)
         waitUntilIdle { model.step == BackupStep.Exported(2) }
-        runBlocking { journal.closeDay(today, 10, "Changé") }
+        runBlocking { journal.saveDay(today, 10, "Changé") }
         model.readImport(file)
         waitUntilIdle { model.step is BackupStep.Confirm }
         assertEquals("rien avant la confirmation", 10, stored(today)!!.globalScore)
@@ -301,7 +305,7 @@ class PixelYearAppTest {
         waitFor("Pas encore enregistrée")
         assertNull("rien n'est écrit avant d'enregistrer", stored(today))
         compose.onNodeWithContentDescription("Santé")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "7,4 sur 10, suit la note du jour"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Pas encore noté"))
 
         slide("Travail", 88)
         compose.onNodeWithContentDescription("Travail")
@@ -310,15 +314,15 @@ class PixelYearAppTest {
         press("Enregistrer la journée")
         waitFor("Journée enregistrée")
         assertEquals(DayEntity(today, 74, "Présentation"), stored(today))
-        assertEquals(listOf(88), runBlocking { journal.observeCriterionScores(today).first() }.map { it.score })
+        assertEquals(listOf(88), runBlocking { journal.observeRecord(today).first() }!!.scores.map { it.score })
 
-        compose.onNodeWithContentDescription("Travail : suivre à nouveau la note du jour").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Travail : effacer la note").performScrollTo().performClick()
         slide("Note globale du jour", 30)
         waitFor("Changements non enregistrés")
         press("Enregistrer les changements")
         waitFor("Journée enregistrée")
         assertEquals(DayEntity(today, 30, "Présentation"), stored(today))
-        assertEquals(0, runBlocking { journal.observeCriterionScores(today).first() }.size)
+        assertEquals(0, runBlocking { journal.observeRecord(today).first() }!!.scores.size)
     }
 
     @Test
@@ -348,52 +352,83 @@ class PixelYearAppTest {
     }
 
     @Test
-    fun `ajouter, modifier et supprimer un moment, puis clore avec la proposition`() {
+    fun `noter plusieurs categories dans un moment, le corriger, clore, le supprimer`() {
         launch()
         waitFor("Pas encore notée")
-        press("Moment")
-        waitFor("Aucun moment noté")
-        slide("Note du moment", 40)
-        press("Relations")
+        compose.onNodeWithContentDescription("Pourquoi cette note ?").performScrollTo().performTextInput("Écrit avant")
+        press("Noter un moment")
+        waitFor("Nouveau moment")
+        compose.onNodeWithText("Glisse le curseur pour noter").assertIsNotEnabled()
+        slide("Relations", 40)
+        slide("Travail", 80)
+        waitFor("Estimée : correcte")
         compose.onNodeWithContentDescription("Pourquoi ?").performScrollTo().performTextInput("Désaccord")
-        press("Ajouter ce moment")
-        waitFor("Désaccord")
-        slide("Note du moment", 80)
-        press("Ajouter ce moment")
-        compose.waitUntil(10_000) { moments().size == 2 }
-        assertEquals(listOf(LocalTime.of(20, 0), LocalTime.of(20, 0)), moments().map { it.time })
+        press("Noter ce moment")
+        waitFor("Travail 8,0 · Relations 4,0")
+        waitFor("Pas encore enregistrée")
+        assertEquals(LocalTime.of(20, 0), moments().single().moment.time)
         assertNull("un moment ne clôt pas", stored(today)!!.globalScore)
 
-        compose.onNode(hasText("Désaccord") and hasClickAction()).performScrollTo().performClick()
+        press("Désaccord")
         waitFor("Modifier le moment")
-        slide("Note du moment", 60)
+        compose.onNodeWithContentDescription("Travail : effacer la note").performScrollTo().performClick()
+        slide("Note du moment", 50)
         press("Enregistrer le moment")
-        compose.waitUntil(10_000) { moments().map { it.score } == listOf(60, 80) }
+        waitFor("Global 5,0 · Relations 4,0")
 
-        compose.onNodeWithContentDescription("Retour").performClick()
-        waitFor("2 moments notés")
-        compose.onNodeWithContentDescription("Pourquoi cette note ?").performScrollTo().performTextInput("Écrit avant")
+        // La raison écrite avant le moment est encore là, sans note globale.
+        press("Enregistrer sans note globale")
+        waitForStored(today) { it.reason == "Écrit avant" && it.globalScore == null }
+        waitFor("Clore la journée")
+        waitFor("Estimée : mitigée")
         press("Clore la journée")
-        waitFor("Écrit avant")
-        waitFor("Proposition : moyenne de tes 2 moments")
-        waitFor("7,0")
+        waitFor("Proposition : 4,0")
         assertNull("une proposition n'est pas une note", stored(today)!!.globalScore)
         press("Valider la note globale")
-        waitForStored(today) { it.globalScore == 70 && it.reason == "Écrit avant" }
+        waitForStored(today) { it.globalScore == 40 && it.reason == "Écrit avant" }
         waitFor("Journée enregistrée")
 
-        press("Moment")
-        waitFor("Désaccord")
-        compose.onNode(hasText("Désaccord") and hasClickAction()).performScrollTo().performClick()
+        press("Désaccord")
         waitFor("Modifier le moment")
         press("Supprimer")
         waitFor("Supprimer ce moment ?")
-        compose.onAllNodes(hasText("Supprimer") and hasClickAction())[1].performClick()
-        compose.waitUntil(10_000) { moments().map { it.score } == listOf(80) }
-        assertEquals("supprimer un moment ne change pas la note", 70, stored(today)!!.globalScore)
+        pressInDialog("Supprimer")
+        waitGone("Désaccord")
+        assertEquals(0, moments().size)
+        assertEquals("supprimer un moment ne change pas la note", 40, stored(today)!!.globalScore)
     }
 
-    private fun moments(): List<MomentEntity> = runBlocking { journal.observeMoments(today).first() }
+    @Test
+    fun `une journee sans note globale est estimee partout, et reste a noter`() {
+        val categories = runBlocking { app.database.criterionDao().observeActive().first() }
+        runBlocking { journal.saveDay(today, null, "Sport", mapOf(categories[1].id to 95)) }
+        launch()
+        waitFor("Estimée : exceptionnelle")
+        openTab("Année")
+        waitFor("Estimée, note globale à donner · Sport")
+        waitFor("moyenne 7,8")
+        openTab("Mémorables")
+        waitFor("Record de l’année, estimée")
+        press("Sport")
+        waitFor("Estimée, note globale à donner")
+        assertNull(stored(today)!!.globalScore)
+    }
+
+    @Test
+    fun `creer une categorie depuis la saisie`() {
+        launch()
+        waitFor("Pas encore notée")
+        press("Catégorie")
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("Loisirs")
+        pressInDialog("Ajouter")
+        waitFor("Loisirs")
+        slide("Loisirs", 70)
+        press("Enregistrer sans note globale")
+        compose.waitUntil(10_000) { runBlocking { journal.observeRecord(today).first() }?.scores?.size == 1 }
+        assertEquals("Loisirs", activeCriteria().last())
+    }
+
+    private fun moments(): List<MomentRecord> = runBlocking { journal.observeRecord(today).first() }?.moments.orEmpty()
 
     @Test
     fun `hier sans note est signale et se clot`() {
@@ -456,7 +491,7 @@ class PixelYearAppTest {
     @Test
     @Config(qualifiers = "w411dp-h891dp")
     fun `le rappel est propose apres une journee enregistree, et un refus est definitif`() {
-        runBlocking { journal.closeDay(today, 74, null) }
+        runBlocking { journal.saveDay(today, 74, null) }
         launch()
         waitFor("Veux-tu un rappel")
         compose.onNodeWithText("Non merci").assertIsDisplayed()

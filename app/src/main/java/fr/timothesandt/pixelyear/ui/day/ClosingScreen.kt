@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -35,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.CriterionEntity
+import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.ui.components.BackHeader
 import fr.timothesandt.pixelyear.ui.components.BigButton
@@ -47,13 +48,13 @@ import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 
-/** Des moments sans note globale : propose leur moyenne, à valider explicitement. */
+/** Des notes sans note globale : propose leur estimation, à valider explicitement. */
 @Composable
 fun ClosingScreen(model: DayViewModel, onBack: () -> Unit) {
     val stored by model.stored.collectAsStateWithLifecycle()
     val day = stored ?: return
     val state = DayEditorState.of(day, model.draft)
-    val score = state.global ?: state.proposal
+    val score = state.global ?: state.estimate
     val colors = scoreColors(score)
 
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
@@ -71,7 +72,7 @@ fun ClosingScreen(model: DayViewModel, onBack: () -> Unit) {
                 Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.bodyLarge,
             )
-            if (day.moments.isNotEmpty()) MomentStrip(day)
+            if (state.moments.isNotEmpty()) MomentStrip(state.moments, day.allCriteria)
             Column(
                 Modifier
                     .sizeIn(minWidth = 216.dp, minHeight = 216.dp)
@@ -87,14 +88,12 @@ fun ClosingScreen(model: DayViewModel, onBack: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
-            state.proposal?.let { proposal ->
-                val count = day.moments.size
+            state.estimate?.let { estimate ->
                 Text(
-                    if (score == proposal) {
-                        pluralStringResource(R.plurals.close_proposal, count, count)
-                    } else {
-                        pluralStringResource(R.plurals.close_average, count, count, Score.format(proposal))
-                    },
+                    stringResource(
+                        if (score == estimate) R.string.close_proposal else R.string.close_estimate,
+                        Score.format(estimate),
+                    ),
                     color = PixelYearTheme.colors.mutedText,
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
@@ -111,21 +110,21 @@ fun ClosingScreen(model: DayViewModel, onBack: () -> Unit) {
 
 /** Les moments dans l'ordre, chacun de sa couleur. Défile s'ils ne tiennent pas tous en largeur. */
 @Composable
-private fun MomentStrip(day: StoredDay) {
+private fun MomentStrip(moments: List<MomentRecord>, categories: List<CriterionEntity>) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = 3.dp
-        val count = day.moments.size
+        val count = moments.size
         val even = (maxWidth - gap * (count - 1)) / count
         val cell = max(even, 76.dp * LocalDensity.current.fontScale)
         Row(
             Modifier.clip(RoundedCornerShape(6.dp)).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
-            day.moments.forEach { moment ->
+            moments.forEach { moment ->
                 Column(Modifier.width(cell).semantics(mergeDescendants = true) {}) {
-                    Spacer(Modifier.fillMaxWidth().height(36.dp).background(scoreColors(moment.score).background))
+                    Spacer(Modifier.fillMaxWidth().height(36.dp).background(scoreColors(moment.value).background))
                     Text(
-                        "${moment.time.label()}\n${day.targetName(moment.criterionId)}",
+                        "${moment.moment.time.label()}\n${momentLabel(moment, categories)}",
                         Modifier.padding(top = 6.dp),
                         color = PixelYearTheme.colors.mutedText,
                         style = MaterialTheme.typography.bodySmall,

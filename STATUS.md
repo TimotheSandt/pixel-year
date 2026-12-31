@@ -6,21 +6,21 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 
 | Sujet | Où | Preuve |
 |---|---|---|
-| Note d'un critère, clôture, proposition de note globale | `domain/DayRules.kt` | `DayRulesTest` |
+| Clôture, estimation sans note globale | `domain/DayRules.kt` | `DayRulesTest` |
 | Moyenne, plus haut et plus bas avec leurs dates | `domain/YearStats.kt` | `YearStatsTest` |
 | Jours restants, grille par semaines du lundi | `domain/YearCalendar.kt` | `YearCalendarTest`, années 2000 à 2060 |
 | Jours mémorables, seuils réglables | `domain/Memorable.kt` | `MemorableTest` |
 | Mots et couleurs des notes, lisibilité du texte | `domain/MoodLevel.kt`, `MoodGradient.kt` | `MoodTest` |
-| Base locale : journées, critères, notes, moments | `data/`, schéma dans `app/schemas/` | `DatabaseTest` |
-| Noter et corriger une journée, note par critère, raison, étoile | `ui/day/DayScreen.kt`, `DayEditor.kt`, `DayViewModel.kt` | `PixelYearAppTest`, `DayEditorStateTest` |
-| Moments : ajouter, modifier, supprimer | `ui/day/MomentsScreen.kt` | `PixelYearAppTest` |
-| Clôture : la moyenne des moments est proposée, à valider | `ui/day/ClosingScreen.kt` | `PixelYearAppTest` |
+| Base locale : journées, catégories, notes, moments ; passage de la version 1 à 2 | `data/`, `data/Migrations.kt`, schémas dans `app/schemas/` | `DatabaseTest`, `MigrationTest` |
+| Noter et corriger une journée : note, catégories, raison, étoile | `ui/day/EntryEditor.kt`, `DayScreen.kt`, `DayViewModel.kt` | `PixelYearAppTest`, `DayEditorStateTest` |
+| Moments à plusieurs catégories, avec la même saisie que la journée | `ui/day/MomentScreen.kt`, `MomentViewModel.kt` | `PixelYearAppTest`, `DayEditorStateTest` |
+| Clôture : l'estimation est proposée, à valider | `ui/day/ClosingScreen.kt` | `PixelYearAppTest` |
 | Hier non noté, passage de minuit | `TodayScreen` dans `DayScreen.kt` | `PixelYearAppTest` |
 | Rappel vers 21 h 30, une relance le lendemain vers 9 h | `domain/ReminderRules.kt`, `reminder/` | `ReminderRulesTest`, `RemindersTest` |
 | Année en pixels, vues Semaines et Mois, choix d'un jour au doigt | `ui/year/` | `PixelLayoutTest`, `PixelYearAppTest` |
 | Relire et corriger un jour, y compris un jour passé jamais noté | `ui/day/DayDetailScreen.kt` | `PixelYearAppTest` |
 | Jours mémorables, filtres, records de l'année | `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
-| Réglages : rappel, relance, critères, seuils | `ui/settings/`, `data/Settings.kt` | `PixelYearAppTest`, `ReminderRulesTest`, `BackupTest` |
+| Réglages : rappel, relance, catégories, seuils | `ui/settings/`, `data/Settings.kt` | `PixelYearAppTest`, `ReminderRulesTest`, `BackupTest` |
 | Export et import JSON | `data/BackupFile.kt`, `data/BackupDao.kt` | `BackupTest`, `PixelYearAppTest` |
 | Widgets : année, bilan, jours restants, dernier jour mémorable | `widget/`, `res/layout/widget_*.xml` | `WidgetDataTest`, `WidgetsTest`, captures relues à la main |
 | Ouverture depuis un widget ou une notification | `ui/Destination.kt` | `PixelYearAppTest` |
@@ -30,21 +30,24 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 Essayé aussi dans un émulateur Android 15 (Pixel 6), le 2026-12-30 : noter et enregistrer, accepter les notifications, recevoir le rappel du soir et ouvrir la journée depuis celui-ci, importer un fichier de 356 journées avec le sélecteur d'Android, afficher l'année, poser les widgets Année, Bilan et Dernier jour mémorable, passer minuit le 31 décembre.
 
 ## Choix à connaître
-- La proposition de note globale est la moyenne de **tous** les moments, y compris ceux qui visent un critère, comme sur la maquette.
+- Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
+- Sans note globale, la journée est **estimée** : moyenne des catégories notées, où une note de la journée compte double de celle d'un moment. Sans aucune catégorie, moyenne des notes globales des moments. L'estimation n'est jamais enregistrée comme note globale.
+- L'estimation compte dans l'année, les moyennes, les records, les jours mémorables et les widgets. La journée reste ouverte : le rappel est envoyé et la note globale demandée.
+- On peut enregistrer des catégories ou une raison sans note globale.
 - Si une note extrême est atteinte plusieurs fois dans l'année, toutes ses dates sont gardées.
 - Une journée non close peut être mémorable si elle a été marquée à la main.
-- Corriger la note globale ne change pas les critères qui ont leur propre note.
 - Le transfert vers un nouveau téléphone est bloqué lui aussi, pas seulement le cloud : il faut exporter ses données avant d'en changer.
 
 - Rien n'est écrit avant d'appuyer sur Enregistrer, sauf l'étoile et les moments. Un brouillon reste attaché à son jour, même si minuit passe.
-- Un critère réglé exactement sur la note globale la suit de nouveau après l'enregistrement.
+- Une journée close garde une note globale : on peut la corriger, pas l'enlever.
+- Dans le code, une catégorie s'appelle « criterion » : la base et l'export existaient avant ce mot.
 - Le rappel n'a pas d'alarme exacte : il arrive entre 21 h 30 et 21 h 40, plus tard si le téléphone est en veille profonde. Un redémarrage ou un changement d'heure dans la soirée ne le perd pas : il sonne alors tout de suite. Arrivé après minuit, il est abandonné et la relance de 9 h prend le relais.
 - La permission de notifier est proposée une seule fois, après une journée enregistrée. Refusée, l'app marche normalement.
 - Au lecteur d'écran, le curseur avance par pas de 0,5.
 
 - Un rappel réglé entre 0 h et 5 h parle de la journée qui vient de finir.
-- Un import remplace tout : journées, critères et réglages. Il est vérifié en entier puis confirmé avant d'écrire, et la base ne change pas s'il échoue.
-- Le nom d'un critère archivé reste pris : il faut le restaurer plutôt que d'en créer un second.
+- Un import remplace tout : journées, catégories et réglages. Il est vérifié en entier puis confirmé avant d'écrire, et la base ne change pas s'il échoue.
+- Le nom d'une catégorie archivée reste pris : il faut la restaurer plutôt que d'en créer un second.
 - On peut remonter jusqu'à l'année qui précède la première journée enregistrée.
 - Sur la grille, glisser à l'horizontale ou après un appui long parcourt les jours ; à la verticale, la page défile si elle dépasse de l'écran.
 

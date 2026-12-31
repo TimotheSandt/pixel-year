@@ -45,7 +45,7 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - `compileSdk` est 37.2, car Compose 1.13 exige au moins 37.1. `targetSdk` reste 37.
 - AGP 9 compile Kotlin lui-même : ne pas ajouter le plugin `kotlin-android`. La version de Kotlin vient du `classpath` de `build.gradle.kts`.
 - Robolectric simule l'API 36 (`robolectric.properties`), pas la 37.
-- Base : tout changement d'entité demande une nouvelle version, une migration et le nouveau schéma versionné dans `app/schemas/`. La CI échoue si le schéma n'est pas à jour.
+- Base : tout changement d'entité demande une nouvelle version, une migration dans `data/Migrations.kt` avec un test dans `MigrationTest` et le nouveau schéma versionné dans `app/schemas/`. La CI échoue si le schéma n'est pas à jour.
 - L'heure vient de `PixelYearApplication.now`, jamais de `LocalDate.now()` : les tests la remplacent.
 - Room répond hors du fil de l'interface : dans un test d'écran, attendre le texte avec `waitUntil`.
 - Fichier d'export (`BackupFile`) : tout changement de contenu demande une nouvelle `VERSION`, et l'ancienne doit rester lisible. `org.json` convertit les types en silence : passer par ses lecteurs stricts.
@@ -53,5 +53,6 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - Mise en page de widget : seulement les vues acceptées par `RemoteViews` (pas de `Space`, `View` ni Compose). Couleurs par ressources `widget_*`, pour suivre le thème sans mise à jour.
 - Pas de Glance ni de WorkManager : ils ajoutent des permissions (`PrivacyTest` échouerait).
 - Notes en entier de 0 à 100 (7,4 = 74), jamais en décimal.
-- Un critère sans ligne dans `criterion_scores` suit la note globale : ne pas y écrire une copie de celle-ci.
+- « Catégorie » à l'écran, `criterion` dans le code. Sans ligne dans `criterion_scores`, elle n'est pas notée : ne jamais la remplir avec la note globale.
+- La valeur d'une journée se lit par `DayRecord.summary()` (note globale, sinon estimation). `DayEntity.globalScore` seul ne sert qu'à savoir si elle est close.
 - La clé de signature de debug change d'une machine à l'autre : passer de l'APK de la CI à celui du PC demande de désinstaller, ce qui efface les données.

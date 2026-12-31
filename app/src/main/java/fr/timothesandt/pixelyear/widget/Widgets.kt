@@ -46,7 +46,7 @@ class Widgets(private val app: PixelYearApplication) {
             scheduleMidnight()
             val data = WidgetData.of(
                 today = app.now().toLocalDate(),
-                days = app.database.journalDao().observeAllDays().first(),
+                days = app.database.journalDao().observeAllRecords().first().map { it.summary() },
                 thresholds = app.settings.settings.value.thresholds,
             )
             placed.forEach { (widget, ids) ->

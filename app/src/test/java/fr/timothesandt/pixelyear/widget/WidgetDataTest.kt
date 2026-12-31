@@ -1,6 +1,6 @@
 package fr.timothesandt.pixelyear.widget
 
-import fr.timothesandt.pixelyear.data.DayEntity
+import fr.timothesandt.pixelyear.data.DaySummary
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -11,9 +11,9 @@ class WidgetDataTest {
     private val today = LocalDate.of(2026, 9, 16)
 
     private fun day(date: String, score: Int?, manual: Boolean = false) =
-        DayEntity(LocalDate.parse(date), score, manuallyMemorable = manual)
+        DaySummary(LocalDate.parse(date), score, manuallyMemorable = manual)
 
-    private fun data(vararg days: DayEntity) = WidgetData.of(today, days.toList(), MemorableThresholds())
+    private fun data(vararg days: DaySummary) = WidgetData.of(today, days.toList(), MemorableThresholds())
 
     @Test
     fun `sans aucune note`() {

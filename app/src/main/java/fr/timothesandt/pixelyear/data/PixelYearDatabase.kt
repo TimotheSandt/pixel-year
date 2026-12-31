@@ -5,12 +5,19 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import fr.timothesandt.pixelyear.R
 
 @Database(
-    entities = [DayEntity::class, CriterionEntity::class, CriterionScoreEntity::class, MomentEntity::class],
-    version = 1,
+    entities = [
+        DayEntity::class,
+        CriterionEntity::class,
+        CriterionScoreEntity::class,
+        MomentEntity::class,
+        MomentScoreEntity::class,
+    ],
+    version = 2,
 )
 @TypeConverters(Converters::class)
 abstract class PixelYearDatabase : RoomDatabase() {
@@ -23,7 +30,11 @@ abstract class PixelYearDatabase : RoomDatabase() {
         fun open(context: Context): PixelYearDatabase =
             Room.databaseBuilder(context, PixelYearDatabase::class.java, "pixel-year.db")
                 .addCallback(defaultCriteria(context))
+                .addMigrations(*migrations(context))
                 .build()
+
+        internal fun migrations(context: Context): Array<Migration> =
+            arrayOf(Migration1To2(context.getString(R.string.category_sleep)))
 
         /** Crée les critères de départ, seulement à la création de la base. */
         internal fun defaultCriteria(context: Context) = object : Callback() {

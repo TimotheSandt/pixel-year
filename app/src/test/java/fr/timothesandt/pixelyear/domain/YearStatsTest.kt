@@ -6,7 +6,7 @@ import org.junit.Test
 import java.time.LocalDate
 
 class YearStatsTest {
-    private fun day(date: String, score: Int) = ClosedDay(LocalDate.parse(date), score)
+    private fun day(date: String, score: Int) = ScoredDay(LocalDate.parse(date), score)
 
     @Test
     fun `sans journee close dans l'annee, pas de statistiques`() {

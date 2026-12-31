@@ -75,9 +75,9 @@ class WidgetsTest {
         assertEquals(View.GONE, root(id).findViewById<View>(R.id.details).visibility)
 
         runBlocking {
-            journal.closeDay(LocalDate.of(2026, 7, 18), 97, null)
-            journal.closeDay(LocalDate.of(2026, 3, 3), 6, null)
-            journal.closeDay(LocalDate.of(2026, 3, 4), 6, null)
+            journal.saveDay(LocalDate.of(2026, 7, 18), 97, null)
+            journal.saveDay(LocalDate.of(2026, 3, 3), 6, null)
+            journal.saveDay(LocalDate.of(2026, 3, 4), 6, null)
         }
         refresh()
         assertEquals("18 juillet", text(id, R.id.highest_date))
@@ -93,7 +93,7 @@ class WidgetsTest {
         refresh()
         assertEquals("Pas encore de jour mémorable", description(id))
 
-        runBlocking { journal.closeDay(today, 82, "Belle soirée") }
+        runBlocking { journal.saveDay(today, 82, "Belle soirée") }
         refresh()
         assertEquals("Pas encore de jour mémorable", description(id))
         app.settings.save(app.settings.settings.value.copy(thresholds = MemorableThresholds(high = 80)))

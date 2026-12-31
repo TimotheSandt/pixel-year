@@ -16,7 +16,7 @@
     <string name="mood_exceptional">Exceptionnelle</string>
     <string name="score_none">—</string>
     <string name="score_state">%1$s sur 10, %2$s</string>
-    <string name="score_state_following">%1$s sur 10, suit la note du jour</string>
+    <string name="score_state_estimated">Pas encore noté, estimé à %1$s</string>
     <string name="score_state_none">Pas encore noté</string>
 
     <string name="back">Retour</string>
@@ -32,13 +32,17 @@
     <string name="day_not_rated">Pas encore notée</string>
     <string name="day_not_saved">Pas encore enregistrée</string>
     <string name="day_changes_not_saved">Changements non enregistrés</string>
-    <string name="day_add_moment">Moment</string>
+    <string name="day_add_moment">Noter un moment</string>
     <string name="day_score">Note globale du jour</string>
-    <string name="day_criteria">Par critère</string>
-    <string name="day_criteria_hint">suit la note du jour si tu n’y touches pas</string>
-    <string name="day_follow_again">%1$s : suivre à nouveau la note du jour</string>
+    <string name="day_categories">Par catégorie</string>
+    <string name="category_add_short">Catégorie</string>
+    <string name="clear_score">%1$s : effacer la note</string>
+    <string name="estimated">estimée</string>
+    <string name="estimated_word">Estimée : %1$s</string>
+    <string name="estimated_detail">Estimée, note globale à donner</string>
     <string name="day_slide_to_rate">Glisse le curseur pour noter</string>
     <string name="day_save">Enregistrer la journée</string>
+    <string name="day_save_without_global">Enregistrer sans note globale</string>
     <string name="day_save_changes">Enregistrer les changements</string>
     <string name="day_saved">Journée enregistrée</string>
     <string name="day_past_midnight">Minuit est passé : tu notes encore le %1$s.</string>
@@ -79,7 +83,6 @@
     <string name="detail_edit">Modifier cette journée</string>
     <string name="detail_highest">%1$s, record de l’année</string>
     <string name="detail_lowest">%1$s, plus bas de l’année</string>
-    <string name="detail_follows">suit la note du jour</string>
     <string name="detail_moments">Moments</string>
     <string name="detail_auto_high">ajoutée automatiquement, note à partir de %1$s</string>
     <string name="detail_auto_low">ajoutée automatiquement, note jusqu’à %1$s</string>
@@ -104,18 +107,18 @@
     <string name="settings_reminder_time_detail">les jours où tu ne l’as pas notée</string>
     <string name="settings_follow_up">Me relancer si la note globale manque</string>
     <string name="settings_follow_up_detail">une seule fois, le lendemain vers %1$s</string>
-    <string name="settings_criteria">Critères</string>
-    <string name="settings_archived">Critères archivés</string>
+    <string name="settings_criteria">Catégories</string>
+    <string name="settings_archived">Catégories archivées</string>
     <string name="settings_restore">Restaurer</string>
-    <string name="settings_criterion_add">Ajouter un critère</string>
+    <string name="settings_criterion_add">Ajouter une catégorie</string>
     <string name="settings_criterion_edit">Modifier %1$s</string>
-    <string name="settings_criterion_name">Nom du critère</string>
-    <string name="settings_criterion_taken">Ce critère existe déjà, peut-être parmi les archivés.</string>
+    <string name="settings_criterion_name">Nom de la catégorie</string>
+    <string name="settings_criterion_taken">Cette catégorie existe déjà, peut-être parmi les archivées.</string>
     <string name="settings_criterion_position">Position : %1$s sur %2$s</string>
     <string name="settings_criterion_up">Monter</string>
     <string name="settings_criterion_down">Descendre</string>
     <string name="settings_criterion_archive">Archiver</string>
-    <string name="settings_criterion_archive_detail">Un critère archivé n’est plus proposé, mais ses notes sont gardées.</string>
+    <string name="settings_criterion_archive_detail">Une catégorie archivée n’est plus proposée, mais ses notes sont gardées.</string>
     <string name="settings_memorable">Jours mémorables automatiques</string>
     <string name="settings_high">Note haute à partir de</string>
     <string name="settings_low">Note basse jusqu’à</string>
@@ -146,7 +149,7 @@
     </plurals>
     <string name="backup_period">(du %1$s au %2$s)</string>
     <string name="backup_confirm_title">Remplacer tes données ?</string>
-    <string name="backup_replace_detail">Tes critères et tes réglages seront remplacés aussi. Pour garder les données actuelles, annule et exporte-les d’abord.</string>
+    <string name="backup_replace_detail">Tes catégories et tes réglages seront remplacés aussi. Pour garder les données actuelles, annule et exporte-les d’abord.</string>
     <string name="backup_replace">Remplacer</string>
     <string name="backup_export_failed">L’export a échoué. Le fichier créé peut être incomplet : recommence, ou choisis un autre dossier.</string>
     <string name="backup_unreadable">Impossible de lire ce fichier. Rien n’a été modifié.</string>
@@ -156,34 +159,24 @@
     <string name="backup_no_picker">Aucune app de ce téléphone ne permet de choisir un fichier.</string>
 
     <string name="moments_title">Moments du jour</string>
-    <string name="moments_empty">Aucun moment noté pour l’instant.</string>
     <string name="moment_new">Nouveau moment</string>
     <string name="moment_edit">Modifier le moment</string>
     <string name="moment_edit_action">Modifier</string>
-    <string name="moment_target">Ce que tu notes</string>
-    <string name="moment_target_global">Global</string>
+    <string name="moment_global">Global</string>
     <string name="moment_score">Note du moment</string>
     <string name="moment_time">Heure : %1$s</string>
     <string name="moment_time_change">Changer l’heure</string>
-    <string name="moment_add">Ajouter ce moment</string>
+    <string name="moment_add">Noter ce moment</string>
     <string name="moment_save">Enregistrer le moment</string>
     <string name="moment_delete">Supprimer</string>
     <string name="moment_delete_question">Supprimer ce moment ?</string>
-    <string name="moment_note">Un moment ne remplace pas la note globale du soir.</string>
+    <string name="moment_note">Ne remplace pas la note globale du soir</string>
 
     <string name="close_title">Clore la journée</string>
     <string name="close_missing">Il manque ta note globale. C’est elle qui colore le pixel du %1$s.</string>
     <string name="close_validate">Valider la note globale</string>
-    <plurals name="close_proposal">
-        <item quantity="one">Proposition : la note de ton seul moment</item>
-        <item quantity="many">Proposition : moyenne de tes %1$d moments</item>
-        <item quantity="other">Proposition : moyenne de tes %1$d moments</item>
-    </plurals>
-    <plurals name="close_average">
-        <item quantity="one">Note de ton seul moment : %2$s</item>
-        <item quantity="many">Moyenne de tes %1$d moments : %2$s</item>
-        <item quantity="other">Moyenne de tes %1$d moments : %2$s</item>
-    </plurals>
+    <string name="close_proposal">Proposition : %1$s, estimée d’après tes catégories et tes moments</string>
+    <string name="close_estimate">Estimation d’après tes catégories et tes moments : %1$s</string>
 
     <string name="reminder_channel">Rappel du soir</string>
     <string name="reminder_evening_title">Comment était ta journée ?</string>
@@ -222,10 +215,12 @@
     <string name="widget_summary_description">Moyenne %1$s : %2$s sur 10. Le plus haut : %3$s, %4$s. Le plus bas : %5$s, %6$s. %7$s.</string>
     <string name="widget_memorable_description">Dernier jour mémorable, %1$s : %2$s. %3$s</string>
 
+    <string name="category_sleep">Sommeil</string>
     <string-array name="default_criteria">
         <item>Travail</item>
         <item>Santé</item>
         <item>Relations</item>
         <item>Énergie</item>
+        <item>@string/category_sleep</item>
     </string-array>
 </resources>

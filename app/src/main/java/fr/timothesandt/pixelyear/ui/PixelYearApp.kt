@@ -49,9 +49,10 @@ import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.ui.day.ClosingScreen
 import fr.timothesandt.pixelyear.ui.day.DayDetailScreen
 import fr.timothesandt.pixelyear.ui.day.DayEditorScreen
-import fr.timothesandt.pixelyear.ui.day.MomentsScreen
+import fr.timothesandt.pixelyear.ui.day.MomentEditorScreen
 import fr.timothesandt.pixelyear.ui.day.TodayScreen
 import fr.timothesandt.pixelyear.ui.day.dayViewModel
+import fr.timothesandt.pixelyear.ui.day.momentViewModel
 import fr.timothesandt.pixelyear.ui.memorable.MemorableScreen
 import fr.timothesandt.pixelyear.ui.settings.SettingsScreen
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
@@ -69,9 +70,10 @@ private enum class Tab(
 }
 
 private const val DATE = "date"
+private const val MOMENT = "moment"
 private fun dayRoute(date: LocalDate) = "day/$date"
 private fun detailRoute(date: LocalDate) = "detail/$date"
-private fun momentsRoute(date: LocalDate) = "moments/$date"
+private fun momentRoute(date: LocalDate, id: Long) = "moment/$date/$id"
 private fun closingRoute(date: LocalDate) = "closing/$date"
 private const val SETTINGS = "settings"
 
@@ -103,7 +105,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             composable(Tab.TODAY.route) {
                 TodayScreen(
                     today = today,
-                    onOpenMoments = { navController.navigate(momentsRoute(it)) },
+                    onOpenMoment = { date, id -> navController.navigate(momentRoute(date, id)) },
                     onOpenClosing = { navController.navigate(closingRoute(it)) },
                     onOpenDay = { navController.navigate(dayRoute(it)) },
                 )
@@ -125,13 +127,14 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             composable("day/{$DATE}") { entry ->
                 DayEditorScreen(
                     model = dayViewModel(entry.date()),
-                    onOpenMoments = { navController.navigate(momentsRoute(it)) },
+                    onOpenMoment = { date, id -> navController.navigate(momentRoute(date, id)) },
                     onOpenClosing = { navController.navigate(closingRoute(it)) },
                     onBack = { navController.closeScreen(entry) },
                 )
             }
-            composable("moments/{$DATE}") { entry ->
-                MomentsScreen(dayViewModel(entry.date())) { navController.closeScreen(entry) }
+            composable("moment/{$DATE}/{$MOMENT}") { entry ->
+                val id = checkNotNull(entry.arguments?.getString(MOMENT)).toLong()
+                MomentEditorScreen(momentViewModel(entry.date(), id)) { navController.closeScreen(entry) }
             }
             composable("closing/{$DATE}") { entry ->
                 // Même brouillon que l'écran d'où l'on vient : une raison déjà écrite suit.

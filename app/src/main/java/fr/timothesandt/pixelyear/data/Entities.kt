@@ -31,7 +31,7 @@ data class CriterionEntity(
     val archived: Boolean = false,
 )
 
-/** Note propre d'un critère pour un jour. Sans ligne ici, le critère suit la note globale. */
+/** Note d'un critère pour un jour. Sans ligne ici, il n'est pas noté : la note globale ne le remplit jamais. */
 @Entity(
     tableName = "criterion_scores",
     primaryKeys = ["date", "criterion_id"],
@@ -51,22 +51,38 @@ data class CriterionScoreEntity(
     }
 }
 
-/** Une note prise dans la journée. [criterionId] nul : le moment vise la note globale. */
+/** Une note prise dans la journée. [globalScore] est facultatif si au moins un critère est noté. */
 @Entity(
     tableName = "moments",
-    foreignKeys = [
-        ForeignKey(DayEntity::class, ["date"], ["date"], onDelete = ForeignKey.CASCADE),
-        ForeignKey(CriterionEntity::class, ["id"], ["criterion_id"], onDelete = ForeignKey.RESTRICT),
-    ],
-    indices = [Index("date", "time"), Index("criterion_id")],
+    foreignKeys = [ForeignKey(DayEntity::class, ["date"], ["date"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("date", "time")],
 )
 data class MomentEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val date: LocalDate,
     val time: LocalTime,
-    val score: Int,
+    @ColumnInfo(name = "global_score") val globalScore: Int? = null,
     val reason: String? = null,
-    @ColumnInfo(name = "criterion_id") val criterionId: Long? = null,
+) {
+    init {
+        globalScore?.let(Score::requireValid)
+    }
+}
+
+/** Note d'un critère pour un moment. */
+@Entity(
+    tableName = "moment_scores",
+    primaryKeys = ["moment_id", "criterion_id"],
+    foreignKeys = [
+        ForeignKey(MomentEntity::class, ["id"], ["moment_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(CriterionEntity::class, ["id"], ["criterion_id"], onDelete = ForeignKey.RESTRICT),
+    ],
+    indices = [Index("criterion_id")],
+)
+data class MomentScoreEntity(
+    @ColumnInfo(name = "moment_id") val momentId: Long,
+    @ColumnInfo(name = "criterion_id") val criterionId: Long,
+    val score: Int,
 ) {
     init {
         Score.requireValid(score)

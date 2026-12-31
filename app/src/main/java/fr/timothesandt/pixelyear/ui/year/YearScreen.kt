@@ -187,8 +187,9 @@ private fun dayDescription(data: YearData, date: LocalDate): String {
     } else {
         stringResource(R.string.score_state, Score.format(score), moodWord(score))
     }
+    val estimated = if (data.isEstimated(date)) ", " + stringResource(R.string.estimated) else ""
     val memorable = if (data.memorable(date).isEmpty()) "" else ", " + stringResource(R.string.day_memorable)
-    return "${date.fullLabel()}, $state$memorable"
+    return "${date.fullLabel()}, $state$estimated$memorable"
 }
 
 @Composable
@@ -225,9 +226,12 @@ private fun SelectedDay(data: YearData, selected: LocalDate?, today: LocalDate, 
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    data.days[selected]?.reason
-                        ?: score?.let { moodWord(it) }
-                        ?: stringResource(R.string.year_rate),
+                    listOfNotNull(
+                        stringResource(R.string.estimated_detail).takeIf { data.isEstimated(selected) },
+                        data.days[selected]?.reason
+                            ?: score?.let { moodWord(it) }
+                            ?: stringResource(R.string.year_rate),
+                    ).joinToString(" · "),
                     color = colors.mutedText,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2,

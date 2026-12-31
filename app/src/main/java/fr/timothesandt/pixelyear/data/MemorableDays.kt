@@ -7,7 +7,7 @@ import fr.timothesandt.pixelyear.domain.YearStats
 import fr.timothesandt.pixelyear.domain.memorableReasons
 import fr.timothesandt.pixelyear.domain.recordOf
 
-data class MemorableDay(val day: DayEntity, val reasons: Set<MemorableReason>, val record: YearRecord?)
+data class MemorableDay(val day: DaySummary, val reasons: Set<MemorableReason>, val record: YearRecord?)
 
 enum class MemorableFilter(private val reason: MemorableReason?) {
     ALL(null),
@@ -19,10 +19,10 @@ enum class MemorableFilter(private val reason: MemorableReason?) {
 }
 
 /** Les jours mémorables de toutes les années, du plus récent au plus ancien. */
-fun memorableDays(days: List<DayEntity>, thresholds: MemorableThresholds): List<MemorableDay> {
-    val stats = days.groupBy { it.date.year }.mapValues { (year, inYear) -> YearStats.of(year, inYear.closed()) }
+fun memorableDays(days: List<DaySummary>, thresholds: MemorableThresholds): List<MemorableDay> {
+    val stats = days.groupBy { it.date.year }.mapValues { (year, inYear) -> YearStats.of(year, inYear.scored()) }
     return days.sortedByDescending { it.date }.mapNotNull { day ->
-        memorableReasons(day.globalScore, day.manuallyMemorable, thresholds)
+        memorableReasons(day.score, day.manuallyMemorable, thresholds)
             .takeIf { it.isNotEmpty() }
             ?.let { MemorableDay(day, it, stats[day.date.year]?.recordOf(day.date)) }
     }
