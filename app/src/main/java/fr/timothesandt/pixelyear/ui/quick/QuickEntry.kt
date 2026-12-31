@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -158,7 +159,10 @@ fun QuickEntry(date: LocalDate, onClose: () -> Unit, onOpenApp: (EntryDraft) -> 
                         .dragsSheetFromEdge(remember(swipe) { EdgeConnection(swipe) }, scroll)
                         .verticalScroll(scroll),
                 ) {
-                    stored.quickNote?.let { QuickNoteNotice(it, model::validateQuickNote, model::undoQuickNote) }
+                    stored.quickNote?.let {
+                        Spacer(Modifier.height(10.dp))
+                        QuickNoteNotice(it, model::validateQuickNote, model::undoQuickNote)
+                    }
                     EntryFields(
                         entry = entry,
                         actions = EntryActions(

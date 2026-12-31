@@ -81,9 +81,10 @@ class Widgets(private val app: PixelYearApplication) {
     /** Remet la dernière note entrée normalement pour [date], ou aucune. Le reste de la journée ne change pas. */
     fun undoQuickRate(date: LocalDate): Job = scope.launch {
         turn.withLock {
-            app.quickNotes.notes.value[date]?.let { app.database.journalDao().undo(it) }
+            val undone = app.quickNotes.notes.value[date]?.let { app.database.journalDao().undo(it) } == true
             app.quickNotes.validate(date)
-            app.quickNotes.countGesture(date)
+            // Un « Annuler » resté affiché trop longtemps n'annule rien : il n'efface pas non plus une note en cours.
+            if (undone) app.quickNotes.countGesture(date)
             redraw()
         }
     }

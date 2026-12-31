@@ -129,4 +129,15 @@ class QuickNoteSyncTest {
         restored.setGlobal(60)
         assertEquals("choisie après, elle compte", 60, model(saved).draft.global?.score)
     }
+
+    @Test
+    fun `annuler sans rien a annuler laisse la note en cours`() {
+        runBlocking { journal.saveDay(today, 74, null) }
+        val model = model()
+        model.setGlobal(20)
+        runBlocking { app.widgets.undoQuickRate(today).join() }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(20, model.draft.global?.score)
+        assertEquals(74, global())
+    }
 }
