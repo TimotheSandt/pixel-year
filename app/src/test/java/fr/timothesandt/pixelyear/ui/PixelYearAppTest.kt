@@ -767,7 +767,7 @@ class PixelYearAppTest {
     @Test
     fun `note du widget - annulable le lendemain en relisant la veille`() {
         runBlocking { journal.saveDay(yesterday, null, null, mapOf(1L to 40)) }
-        app.quickNotes.save(QuickNote(yesterday, written = 60, previous = null, existed = true))
+        app.quickNotes.record(QuickNote(yesterday, written = 60, previous = null, existed = true))
         launch(Destination.Read(yesterday))
         waitFor("Mardi 15 septembre")
         waitFor("Note du widget")
