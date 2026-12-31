@@ -43,6 +43,10 @@
     <string name="period_word">Période : %1$s</string>
     <string name="period_short">Période</string>
     <string name="period_from">note de la période</string>
+    <string name="year_select_hint">Maintiens un jour et glisse pour en noter plusieurs.</string>
+    <string name="year_select_adjust">Déplace une poignée pour corriger.</string>
+    <string name="year_rate_these_days">Noter ces jours</string>
+    <string name="year_rate_several">Noter plusieurs jours</string>
     <string name="period_new">Plusieurs jours</string>
     <string name="period_edit">Modifier la période</string>
     <string name="period_start">Premier jour</string>

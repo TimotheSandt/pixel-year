@@ -8,21 +8,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -35,13 +41,20 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.YearData
+import fr.timothesandt.pixelyear.domain.DaySelection
 import fr.timothesandt.pixelyear.domain.MoodGradient
 import fr.timothesandt.pixelyear.domain.PixelBox
+import fr.timothesandt.pixelyear.domain.PixelSide
 import fr.timothesandt.pixelyear.domain.YearCalendar
+import fr.timothesandt.pixelyear.domain.border
 import fr.timothesandt.pixelyear.domain.glue
+import fr.timothesandt.pixelyear.ui.dayAndMonth
+import fr.timothesandt.pixelyear.ui.rangeLabel
 import fr.timothesandt.pixelyear.ui.theme.Onest
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
@@ -63,6 +76,13 @@ fun PixelGrid(
     canScroll: () -> Boolean,
     onSelect: (LocalDate) -> Unit,
     onOpen: () -> Unit,
+    selection: DaySelection?,
+    /** Nouvelle sélection, ou nul pour l'annuler. */
+    onSelection: (DaySelection?) -> Unit,
+    /** Le doigt vient de lâcher la sélection. */
+    onSelectionEnd: () -> Unit,
+    /** Pour un lecteur d'écran, qui ne peut pas faire le geste. */
+    onRateSeveral: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -89,6 +109,53 @@ fun PixelGrid(
         val previousWeek = stringResource(R.string.year_previous_week)
         val nextWeek = stringResource(R.string.year_next_week)
         val open = stringResource(R.string.year_open_day)
+        val rateSeveral = stringResource(R.string.year_rate_several)
+        // Où est le doigt pendant une sélection : les dates s'affichent au-dessus de lui.
+        var finger by remember { mutableStateOf<Offset?>(null) }
+        val currentSelection by rememberUpdatedState(selection)
+        val changeSelection by rememberUpdatedState { new: DaySelection? ->
+            if (new != currentSelection) {
+                if (new != null) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                onSelection(new)
+            }
+        }
+        val endSelection by rememberUpdatedState(onSelectionEnd)
+        val gestures = remember(layout, lastDay) {
+            object : GridGestures {
+                override fun canScroll() = canScroll()
+
+                override fun pick(at: Offset) {
+                    changeSelection(null)
+                    select(layout.dayAt(at.x, at.y))
+                }
+
+                override fun hold(at: Offset): Boolean {
+                    val held = currentSelection?.let { layout.handleAt(it, at, HANDLE_REACH.toPx(density)) } ?: return false
+                    onSelection(held)
+                    return true
+                }
+
+                override fun startSelection(at: Offset): Boolean {
+                    val day = layout.dayAt(at.x, at.y)?.takeIf { it <= lastDay } ?: return false
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onSelection(DaySelection(day, day))
+                    finger = at
+                    return true
+                }
+
+                override fun moveSelection(at: Offset) {
+                    finger = at
+                    currentSelection?.let { changeSelection(it.moveTo(layout.nearestDay(at.x, at.y), lastDay)) }
+                }
+
+                override fun endSelection() {
+                    finger = null
+                    endSelection()
+                }
+            }
+        }
+
+        val selectionText = selection?.let { selectionLabel(it, data.year) }.orEmpty()
 
         Canvas(
             Modifier
@@ -111,10 +178,11 @@ fun PixelGrid(
                             CustomAccessibilityAction(previousWeek) { moveTo(index - 7) },
                             CustomAccessibilityAction(nextWeek) { moveTo(index + 7) },
                             CustomAccessibilityAction(open) { onOpen(); true },
+                            CustomAccessibilityAction(rateSeveral) { onRateSeveral(); true },
                         )
                     }
                 }
-                .pointerInput(layout) { pickDays(canScroll) { select(layout.dayAt(it.x, it.y)) } },
+                .pointerInput(gestures) { gridGestures(gestures) },
         ) {
             layout.monthLabels.forEach { drawText(measurer, it.text, Offset(it.left, it.top), labelStyle, softWrap = false) }
             layout.dayLabels.forEach { drawText(measurer, it.text, Offset(it.left, it.top), smallStyle, softWrap = false) }
@@ -142,8 +210,31 @@ fun PixelGrid(
                     Size(side, side),
                 )
             }
-            selected?.takeIf { it.year == data.year }?.let {
-                outline(layout.boxOf(it), colors.text, inset = -2.dp.toPx(), width = 2.dp.toPx())
+            if (selection == null) {
+                selected?.takeIf { it.year == data.year }?.let {
+                    outline(layout.boxOf(it), colors.text, inset = -2.dp.toPx(), width = 2.dp.toPx())
+                }
+            } else {
+                // Les autres jours s'effacent un peu : les couleurs choisies restent intactes.
+                days.filter { it !in selection }.forEach { date ->
+                    val box = layout.boxOf(date)
+                    drawRect(colors.background.copy(alpha = 0.55f), Offset(box.left - 1, box.top - 1), Size(box.width + 2, box.height + 2))
+                }
+                selectionBorder(layout, border(selection, days, layout.grid), colors.text)
+                layout.handles(selection).toList().forEach { handle ->
+                    drawCircle(colors.background, 10.dp.toPx(), handle)
+                    drawCircle(colors.text, 7.5.dp.toPx(), handle)
+                }
+                finger?.let { at ->
+                    val label = measurer.measure(selectionText, labelStyle.copy(color = colors.background, fontSize = 15.dp.toSp()))
+                    val padding = 12.dp.toPx()
+                    val bubble = Size(label.size.width + 2 * padding, label.size.height + padding)
+                    // Au-dessus du doigt, qui cacherait le reste, sans sortir de la largeur.
+                    val left = (at.x - bubble.width / 2).coerceIn(0f, (size.width - bubble.width).coerceAtLeast(0f))
+                    val top = at.y - 64.dp.toPx() - bubble.height
+                    drawRoundRect(colors.text, Offset(left, top), bubble, CornerRadius(10.dp.toPx()))
+                    drawText(label, topLeft = Offset(left + padding, top + padding / 2))
+                }
             }
         }
     }
@@ -160,12 +251,83 @@ private fun DrawScope.outline(box: PixelBox, color: Color, inset: Float, width: 
     Stroke(width),
 )
 
+/** Un trait continu autour des jours choisis, au milieu de l'espace entre les pixels. */
+private fun DrawScope.selectionBorder(layout: PixelLayout, sides: List<Pair<LocalDate, PixelSide>>, color: Color) {
+    val reach = layout.spacing / 2
+    sides.forEach { (day, side) ->
+        val box = layout.boxOf(day)
+        val left = box.left - reach
+        val right = box.right + reach
+        val top = box.top - reach
+        val bottom = box.bottom + reach
+        val (from, to) = when (side) {
+            PixelSide.TOP -> Offset(left, top) to Offset(right, top)
+            PixelSide.BOTTOM -> Offset(left, bottom) to Offset(right, bottom)
+            PixelSide.LEFT -> Offset(left, top) to Offset(left, bottom)
+            PixelSide.RIGHT -> Offset(right, top) to Offset(right, bottom)
+        }
+        drawLine(color, from, to, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Square)
+    }
+}
+
+/** « 3 au 9 mars, 7 jours ». */
+@Composable
+internal fun selectionLabel(selection: DaySelection, year: Int): String {
+    val range = if (selection.days == 1) selection.start.dayAndMonth() else rangeLabel(selection.start, selection.end, year)
+    return "$range, ${pluralStringResource(R.plurals.period_days, selection.days, selection.days)}"
+}
+
+/** Distance à laquelle une poignée s'attrape : bien plus que sa taille, car les pixels sont petits. */
+private val HANDLE_REACH = 28.dp
+
+private fun Dp.toPx(density: Density): Float = with(density) { this@toPx.toPx() }
+
+/** Les poignées, comme pour du texte : en haut du premier jour, en bas du dernier. */
+private fun PixelLayout.handles(selection: DaySelection): Pair<Offset, Offset> {
+    val first = boxOf(selection.start)
+    val last = boxOf(selection.end)
+    return Offset(first.left, first.top) to Offset(last.right, last.bottom)
+}
+
+/** [selection] tenue par l'extrémité proche de [at], ou nul s'il n'y en a pas. */
+private fun PixelLayout.handleAt(selection: DaySelection, at: Offset, reach: Float): DaySelection? {
+    val (first, last) = handles(selection)
+    val toFirst = (at - first).getDistance()
+    val toLast = (at - last).getDistance()
+    return when {
+        minOf(toFirst, toLast) > reach -> null
+        toFirst < toLast -> selection.holdingStart()
+        else -> selection.holdingEnd()
+    }
+}
+
+/** Ce que les gestes sur les pixels déclenchent. */
+private interface GridGestures {
+    fun canScroll(): Boolean
+
+    /** Choisir un seul jour. */
+    fun pick(at: Offset)
+
+    /** Le doigt se pose : tient-il une poignée ? */
+    fun hold(at: Offset): Boolean
+
+    /** Appui long : commence une sélection, si c'est sur un jour possible. */
+    fun startSelection(at: Offset): Boolean
+    fun moveSelection(at: Offset)
+    fun endSelection()
+}
+
 /**
- * Un toucher choisit un jour. Glisser à l'horizontale, ou après un appui long, parcourt les jours
- * dans tous les sens ; glisser à la verticale laisse défiler la page si elle dépasse de l'écran.
+ * Un toucher choisit un jour, et glisser à l'horizontale les parcourt. Un appui long, puis glisser, en choisit
+ * plusieurs ; reprendre une poignée corrige. Glisser à la verticale laisse défiler la page si elle dépasse de l'écran.
  */
-private suspend fun PointerInputScope.pickDays(canScroll: () -> Boolean, onPick: (Offset) -> Unit) = awaitEachGesture {
+private suspend fun PointerInputScope.gridGestures(on: GridGestures) = awaitEachGesture {
     val down = awaitFirstDown()
+    if (on.hold(down.position)) {
+        down.consume()
+        selectUntilUp(down.id, down.position, on)
+        return@awaitEachGesture
+    }
     var picking = false
     val longPressAt = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
     while (true) {
@@ -175,13 +337,12 @@ private suspend fun PointerInputScope.pickDays(canScroll: () -> Boolean, onPick:
             withTimeoutOrNull((longPressAt - currentEvent.changes[0].uptimeMillis).coerceAtLeast(1)) { awaitPointerEvent() }
         }
         if (event == null) {
-            picking = true
-            onPick(down.position)
-            continue
+            if (on.startSelection(down.position)) selectUntilUp(down.id, down.position, on)
+            return@awaitEachGesture
         }
         val change = event.changes.find { it.id == down.id } ?: return@awaitEachGesture
         if (change.changedToUp()) {
-            if (!picking) onPick(change.position)
+            if (!picking) on.pick(change.position)
             change.consume()
             return@awaitEachGesture
         }
@@ -190,13 +351,32 @@ private suspend fun PointerInputScope.pickDays(canScroll: () -> Boolean, onPick:
             if (change.isConsumed) return@awaitEachGesture
             val moved = change.position - down.position
             if (moved.getDistance() > viewConfiguration.touchSlop) {
-                if (canScroll() && abs(moved.y) > abs(moved.x)) return@awaitEachGesture
+                if (on.canScroll() && abs(moved.y) > abs(moved.x)) return@awaitEachGesture
                 picking = true
             }
         }
         if (picking) {
-            onPick(change.position)
+            on.pick(change.position)
             change.consume()
         }
+    }
+}
+
+/**
+ * Suit le doigt jusqu'à ce qu'il se lève. Tout est consommé : la page ne défile pas.
+ * Rien ne bouge avant un vrai déplacement : poser le doigt à côté d'une poignée ne la décale pas.
+ */
+private suspend fun AwaitPointerEventScope.selectUntilUp(id: PointerId, from: Offset, on: GridGestures) {
+    var moving = false
+    while (true) {
+        val change = awaitPointerEvent().changes.find { it.id == id }
+        if (change == null || change.changedToUp()) {
+            change?.consume()
+            on.endSelection()
+            return
+        }
+        change.consume()
+        moving = moving || (change.position - from).getDistance() > viewConfiguration.touchSlop
+        if (moving) on.moveSelection(change.position)
     }
 }

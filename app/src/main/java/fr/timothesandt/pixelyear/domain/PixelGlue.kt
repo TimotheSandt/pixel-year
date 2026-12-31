@@ -31,6 +31,13 @@ enum class PixelGrid {
         day.plusWeeks(1).takeIf { sameBlock(day, it) }
     }
 
+    /** Le jour juste au-dessus de [day], s'il y en a un. */
+    fun above(day: LocalDate): LocalDate? = day.minusDays(1).takeIf { below(it) == day }
+
+    /** Le jour juste à gauche de [day], s'il y en a un. */
+    fun left(day: LocalDate): LocalDate? =
+        (if (this == MONTHS) day.minusMonths(1) else day.minusWeeks(1)).takeIf { right(it) == day }
+
     private fun sameBlock(first: LocalDate, second: LocalDate) = first.year == second.year &&
         (this != WEEK_BLOCKS || (first.monthValue - 1) / 4 == (second.monthValue - 1) / 4)
 }

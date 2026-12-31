@@ -83,7 +83,8 @@ private fun detailRoute(date: LocalDate) = "detail/$date"
 private fun momentRoute(date: LocalDate, id: Long) = "moment/$date/$id"
 private fun closingRoute(date: LocalDate) = "closing/$date"
 private const val PERIOD = "period"
-private fun periodRoute(id: Long, day: LocalDate) = "period/$id/$day"
+private const val END = "end"
+private fun periodRoute(id: Long, start: LocalDate, end: LocalDate = start) = "period/$id/$start/$end"
 private const val SETTINGS = "settings"
 private const val SLEEP = "sleep"
 private const val SLEEP_DATA = "sleep/data"
@@ -134,7 +135,12 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             // Une journée notée se relit d'abord ; les autres s'ouvrent directement pour être notées.
             fun open(date: LocalDate, rated: Boolean) = navController.navigate(if (rated) detailRoute(date) else dayRoute(date))
             composable(Tab.YEAR.route) {
-                YearScreen(today, ::open) { id, day -> navController.navigate(periodRoute(id, day)) }
+                YearScreen(
+                    today = today,
+                    onOpen = ::open,
+                    onOpenPeriod = { navController.navigate(periodRoute(it.id, it.start)) },
+                    onNewPeriod = { start, end -> navController.navigate(periodRoute(0, start, end)) },
+                )
             }
             composable(Tab.MEMORABLE.route) {
                 MemorableScreen(today, ::open, onSettings = { navController.navigate(SETTINGS) })
@@ -171,10 +177,11 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 val id = checkNotNull(entry.arguments?.getString(MOMENT)).toLong()
                 MomentEditorScreen(momentViewModel(entry.date(), id)) { navController.closeScreen(entry) }
             }
-            composable("period/{$PERIOD}/{$DATE}") { entry ->
+            composable("period/{$PERIOD}/{$DATE}/{$END}") { entry ->
+                val end = LocalDate.parse(checkNotNull(entry.arguments?.getString(END)))
                 val id = checkNotNull(entry.arguments?.getString(PERIOD)).toLong()
                 PeriodScreen(
-                    model = periodViewModel(id, entry.date()),
+                    model = periodViewModel(id, entry.date(), end),
                     today = today,
                     // Celle qui gêne remplace la saisie en cours, qui ne pouvait pas être enregistrée.
                     onOpenPeriod = {

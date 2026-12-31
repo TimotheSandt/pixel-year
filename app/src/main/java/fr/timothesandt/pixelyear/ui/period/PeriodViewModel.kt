@@ -37,17 +37,18 @@ data class PeriodCheck(
     val canSave: Boolean get() = problem == null && clash == null
 }
 
-/** [id] vaut 0 pour une nouvelle période, proposée à partir de [day]. */
+/** [id] vaut 0 pour une nouvelle période, proposée de [start] à [end]. */
 class PeriodViewModel(
     val id: Long,
-    day: LocalDate,
+    start: LocalDate,
+    end: LocalDate,
     private val app: PixelYearApplication,
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
     private val periods = app.database.periodDao()
 
     /** Nul tant que la base n'a pas répondu, ou si la période n'existe plus. */
-    var form by mutableStateOf(restore() ?: PeriodForm(day, day).takeIf { id == 0L })
+    var form by mutableStateOf(restore() ?: PeriodForm(start, end).takeIf { id == 0L })
         private set
 
     init {
@@ -70,7 +71,8 @@ class PeriodViewModel(
         }
 
     /** Vrai une fois le dernier jour choisi, ou pour une période déjà enregistrée. */
-    private val endChosen: Boolean get() = id != 0L || savedState[END_CHOSEN] ?: false
+    private val endChosen: Boolean get() = id != 0L || savedState[END_CHOSEN] ?: false || proposedSeveral
+    private val proposedSeveral = start != end
 
     /** Déplace le début. Pas encore choisie, la fin le suit : son calendrier s'ouvre alors au bon mois. */
     fun setStart(date: LocalDate) = change { it.copy(start = date, end = if (endChosen) maxOf(it.end, date) else date) }
@@ -143,10 +145,10 @@ class PeriodViewModel(
 }
 
 @Composable
-fun periodViewModel(id: Long, day: LocalDate): PeriodViewModel {
+fun periodViewModel(id: Long, start: LocalDate, end: LocalDate): PeriodViewModel {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     return viewModel(
-        key = "period-$id-$day",
-        factory = viewModelFactory { initializer { PeriodViewModel(id, day, app, createSavedStateHandle()) } },
+        key = "period-$id-$start-$end",
+        factory = viewModelFactory { initializer { PeriodViewModel(id, start, end, app, createSavedStateHandle()) } },
     )
 }

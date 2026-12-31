@@ -82,6 +82,21 @@ class PixelLayout(val year: Int, private val mode: YearMode, width: Float, priva
         .takeIf { it >= 0 }
         ?.let { LocalDate.ofYearDay(year, it + 1) }
 
+    /** Le jour le plus proche du doigt, même s'il a glissé hors des pixels. */
+    fun nearestDay(x: Float, y: Float): LocalDate {
+        fun gap(value: Float, from: Float, to: Float) = maxOf(from - value, value - to, 0f)
+        val index = boxes.indices.minBy {
+            val box = boxes[it]
+            val across = gap(x, box.left, box.right)
+            val down = gap(y, box.top, box.bottom)
+            across * across + down * down
+        }
+        return LocalDate.ofYearDay(year, index + 1)
+    }
+
+    /** Espace entre deux pixels. */
+    val spacing: Float get() = gap
+
     private companion object {
         val MONTHS = listOf("jan", "fév", "mar", "avr", "mai", "juin", "juil", "août", "sep", "oct", "nov", "déc")
     }
