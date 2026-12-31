@@ -41,7 +41,8 @@ class SleepWatch(private val app: PixelYearApplication) {
     private val alarms = app.getSystemService(AlarmManager::class.java)
     private val notifications = app.getSystemService(NotificationManager::class.java)
     private val preferences = app.getSharedPreferences("sleep_watch", Context.MODE_PRIVATE)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // Un seul fil : les demandes s'exécutent dans l'ordre où elles arrivent.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
     private val turn = Mutex()
 
     private val settings get() = app.settings.sleep.value

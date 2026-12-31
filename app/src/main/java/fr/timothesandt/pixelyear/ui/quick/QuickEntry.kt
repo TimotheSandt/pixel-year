@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,6 +57,7 @@ import fr.timothesandt.pixelyear.ui.day.EntryActions
 import fr.timothesandt.pixelyear.ui.day.EntryDraft
 import fr.timothesandt.pixelyear.ui.day.EntryFields
 import fr.timothesandt.pixelyear.ui.day.MemorableButton
+import fr.timothesandt.pixelyear.ui.day.QuickNoteNotice
 import fr.timothesandt.pixelyear.ui.day.SaveButton
 import fr.timothesandt.pixelyear.ui.day.dayViewModel
 import fr.timothesandt.pixelyear.ui.day.entryWord
@@ -157,6 +159,10 @@ fun QuickEntry(date: LocalDate, onClose: () -> Unit, onOpenApp: (EntryDraft) -> 
                         .dragsSheetFromEdge(remember(swipe) { EdgeConnection(swipe) }, scroll)
                         .verticalScroll(scroll),
                 ) {
+                    stored.quickNote?.let {
+                        Spacer(Modifier.height(10.dp))
+                        QuickNoteNotice(it, model::validateQuickNote, model::undoQuickNote)
+                    }
                     EntryFields(
                         entry = entry,
                         actions = EntryActions(
@@ -176,7 +182,7 @@ fun QuickEntry(date: LocalDate, onClose: () -> Unit, onOpenApp: (EntryDraft) -> 
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
-                    SaveButton(state, onSave = { model.save(state.global, onClose) }, onClose = { onOpenApp(model.draft) })
+                    SaveButton(state, onSave = { model.save(validates = true, onSaved = onClose) }, onClose = { onOpenApp(model.draft) })
                 }
             }
         }

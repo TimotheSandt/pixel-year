@@ -34,7 +34,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        (application as PixelYearApplication).sleep.check(SleepWatch.Reading.APP_OPEN)
+        (application as PixelYearApplication).run {
+            // Rattrape un affichage qu'Android n'aurait pas mis à jour.
+            widgets.refresh()
+            sleep.check(SleepWatch.Reading.APP_OPEN)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

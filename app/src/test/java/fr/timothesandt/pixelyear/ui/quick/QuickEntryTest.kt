@@ -36,6 +36,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -223,13 +224,76 @@ class QuickEntryTest {
     }
 
     @Test
-    fun `ouvrir la fenetre valide la note du widget`() {
-        runBlocking { app.widgets.quickRate(today, 70).join() }
-        assertEquals(1, app.quickNotes.notes.value.size)
+    fun `ouvrir la fenetre ne valide rien - annuler rend toujours la note normale`() {
+        runBlocking { app.database.journalDao().saveDay(today, 74, null) }
+        runBlocking { app.widgets.quickRate(today, 30).join() }
         launch()
-        waitFor("7,0")
-        compose.waitUntil(10_000) { app.quickNotes.notes.value.isEmpty() }
-        compose.onNode(hasText("Note du widget", substring = true)).assertDoesNotExist()
-        assertEquals(70, record()!!.day.globalScore)
+        waitFor("3,0")
+        compose.onNodeWithContentDescription("Fermer").performClick()
+        waitClosed()
+        runBlocking { app.widgets.quickRate(today, 50).join() }
+        runBlocking { app.widgets.undoQuickRate(today).join() }
+        assertEquals(74, record()!!.day.globalScore)
+    }
+
+    private fun rateAndLaunch() {
+        runBlocking {
+            app.database.journalDao().saveDay(today, 74, null)
+            app.widgets.quickRate(today, 30).join()
+        }
+        launch()
+        waitFor("Note du widget, à valider")
+        waitFor("Avant : 7,4")
+    }
+
+    private fun press(text: String) = compose.onNode(hasText(text) and hasClickAction()).performScrollTo().performClick()
+
+    private fun pending() = app.quickNotes.notes.value.isNotEmpty()
+
+    @Test
+    fun `dans la fenetre - une modification abandonnee ou l'etoile ne valident pas, glisser non plus`() {
+        rateAndLaunch()
+        compose.onNodeWithContentDescription("Journée mémorable").performClick()
+        compose.waitUntil(10_000) { record()?.day?.manuallyMemorable == true }
+        slide("Sommeil", 40)
+        compose.onNodeWithContentDescription("Fermer").performClick()
+        waitClosed()
+        assertTrue(pending())
+        scenario.close()
+        launch()
+        dragHeader(-200)
+        waitClosed()
+        assertTrue(pending())
+        assertEquals(30, record()!!.day.globalScore)
+    }
+
+    @Test
+    fun `dans la fenetre - enregistrer une modification valide la note du widget`() {
+        rateAndLaunch()
+        slide("Sommeil", 40)
+        compose.onNode(hasText("Enregistrer les changements") and hasClickAction()).performClick()
+        waitClosed()
+        assertFalse(pending())
+        assertEquals(30, record()!!.day.globalScore)
+    }
+
+    @Test
+    fun `dans la fenetre - valider telle quelle`() {
+        rateAndLaunch()
+        press("Valider")
+        compose.waitUntil(10_000) { !pending() }
+        assertEquals(30, record()!!.day.globalScore)
+    }
+
+    @Test
+    fun `dans la fenetre - annuler garde le reste de la saisie`() {
+        rateAndLaunch()
+        slide("Sommeil", 40)
+        press("Annuler")
+        compose.waitUntil(10_000) { record()?.day?.globalScore == 74 }
+        waitFor("7,4")
+        waitFor("4,0")
+        waitFor("Changements non enregistrés")
+        assertFalse(pending())
     }
 }

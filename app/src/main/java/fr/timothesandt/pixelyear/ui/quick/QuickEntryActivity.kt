@@ -22,8 +22,6 @@ class QuickEntryActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val date = intent.data?.lastPathSegment?.let(LocalDate::parse)
             ?: (application as PixelYearApplication).now().toLocalDate()
-        // Ouvrir la fenêtre, c'est accepter la note posée depuis le widget.
-        if (savedInstanceState == null) (application as PixelYearApplication).widgets.validateQuickRate(date)
         setContent {
             PixelYearTheme {
                 QuickEntry(
