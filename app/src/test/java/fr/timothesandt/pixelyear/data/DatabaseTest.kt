@@ -138,6 +138,8 @@ class DatabaseTest {
         journal.deleteMoment(id)
         assertEquals(1, moments().size)
         assertEquals(1, database.backupDao().allMomentScores().size)
+        val gone = MomentEntity(id, today, LocalTime.NOON, globalScore = 10)
+        assertTrue(runCatching { journal.saveMoment(gone) }.exceptionOrNull() is IllegalArgumentException)
     }
 
     @Test

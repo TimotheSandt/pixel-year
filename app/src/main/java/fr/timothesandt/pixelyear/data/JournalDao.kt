@@ -75,7 +75,7 @@ interface JournalDao {
         val id = if (moment.id == 0L) {
             insertMoment(moment)
         } else {
-            updateMoment(moment)
+            require(updateMoment(moment) == 1) { "Moment ${moment.id} supprimé entre-temps" }
             deleteMomentScores(moment.id)
             moment.id
         }
@@ -110,7 +110,7 @@ interface JournalDao {
     suspend fun insertMoment(moment: MomentEntity): Long
 
     @Update
-    suspend fun updateMoment(moment: MomentEntity)
+    suspend fun updateMoment(moment: MomentEntity): Int
 
     @Query("DELETE FROM moment_scores WHERE moment_id = :momentId")
     suspend fun deleteMomentScores(momentId: Long)

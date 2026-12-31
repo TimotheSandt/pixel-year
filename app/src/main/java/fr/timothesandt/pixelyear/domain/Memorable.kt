@@ -4,7 +4,7 @@ import java.time.LocalDate
 
 enum class MemorableReason { MANUAL, VERY_HIGH, VERY_LOW }
 
-/** Seuils, inclus, au-delà desquels une journée close est mémorable d'elle-même. */
+/** Seuils, inclus, au-delà desquels une journée notée ou estimée est mémorable d'elle-même. */
 data class MemorableThresholds(val high: Int = 90, val low: Int = 10) {
     init {
         Score.requireValid(high)
