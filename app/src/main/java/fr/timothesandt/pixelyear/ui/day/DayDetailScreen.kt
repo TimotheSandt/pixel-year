@@ -149,6 +149,7 @@ private fun CategoryList(rows: List<CategoryRow>) {
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
+                    AutomaticMark(row)
                 }
                 Text(
                     row.score?.let(Score::format).orEmpty(),

@@ -270,4 +270,41 @@ class DatabaseTest {
         assertFalse(journal.undo(second))
         assertEquals(55, day()!!.globalScore)
     }
+
+    @Test
+    fun `une note automatique cede la place a toute note choisie`() = runTest {
+        val id = firstCriterion()
+        assertTrue(journal.applyAutomatic(today, id, 70))
+        assertTrue("elle peut être corrigée", journal.applyAutomatic(today, id, 75))
+        assertEquals(CriterionScoreEntity(today, id, 75, automatic = true), ownScores().single())
+        assertEquals(75, record()!!.summary().score)
+        assertNull(day()!!.globalScore)
+
+        journal.saveDay(today, 60, "Autre chose")
+        assertTrue("enregistrer le reste ne la choisit pas", ownScores().single().automatic)
+        journal.saveDay(today, 60, null, mapOf(id to 75))
+        assertFalse(ownScores().single().automatic)
+        assertFalse(journal.applyAutomatic(today, id, 20))
+        assertEquals(75, ownScores().single().score)
+    }
+
+    @Test
+    fun `effacer une note automatique l'empeche de revenir, seulement ce jour-la`() = runTest {
+        val id = firstCriterion()
+        journal.applyAutomatic(today, id, 70)
+        journal.saveDay(today, null, null, mapOf(id to null))
+        assertFalse(journal.applyAutomatic(today, id, 70))
+        assertTrue(ownScores().isEmpty())
+        assertTrue(journal.applyAutomatic(today.plusDays(1), id, 70))
+        criteria.deleteForever(id)
+    }
+
+    @Test
+    fun `un moment note apres coup l'emporte sur la note automatique`() = runTest {
+        val id = firstCriterion()
+        journal.applyAutomatic(today, id, 90)
+        journal.saveMoment(MomentEntity(date = today, time = LocalTime.NOON), mapOf(id to 20))
+        assertEquals(CategoryValue(20, fromMoments = true), record()!!.categoryValue(id))
+        assertEquals(20, record()!!.estimate)
+    }
 }

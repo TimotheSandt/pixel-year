@@ -14,6 +14,7 @@ import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.domain.CategoryReminderRules
 import fr.timothesandt.pixelyear.domain.eveningOf
+import fr.timothesandt.pixelyear.sleep.SleepWatch
 import fr.timothesandt.pixelyear.ui.Destination
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,11 +76,14 @@ class CategoryReminders(private val app: PixelYearApplication) {
             if (category == null || time == null || category.archived) return@withLock
             // Programmé d'abord : un échec plus bas ne doit pas arrêter les rappels suivants.
             schedule(categoryId, CategoryReminderRules.next(app.now(), time), time)
+            // La nuit a la priorité : une dernière lecture, et ce rappel seulement si elle manque.
+            if (app.sleep.concerns(categoryId)) app.sleep.check(SleepWatch.Reading.BACKGROUND).join()
+            val answered = app.sleep.concerns(categoryId) && app.sleep.hasAsked(day)
             val notify = CategoryReminderRules.shouldNotify(
                 day = day,
                 time = time,
                 now = app.now(),
-                noted = app.database.journalDao().observeRecord(day).first()?.categoryValue(categoryId) != null,
+                noted = answered || app.database.journalDao().observeRecord(day).first()?.categoryValue(categoryId) != null,
                 firstDay = app.firstDay,
                 sentFor = sentFor(categoryId),
             )
@@ -162,6 +166,9 @@ class CategoryReminders(private val app: PixelYearApplication) {
     private fun tag(categoryId: Long, day: LocalDate) = "${tagPrefix(categoryId)}$day"
 
     private fun sentKey(categoryId: Long) = "$SENT$categoryId"
+
+    /** Le rappel de [day] est-il déjà parti ? */
+    fun hasSent(categoryId: Long, day: LocalDate): Boolean = sentFor(categoryId) == day
 
     private fun sentFor(categoryId: Long): LocalDate? =
         preferences.getString(sentKey(categoryId), null)?.let(LocalDate::parse)

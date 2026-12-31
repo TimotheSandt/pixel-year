@@ -277,13 +277,26 @@ private fun CategoryName(row: CategoryRow, modifier: Modifier) {
                 PixelShape,
             ),
         )
-        Text(
-            row.name,
-            Modifier.padding(horizontal = 8.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (row.score != null) FontWeight.Bold else FontWeight.Normal,
-        )
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Text(
+                row.name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (row.score != null) FontWeight.Bold else FontWeight.Normal,
+            )
+            AutomaticMark(row)
+        }
     }
+}
+
+/** Dit qu'une note a été proposée d'après la nuit, tant que la personne n'y a pas touché. */
+@Composable
+internal fun AutomaticMark(row: CategoryRow) {
+    if (!row.automatic) return
+    Text(
+        stringResource(R.string.score_from_night),
+        color = PixelYearTheme.colors.mutedText,
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 @Composable

@@ -20,12 +20,14 @@ Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui
 - Preuve avant « fait » : fichier + test ou commande + résultat, notés dans `STATUS.md`.
 - Aucun écran qui fait semblant : ce qui n'existe pas est annoncé comme tel.
 - Bug : branche `fix/`, test qui échoue d'abord.
+- Santé Connect : lecture du sommeil seulement. Jamais d'écriture, même pour un essai : utiliser une app de test à part. Rien de brut dans la base ni l'export.
 - Jamais de permission `INTERNET` ni de sauvegarde cloud (`PrivacyTest` le vérifie).
 
 ## Architecture
 - `domain/` : règles en Kotlin pur. Aucun import Android, Room ou Compose.
 - `data/` : base Room. Peut utiliser `domain/`, pas `ui/`.
 - `reminder/` : alarme et notification du rappel ; ses règles sont dans `domain/ReminderRules.kt`.
+- `sleep/` : lecture de Santé Connect derrière `SleepSource`, et question au réveil. Ses règles sont dans `domain/Sleep.kt`.
 - `widget/` : écran d'accueil, en `RemoteViews`. Données dans `WidgetData`, images dans `WidgetImages`.
 - `ui/` : Compose. Textes dans `strings.xml`, couleurs par `PixelYearTheme.colors`, couleurs des notes par `MoodGradient`.
 
@@ -57,6 +59,7 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - Alarmes : Android remplace deux `PendingIntent` qui ne diffèrent que par leurs extras. Chaque catégorie a donc sa propre adresse (`pixelyear:category/<id>`). Tout code qui change les catégories ou leurs heures appelle `app.categoryReminders.sync()`.
 - Pas de Glance ni de WorkManager : ils ajoutent des permissions (`PrivacyTest` échouerait).
 - Notes en entier de 0 à 100 (7,4 = 74), jamais en décimal.
+- `criterion_scores.automatic` : note proposée d'après la nuit. Lire les notes d'une journée par `DayRecord.ownScores`, qui l'écarte devant celle d'un moment. Toute écriture par la personne passe par `saveDay`.
 - « Catégorie » à l'écran, `criterion` dans le code. Sans ligne dans `criterion_scores`, elle n'est pas notée : ne jamais la remplir avec la note globale.
 - Une catégorie peut disparaître (`deleteForever`) : un écran ou un brouillon qui garde son identifiant doit supporter qu'elle n'existe plus.
 - La valeur d'une journée se lit par `DayRecord.summary()` (note globale, sinon estimation). `DayEntity.globalScore` seul ne sert qu'à savoir si elle est close.

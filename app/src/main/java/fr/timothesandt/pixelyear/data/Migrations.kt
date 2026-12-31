@@ -68,3 +68,22 @@ internal object Migration2To3 : Migration(2, 3) {
         db.execSQL("ALTER TABLE criteria ADD COLUMN reminder_time TEXT")
     }
 }
+
+/** Version 4 : distingue les notes automatiques, et retient celles que la personne a effacées. */
+internal object Migration3To4 : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE criterion_scores ADD COLUMN automatic INTEGER NOT NULL DEFAULT 0")
+        db.execSQL(
+            """
+            CREATE TABLE `automatic_refusals` (
+                `date` TEXT NOT NULL,
+                `criterion_id` INTEGER NOT NULL,
+                PRIMARY KEY(`date`, `criterion_id`),
+                FOREIGN KEY(`date`) REFERENCES `days`(`date`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                FOREIGN KEY(`criterion_id`) REFERENCES `criteria`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX `index_automatic_refusals_criterion_id` ON `automatic_refusals` (`criterion_id`)")
+    }
+}

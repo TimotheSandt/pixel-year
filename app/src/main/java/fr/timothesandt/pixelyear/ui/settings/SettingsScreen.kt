@@ -67,10 +67,11 @@ import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalTime
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onOpenSleep: () -> Unit, onBack: () -> Unit) {
     val model = settingsViewModel()
     val settings by model.settings.collectAsStateWithLifecycle()
     val criteria by model.criteria.collectAsStateWithLifecycle()
+    val sleep by model.sleep.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BackHeader(R.string.settings_title, onBack)
@@ -80,6 +81,11 @@ fun SettingsScreen(onBack: () -> Unit) {
             ReminderSection(settings.reminder, model::setReminder)
             val categories = criteria ?: return@Column
             CategoryReminderSection(categories.filter { !it.archived }, model::setCategoryReminder)
+            SettingRow(
+                stringResource(R.string.sleep_title),
+                Modifier.clickable(onClick = onOpenSleep),
+                stringResource(R.string.sleep_row_detail),
+            ) { Value(stringResource(if (sleep.enabled) R.string.sleep_on else R.string.sleep_off)) }
             CriteriaSection(categories, model)
             ThresholdSection(settings.thresholds, model::setThresholds)
             BackupSection(model)
@@ -90,7 +96,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun SectionTitle(title: Int) = Text(
+internal fun SectionTitle(title: Int) = Text(
     stringResource(title),
     Modifier.padding(top = 20.dp, bottom = 2.dp).semantics { heading() },
     color = PixelYearTheme.colors.mutedText,
@@ -99,7 +105,7 @@ private fun SectionTitle(title: Int) = Text(
 )
 
 @Composable
-private fun SettingRow(
+internal fun SettingRow(
     title: String,
     modifier: Modifier = Modifier,
     detail: String? = null,
@@ -122,7 +128,7 @@ private fun SettingRow(
 }
 
 @Composable
-private fun Value(text: String) =
+internal fun Value(text: String) =
     Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
 
 @Composable

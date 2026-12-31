@@ -23,8 +23,15 @@ data class DayRecord(
     @Relation(entity = MomentEntity::class, parentColumn = "date", entityColumn = "date")
     val moments: List<MomentRecord> = emptyList(),
 ) {
+    /** Notes de la journée qui comptent : une note automatique s'efface devant celle d'un moment. */
+    val ownScores: List<CriterionScoreEntity>
+        get() {
+            val inMoments = moments.flatMap { moment -> moment.scores.map { it.criterionId } }.toSet()
+            return scores.filterNot { it.automatic && it.criterionId in inMoments }
+        }
+
     val estimate: Int?
-        get() = estimate(scores.map { it.score })
+        get() = estimate(ownScores.map { it.score })
 
     /** Estimation avec d'autres notes de la journée que celles enregistrées : une saisie en cours. */
     fun estimate(dayCategories: Collection<Int>): Int? = DayRules.estimate(
@@ -35,7 +42,7 @@ data class DayRecord(
 
     /** La journée vue par une seule catégorie ; `null` si elle n'y est pas notée. */
     fun categoryValue(categoryId: Long): CategoryValue? {
-        val own = scores.find { it.criterionId == categoryId }?.score
+        val own = ownScores.find { it.criterionId == categoryId }?.score
         val fromMoments = moments.mapNotNull { moment -> moment.scores.find { it.criterionId == categoryId }?.score }
         return DayRules.categoryScore(own, fromMoments)?.let { CategoryValue(it, fromMoments = own == null) }
     }

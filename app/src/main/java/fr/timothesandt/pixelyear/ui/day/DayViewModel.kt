@@ -122,7 +122,7 @@ class DayViewModel(
             journal.saveDay(date, global, reason, scores)
             if (global != null || validates) quickNotes.validate(date)
             if (global != null) onClosed(date)
-            onCategoriesNoted(date, scores.filterValues { it != null }.keys)
+            onCategoriesNoted(date, scores.keys)
             onDaysChanged()
             // Attend de relire la saisie avant d'effacer le brouillon, sinon l'écran clignote.
             stored.first { it?.record?.let { saved ->
@@ -162,7 +162,10 @@ fun dayViewModel(
                     onUndoQuickNote = { app.widgets.undoQuickRate(it) },
                     onValidateQuickNote = { app.widgets.validateQuickRate(it) },
                     onDaysChanged = app.widgets::refresh,
-                    onCategoriesNoted = app.categoryReminders::dismiss,
+                    onCategoriesNoted = { day, categories ->
+                        app.categoryReminders.dismiss(day, categories)
+                        app.sleep.dismiss(day, categories)
+                    },
                 )
             }
         },

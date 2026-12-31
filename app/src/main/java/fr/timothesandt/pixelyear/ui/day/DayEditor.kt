@@ -35,8 +35,13 @@ data class DayEditorState(
     companion object {
         fun of(stored: StoredDay, draft: EntryDraft): DayEditorState {
             val day = stored.record?.day
-            val saved = stored.record?.scores.orEmpty().associate { it.criterionId to it.score }
-            val categories = categoryRows(stored.allCriteria, saved, draft)
+            val own = stored.record?.ownScores.orEmpty()
+            val categories = categoryRows(
+                all = stored.allCriteria,
+                saved = own.associate { it.criterionId to it.score },
+                draft = draft,
+                automatic = own.filter { it.automatic }.map { it.criterionId }.toSet(),
+            )
             val scores = categories.mapNotNull { it.score }
             return DayEditorState(
                 global = draft.global?.score ?: day?.globalScore,

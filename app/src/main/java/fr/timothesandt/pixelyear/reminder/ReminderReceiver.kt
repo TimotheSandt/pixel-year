@@ -6,6 +6,7 @@ import android.content.Intent
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.domain.Reminder
 import fr.timothesandt.pixelyear.domain.ReminderKind
+import fr.timothesandt.pixelyear.sleep.SleepWatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -24,8 +25,20 @@ class ReminderReceiver : BroadcastReceiver() {
             -> {
                 reminders.reschedule()
                 app.widgets.refresh()
+                app.sleep.sync()
                 val pending: PendingResult? = goAsync()
                 app.categoryReminders.sync(CategoryReminders.Sync.CATCH_UP).invokeOnCompletion { pending?.finish() }
+            }
+
+            SleepWatch.ACTION_CHECK -> {
+                val pending: PendingResult? = goAsync()
+                app.sleep.check(SleepWatch.Reading.BACKGROUND).invokeOnCompletion { pending?.finish() }
+            }
+
+            SleepWatch.ACTION_ACCEPT -> {
+                val (_, day, category) = intent.data?.pathSegments?.takeIf { it.size == 3 } ?: return
+                val pending: PendingResult? = goAsync()
+                app.sleep.accept(LocalDate.parse(day), category.toLong()).invokeOnCompletion { pending?.finish() }
             }
 
             CategoryReminders.ACTION_REMIND_CATEGORY -> {

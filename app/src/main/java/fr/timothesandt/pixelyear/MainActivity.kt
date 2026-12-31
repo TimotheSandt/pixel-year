@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
+import fr.timothesandt.pixelyear.sleep.SleepWatch
 import fr.timothesandt.pixelyear.ui.Destination
 import fr.timothesandt.pixelyear.ui.PixelYearApp
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
@@ -33,8 +34,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Rattrape un affichage qu'Android n'aurait pas mis à jour.
-        (application as PixelYearApplication).widgets.refresh()
+        (application as PixelYearApplication).run {
+            // Rattrape un affichage qu'Android n'aurait pas mis à jour.
+            widgets.refresh()
+            sleep.check(SleepWatch.Reading.APP_OPEN)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

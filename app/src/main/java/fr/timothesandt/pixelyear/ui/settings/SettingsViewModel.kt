@@ -13,6 +13,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.AppSettings
+import fr.timothesandt.pixelyear.data.SleepSettings
 import fr.timothesandt.pixelyear.data.Backup
 import fr.timothesandt.pixelyear.data.BackupException
 import fr.timothesandt.pixelyear.data.BackupFile
@@ -54,6 +55,8 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
     private val backupDao = app.database.backupDao()
 
     val settings: StateFlow<AppSettings> = app.settings.settings
+
+    val sleep: StateFlow<SleepSettings> = app.settings.sleep
 
     /** Nul tant que la base n'a pas répondu. */
     val criteria: StateFlow<List<CriterionEntity>?> =
@@ -103,6 +106,7 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
         launch {
             criterionDao.deleteForever(id)
             app.categoryReminders.forget(id)
+            app.sleep.dismiss(app.now().toLocalDate(), listOf(id))
             app.widgets.refresh()
         }
     }
@@ -171,7 +175,11 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
     fun confirmImport(backup: Backup) = launch {
         step = null
         step = try {
+            val sleepCategory = app.sleep.category()?.name
             backupDao.replaceAll(backup.content)
+            // Un même numéro peut désigner une autre catégorie : on la retrouve par son nom.
+            val same = backup.content.criteria.find { !it.archived && it.name == sleepCategory }?.id
+            app.settings.saveSleep(app.settings.sleep.value.copy(categoryId = same))
             app.settings.save(backup.settings)
             app.reminders.scheduleNext()
             app.categoryReminders.forgetSent()

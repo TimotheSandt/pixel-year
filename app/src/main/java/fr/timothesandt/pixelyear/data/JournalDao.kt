@@ -45,7 +45,8 @@ interface JournalDao {
     /**
      * Enregistre ou corrige la journée avec ses critères, en une seule fois.
      * Sans [globalScore], la note globale n'est pas touchée : la journée reste ouverte si elle l'était.
-     * Dans [criterionScores], une note nulle efface celle du critère ; un critère absent n'est pas modifié.
+     * Dans [criterionScores], une note nulle efface celle du critère, pour de bon : aucune note automatique
+     * ne la remplacera. Un critère absent n'est pas modifié.
      */
     @Transaction
     suspend fun saveDay(
@@ -61,11 +62,28 @@ interface JournalDao {
         criterionScores.forEach { (criterionId, score) ->
             if (score == null) {
                 deleteCriterionScore(date, criterionId)
+                refuseAutomatic(AutomaticRefusalEntity(date, criterionId))
             } else {
                 upsertCriterionScore(CriterionScoreEntity(date, criterionId, score))
             }
         }
     }
+
+    /**
+     * Pose ou met à jour une note automatique. Renvoie faux, sans rien changer, si la personne
+     * a déjà noté ce critère ce jour-là, dans un moment aussi, ou effacé sa note.
+     */
+    @Transaction
+    suspend fun applyAutomatic(date: LocalDate, criterionId: Long, score: Int): Boolean {
+        if (isDecided(date, criterionId)) return false
+        insertDayIfMissing(DayEntity(date))
+        upsertCriterionScore(CriterionScoreEntity(date, criterionId, score, automatic = true))
+        return true
+    }
+
+    /** La personne garde la note automatique : elle devient la sienne. */
+    @Query("UPDATE criterion_scores SET automatic = 0 WHERE date = :date AND criterion_id = :criterionId")
+    suspend fun confirmAutomatic(date: LocalDate, criterionId: Long)
 
     /**
      * Note rapide : ne change que la note globale. Renvoie la note d'avant, avec [QuickNote.existed]
@@ -130,6 +148,7 @@ interface JournalDao {
         DELETE FROM days WHERE date = :date AND global_score IS NULL AND reason IS NULL AND manually_memorable = 0
         AND NOT EXISTS (SELECT 1 FROM criterion_scores WHERE date = :date)
         AND NOT EXISTS (SELECT 1 FROM moments WHERE date = :date)
+        AND NOT EXISTS (SELECT 1 FROM automatic_refusals WHERE date = :date)
         """,
     )
     suspend fun deleteIfEmpty(date: LocalDate)
@@ -145,6 +164,21 @@ interface JournalDao {
 
     @Query("UPDATE days SET manually_memorable = :memorable WHERE date = :date")
     suspend fun updateManuallyMemorable(date: LocalDate, memorable: Boolean)
+
+    @Query(
+        """
+        SELECT EXISTS (SELECT 1 FROM criterion_scores WHERE date = :date AND criterion_id = :criterionId AND automatic = 0)
+        OR EXISTS (SELECT 1 FROM automatic_refusals WHERE date = :date AND criterion_id = :criterionId)
+        OR EXISTS (
+            SELECT 1 FROM moment_scores JOIN moments ON moments.id = moment_id
+            WHERE moments.date = :date AND criterion_id = :criterionId
+        )
+        """,
+    )
+    suspend fun isDecided(date: LocalDate, criterionId: Long): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun refuseAutomatic(refusal: AutomaticRefusalEntity)
 
     @Upsert
     suspend fun upsertCriterionScore(score: CriterionScoreEntity)

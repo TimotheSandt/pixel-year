@@ -47,11 +47,28 @@ data class CriterionScoreEntity(
     val date: LocalDate,
     @ColumnInfo(name = "criterion_id") val criterionId: Long,
     val score: Int,
+    /** Calculée d'après la nuit et pas choisie : elle cède la place à toute note de la personne. */
+    @ColumnInfo(defaultValue = "0") val automatic: Boolean = false,
 ) {
     init {
         Score.requireValid(score)
     }
 }
+
+/** Note effacée par la personne : plus aucune note automatique ne doit revenir ce jour-là pour ce critère. */
+@Entity(
+    tableName = "automatic_refusals",
+    primaryKeys = ["date", "criterion_id"],
+    foreignKeys = [
+        ForeignKey(DayEntity::class, ["date"], ["date"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(CriterionEntity::class, ["id"], ["criterion_id"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("criterion_id")],
+)
+data class AutomaticRefusalEntity(
+    val date: LocalDate,
+    @ColumnInfo(name = "criterion_id") val criterionId: Long,
+)
 
 /** Une note prise dans la journée. [globalScore] est facultatif si au moins un critère est noté. */
 @Entity(
