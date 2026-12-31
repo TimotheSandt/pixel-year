@@ -96,7 +96,8 @@ class MomentViewModel(
         if (saving) return
         saving = true
         val moment = MomentEntity(
-            id = id,
+            // Supprimé entre-temps, par un import par exemple : la saisie devient un moment nouveau.
+            id = if (stored.value?.moment == null) 0 else id,
             date = date,
             time = time.truncatedTo(ChronoUnit.MINUTES),
             globalScore = state.global,
