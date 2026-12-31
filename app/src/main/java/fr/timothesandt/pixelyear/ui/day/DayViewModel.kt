@@ -35,6 +35,12 @@ class DayViewModel(
     private val holder = DraftHolder(savedState)
     val draft: EntryDraft get() = holder.draft
 
+    init {
+        viewModelScope.launch {
+            criteria.observeAll().collect { all -> holder.keepOnly(all.map { it.id }.toSet()) }
+        }
+    }
+
     /** Nul tant que la base n'a pas répondu. */
     val stored: StateFlow<StoredDay?> = combine(
         journal.observeRecord(date),
@@ -73,9 +79,10 @@ class DayViewModel(
 
     /** Enregistre la saisie. La journée n'est close que si [global] est donné, choisi par la personne. */
     fun save(global: Int?, onSaved: () -> Unit = {}) {
-        val saving = draft
-        val scores = saving.categories.mapValues { it.value.score }
         viewModelScope.launch {
+            holder.keepOnly(criteria.observeAll().first().map { it.id }.toSet())
+            val saving = draft
+            val scores = saving.categories.mapValues { it.value.score }
             val before = stored.first { it != null }?.record?.day?.reason
             val reason = (saving.reason ?: before)?.trim()?.ifEmpty { null }
             journal.saveDay(date, global, reason, scores)

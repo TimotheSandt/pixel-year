@@ -17,6 +17,7 @@ import fr.timothesandt.pixelyear.data.Backup
 import fr.timothesandt.pixelyear.data.BackupException
 import fr.timothesandt.pixelyear.data.BackupFile
 import fr.timothesandt.pixelyear.data.CriterionEntity
+import fr.timothesandt.pixelyear.data.DeletionImpact
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ReminderSettings
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
@@ -24,6 +25,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,6 +33,9 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.time.LocalTime
+
+/** Une suppression à confirmer : rien n'est encore effacé. */
+data class PendingDeletion(val category: CriterionEntity, val impact: DeletionImpact)
 
 /** Où en est un export ou un import. */
 sealed interface BackupStep {
@@ -77,6 +82,29 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
     fun archiveCriterion(id: Long) = launch {
         criterionDao.archive(id)
         app.categoryReminders.sync(CategoryReminders.Sync.MISSING_ONLY)
+    }
+
+    var deletion by mutableStateOf<PendingDeletion?>(null)
+        private set
+
+    /** Compte ce qui serait effacé, puis demande confirmation. */
+    fun askToDelete(category: CriterionEntity) = launch {
+        val records = app.database.journalDao().observeAllRecords().first()
+        deletion = PendingDeletion(category, DeletionImpact.of(records, category.id))
+    }
+
+    fun cancelDeletion() {
+        deletion = null
+    }
+
+    fun confirmDeletion() {
+        val id = deletion?.category?.id ?: return
+        deletion = null
+        launch {
+            criterionDao.deleteForever(id)
+            app.categoryReminders.forget(id)
+            app.widgets.refresh()
+        }
     }
 
     fun restoreCriterion(id: Long) = launch {

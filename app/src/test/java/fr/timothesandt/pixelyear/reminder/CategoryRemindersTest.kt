@@ -86,6 +86,23 @@ class CategoryRemindersTest {
     }
 
     @Test
+    fun `supprimer une categorie retire son alarme et son rappel affiche, pas ceux des autres`() {
+        app.now = { day.atTime(9, 3) }
+        ring(sleep)
+        sync(Sync.NEXT)
+        assertEquals(1, titles().size)
+        runBlocking {
+            criteria.deleteForever(sleep)
+            app.categoryReminders.forget(sleep).join()
+        }
+        assertTrue(titles().isEmpty())
+        assertEquals(setOf(key(work)), scheduled().keys)
+        // Une alarme déjà partie pour elle ne fait plus rien.
+        ring(sleep)
+        assertTrue(titles().isEmpty())
+    }
+
+    @Test
     fun `le rappel nomme la categorie et programme le lendemain`() {
         app.now = { day.atTime(9, 3) }
         ring(sleep)

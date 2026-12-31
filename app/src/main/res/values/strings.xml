@@ -129,6 +129,37 @@
     <string name="settings_criterion_down">Descendre</string>
     <string name="settings_criterion_archive">Archiver</string>
     <string name="settings_criterion_archive_detail">Une catégorie archivée n’est plus proposée, mais ses notes sont gardées.</string>
+    <string name="delete_category">Supprimer définitivement</string>
+    <string name="delete_category_named">Supprimer définitivement %1$s</string>
+    <string name="delete_question">Supprimer « %1$s » ?</string>
+    <string name="delete_irreversible">C’est irréversible : la catégorie et toutes ses notes seront effacées pour de bon.</string>
+    <string name="delete_nothing">Elle n’est notée nulle part : aucune note ne sera perdue.</string>
+    <string name="delete_scores">Notes effacées : %1$s et %2$s.</string>
+    <string name="delete_reminder">Son rappel de %1$s sera retiré.</string>
+    <string name="delete_kept">Les notes globales, les commentaires et les étoiles de tes journées ne changent pas.</string>
+    <string name="delete_alternatives">Archiver la retire de la saisie mais garde ses notes. Si tu préfères supprimer, exporte d’abord tes données pour en garder une copie.</string>
+    <string name="delete_export_first">Exporte d’abord tes données si tu veux en garder une copie.</string>
+    <string name="delete_archive_instead">Archiver plutôt</string>
+    <plurals name="delete_days">
+        <item quantity="one">%1$d journée</item>
+        <item quantity="many">%1$d journées</item>
+        <item quantity="other">%1$d journées</item>
+    </plurals>
+    <plurals name="delete_moments">
+        <item quantity="one">%1$d moment</item>
+        <item quantity="many">%1$d moments</item>
+        <item quantity="other">%1$d moments</item>
+    </plurals>
+    <plurals name="delete_emptied">
+        <item quantity="one">Dont %1$d moment qui n’a aucune autre note : il sera supprimé en entier, avec son commentaire.</item>
+        <item quantity="many">Dont %1$d moments qui n’ont aucune autre note : ils seront supprimés en entier, avec leur commentaire.</item>
+        <item quantity="other">Dont %1$d moments qui n’ont aucune autre note : ils seront supprimés en entier, avec leur commentaire.</item>
+    </plurals>
+    <plurals name="delete_estimates">
+        <item quantity="one">%1$d journée sans note globale changera de valeur estimée.</item>
+        <item quantity="many">%1$d journées sans note globale changeront de valeur estimée.</item>
+        <item quantity="other">%1$d journées sans note globale changeront de valeur estimée.</item>
+    </plurals>
     <string name="settings_memorable">Jours mémorables automatiques</string>
     <string name="settings_high">Note haute à partir de</string>
     <string name="settings_low">Note basse jusqu’à</string>

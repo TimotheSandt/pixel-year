@@ -55,5 +55,6 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - Pas de Glance ni de WorkManager : ils ajoutent des permissions (`PrivacyTest` échouerait).
 - Notes en entier de 0 à 100 (7,4 = 74), jamais en décimal.
 - « Catégorie » à l'écran, `criterion` dans le code. Sans ligne dans `criterion_scores`, elle n'est pas notée : ne jamais la remplir avec la note globale.
+- Une catégorie peut disparaître (`deleteForever`) : un écran ou un brouillon qui garde son identifiant doit supporter qu'elle n'existe plus.
 - La valeur d'une journée se lit par `DayRecord.summary()` (note globale, sinon estimation). `DayEntity.globalScore` seul ne sert qu'à savoir si elle est close.
 - La clé de signature de debug change d'une machine à l'autre : passer de l'APK de la CI à celui du PC demande de désinstaller, ce qui efface les données.

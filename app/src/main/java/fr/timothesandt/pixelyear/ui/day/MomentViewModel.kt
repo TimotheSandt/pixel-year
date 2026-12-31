@@ -67,6 +67,12 @@ class MomentViewModel(
     private val holder = DraftHolder(savedState)
     val draft: EntryDraft get() = holder.draft
 
+    init {
+        viewModelScope.launch {
+            criteria.observeAll().collect { all -> holder.keepOnly(all.map { it.id }.toSet()) }
+        }
+    }
+
     private var saving = false
 
     /** Heure choisie à la main ; nulle tant qu'elle n'a pas été touchée. */

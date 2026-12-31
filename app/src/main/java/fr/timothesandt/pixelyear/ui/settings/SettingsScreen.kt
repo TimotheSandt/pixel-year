@@ -243,10 +243,28 @@ private fun CriteriaSection(criteria: List<CriterionEntity>, model: SettingsView
                 TextButton(onClick = { model.restoreCriterion(criterion.id) }) {
                     Text(stringResource(R.string.settings_restore))
                 }
+                IconButton(onClick = { model.askToDelete(criterion) }) {
+                    Icon(
+                        painterResource(R.drawable.ic_delete),
+                        stringResource(R.string.delete_category_named, criterion.name),
+                        Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }
 
+    model.deletion?.let { pending ->
+        DeleteCategoryDialog(
+            pending = pending,
+            onCancel = model::cancelDeletion,
+            onArchive = {
+                model.cancelDeletion()
+                model.archiveCriterion(pending.category.id)
+            },
+            onDelete = model::confirmDeletion,
+        )
+    }
     if (adding) {
         AddCategoryDialog(criteria, onDismiss = { adding = false }) {
             model.addCriterion(it)
@@ -262,6 +280,10 @@ private fun CriteriaSection(criteria: List<CriterionEntity>, model: SettingsView
             onMove = { model.moveCriterion(criterion.id, it) },
             onArchive = {
                 model.archiveCriterion(criterion.id)
+                editingId = null
+            },
+            onDelete = {
+                model.askToDelete(criterion)
                 editingId = null
             },
             onRename = {
