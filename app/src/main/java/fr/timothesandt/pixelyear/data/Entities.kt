@@ -131,3 +131,19 @@ data class PeriodEntity(
 
     fun overlaps(other: PeriodEntity): Boolean = PeriodRules.overlap(start, end, other.start, other.end)
 }
+
+/** Une photo ajoutée à une journée. [file] est le nom de la copie privée, jamais un chemin. */
+@Entity(
+    tableName = "photos",
+    foreignKeys = [ForeignKey(DayEntity::class, ["date"], ["date"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("date"), Index("file", unique = true)],
+)
+data class PhotoEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val date: LocalDate,
+    val file: String,
+) {
+    init {
+        require(BackupArchive.isPhotoName(file)) { "Nom de photo refusé" }
+    }
+}

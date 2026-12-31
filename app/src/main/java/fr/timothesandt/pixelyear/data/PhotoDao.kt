@@ -1,0 +1,59 @@
+package fr.timothesandt.pixelyear.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
+
+/** Ne connaît que les noms : les fichiers sont gérés par `photo/PhotoStore`, à appeler à la place. */
+@Dao
+interface PhotoDao {
+    @Query("SELECT * FROM photos WHERE date = :date ORDER BY id")
+    fun observe(date: LocalDate): Flow<List<PhotoEntity>>
+
+    @Query("SELECT COUNT(*) FROM photos")
+    suspend fun count(): Int
+
+    @Query("SELECT * FROM photos ORDER BY date, id")
+    suspend fun all(): List<PhotoEntity>
+
+    /** Une journée peut n'avoir que des photos : elle existe alors sans note. */
+    @Transaction
+    suspend fun add(photo: PhotoEntity) {
+        insertDayIfMissing(DayEntity(photo.date))
+        insert(photo)
+    }
+
+    /** Une journée qui n'avait que cette photo disparaît avec elle. */
+    @Transaction
+    suspend fun remove(photo: PhotoEntity) {
+        delete(photo.id)
+        deleteIfEmpty(photo.date)
+    }
+
+    // Briques des transactions ci-dessus : ne pas les appeler directement.
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDayIfMissing(day: DayEntity)
+
+    @Insert
+    suspend fun insert(photo: PhotoEntity)
+
+    @Query("DELETE FROM photos WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query(DELETE_EMPTY_DAY)
+    suspend fun deleteIfEmpty(date: LocalDate)
+}
+
+/** Une journée où il ne reste vraiment rien. */
+internal const val DELETE_EMPTY_DAY = """
+    DELETE FROM days WHERE date = :date AND global_score IS NULL AND reason IS NULL AND manually_memorable = 0
+    AND NOT EXISTS (SELECT 1 FROM criterion_scores WHERE date = :date)
+    AND NOT EXISTS (SELECT 1 FROM moments WHERE date = :date)
+    AND NOT EXISTS (SELECT 1 FROM automatic_refusals WHERE date = :date)
+    AND NOT EXISTS (SELECT 1 FROM photos WHERE date = :date)
+"""

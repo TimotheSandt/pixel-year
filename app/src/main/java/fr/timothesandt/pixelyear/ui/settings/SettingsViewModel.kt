@@ -13,14 +13,16 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.AppSettings
-import fr.timothesandt.pixelyear.data.SleepSettings
 import fr.timothesandt.pixelyear.data.Backup
+import fr.timothesandt.pixelyear.data.BackupArchive
 import fr.timothesandt.pixelyear.data.BackupException
 import fr.timothesandt.pixelyear.data.BackupFile
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.DeletionImpact
+import fr.timothesandt.pixelyear.data.SleepSettings
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ReminderSettings
+import fr.timothesandt.pixelyear.photo.PhotoFiles
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -30,9 +32,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
-import java.io.InputStream
 import java.time.LocalTime
 
 /** Une suppression à confirmer : rien n'est encore effacé. */
@@ -43,11 +44,14 @@ sealed interface BackupStep {
     data class Exported(val days: Int) : BackupStep
 
     /** Fichier entièrement vérifié : rien n'est encore remplacé. */
-    data class Confirm(val backup: Backup, val currentDays: Int) : BackupStep
+    data class Confirm(val backup: Backup, val currentDays: Int, val currentPhotos: Int, val staging: File) : BackupStep
+
+    /** Il y a des photos : les mettre dans l'export, ou non ? [size] en octets. */
+    data class ChoosePhotos(val count: Int, val size: Long) : BackupStep
     data class Imported(val days: Int) : BackupStep
     data class Failed(val problem: Problem) : BackupStep
 
-    enum class Problem { EXPORT, UNREADABLE, INVALID, TOO_RECENT, IMPORT }
+    enum class Problem { EXPORT, UNREADABLE, INVALID, TOO_RECENT, NO_SPACE, IMPORT }
 }
 
 class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
@@ -135,16 +139,24 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
         }
     }
 
-    fun export(uri: Uri) = launch {
+    /** Demande d'abord s'il faut mettre les photos, s'il y en a. */
+    fun prepareExport(onWithout: () -> Unit) = launch {
+        val count = app.database.photoDao().count()
+        if (count == 0) onWithout() else step = BackupStep.ChoosePhotos(count, app.photos.size())
+    }
+
+    fun export(uri: Uri, withPhotos: Boolean) = launch {
         step = try {
-            val content = backupDao.readAll()
-            withContext(Dispatchers.IO) {
-                val text = BackupFile.write(Backup(content, settings.value))
+            val days = app.photos.export(withPhotos) { backup, fileOf ->
                 // « wt » : sans lui, un ancien fichier plus long garderait sa fin.
                 val stream = app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Pas de flux")
-                stream.bufferedWriter().use { it.write(text) }
+                if (withPhotos) {
+                    BackupArchive.write(backup, stream, fileOf)
+                } else {
+                    stream.bufferedWriter().use { it.write(BackupFile.write(backup)) }
+                }
             }
-            BackupStep.Exported(content.days.size)
+            BackupStep.Exported(days)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -155,28 +167,36 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
 
     /** Lit et vérifie le fichier, puis demande confirmation. */
     fun readImport(uri: Uri) = launch {
+        val staging = withContext(Dispatchers.IO) { app.photos.newStaging() }
         step = try {
             val backup = withContext(Dispatchers.IO) {
                 val stream = app.contentResolver.openInputStream(uri) ?: throw IOException("Pas de flux")
-                BackupFile.read(stream.use { it.readLimited() })
+                stream.use { BackupArchive.read(it, staging, PhotoFiles::isImage, app.photos::hasRoom) }
             }
-            BackupStep.Confirm(backup, backupDao.countDays())
+            BackupStep.Confirm(backup, backupDao.countDays(), app.database.photoDao().count(), staging)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: BackupException.TooRecent) {
-            BackupStep.Failed(BackupStep.Problem.TOO_RECENT)
-        } catch (_: BackupException.Invalid) {
-            BackupStep.Failed(BackupStep.Problem.INVALID)
-        } catch (_: Exception) {
-            BackupStep.Failed(BackupStep.Problem.UNREADABLE)
+        } catch (e: Exception) {
+            discard(staging)
+            BackupStep.Failed(
+                when (e) {
+                    is BackupException.TooRecent -> BackupStep.Problem.TOO_RECENT
+                    is BackupException.NoSpace -> BackupStep.Problem.NO_SPACE
+                    is BackupException.Invalid -> BackupStep.Problem.INVALID
+                    else -> BackupStep.Problem.UNREADABLE
+                },
+            )
         }
     }
 
-    fun confirmImport(backup: Backup) = launch {
+    private suspend fun discard(staging: File) = withContext(Dispatchers.IO) { staging.deleteRecursively() }
+
+    fun confirmImport(confirmed: BackupStep.Confirm) = launch {
+        val backup = confirmed.backup
         step = null
         step = try {
             val sleepCategory = app.sleep.category()?.name
-            backupDao.replaceAll(backup.content)
+            app.photos.replaceAll(backup, confirmed.staging)
             // Un même numéro peut désigner une autre catégorie : on la retrouve par son nom.
             val same = backup.content.criteria.find { !it.archived && it.name == sleepCategory }?.id
             app.settings.saveSleep(app.settings.sleep.value.copy(categoryId = same))
@@ -191,32 +211,18 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            discard(confirmed.staging)
             BackupStep.Failed(BackupStep.Problem.IMPORT)
         }
     }
 
     fun closeStep() {
+        (step as? BackupStep.Confirm)?.let { launch { discard(it.staging) } }
         step = null
     }
 
     private fun launch(action: suspend () -> Unit) {
         viewModelScope.launch { action() }
-    }
-
-    /** Refuse un fichier démesuré, choisi par erreur, avant qu'il ne remplisse la mémoire. */
-    private fun InputStream.readLimited(): String {
-        val bytes = ByteArrayOutputStream()
-        val buffer = ByteArray(64 * 1024)
-        while (true) {
-            val read = read(buffer)
-            if (read < 0) return bytes.toString("UTF-8")
-            bytes.write(buffer, 0, read)
-            if (bytes.size() > MAX_BYTES) throw BackupException.Invalid("Fichier trop gros")
-        }
-    }
-
-    private companion object {
-        const val MAX_BYTES = 50 * 1024 * 1024
     }
 }
 

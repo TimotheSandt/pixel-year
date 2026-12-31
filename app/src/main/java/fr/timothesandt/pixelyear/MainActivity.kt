@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
         (application as PixelYearApplication).run {
             reminders.ensureScheduled()
             categoryReminders.sync(CategoryReminders.Sync.MISSING_ONLY)
+            photos.sweep()
         }
         // Ni après une rotation, ni en revenant par les apps récentes : le lien a déjà été suivi.
         val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0

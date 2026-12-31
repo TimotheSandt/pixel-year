@@ -147,14 +147,7 @@ interface JournalDao {
     @Query("UPDATE days SET global_score = :score WHERE date = :date")
     suspend fun replaceGlobalScore(date: LocalDate, score: Int?)
 
-    @Query(
-        """
-        DELETE FROM days WHERE date = :date AND global_score IS NULL AND reason IS NULL AND manually_memorable = 0
-        AND NOT EXISTS (SELECT 1 FROM criterion_scores WHERE date = :date)
-        AND NOT EXISTS (SELECT 1 FROM moments WHERE date = :date)
-        AND NOT EXISTS (SELECT 1 FROM automatic_refusals WHERE date = :date)
-        """,
-    )
+    @Query(DELETE_EMPTY_DAY)
     suspend fun deleteIfEmpty(date: LocalDate)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)

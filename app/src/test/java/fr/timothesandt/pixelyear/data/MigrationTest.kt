@@ -166,6 +166,23 @@ class MigrationTest {
         assertEquals(1, database.periodDao().all().size)
     }
 
+    @Test
+    fun `version 5 - tout reste, et une journee peut n'avoir que des photos`() = runTest {
+        createOld(5) {
+            criteria("Travail")
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO periods VALUES (3, '2026-09-01', '2026-09-05', 60, 'Vacances')")
+        }
+        val database = openCurrent()
+        assertEquals(DayEntity(day, 74, "Raison", manuallyMemorable = true), database.journalDao().findDay(day))
+        assertEquals("Vacances", database.periodDao().all().single().text)
+        val photo = PhotoEntity(1, day.plusDays(1), "00000000-0000-0000-0000-000000000001.jpg")
+        database.photoDao().add(photo)
+        assertEquals(DayEntity(day.plusDays(1)), database.journalDao().findDay(day.plusDays(1)))
+        database.photoDao().remove(photo)
+        assertEquals("elle disparaît avec sa dernière photo", null, database.journalDao().findDay(day.plusDays(1)))
+    }
+
     private companion object {
         const val NAME = "migration-test.db"
     }

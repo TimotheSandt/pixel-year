@@ -4,6 +4,9 @@ import android.app.Application
 import fr.timothesandt.pixelyear.data.PixelYearDatabase
 import fr.timothesandt.pixelyear.data.QuickNoteStore
 import fr.timothesandt.pixelyear.data.SettingsStore
+import fr.timothesandt.pixelyear.photo.MediaStoreLibrary
+import fr.timothesandt.pixelyear.photo.PhotoLibrary
+import fr.timothesandt.pixelyear.photo.PhotoStore
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.reminder.Reminders
 import fr.timothesandt.pixelyear.sleep.HealthConnectSource
@@ -29,12 +32,17 @@ class PixelYearApplication : Application() {
     val settings by lazy { SettingsStore(this) }
     val reminders by lazy { Reminders(this) }
     val categoryReminders by lazy { CategoryReminders(this) }
+    val photos by lazy { PhotoStore(this) }
     val sleep by lazy { SleepWatch(this) }
     val widgets by lazy { Widgets(this) }
 
     /** Remplacée dans les tests. */
     @Volatile
     var sleepSource: SleepSource = HealthConnectSource(this)
+
+    /** Remplacée dans les tests. */
+    @Volatile
+    var photoLibrary: PhotoLibrary = MediaStoreLibrary(this)
 
     /**
      * Saisie que la petite fenêtre passe à l'app. En mémoire seulement : l'app est ouverte aux autres

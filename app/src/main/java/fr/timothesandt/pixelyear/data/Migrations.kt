@@ -104,3 +104,21 @@ internal object Migration4To5 : Migration(4, 5) {
         )
     }
 }
+
+/** Version 6 : les photos d'une journée. */
+internal object Migration5To6 : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE `photos` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `date` TEXT NOT NULL,
+                `file` TEXT NOT NULL,
+                FOREIGN KEY(`date`) REFERENCES `days`(`date`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX `index_photos_date` ON `photos` (`date`)")
+        db.execSQL("CREATE UNIQUE INDEX `index_photos_file` ON `photos` (`file`)")
+    }
+}

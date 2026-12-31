@@ -40,6 +40,33 @@
     <string name="category_add_short">Catégorie</string>
     <string name="clear_score">%1$s : effacer la note</string>
     <string name="estimated">estimée</string>
+    <string name="photos">Photos</string>
+    <string name="photos_add">Ajouter</string>
+    <string name="photos_add_title">Ajouter des photos</string>
+    <string name="photos_why">Autorise l’accès aux images pour que l’app te propose celles de cette journée et des 7 jours suivants. Elle les lit seulement : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
+    <string name="photos_denied">Accès refusé. Tu peux l’accorder plus tard dans les réglages d’Android, ou choisir tes photos ci-dessous.</string>
+    <string name="photos_allow">Proposer mes photos</string>
+    <string name="photos_partial">Tu ne montres que certaines photos à l’app.</string>
+    <string name="photos_partial_change">Changer</string>
+    <string name="photos_same_day">Ce jour-là</string>
+    <string name="photos_none_same_day">Aucune photo de ce jour.</string>
+    <string name="photos_next_days">Les 7 jours suivants</string>
+    <string name="photos_none_next_days">Aucune photo des jours suivants.</string>
+    <string name="photos_other">Choisir une autre photo</string>
+    <string name="photos_adding">Ajout en cours…</string>
+    <plurals name="photos_add_count">
+        <item quantity="one">Ajouter %1$d photo</item>
+        <item quantity="other">Ajouter %1$d photos</item>
+    </plurals>
+    <plurals name="photos_failed">
+        <item quantity="one">%1$d photo n’a pas pu être ajoutée.</item>
+        <item quantity="other">%1$d photos n’ont pas pu être ajoutées.</item>
+    </plurals>
+    <string name="photo_position">Photo %1$s sur %2$s</string>
+    <string name="photo_from">Photo du %1$s, %2$s</string>
+    <string name="photo_remove">Retirer la photo</string>
+    <string name="photo_remove_question">Retirer cette photo ?</string>
+    <string name="photo_remove_detail">Elle disparaît de cette journée. L’original reste dans ta galerie.</string>
     <string name="period_word">Période : %1$s</string>
     <string name="period_short">Période</string>
     <string name="period_from">note de la période</string>
@@ -218,6 +245,22 @@
         <item quantity="many">Tes %1$d journées enregistrées sur ce téléphone seront effacées.</item>
         <item quantity="other">Tes %1$d journées enregistrées sur ce téléphone seront effacées.</item>
     </plurals>
+    <plurals name="backup_file_photos">
+        <item quantity="one">Il contient aussi %1$d photo.</item>
+        <item quantity="other">Il contient aussi %1$d photos.</item>
+    </plurals>
+    <plurals name="backup_current_photos">
+        <item quantity="one">La photo ajoutée dans l’app (%1$d) sera effacée. L’original reste dans ta galerie.</item>
+        <item quantity="other">Les %1$d photos ajoutées dans l’app seront effacées. Les originaux restent dans ta galerie.</item>
+    </plurals>
+    <string name="export_photos_title">Avec tes photos ?</string>
+    <plurals name="export_photos_detail">
+        <item quantity="one">Tu as ajouté %1$d photo (%2$s). Sans elle, l’export ne permettra pas de la retrouver sur un autre téléphone.</item>
+        <item quantity="other">Tu as ajouté %1$d photos (%2$s). Sans elles, l’export ne permettra pas de les retrouver sur un autre téléphone.</item>
+    </plurals>
+    <string name="export_with_photos">Avec les photos</string>
+    <string name="export_without_photos">Sans</string>
+    <string name="backup_no_space">Pas assez de place sur le téléphone pour les photos de ce fichier. Rien n’a été modifié.</string>
     <string name="backup_period">(du %1$s au %2$s)</string>
     <string name="backup_confirm_title">Remplacer tes données ?</string>
     <string name="backup_replace_detail">Tes catégories et tes réglages seront remplacés aussi. Pour garder les données actuelles, annule et exporte-les d’abord.</string>
