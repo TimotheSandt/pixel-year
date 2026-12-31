@@ -245,7 +245,7 @@ private fun CategoriesSection(
             Modifier
         }
         val slider: @Composable (Modifier) -> Unit = {
-            ScoreSlider(row.name, row.score, { score -> actions.onCategory(row.id, score) }, it, compact = true)
+            ScoreSlider(row.name, row.score, { score -> actions.onCategory(row.id, score) }, it, rest = row.fromPeriods, compact = true)
         }
         if (stacked) {
             Column(line) {
@@ -276,7 +276,7 @@ private fun CategoryName(row: CategoryRow, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Spacer(
             Modifier.size(20.dp).background(
-                row.score?.let { scoreColors(it).background } ?: PixelYearTheme.colors.futureDay,
+                (row.score ?: row.fromPeriods)?.let { scoreColors(it).background } ?: PixelYearTheme.colors.futureDay,
                 PixelShape,
             ),
         )
@@ -291,12 +291,16 @@ private fun CategoryName(row: CategoryRow, modifier: Modifier) {
     }
 }
 
-/** Dit qu'une note a été proposée d'après la nuit, tant que la personne n'y a pas touché. */
+/** Dit qu'une valeur n'a pas été donnée par la personne pour ce jour : elle vient de sa nuit ou d'une période. */
 @Composable
 internal fun AutomaticMark(row: CategoryRow) {
-    if (!row.automatic) return
+    val origin = when {
+        row.automatic -> R.string.score_from_night
+        row.fromPeriods != null -> R.string.score_from_period
+        else -> return
+    }
     Text(
-        stringResource(R.string.score_from_night),
+        stringResource(origin),
         color = PixelYearTheme.colors.mutedText,
         style = MaterialTheme.typography.bodySmall,
     )
@@ -305,8 +309,9 @@ internal fun AutomaticMark(row: CategoryRow) {
 @Composable
 private fun CategoryScore(row: CategoryRow, actions: EntryActions) {
     Text(
-        row.score?.let(Score::format) ?: stringResource(R.string.score_none),
+        (row.score ?: row.fromPeriods)?.let(Score::format) ?: stringResource(R.string.score_none),
         Modifier.padding(start = 8.dp).widthIn(min = 32.dp),
+        color = if (row.score == null && row.fromPeriods != null) PixelYearTheme.colors.mutedText else Color.Unspecified,
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = if (row.score != null) FontWeight.Bold else FontWeight.Normal,
     )

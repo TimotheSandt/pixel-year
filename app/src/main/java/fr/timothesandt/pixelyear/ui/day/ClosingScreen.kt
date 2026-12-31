@@ -54,7 +54,7 @@ fun ClosingScreen(model: DayViewModel, onBack: () -> Unit) {
     val stored by model.stored.collectAsStateWithLifecycle()
     val day = stored ?: return
     val state = DayEditorState.of(day, model.draft)
-    val score = state.global ?: state.estimate
+    val score = state.global ?: state.ownEstimate
     val colors = scoreColors(score)
 
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
@@ -88,7 +88,7 @@ fun ClosingScreen(model: DayViewModel, onBack: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
-            state.estimate?.let { estimate ->
+            state.ownEstimate?.let { estimate ->
                 Text(
                     stringResource(
                         if (score == estimate) R.string.close_proposal else R.string.close_estimate,

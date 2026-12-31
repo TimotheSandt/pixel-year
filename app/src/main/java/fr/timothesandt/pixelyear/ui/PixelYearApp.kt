@@ -138,7 +138,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 YearScreen(
                     today = today,
                     onOpen = ::open,
-                    onOpenPeriod = { navController.navigate(periodRoute(it.id, it.start)) },
+                    onOpenPeriod = { navController.navigate(periodRoute(it.period.id, it.period.start)) },
                     onNewPeriod = { start, end -> navController.navigate(periodRoute(0, start, end)) },
                 )
             }
@@ -183,11 +183,6 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 PeriodScreen(
                     model = periodViewModel(id, entry.date(), end),
                     today = today,
-                    // Celle qui gêne remplace la saisie en cours, qui ne pouvait pas être enregistrée.
-                    onOpenPeriod = {
-                        navController.closeScreen(entry)
-                        navController.navigate(periodRoute(it.id, it.start))
-                    },
                     onBack = { navController.closeScreen(entry) },
                 )
             }

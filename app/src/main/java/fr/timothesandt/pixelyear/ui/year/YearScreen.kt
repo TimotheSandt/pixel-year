@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
-import fr.timothesandt.pixelyear.data.PeriodEntity
+import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.data.YearData
 import fr.timothesandt.pixelyear.domain.DaySelection
 import fr.timothesandt.pixelyear.domain.MoodGradient
@@ -85,7 +85,7 @@ import kotlin.math.roundToInt
 fun YearScreen(
     today: LocalDate,
     onOpen: (date: LocalDate, rated: Boolean) -> Unit,
-    onOpenPeriod: (PeriodEntity) -> Unit,
+    onOpenPeriod: (PeriodRecord) -> Unit,
     onNewPeriod: (start: LocalDate, end: LocalDate) -> Unit,
 ) {
     var year by rememberSaveable { mutableIntStateOf(today.year) }
@@ -150,7 +150,7 @@ fun YearScreen(
         )
         Box(Modifier.bringIntoViewRequester(card)) {
             if (selection == null) {
-                val texts = source.periods.filter { selected != null && selected in it }.mapNotNull { it.text }
+                val texts = source.periods.filter { selected != null && selected in it }.mapNotNull { it.period.text }
                 SelectedDay(data, category?.name, selected, today, texts.joinToString(" · ").ifEmpty { null }) {
                     onOpen(it, data.hasNotes(it))
                 }
@@ -166,7 +166,7 @@ fun YearScreen(
             }
         }
         Legend()
-        PeriodList(source.periods, today) { onOpenPeriod(it) }
+        PeriodList(source.periods, source.allCategories, today) { onOpenPeriod(it) }
     }
 }
 
@@ -200,7 +200,7 @@ private fun SelectedPeriod(selection: DaySelection, onRate: () -> Unit, onCancel
 
 /** Les périodes de l'année : celles qui n'ont qu'un texte ne se voient pas dans les pixels. */
 @Composable
-private fun PeriodList(periods: List<PeriodEntity>, today: LocalDate, onOpen: (PeriodEntity) -> Unit) {
+private fun PeriodList(periods: List<PeriodRecord>, categories: List<CriterionEntity>, today: LocalDate, onOpen: (PeriodRecord) -> Unit) {
     if (periods.isEmpty()) return
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 20.dp)) {
         Text(
@@ -209,7 +209,7 @@ private fun PeriodList(periods: List<PeriodEntity>, today: LocalDate, onOpen: (P
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Bold,
         )
-        periods.asReversed().forEach { PeriodCard(it, today.year) { onOpen(it) } }
+        periods.asReversed().forEach { PeriodCard(it, categories, today.year) { onOpen(it) } }
     }
 }
 
@@ -303,7 +303,7 @@ private fun dayDescription(data: YearData, date: LocalDate, category: String?): 
         stringResource(R.string.score_state, Score.format(score), moodWord(score))
     }
     val estimated = when {
-        data.periodOf(date) != null -> ", " + stringResource(R.string.period_from)
+        data.periodsOf(date).isNotEmpty() -> ", " + stringResource(R.string.period_from)
         !data.isEstimated(date) -> ""
         category == null -> ", " + stringResource(R.string.estimated)
         else -> ", " + stringResource(R.string.year_from_moments)
@@ -369,18 +369,20 @@ private fun SelectedDay(
 private fun selectedText(data: YearData, category: String?, date: LocalDate, periodText: String?): String {
     val score = data.scoreOf(date)
     val reason = data.days[date]?.reason ?: periodText
+    val fromPeriod = data.periodsOf(date).isNotEmpty()
     if (category != null) {
         val state = when {
             !data.hasNotes(date) -> return stringResource(R.string.year_rate)
             score == null -> stringResource(R.string.year_category_none, category)
+            fromPeriod -> "$category, " + stringResource(R.string.period_from)
             data.isEstimated(date) -> "$category, " + stringResource(R.string.year_from_moments)
             else -> category
         }
         return listOfNotNull(state, reason).joinToString(" · ")
     }
     return listOfNotNull(
-        stringResource(R.string.period_from).replaceFirstChar { it.uppercase() }.takeIf { data.periodOf(date) != null },
-        stringResource(R.string.estimated_detail).takeIf { data.isEstimated(date) },
+        stringResource(R.string.period_from).replaceFirstChar { it.uppercase() }.takeIf { fromPeriod },
+        stringResource(R.string.estimated_detail).takeIf { data.isEstimated(date) && !fromPeriod },
         reason ?: score?.let { moodWord(it) } ?: stringResource(R.string.year_rate),
     ).joinToString(" · ")
 }

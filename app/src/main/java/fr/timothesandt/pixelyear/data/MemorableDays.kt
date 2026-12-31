@@ -30,4 +30,4 @@ fun memorableDays(days: List<DaySummary>, thresholds: MemorableThresholds): List
 
 /** Très haute ou très basse, une période ne rend pas tous ses jours mémorables : seule l'étoile compte alors. */
 fun DaySummary.memorableReasons(thresholds: MemorableThresholds): Set<MemorableReason> =
-    reasonsFor(score.takeIf { periodId == null }, manuallyMemorable, thresholds)
+    reasonsFor(score.takeIf { periods.isEmpty() }, manuallyMemorable, thresholds)

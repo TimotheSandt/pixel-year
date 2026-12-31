@@ -22,10 +22,11 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
  * Version 1 : un moment avait une note et une seule cible. Version 2 : une note globale facultative
  * et plusieurs critères. Version 3 : l'heure de rappel d'un critère.
  * Version 4 : notes automatiques, et critères effacés par la personne.
- * Version 5 : périodes de plusieurs jours. Toutes se lisent.
+ * Version 5 : périodes de plusieurs jours. Version 6 : leurs notes de critères, et superpositions permises.
+ * Toutes se lisent.
  */
 object BackupFile {
-    const val VERSION = 5
+    const val VERSION = 6
     private const val FORMAT = "pixel-year"
 
     fun write(backup: Backup): String {
@@ -34,6 +35,7 @@ object BackupFile {
         val moments = content.moments.groupBy { it.date }
         val momentScores = content.momentScores.groupBy { it.momentId }
         val refusals = content.refusals.groupBy { it.date }
+        val periodScores = content.periodScores.groupBy { it.periodId }
         return JSONObject()
             .put("format", FORMAT)
             .put("version", VERSION)
@@ -92,6 +94,12 @@ object BackupFile {
                     JSONObject()
                         .put("start", it.start.toString()).put("end", it.end.toString())
                         .putOpt("score", it.score).putOpt("text", it.text)
+                        .put(
+                            "criteria",
+                            periodScores[it.id].orEmpty().toJson { score ->
+                                JSONObject().put("criterion", score.criterionId).put("score", score.score)
+                            },
+                        )
                 },
             )
             .toString(2)
@@ -183,20 +191,28 @@ object BackupFile {
             "Note de critère en double dans un moment"
         }
 
+        val periodScores = mutableListOf<PeriodScoreEntity>()
         val periods = root.optional("periods") { key -> getJSONArray(key) }?.map { it }.orEmpty().mapIndexed { index, it ->
-            PeriodEntity(
-                id = index + 1L,
+            val id = index + 1L
+            val own = it.optional("criteria") { key -> getJSONArray(key) }?.map { score ->
+                PeriodScoreEntity(id, known(score.long("criterion")), score.int("score"))
+            }.orEmpty()
+            check(own.distinctBy { score -> score.criterionId }.size == own.size) { "Note de critère en double dans une période" }
+            periodScores += own
+            val period = PeriodEntity(
+                id = id,
                 start = LocalDate.parse(it.text("start")),
                 end = LocalDate.parse(it.text("end")),
                 score = it.optional("score") { key -> int(key) },
                 text = it.optional("text") { key -> text(key) },
             )
+            check(period.score != null || own.isNotEmpty() || !period.text.isNullOrBlank()) { "Période vide" }
+            period
         }
-        check(periods.none { periods.clashing(it) != null }) { "Deux notes de période pour un même jour" }
 
         val settings = root.getJSONObject("settings")
         return Backup(
-            JournalContent(criteria, days, scores, moments, momentScores, refusals, periods),
+            JournalContent(criteria, days, scores, moments, momentScores, refusals, periods, periodScores),
             AppSettings(
                 ReminderSettings(LocalTime.parse(settings.text("reminderTime")), settings.bool("reminderFollowUp")),
                 MemorableThresholds(settings.int("memorableHigh"), settings.int("memorableLow")),

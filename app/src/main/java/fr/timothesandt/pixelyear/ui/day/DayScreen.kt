@@ -43,7 +43,7 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.MomentRecord
-import fr.timothesandt.pixelyear.data.PeriodEntity
+import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.data.QuickNote
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.reminder.Reminders
@@ -171,7 +171,7 @@ fun DayEditorScreen(
             if (state.closed && !state.dirty) ReminderOffer(app.reminders, settings.reminder.evening)
         },
         footer = {
-            DayPeriods(stored.periods, model.date.year, onOpenPeriod)
+            DayPeriods(stored.periods, stored.allCriteria, model.date.year, onOpenPeriod)
             MomentList(state.moments, stored.allCriteria) { onOpenMoment(model.date, it) }
         },
         bottomBar = {
@@ -186,16 +186,16 @@ fun DayEditorScreen(
 
 /** Les périodes qui couvrent la journée : leur note et leur texte l'expliquent aussi. */
 @Composable
-internal fun DayPeriods(periods: List<PeriodEntity>, year: Int, onOpen: (Long) -> Unit) {
+internal fun DayPeriods(periods: List<PeriodRecord>, categories: List<CriterionEntity>, year: Int, onOpen: (Long) -> Unit) {
     if (periods.isEmpty()) return
     Column {
         Text(
-            stringResource(R.string.period_of_day),
+            stringResource(if (periods.size > 1) R.string.period_list else R.string.period_of_day),
             Modifier.padding(top = 16.dp).semantics { heading() },
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Bold,
         )
-        periods.forEach { PeriodCard(it, year) { onOpen(it.id) } }
+        periods.forEach { PeriodCard(it, categories, year) { onOpen(it.period.id) } }
     }
 }
 
@@ -254,7 +254,7 @@ internal fun SaveButton(state: DayEditorState, onSave: () -> Unit, onClose: () -
         state.dirty -> BigButton(stringResource(R.string.day_save_without_global), onSave)
 
         // Des notes mais pas de note globale : on passe par l'écran de clôture.
-        state.estimate != null -> BigButton(stringResource(R.string.close_title), onClose)
+        state.ownEstimate != null -> BigButton(stringResource(R.string.close_title), onClose)
 
         else -> BigButton(
             text = stringResource(R.string.day_slide_to_rate),

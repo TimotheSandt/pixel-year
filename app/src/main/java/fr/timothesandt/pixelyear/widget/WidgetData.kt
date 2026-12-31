@@ -5,7 +5,8 @@ import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.DayRecord
 import fr.timothesandt.pixelyear.data.DaySummary
 import fr.timothesandt.pixelyear.data.MemorableDay
-import fr.timothesandt.pixelyear.data.PeriodEntity
+import fr.timothesandt.pixelyear.data.PeriodRecord
+import fr.timothesandt.pixelyear.data.PeriodValues
 import fr.timothesandt.pixelyear.data.YearData
 import fr.timothesandt.pixelyear.data.daySummaries
 import fr.timothesandt.pixelyear.data.memorableDays
@@ -33,7 +34,7 @@ data class WidgetData(
             thresholds: MemorableThresholds,
             categories: List<CriterionEntity>,
             canUndo: Boolean = false,
-            periods: List<PeriodEntity> = emptyList(),
+            periods: List<PeriodRecord> = emptyList(),
         ): WidgetData = of(
             today,
             daySummaries(records, periods, to = today),
@@ -85,17 +86,18 @@ data class TodayNotes(
     val reason: String? = null,
 ) {
     companion object {
-        fun of(record: DayRecord, categories: List<CriterionEntity>, periods: List<PeriodEntity>): TodayNotes {
-            val summary = record.summary(periods.find { it.score != null })
+        fun of(record: DayRecord, categories: List<CriterionEntity>, periods: List<PeriodRecord>): TodayNotes {
+            val values = PeriodValues(periods)
+            val summary = record.summary(values)
             return TodayNotes(
                 score = summary.score,
-                estimated = summary.estimated && summary.score != null,
-                fromPeriod = summary.periodId != null,
+                estimated = summary.estimated && summary.score != null && summary.periods.isEmpty(),
+                fromPeriod = summary.periods.isNotEmpty(),
                 categories = categories.mapNotNull { category ->
-                    record.categoryValue(category.id)?.let { category.name to it.score }
+                    record.categoryValue(category.id, values)?.let { category.name to it.score }
                 },
                 memorable = summary.manuallyMemorable,
-                reason = summary.reason ?: periods.firstNotNullOfOrNull { it.text },
+                reason = summary.reason ?: periods.firstNotNullOfOrNull { it.period.text },
             )
         }
     }

@@ -15,8 +15,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -92,7 +94,7 @@ fun PixelGrid(
             PixelLayout(data.year, mode, width, density.density)
         }
         val days = remember(data.year) { YearCalendar.wholeYear(data.year).days }
-        val joints = remember(layout, data) { glue(days, layout.grid, data::periodOf, layout::boxOf) }
+        val joints = remember(layout, data) { glue(days, layout.grid, data::periodsOf, layout::boxOf) }
         val haptics = LocalHapticFeedback.current
         val current by rememberUpdatedState(selected)
         val select by rememberUpdatedState { date: LocalDate? ->
@@ -113,39 +115,43 @@ fun PixelGrid(
         // Où est le doigt pendant une sélection : les dates s'affichent au-dessus de lui.
         var finger by remember { mutableStateOf<Offset?>(null) }
         val currentSelection by rememberUpdatedState(selection)
-        val changeSelection by rememberUpdatedState { new: DaySelection? ->
-            if (new != currentSelection) {
-                if (new != null) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-                onSelection(new)
-            }
-        }
+        val changeSelection by rememberUpdatedState(onSelection)
         val endSelection by rememberUpdatedState(onSelectionEnd)
         val gestures = remember(layout, lastDay) {
             object : GridGestures {
+                /** La sélection tenue par le doigt : l'écran peut avoir un temps de retard sur lui. */
+                private var held: DaySelection? = null
+
                 override fun canScroll() = canScroll()
 
                 override fun pick(at: Offset) {
-                    changeSelection(null)
+                    if (currentSelection != null) changeSelection(null)
                     select(layout.dayAt(at.x, at.y))
                 }
 
                 override fun hold(at: Offset): Boolean {
-                    val held = currentSelection?.let { layout.handleAt(it, at, HANDLE_REACH.toPx(density)) } ?: return false
-                    onSelection(held)
-                    return true
+                    held = currentSelection?.let { layout.handleAt(it, at, HANDLE_REACH.toPx(density)) }
+                    return held != null
                 }
 
                 override fun startSelection(at: Offset): Boolean {
                     val day = layout.dayAt(at.x, at.y)?.takeIf { it <= lastDay } ?: return false
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onSelection(DaySelection(day, day))
+                    DaySelection(day, day).let {
+                        held = it
+                        changeSelection(it)
+                    }
                     finger = at
                     return true
                 }
 
                 override fun moveSelection(at: Offset) {
                     finger = at
-                    currentSelection?.let { changeSelection(it.moveTo(layout.nearestDay(at.x, at.y), lastDay)) }
+                    val next = held?.moveTo(layout.nearestDay(at.x, at.y), lastDay)
+                    if (next == held) return
+                    held = next
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                    changeSelection(next)
                 }
 
                 override fun endSelection() {
@@ -216,10 +222,13 @@ fun PixelGrid(
                 }
             } else {
                 // Les autres jours s'effacent un peu : les couleurs choisies restent intactes.
-                days.filter { it !in selection }.forEach { date ->
-                    val box = layout.boxOf(date)
-                    drawRect(colors.background.copy(alpha = 0.55f), Offset(box.left - 1, box.top - 1), Size(box.width + 2, box.height + 2))
+                // D'un seul tenant, espaces compris, pour couvrir aussi les raccords.
+                val reach = layout.spacing / 2
+                val others = Path()
+                days.filter { it !in selection }.map(layout::boxOf).forEach {
+                    others.addRect(Rect(it.left - reach, it.top - reach, it.right + reach, it.bottom + reach))
                 }
+                drawPath(others, colors.background.copy(alpha = 0.55f))
                 selectionBorder(layout, border(selection, days, layout.grid), colors.text)
                 layout.handles(selection).toList().forEach { handle ->
                     drawCircle(colors.background, 10.dp.toPx(), handle)

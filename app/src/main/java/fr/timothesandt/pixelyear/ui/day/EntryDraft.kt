@@ -29,6 +29,8 @@ data class CategoryRow(
     val score: Int?,
     /** La note vient de la nuit et n'a pas encore été touchée. */
     val automatic: Boolean = false,
+    /** Ce que donnent les périodes quand la journée ne note pas la catégorie. Jamais enregistré. */
+    val fromPeriods: Int? = null,
 )
 
 /** Les catégories actives, et celles archivées depuis mais déjà notées ici, avec le brouillon par-dessus. */
@@ -37,14 +39,17 @@ internal fun categoryRows(
     saved: Map<Long, Int>,
     draft: EntryDraft,
     automatic: Set<Long> = emptySet(),
+    fromPeriods: Map<Long, Int> = emptyMap(),
 ): List<CategoryRow> =
-    all.filter { !it.archived || it.id in saved }.map { category ->
+    all.filter { !it.archived || it.id in saved || it.id in fromPeriods }.map { category ->
         val edit = draft.categories[category.id]
+        val score = if (edit != null) edit.score else saved[category.id]
         CategoryRow(
             id = category.id,
             name = category.name,
-            score = if (edit != null) edit.score else saved[category.id],
+            score = score,
             automatic = edit == null && category.id in automatic,
+            fromPeriods = fromPeriods[category.id].takeIf { score == null },
         )
     }
 

@@ -1,25 +1,39 @@
 package fr.timothesandt.pixelyear.data
 
 import androidx.room.Dao
+import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
-import androidx.room.Upsert
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+/** Les périodes peuvent se superposer librement. */
 @Dao
 interface PeriodDao {
+    @Transaction
     @Query("SELECT * FROM periods ORDER BY start, id")
-    fun observeAll(): Flow<List<PeriodEntity>>
+    fun observeAll(): Flow<List<PeriodRecord>>
+
+    @Transaction
+    @Query("SELECT * FROM periods ORDER BY start, id")
+    suspend fun all(): List<PeriodRecord>
 
     /**
-     * Ajoute [period], ou la remplace si elle a déjà un identifiant. Refuse, sans rien écrire, si un jour
-     * aurait alors deux notes de période, et renvoie celle qui gêne. Un texte seul peut tout chevaucher.
+     * Ajoute [period], ou la remplace si elle a déjà un identifiant, avec exactement [scores] comme
+     * notes de catégories. Renvoie son identifiant.
      */
     @Transaction
-    suspend fun save(period: PeriodEntity): PeriodEntity? {
-        val other = all().clashing(period)
-        if (other == null) upsert(period)
-        return other
+    suspend fun save(period: PeriodEntity, scores: Map<Long, Int> = emptyMap()): Long {
+        require(period.score != null || scores.isNotEmpty() || !period.text.isNullOrBlank()) { "Période sans note ni texte" }
+        val id = if (period.id == 0L) {
+            insert(period)
+        } else {
+            require(update(period) == 1) { "Période ${period.id} supprimée entre-temps" }
+            deleteScores(period.id)
+            period.id
+        }
+        insertScores(scores.map { (criterionId, score) -> PeriodScoreEntity(id, criterionId, score) })
+        return id
     }
 
     @Query("DELETE FROM periods WHERE id = :id")
@@ -27,13 +41,15 @@ interface PeriodDao {
 
     // Briques de la transaction ci-dessus : ne pas les appeler directement.
 
-    @Query("SELECT * FROM periods ORDER BY start, id")
-    suspend fun all(): List<PeriodEntity>
+    @Insert
+    suspend fun insert(period: PeriodEntity): Long
 
-    @Upsert
-    suspend fun upsert(period: PeriodEntity)
+    @Update
+    suspend fun update(period: PeriodEntity): Int
+
+    @Query("DELETE FROM period_scores WHERE period_id = :id")
+    suspend fun deleteScores(id: Long)
+
+    @Insert
+    suspend fun insertScores(scores: List<PeriodScoreEntity>)
 }
-
-/** La période notée qui partage un jour avec [period], si celle-ci a une note aussi. */
-fun List<PeriodEntity>.clashing(period: PeriodEntity): PeriodEntity? =
-    if (period.score == null) null else find { it.id != period.id && it.score != null && it.overlaps(period) }

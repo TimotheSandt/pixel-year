@@ -1,17 +1,15 @@
 package fr.timothesandt.pixelyear.domain
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
 class PeriodTest {
     private val day = LocalDate.of(2026, 9, 16)
 
-    private fun problem(start: LocalDate, end: LocalDate, score: Int? = 70, text: String? = null) =
-        PeriodRules.problem(start, end, score, text, today = day)
+    private fun problem(start: LocalDate, end: LocalDate, hasContent: Boolean = true) =
+        PeriodRules.problem(start, end, hasContent, today = day)
 
     @Test
     fun `au moins deux jours, sans maximum`() {
@@ -23,17 +21,8 @@ class PeriodTest {
     }
 
     @Test
-    fun `jamais a venir, et une note ou un texte`() {
+    fun `jamais a venir, et jamais vide`() {
         assertEquals(PeriodProblem.IN_FUTURE, problem(day, day.plusDays(1)))
-        assertEquals(PeriodProblem.EMPTY, problem(day.minusDays(3), day, score = null, text = "  "))
-        assertNull(problem(day.minusDays(3), day, score = null, text = "Vacances"))
-    }
-
-    @Test
-    fun `deux periodes se chevauchent des qu'elles partagent un jour`() {
-        fun overlap(start: Int, end: Int) =
-            PeriodRules.overlap(day.withDayOfMonth(10), day.withDayOfMonth(12), day.withDayOfMonth(start), day.withDayOfMonth(end))
-        assertTrue(overlap(12, 14) && overlap(8, 10) && overlap(1, 30) && overlap(11, 12))
-        assertFalse("bout à bout", overlap(13, 14) || overlap(8, 9))
+        assertEquals(PeriodProblem.EMPTY, problem(day.minusDays(3), day, hasContent = false))
     }
 }

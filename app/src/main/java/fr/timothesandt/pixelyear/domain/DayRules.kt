@@ -21,12 +21,15 @@ object DayRules {
         momentGlobals: Collection<Int> = emptyList(),
     ): Int? {
         val weight = dayCategories.size * DAY_WEIGHT + momentCategories.size * MOMENT_WEIGHT
-        if (weight == 0) return momentGlobals.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+        if (weight == 0) return mean(momentGlobals)
         val total = dayCategories.sum() * DAY_WEIGHT + momentCategories.sum() * MOMENT_WEIGHT
         return (total.toDouble() / weight).roundToInt()
     }
 
+    /** Moyenne simple arrondie, ou `null` s'il n'y a rien. */
+    fun mean(scores: Collection<Int>): Int? = scores.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+
     /** Valeur d'une catégorie pour un jour : sa note de la journée, sinon la moyenne de ses moments. */
     fun categoryScore(dayScore: Int?, momentScores: Collection<Int>): Int? =
-        dayScore ?: momentScores.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+        dayScore ?: mean(momentScores)
 }

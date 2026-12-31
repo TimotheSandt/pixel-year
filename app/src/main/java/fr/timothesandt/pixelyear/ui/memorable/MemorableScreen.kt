@@ -164,6 +164,6 @@ private fun why(memorable: MemorableDay): String {
     }
     val byYou = stringResource(R.string.memorable_by_you).takeIf { MemorableReason.MANUAL in memorable.reasons }
     val estimated = stringResource(R.string.estimated).takeIf { memorable.day.estimated && memorable.day.score != null }
-    val period = stringResource(R.string.period_from).takeIf { memorable.day.periodId != null }
+    val period = stringResource(R.string.period_from).takeIf { memorable.day.periods.isNotEmpty() }
     return listOfNotNull(automatic, byYou, estimated, period).joinToString().replaceFirstChar { it.uppercase() }
 }

@@ -46,18 +46,24 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.R
-import fr.timothesandt.pixelyear.data.PeriodEntity
+import fr.timothesandt.pixelyear.data.CriterionEntity
+import fr.timothesandt.pixelyear.data.PeriodRecord
+import fr.timothesandt.pixelyear.domain.DayRules
 import fr.timothesandt.pixelyear.domain.PeriodProblem
 import fr.timothesandt.pixelyear.domain.PeriodRules
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.ui.components.BackHeader
 import fr.timothesandt.pixelyear.ui.components.BigButton
-import fr.timothesandt.pixelyear.ui.components.ReasonField
 import fr.timothesandt.pixelyear.ui.components.ScoreColors
-import fr.timothesandt.pixelyear.ui.components.ScoreSlider
 import fr.timothesandt.pixelyear.ui.components.ScoreTile
 import fr.timothesandt.pixelyear.ui.components.moodWord
 import fr.timothesandt.pixelyear.ui.components.scoreColors
+import fr.timothesandt.pixelyear.ui.day.Entry
+import fr.timothesandt.pixelyear.ui.day.EntryActions
+import fr.timothesandt.pixelyear.ui.day.EntryDraft
+import fr.timothesandt.pixelyear.ui.day.EntryFields
+import fr.timothesandt.pixelyear.ui.day.categoryRows
+import fr.timothesandt.pixelyear.ui.day.entryWord
 import fr.timothesandt.pixelyear.ui.fullLabel
 import fr.timothesandt.pixelyear.ui.rangeLabel
 import fr.timothesandt.pixelyear.ui.settings.SettingRow
@@ -69,9 +75,9 @@ import java.time.ZoneOffset
 
 private enum class Picking { START, END }
 
-/** Donner une note, un texte ou les deux à plusieurs jours d'affilée. */
+/** Noter plusieurs jours d'affilée comme une journée : note globale, catégories, texte, chacun facultatif. */
 @Composable
-fun PeriodScreen(model: PeriodViewModel, today: LocalDate, onOpenPeriod: (PeriodEntity) -> Unit, onBack: () -> Unit) {
+fun PeriodScreen(model: PeriodViewModel, today: LocalDate, onBack: () -> Unit) {
     val form = model.form
     var picking by rememberSaveable { mutableStateOf<Picking?>(null) }
     var deleting by rememberSaveable { mutableStateOf(false) }
@@ -86,6 +92,8 @@ fun PeriodScreen(model: PeriodViewModel, today: LocalDate, onOpenPeriod: (Period
         }
         if (form == null) return@Column
         val check by remember(form, today) { model.check(form, today) }.collectAsStateWithLifecycle(null)
+        val rows = categoryRows(check?.allCategories.orEmpty(), form.categories, EntryDraft())
+        val entry = Entry(form.score, DayRules.estimate(form.categories.values), rows, form.text)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             SettingRow(stringResource(R.string.period_start), Modifier.clickable { picking = Picking.START }) {
                 Value(form.start.labelWithYear(today))
@@ -104,24 +112,20 @@ fun PeriodScreen(model: PeriodViewModel, today: LocalDate, onOpenPeriod: (Period
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ScoreTile(form.score, 60.dp, 38.dp)
+                ScoreTile(entry.shown, 60.dp, 38.dp)
                 Text(
-                    form.score?.let { moodWord(it) } ?: stringResource(R.string.period_no_score),
+                    if (entry.shown != null) entryWord(entry) else stringResource(R.string.period_no_score),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val label = stringResource(R.string.period_score)
-                ScoreSlider(label, form.score, model::setScore, Modifier.weight(1f))
-                if (form.score != null) {
-                    IconButton(onClick = { model.setScore(null) }) {
-                        Icon(painterResource(R.drawable.ic_clear), stringResource(R.string.clear_score, label), Modifier.size(18.dp))
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            ReasonField(form.text, model::setText, R.string.period_text)
-            check?.clash?.let { Clash(it, today) { onOpenPeriod(it) } }
+            EntryFields(
+                entry = entry,
+                actions = EntryActions(model::setScore, model::setCategory, model::setText, model::addCategory),
+                allCategories = check?.allCategories.orEmpty(),
+                globalLabel = R.string.period_score,
+                reasonHint = R.string.period_text,
+                canClearGlobal = form.score != null,
+            )
             Spacer(Modifier.height(16.dp))
         }
         Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp)) {
@@ -132,7 +136,7 @@ fun PeriodScreen(model: PeriodViewModel, today: LocalDate, onOpenPeriod: (Period
                 enabled = ready,
                 colors = when {
                     !ready -> ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.mutedText)
-                    form.score != null -> scoreColors(form.score)
+                    entry.shown != null -> scoreColors(entry.shown)
                     else -> ScoreColors(PixelYearTheme.colors.text, PixelYearTheme.colors.background)
                 },
             )
@@ -185,17 +189,6 @@ private fun saveLabel(problem: PeriodProblem?): Int = when (problem) {
 }
 
 @Composable
-private fun Clash(period: PeriodEntity, today: LocalDate, onOpen: () -> Unit) {
-    val score = Score.format(checkNotNull(period.score))
-    Text(
-        stringResource(R.string.period_clash, rangeLabel(period.start, period.end, today.year), score),
-        Modifier.padding(top = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
-        style = MaterialTheme.typography.bodyMedium,
-    )
-    TextButton(onClick = onOpen) { Text(stringResource(R.string.period_clash_open)) }
-}
-
-@Composable
 private fun DateDialog(initial: LocalDate, today: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
     val last = today.toMillis()
     val state = rememberDatePickerState(
@@ -226,9 +219,13 @@ private fun Long.toDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneOff
 private fun LocalDate.labelWithYear(today: LocalDate): String =
     if (year == today.year) fullLabel() else "${fullLabel()} $year"
 
-/** Une période, avec sa note et son texte. La toucher l'ouvre. */
+/** Une période, avec ses notes et son texte. La toucher l'ouvre. */
 @Composable
-fun PeriodCard(period: PeriodEntity, currentYear: Int, onOpen: () -> Unit) {
+fun PeriodCard(record: PeriodRecord, categories: List<CriterionEntity>, currentYear: Int, onOpen: () -> Unit) {
+    val period = record.period
+    val scores = categories.mapNotNull { category ->
+        record.scores.find { it.criterionId == category.id }?.let { "${category.name} ${Score.format(it.score)}" }
+    }
     Row(
         Modifier.fillMaxWidth()
             .clickable(onClickLabel = stringResource(R.string.period_edit), onClick = onOpen)
@@ -236,17 +233,18 @@ fun PeriodCard(period: PeriodEntity, currentYear: Int, onOpen: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (period.score != null) ScoreTile(period.score, 48.dp, 30.dp)
+        if (record.value != null) ScoreTile(record.value, 48.dp, 30.dp)
         Column(Modifier.weight(1f)) {
             Text(
                 rangeLabel(period.start, period.end, currentYear),
                 color = PixelYearTheme.colors.mutedText,
                 style = MaterialTheme.typography.bodySmall,
             )
-            Text(
-                period.text ?: period.score?.let { moodWord(it) }.orEmpty(),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            val title = period.text ?: period.score?.let { moodWord(it) }
+            title?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            if (scores.isNotEmpty()) {
+                Text(scores.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+            }
         }
         Icon(painterResource(R.drawable.ic_edit), null, Modifier.size(18.dp), tint = PixelYearTheme.colors.mutedText)
     }
