@@ -4,7 +4,7 @@ Application Android pour noter chaque journée de 0 à 10, dire pourquoi, et voi
 
 Les données restent sur le téléphone : pas d'accès à Internet, sauvegarde Android désactivée.
 
-État actuel : on peut noter sa journée, ses critères et ses moments, avec un rappel le soir. On voit l'année en pixels, les jours mémorables, et on peut exporter ses données. Cinq widgets : noter la journée, l'année, le bilan, les jours restants et le dernier jour mémorable. Voir [STATUS.md](STATUS.md).
+État actuel : on peut noter sa journée, ses critères et ses moments, avec un rappel le soir. Si on l'active, l'app lit la nuit dans Santé Connect pour proposer une note de sommeil au réveil. On voit l'année en pixels, les jours mémorables, et on peut exporter ses données. Cinq widgets : noter la journée, l'année, le bilan, les jours restants et le dernier jour mémorable. Voir [STATUS.md](STATUS.md).
 
 ## Compiler
 

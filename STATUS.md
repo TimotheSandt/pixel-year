@@ -11,13 +11,17 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 | Jours restants, grille par semaines du lundi | `domain/YearCalendar.kt` | `YearCalendarTest`, années 2000 à 2060 |
 | Jours mémorables, seuils réglables | `domain/Memorable.kt` | `MemorableTest` |
 | Mots et couleurs des notes, lisibilité du texte | `domain/MoodLevel.kt`, `MoodGradient.kt` | `MoodTest` |
-| Base locale : journées, catégories, notes, moments ; passage des versions 1 et 2 à la 3 | `data/`, `data/Migrations.kt`, schémas dans `app/schemas/` | `DatabaseTest`, `MigrationTest` |
+| Base locale : journées, catégories, notes, moments ; passage des versions 1 à 3 à la 4 | `data/`, `data/Migrations.kt`, schémas dans `app/schemas/` | `DatabaseTest`, `MigrationTest` |
 | Noter et corriger une journée : note, catégories, raison, étoile | `ui/day/EntryEditor.kt`, `DayScreen.kt`, `DayViewModel.kt` | `PixelYearAppTest`, `DayEditorStateTest` |
 | Moments à plusieurs catégories, avec la même saisie que la journée | `ui/day/MomentScreen.kt`, `MomentViewModel.kt` | `PixelYearAppTest`, `DayEditorStateTest` |
 | Clôture : l'estimation est proposée, à valider | `ui/day/ClosingScreen.kt` | `PixelYearAppTest` |
 | Hier non noté, passage de minuit | `TodayScreen` dans `DayScreen.kt` | `PixelYearAppTest` |
 | Rappel vers 21 h 30, une relance le lendemain vers 9 h | `domain/ReminderRules.kt`, `reminder/` | `ReminderRulesTest`, `RemindersTest` |
 | Rappel propre à une catégorie, à son heure, qui ouvre la saisie sur elle | `domain/CategoryReminderRules.kt`, `reminder/CategoryReminders.kt` | `CategoryReminderRulesTest`, `CategoryRemindersTest`, `PixelYearAppTest` |
+| Sommeil au réveil : trouver la nuit, proposer une note | `domain/Sleep.kt` | `SleepTest` |
+| Lecture de Santé Connect, question au réveil, repli sur l'heure fixe | `sleep/`, `reminder/CategoryReminders.kt` | `SleepWatchTest` avec une fausse source |
+| Réglage « Sommeil au réveil » et page « Ce que Santé Connect donne » | `ui/sleep/` | `SleepScreenTest` |
+| Note automatique distincte d'une note choisie, effacement définitif | `JournalDao.applyAutomatic`, `data/Migrations.kt`, `data/BackupFile.kt` | `DatabaseTest`, `MigrationTest`, `BackupTest` |
 | Année en pixels, vues Semaines et Mois, choix d'un jour au doigt | `ui/year/` | `PixelLayoutTest`, `PixelYearAppTest` |
 | Année par catégorie, avec ses propres statistiques | `data/YearData.kt`, `ui/year/YearScreen.kt` | `YearSourceTest`, `PixelYearAppTest` |
 | Relire et corriger un jour, y compris un jour passé jamais noté | `ui/day/DayDetailScreen.kt` | `PixelYearAppTest` |
@@ -28,11 +32,11 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 | Widgets : année, bilan, jours restants, dernier jour mémorable | `widget/`, `res/layout/widget_*.xml` | `WidgetDataTest`, `WidgetsTest`, captures relues à la main |
 | Widget « Aujourd'hui » : lire la journée, étoile, petite fenêtre de saisie | `widget/WidgetViews.kt`, `ui/quick/` | `WidgetsTest`, `QuickEntryTest` |
 | Widgets en 2 × 2, présentation selon la taille | `widget/TodayView.kt`, `widget/TextFit.kt`, `res/layout/widget_*_small.xml` | `TodayPresentationTest`, `WidgetsTest`, captures relues à la main |
-| Note rapide depuis le widget, et « Annuler » | `JournalDao.quickRate`, `Widgets.quickRate` | `DatabaseTest`, `WidgetsTest` |
+| Note rapide depuis le widget, et « Annuler » | `JournalDao.quickRate`, `Widgets.quickRate`, `data/QuickNoteStore.kt` | `DatabaseTest`, `WidgetsTest`, `QuickEntryTest`, `PixelYearAppTest` |
 | Petite fenêtre : glisser vers le haut ouvre l'app avec la saisie, vers le bas ferme | `ui/quick/SheetSwipe.kt`, `PixelYearApplication.handedDraft` | `SheetSwipeTest`, `QuickEntryTest`, `PixelYearAppTest` |
 | Ouverture depuis un widget ou une notification | `ui/Destination.kt` | `PixelYearAppTest` |
 | Thème clair et sombre, polices | `ui/theme/` | captures Robolectric relues à la main, pas de test |
-| Permissions : notifications et redémarrage seulement ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
+| Permissions : notifications, redémarrage, lecture du sommeil et lecture en arrière-plan, rien d'autre ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
 
 Essayé aussi dans un émulateur Android 15 (Pixel 6), le 2026-12-30 : noter et enregistrer, accepter les notifications, recevoir le rappel du soir et ouvrir la journée depuis celui-ci, importer un fichier de 356 journées avec le sélecteur d'Android, afficher l'année, poser les widgets Année, Bilan et Dernier jour mémorable, passer minuit le 31 décembre.
 
@@ -70,12 +74,23 @@ Essayé dans un émulateur neuf (Android 15, Pixel 6) le 2026-12-30, version des
 - Les textes des widgets utilisent la police du téléphone : l'écran d'accueil n'accepte pas les polices de l'app. Les nombres sont dessinés en image, en Jersey 10.
 - Le widget « Aujourd'hui » ouvre une petite fenêtre par-dessus l'écran d'accueil : un widget Android n'accepte ni curseur ni champ de texte. L'étoile et les cases de note, elles, agissent directement.
 - Les cases notent la journée affichée, en note entière : onze cases en large, cinq (1, 3, 5, 7, 9) en 2 × 2. Elles la closent comme un enregistrement normal, sans toucher au commentaire, à l'étoile ni aux catégories. La décimale se règle dans la petite fenêtre.
-- « Annuler » revient avant la première case touchée. Il disparaît à la modification suivante ou le lendemain.
+- « Annuler » remet la dernière note globale entrée normalement, même après plusieurs cases touchées, et ne change rien d'autre. Le widget le propose pour le jour affiché ; l'app aussi pour les jours passés, avec « Note du widget » et la note d'avant.
+- Ouvrir la petite fenêtre, ou enregistrer une note globale, rend la note du widget normale. Ouvrir l'app, l'étoile, une catégorie, un moment ou un commentaire ne la valident pas.
+- L'export ne dit pas qu'une note vient du widget : elle y est une note normale. Un import efface cette information.
 - Le widget « Aujourd'hui » montre deux catégories au plus, puis le nombre des autres ; aucune en 2 × 2.
 - « Aujourd'hui » et « Bilan » ont une entrée 2 × 2 dans la liste des widgets. « Année » se réduit à la main : un mois par colonne, un jour par ligne, sans repères.
 - Dans cette fenêtre, toucher à côté, glisser vers le bas ou revenir en arrière ferme, sauf si une saisie n'est pas enregistrée. La croix abandonne la saisie.
 - Glisser vers le haut continue dans l'app. La saisie suit, toujours pas enregistrée ; elle l'emporte champ par champ sur celle que l'app avait en cours pour ce jour.
 - Le widget Année passe à trois bandes de quatre mois quand il est assez haut.
+
+- « Sommeil au réveil » est désactivé au départ. Désactivé, Santé Connect n'est jamais appelé.
+- La nuit est la période de sommeil la plus longue qui finit ce jour-là, d'au moins 3 heures et finie depuis 15 minutes. Une seule source : deux applications qui décrivent la même nuit ne s'ajoutent pas.
+- La note proposée est celle de Pixel Year, pas celle de la montre : Santé Connect n'a pas de champ pour une note de sommeil. Elle suit la durée (9 de 7 h 30 à 9 h) et baisse d'au plus 3 points si on reste éveillé plus de 20 minutes.
+- Elle est enregistrée sur la catégorie, marquée « d'après ta nuit », et compte dans l'estimation. Toute note de la personne la remplace pour la journée, un effacement aussi. Une note donnée dans un moment passe avant elle.
+- La nuit est cherchée toutes les 15 à 25 minutes entre 5 h et midi, sans réveiller le téléphone. Une fois trouvée, il reste une seule relecture, en fin de plage, au cas où la montre l'aurait corrigée. Ouvrir l'app la relit aussi.
+- La question n'est posée qu'une fois par jour, et pas si l'app est ouverte ou si le rappel à heure fixe est déjà parti. À l'heure fixe, une dernière lecture a lieu : le rappel ne part que si la nuit manque.
+- Sans lecture en arrière-plan (refusée, ou Android 13 et avant), la nuit n'est lue qu'en ouvrant l'app, sans notification.
+- Heures, phases et titre des nuits ne sont ni enregistrés ni exportés. Le réglage n'est pas exporté : l'accord ne vaut que pour un téléphone.
 
 ## Manque
 - Pas de build de release ni de clé de signature stable.
@@ -87,4 +102,6 @@ Essayé dans un émulateur neuf (Android 15, Pixel 6) le 2026-12-30, version des
 - Rappels en veille profonde, avec l'économie de batterie ou après un vrai redémarrage.
 - Export avec le vrai sélecteur de fichiers, widget Jours restants posé.
 - Lecteur d'écran.
+- Une vraie montre : on ne sait pas si OHealth écrit les phases, ni quand il envoie la nuit. La page « Ce que Santé Connect donne » sert à le vérifier.
+- Santé Connect sur Android 13 et avant, où c'est une application à part.
 - Contraste : à la note 0,6 le texte atteint 4,48 au lieu des 4,5 conseillés, le maximum avec les deux encres de la charte.

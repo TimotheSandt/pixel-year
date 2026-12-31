@@ -221,4 +221,15 @@ class QuickEntryTest {
         assertEquals(Destination.Rate(today), opened())
         assertNull("rien n'a été saisi", app.handedDraft)
     }
+
+    @Test
+    fun `ouvrir la fenetre valide la note du widget`() {
+        runBlocking { app.widgets.quickRate(today, 70).join() }
+        assertEquals(1, app.quickNotes.notes.value.size)
+        launch()
+        waitFor("7,0")
+        compose.waitUntil(10_000) { app.quickNotes.notes.value.isEmpty() }
+        compose.onNode(hasText("Note du widget", substring = true)).assertDoesNotExist()
+        assertEquals(70, record()!!.day.globalScore)
+    }
 }

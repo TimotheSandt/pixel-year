@@ -41,6 +41,7 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.MomentRecord
+import fr.timothesandt.pixelyear.data.QuickNote
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.ui.day.Edit
 import fr.timothesandt.pixelyear.ui.day.EntryDraft
@@ -476,12 +477,14 @@ class PixelYearAppTest {
         model.export(file)
         waitUntilIdle { model.step == BackupStep.Exported(2) }
         runBlocking { journal.saveDay(today, 10, "Changé") }
+        rateFromWidget(today, 74)
         model.readImport(file)
         waitUntilIdle { model.step is BackupStep.Confirm }
-        assertEquals("rien avant la confirmation", 10, stored(today)!!.globalScore)
+        assertEquals("rien avant la confirmation", 74, stored(today)!!.globalScore)
         model.confirmImport((model.step as BackupStep.Confirm).backup)
         waitUntilIdle { model.step == BackupStep.Imported(2) }
         assertEquals(DayEntity(today, 74, "À garder"), stored(today))
+        assertEquals("importée, la note est normale", 0, app.quickNotes.notes.value.size)
     }
 
     @Test
@@ -719,5 +722,58 @@ class PixelYearAppTest {
         waitFor("Changements non enregistrés")
         waitFor("8,1")
         assertEquals(60, stored(yesterday)!!.globalScore)
+    }
+
+    private fun rateFromWidget(date: LocalDate, vararg scores: Int) =
+        runBlocking { scores.forEach { app.widgets.quickRate(date, it).join() } }
+
+    @Test
+    fun `note du widget - l'app le dit, et annuler rend la note d'avant sans perdre la saisie en cours`() {
+        runBlocking { journal.saveDay(today, 74, "Écrit avant") }
+        rateFromWidget(today, 20, 90)
+        launch()
+        waitFor("Note du widget")
+        waitFor("Avant : 7,4")
+        waitFor("9,0")
+        assertEquals("ouvrir l'app ne valide pas", 1, app.quickNotes.notes.value.size)
+
+        slide("Travail", 55)
+        waitFor("Changements non enregistrés")
+        press("Annuler la note du widget")
+        waitForStored(today) { it.globalScore == 74 && it.reason == "Écrit avant" }
+        waitGone("Note du widget")
+        waitFor("Changements non enregistrés")
+        waitFor("5,5")
+    }
+
+    @Test
+    fun `note du widget - enregistrer une categorie la laisse annulable, choisir une note la rend normale`() {
+        rateFromWidget(today, 90)
+        launch()
+        waitFor("Note du widget")
+        slide("Travail", 55)
+        press("Enregistrer les changements")
+        waitUntilIdle { runBlocking { journal.observeRecord(today).first() }?.scores?.size == 1 }
+        waitGone("Changements non enregistrés")
+        assertEquals(1, app.quickNotes.notes.value.size)
+
+        slide("Note globale du jour", 60)
+        press("Enregistrer les changements")
+        waitForStored(today) { it.globalScore == 60 }
+        waitGone("Note du widget")
+        assertEquals(0, app.quickNotes.notes.value.size)
+    }
+
+    @Test
+    fun `note du widget - annulable le lendemain en relisant la veille`() {
+        runBlocking { journal.saveDay(yesterday, null, null, mapOf(1L to 40)) }
+        app.quickNotes.save(QuickNote(yesterday, written = 60, previous = null, existed = true))
+        launch(Destination.Read(yesterday))
+        waitFor("Mardi 15 septembre")
+        waitFor("Note du widget")
+        press("Annuler la note du widget")
+        waitForStored(yesterday) { it.globalScore == null }
+        waitGone("Note du widget")
+        waitFor("4,0")
     }
 }

@@ -145,7 +145,7 @@ fun momentViewModel(date: LocalDate, id: Long): MomentViewModel {
                     journal = app.database.journalDao(),
                     criteria = app.database.criterionDao(),
                     savedState = createSavedStateHandle(),
-                    onDaysChanged = app.widgets::dayEdited,
+                    onDaysChanged = app.widgets::refresh,
                     onCategoriesNoted = app.categoryReminders::dismiss,
                 )
             }

@@ -14,6 +14,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.CriterionDao
 import fr.timothesandt.pixelyear.data.JournalDao
+import fr.timothesandt.pixelyear.data.QuickNoteStore
+import fr.timothesandt.pixelyear.data.of
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -29,6 +31,8 @@ class DayViewModel(
     private val criteria: CriterionDao,
     savedState: SavedStateHandle,
     private val onClosed: (LocalDate) -> Unit,
+    private val quickNotes: QuickNoteStore,
+    private val onUndoQuickNote: (LocalDate) -> Unit,
     private val onDaysChanged: () -> Unit,
     private val onCategoriesNoted: (LocalDate, Collection<Long>) -> Unit,
 ) : ViewModel() {
@@ -46,12 +50,14 @@ class DayViewModel(
         journal.observeRecord(date),
         criteria.observeAll(),
         journal.observeRecord(date.minusDays(1)),
-    ) { record, all, previous ->
+        quickNotes.notes,
+    ) { record, all, previous, notes ->
         StoredDay(
             record = record,
             allCriteria = all,
             previousDayClosed = previous?.day?.globalScore != null,
             previousDayHasNotes = previous?.estimate != null,
+            quickNote = notes.of(date, record?.day?.globalScore),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -64,6 +70,9 @@ class DayViewModel(
     fun setCategory(id: Long, score: Int?) = holder.setCategory(id, score)
 
     fun merge(other: EntryDraft) = holder.merge(other)
+
+    /** Remet la note d'avant celle du widget. La saisie en cours n'est pas touchée. */
+    fun undoQuickNote() = onUndoQuickNote(date)
 
     fun discard() = holder.clear()
 
@@ -85,9 +94,11 @@ class DayViewModel(
             holder.keepOnly(criteria.observeAll().first().map { it.id }.toSet())
             val saving = draft
             val scores = saving.categories.mapValues { it.value.score }
-            val before = stored.first { it != null }?.record?.day?.reason
-            val reason = (saving.reason ?: before)?.trim()?.ifEmpty { null }
+            val before = stored.first { it != null }?.record?.day
+            val reason = (saving.reason ?: before?.reason)?.trim()?.ifEmpty { null }
             journal.saveDay(date, global, reason, scores)
+            // Choisie ici, la note globale est normale ; enregistrer le reste laisse la note du widget annulable.
+            if (saving.global != null || global != before?.globalScore) quickNotes.validate(date)
             if (global != null) onClosed(date)
             onCategoriesNoted(date, scores.keys)
             onDaysChanged()
@@ -120,7 +131,9 @@ fun dayViewModel(
                     criteria = app.database.criterionDao(),
                     savedState = createSavedStateHandle(),
                     onClosed = app.reminders::dismiss,
-                    onDaysChanged = app.widgets::dayEdited,
+                    quickNotes = app.quickNotes,
+                    onUndoQuickNote = { app.widgets.undoQuickRate(it) },
+                    onDaysChanged = app.widgets::refresh,
                     onCategoriesNoted = { day, categories ->
                         app.categoryReminders.dismiss(day, categories)
                         app.sleep.dismiss(day, categories)

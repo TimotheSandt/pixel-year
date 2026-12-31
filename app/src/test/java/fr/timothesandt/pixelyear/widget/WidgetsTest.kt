@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear.widget
 
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Intent
@@ -15,7 +16,11 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.MomentEntity
+import fr.timothesandt.pixelyear.data.QuickNote
+import fr.timothesandt.pixelyear.data.QuickNoteStore
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
+import fr.timothesandt.pixelyear.domain.Reminder
+import fr.timothesandt.pixelyear.domain.ReminderKind
 import fr.timothesandt.pixelyear.ui.quick.QuickEntryActivity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -261,19 +266,37 @@ class WidgetsTest {
     }
 
     @Test
-    fun `aujourd'hui - annuler disparait a la modification suivante et le lendemain`() {
+    fun `aujourd'hui - annuler reste apres l'etoile et le reste, ne touche que la note, et tient au redemarrage`() {
+        runBlocking { journal.saveDay(today, 62, "Écrit avant") }
         val id = place(TodayWidget::class.java, R.layout.widget_today)
         refresh()
         tap(id, R.id.rate_7)
+        tap(id, R.id.today_star)
+        val work = runBlocking { app.database.criterionDao().observeActive().first() }.first().id
+        runBlocking { journal.saveDay(today, null, "Écrit après", mapOf(work to 30)) }
+        refresh()
         assertTrue(shown(id, R.id.today_undo))
-        runBlocking { app.widgets.dayEdited().join() }
-        assertFalse(shown(id, R.id.today_undo))
+        assertEquals("relu depuis le téléphone", app.quickNotes.notes.value, QuickNoteStore(app).notes.value)
+        assertEquals(QuickNote(today, 70, 62, existed = true), QuickNoteStore(app).of(today, 70))
 
-        tap(id, R.id.rate_8)
-        assertTrue(shown(id, R.id.today_undo))
+        tap(id, R.id.today_undo)
+        assertEquals(DayEntity(today, 62, "Écrit après", manuallyMemorable = true), day())
+        assertFalse(shown(id, R.id.today_undo))
+    }
+
+    @Test
+    fun `aujourd'hui - le lendemain, le widget n'annule plus la veille mais l'app le peut encore`() {
+        val id = place(TodayWidget::class.java, R.layout.widget_today)
+        refresh()
+        tap(id, R.id.rate_7)
         app.now = { today.plusDays(1).atStartOfDay() }
         refresh()
         assertFalse(shown(id, R.id.today_undo))
+        tap(id, R.id.rate_8)
+        assertEquals(setOf(today, today.plusDays(1)), app.quickNotes.notes.value.keys)
+        runBlocking { app.widgets.undoQuickRate(today).join() }
+        assertNull(day())
+        assertEquals(80, runBlocking { journal.observeDay(today.plusDays(1)).first() }!!.globalScore)
     }
 
     @Test
@@ -315,5 +338,16 @@ class WidgetsTest {
         assertEquals("18 juil.", text(id, R.id.highest_date))
         assertEquals("3 mars", text(id, R.id.lowest_date))
         assertTrue(description(id).startsWith("Moyenne 2026"))
+    }
+
+    @Test
+    fun `annuler laisse le rappel du soir revenir`() {
+        val id = place(TodayWidget::class.java, R.layout.widget_today)
+        refresh()
+        tap(id, R.id.rate_7)
+        tap(id, R.id.today_undo)
+        app.now = { today.atTime(21, 31) }
+        runBlocking { app.reminders.remind(Reminder(ReminderKind.EVENING, today)) }
+        assertEquals(1, shadowOf(app.getSystemService(NotificationManager::class.java)).size())
     }
 }

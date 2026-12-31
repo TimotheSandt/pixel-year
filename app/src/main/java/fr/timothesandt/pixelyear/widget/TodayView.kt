@@ -171,7 +171,7 @@ private fun RemoteViews.showHeader(
     // Trop étroit même en réduisant : l'icône reste, avec sa description.
     setViewVisibility(R.id.today_undo_text, visibleIf(available - 24 >= 44))
     setViewVisibility(R.id.today_undo, visibleIf(notes.canUndo))
-    setOnClickPendingIntent(R.id.today_undo, TodayWidget.undoIntent(context))
+    setOnClickPendingIntent(R.id.today_undo, TodayWidget.undoIntent(context, data.today))
     if (shape.small) {
         setViewVisibility(R.id.today_number_inline, visibleIf(shape.low && notes.score != null && !notes.canUndo))
         setViewVisibility(R.id.today_number, visibleIf(!shape.low))

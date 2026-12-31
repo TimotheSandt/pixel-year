@@ -26,7 +26,6 @@ class Widgets(private val app: PixelYearApplication) {
     private val manager = AppWidgetManager.getInstance(app)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val turn = Mutex()
-    private val undo = QuickNoteStore(app)
 
     private val views = mapOf(
         YearWidget::class.java to YearView,
@@ -60,37 +59,38 @@ class Widgets(private val app: PixelYearApplication) {
             records = records,
             thresholds = app.settings.settings.value.thresholds,
             categories = app.database.criterionDao().observeAll().first(),
-            canUndo = undo.read()?.let { it.date == today && it.written == global } == true,
+            canUndo = app.quickNotes.of(today, global) != null,
         )
         placed.forEach { (widget, ids) ->
             ids.forEach { manager.updateAppWidget(it, build(views.getValue(widget), data, manager.getAppWidgetOptions(it))) }
         }
     }
 
-    /** La journée a été modifiée ailleurs que par une note rapide : il n'y a plus rien à annuler. */
-    fun dayEdited(): Job {
-        undo.clear()
-        return refresh()
-    }
-
     /** Une case de la barre : enregistre tout de suite [score] pour [date], et retient la note d'avant. */
     fun quickRate(date: LocalDate, score: Int): Job = scope.launch {
         turn.withLock {
             val note = app.database.journalDao().quickRate(date, score)
-            val before = undo.read()
-            // Plusieurs touchers de suite : « Annuler » revient avant le premier, pour ne pas perdre une note précise.
-            val sameSeries = before != null && before.date == date && before.written == note.previous
-            undo.save(if (sameSeries) before.copy(written = score) else note)
+            // Plusieurs touchers : « Annuler » revient toujours à la dernière note entrée normalement.
+            val first = app.quickNotes.of(date, note.previous)
+            app.quickNotes.save(first?.copy(written = score) ?: note)
             app.reminders.dismiss(date)
             redraw()
         }
     }
 
-    /** Remet la journée comme avant la note rapide. */
-    fun undoQuickRate(): Job = scope.launch {
+    /** Remet la dernière note entrée normalement pour [date], ou aucune. Le reste de la journée ne change pas. */
+    fun undoQuickRate(date: LocalDate): Job = scope.launch {
         turn.withLock {
-            undo.read()?.let { app.database.journalDao().undo(it) }
-            undo.clear()
+            app.quickNotes.notes.value[date]?.let { app.database.journalDao().undo(it) }
+            app.quickNotes.validate(date)
+            redraw()
+        }
+    }
+
+    /** La personne a ouvert la petite fenêtre : la note du widget lui convient, elle devient normale. */
+    fun validateQuickRate(date: LocalDate): Job = scope.launch {
+        turn.withLock {
+            app.quickNotes.validate(date)
             redraw()
         }
     }
@@ -101,7 +101,6 @@ class Widgets(private val app: PixelYearApplication) {
             val journal = app.database.journalDao()
             val marked = journal.observeDay(date).first()?.manuallyMemorable == true
             journal.setManuallyMemorable(date, !marked)
-            undo.clear()
             redraw()
         }
     }

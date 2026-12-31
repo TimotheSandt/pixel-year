@@ -297,6 +297,9 @@
     <string name="widget_estimated">Estimée</string>
     <string name="quick_open_app">Ouvrir l’app</string>
     <string name="quick_not_closed">Enregistre d’abord, ou ferme avec la croix pour abandonner.</string>
+    <string name="quick_note">Note du widget</string>
+    <string name="quick_note_before">Avant : %1$s</string>
+    <string name="quick_note_undo">Annuler la note du widget</string>
     <string name="widget_undo">Annuler</string>
     <string name="widget_undo_description">Annuler la note rapide</string>
     <string name="widget_more_categories">+%1$s</string>
