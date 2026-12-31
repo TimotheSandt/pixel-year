@@ -76,6 +76,10 @@
     <string name="year_next_week">Semaine suivante</string>
     <string name="year_open_day">Ouvrir ce jour</string>
     <string name="year_description">Année %1$d en pixels. %2$s</string>
+    <string name="year_description_category">Année %1$d en pixels, %2$s. %3$s</string>
+    <string name="year_show">Note montrée</string>
+    <string name="year_from_moments">d’après tes moments</string>
+    <string name="year_category_none">%1$s : pas noté ce jour-là</string>
     <string name="year_pick">Touche un pixel pour voir ce jour.</string>
     <string name="year_today">Aujourd’hui, %1$s</string>
     <string name="year_rate">Pas encore notée. Touche pour la noter.</string>

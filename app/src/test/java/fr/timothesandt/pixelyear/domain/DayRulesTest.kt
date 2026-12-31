@@ -29,6 +29,14 @@ class DayRulesTest {
     }
 
     @Test
+    fun `une categorie vaut sa note de la journee, sinon la moyenne de ses moments`() {
+        assertEquals(80, DayRules.categoryScore(80, listOf(10, 20)))
+        assertEquals(15, DayRules.categoryScore(null, listOf(10, 20)))
+        assertEquals(0, DayRules.categoryScore(0, listOf(100)))
+        assertNull(DayRules.categoryScore(null, emptyList()))
+    }
+
+    @Test
     fun `les notes globales des moments ne servent que sans categorie`() {
         assertEquals(55, DayRules.estimate(emptyList(), emptyList(), momentGlobals = listOf(40, 70)))
         assertEquals(20, DayRules.estimate(emptyList(), listOf(20), momentGlobals = listOf(100)))

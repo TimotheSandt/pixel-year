@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -54,9 +55,10 @@ import fr.timothesandt.pixelyear.ui.year.yearViewModel
 @Composable
 fun DayDetailScreen(model: DayViewModel, onEdit: () -> Unit, onBack: () -> Unit) {
     val stored by model.stored.collectAsStateWithLifecycle()
-    val yearData by yearViewModel(model.date.year).data.collectAsStateWithLifecycle()
+    val yearSource by yearViewModel(model.date.year).source.collectAsStateWithLifecycle()
     val day = stored ?: return
-    val year = yearData ?: return
+    val source = yearSource ?: return
+    val year = remember(source) { source.data(null) }
     val state = DayEditorState.of(day, EntryDraft())
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {

@@ -35,6 +35,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.DayEntity
+import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.ui.settings.BackupStep
 import fr.timothesandt.pixelyear.ui.settings.SettingsViewModel
@@ -185,6 +186,28 @@ class PixelYearAppTest {
         waitFor("Mars")
         compose.onNodeWithContentDescription("Année suivante").performClick()
         waitFor("jours restants")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun `l'annee - n'afficher qu'une categorie`() {
+        val sleep = runBlocking { app.database.criterionDao().observeActive().first() }.last()
+        runBlocking {
+            journal.saveDay(today, 90, "Fête", mapOf(sleep.id to 30))
+            journal.saveMoment(MomentEntity(date = today.minusDays(2), time = LocalTime.NOON), mapOf(sleep.id to 50))
+        }
+        launch()
+        openTab("Année")
+        waitFor("moyenne 6,7")
+        press("Sommeil")
+        waitFor("moyenne 4,0")
+        waitFor("Sommeil · Fête")
+        pick(today.minusDays(2))
+        waitFor("Sommeil, d’après tes moments")
+        pick(yesterday)
+        waitFor("Sommeil : pas noté ce jour-là")
+        press("Global")
+        waitFor("moyenne 6,7")
     }
 
     @Test
