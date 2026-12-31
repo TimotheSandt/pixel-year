@@ -25,4 +25,8 @@ object DayRules {
         val total = dayCategories.sum() * DAY_WEIGHT + momentCategories.sum() * MOMENT_WEIGHT
         return (total.toDouble() / weight).roundToInt()
     }
+
+    /** Valeur d'une catégorie pour un jour : sa note de la journée, sinon la moyenne de ses moments. */
+    fun categoryScore(dayScore: Int?, momentScores: Collection<Int>): Int? =
+        dayScore ?: momentScores.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
 }

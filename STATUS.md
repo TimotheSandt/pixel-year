@@ -18,6 +18,7 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 | Hier non noté, passage de minuit | `TodayScreen` dans `DayScreen.kt` | `PixelYearAppTest` |
 | Rappel vers 21 h 30, une relance le lendemain vers 9 h | `domain/ReminderRules.kt`, `reminder/` | `ReminderRulesTest`, `RemindersTest` |
 | Année en pixels, vues Semaines et Mois, choix d'un jour au doigt | `ui/year/` | `PixelLayoutTest`, `PixelYearAppTest` |
+| Année par catégorie, avec ses propres statistiques | `data/YearData.kt`, `ui/year/YearScreen.kt` | `YearSourceTest`, `PixelYearAppTest` |
 | Relire et corriger un jour, y compris un jour passé jamais noté | `ui/day/DayDetailScreen.kt` | `PixelYearAppTest` |
 | Jours mémorables, filtres, records de l'année | `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
 | Réglages : rappel, relance, catégories, seuils | `ui/settings/`, `data/Settings.kt` | `PixelYearAppTest`, `ReminderRulesTest`, `BackupTest` |
@@ -48,6 +49,7 @@ Essayé aussi dans un émulateur Android 15 (Pixel 6), le 2026-12-30 : noter et 
 - Un rappel réglé entre 0 h et 5 h parle de la journée qui vient de finir.
 - Un import remplace tout : journées, catégories et réglages. Il est vérifié en entier puis confirmé avant d'écrire, et la base ne change pas s'il échoue.
 - Le nom d'une catégorie archivée reste pris : il faut la restaurer plutôt que d'en créer un second.
+- Dans l'année, une catégorie vaut sa note de la journée, sinon la moyenne de ses moments, sinon le pixel reste vide. Les jours mémorables restent marqués par la journée entière, quelle que soit la catégorie montrée.
 - On peut remonter jusqu'à l'année qui précède la première journée enregistrée.
 - Sur la grille, glisser à l'horizontale ou après un appui long parcourt les jours ; à la verticale, la page défile si elle dépasse de l'écran.
 

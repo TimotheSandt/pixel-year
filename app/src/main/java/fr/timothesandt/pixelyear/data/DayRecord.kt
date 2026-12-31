@@ -33,6 +33,13 @@ data class DayRecord(
         momentGlobals = moments.mapNotNull { it.moment.globalScore },
     )
 
+    /** La journée vue par une seule catégorie ; `null` si elle n'y est pas notée. */
+    fun categoryValue(categoryId: Long): CategoryValue? {
+        val own = scores.find { it.criterionId == categoryId }?.score
+        val fromMoments = moments.mapNotNull { moment -> moment.scores.find { it.criterionId == categoryId }?.score }
+        return DayRules.categoryScore(own, fromMoments)?.let { CategoryValue(it, fromMoments = own == null) }
+    }
+
     fun summary() = DaySummary(
         date = day.date,
         score = day.globalScore ?: estimate,
@@ -41,6 +48,12 @@ data class DayRecord(
         manuallyMemorable = day.manuallyMemorable,
     )
 }
+
+data class CategoryValue(
+    val score: Int,
+    /** Vrai si la catégorie n'est notée que dans des moments. */
+    val fromMoments: Boolean,
+)
 
 /** Une journée telle que l'année, les statistiques et les widgets la montrent. */
 data class DaySummary(

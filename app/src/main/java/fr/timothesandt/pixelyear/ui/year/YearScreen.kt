@@ -2,6 +2,7 @@ package fr.timothesandt.pixelyear.ui.year
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -27,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,6 +40,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -46,10 +49,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.YearData
 import fr.timothesandt.pixelyear.domain.MoodGradient
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.YearCalendar
+import fr.timothesandt.pixelyear.ui.components.Chip
 import fr.timothesandt.pixelyear.ui.components.ScoreTile
 import fr.timothesandt.pixelyear.ui.components.moodWord
 import fr.timothesandt.pixelyear.ui.fullLabel
@@ -71,8 +76,12 @@ fun YearScreen(today: LocalDate, onOpen: (date: LocalDate, rated: Boolean) -> Un
         if (year == followedYear) year = today.year
         followedYear = today.year
     }
-    val loaded by yearViewModel(year).data.collectAsStateWithLifecycle()
-    val data = loaded ?: return
+    var categoryId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val loaded by yearViewModel(year).source.collectAsStateWithLifecycle()
+    val source = loaded ?: return
+    // Une catégorie disparue, après un import par exemple, ramène à la note globale.
+    val category = source.categories.find { it.id == categoryId }
+    val data = remember(source, category?.id) { source.data(category?.id) }
     val lastDay = minOf(today, LocalDate.of(year, 12, 31))
     val selected = chosen?.let(LocalDate::parse)?.takeIf { it.year == year }
         // Sans choix : aujourd'hui, ou la dernière journée notée d'une année passée.
@@ -81,19 +90,24 @@ fun YearScreen(today: LocalDate, onOpen: (date: LocalDate, rated: Boolean) -> Un
 
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(scroll)) {
         YearHeader(data, today, mode, { mode = it }, { year = it })
+        CategoryChoice(source.categories, category?.id) { categoryId = it }
         PixelGrid(
             data = data,
             mode = mode,
             selected = selected,
             lastDay = lastDay,
-            description = stringResource(R.string.year_description, year, summary(data, today)),
-            selectedDescription = selected?.let { dayDescription(data, it) } ?: stringResource(R.string.year_pick),
+            description = if (category == null) {
+                stringResource(R.string.year_description, year, summary(data, today))
+            } else {
+                stringResource(R.string.year_description_category, year, category.name, summary(data, today))
+            },
+            selectedDescription = selected?.let { dayDescription(data, it, category?.name) } ?: stringResource(R.string.year_pick),
             canScroll = { scroll.maxValue > 0 },
             onSelect = { chosen = it.toString() },
-            onOpen = { selected?.let { onOpen(it, data.scoreOf(it) != null) } },
+            onOpen = { selected?.let { onOpen(it, data.hasNotes(it)) } },
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
         )
-        SelectedDay(data, selected, today) { onOpen(it, data.scoreOf(it) != null) }
+        SelectedDay(data, category?.name, selected, today) { onOpen(it, data.hasNotes(it)) }
         Legend()
     }
 }
@@ -180,20 +194,31 @@ private fun ModeSwitch(mode: YearMode, onMode: (YearMode) -> Unit) {
 }
 
 @Composable
-private fun dayDescription(data: YearData, date: LocalDate): String {
+private fun dayDescription(data: YearData, date: LocalDate, category: String?): String {
     val score = data.scoreOf(date)
     val state = if (score == null) {
-        stringResource(R.string.day_not_rated)
+        stringResource(if (category == null) R.string.day_not_rated else R.string.score_state_none)
     } else {
         stringResource(R.string.score_state, Score.format(score), moodWord(score))
     }
-    val estimated = if (data.isEstimated(date)) ", " + stringResource(R.string.estimated) else ""
+    val estimated = when {
+        !data.isEstimated(date) -> ""
+        category == null -> ", " + stringResource(R.string.estimated)
+        else -> ", " + stringResource(R.string.year_from_moments)
+    }
+    val subject = category?.let { "$it, " }.orEmpty()
     val memorable = if (data.memorable(date).isEmpty()) "" else ", " + stringResource(R.string.day_memorable)
-    return "${date.fullLabel()}, $state$estimated$memorable"
+    return "${date.fullLabel()}, $subject$state$estimated$memorable"
 }
 
 @Composable
-private fun SelectedDay(data: YearData, selected: LocalDate?, today: LocalDate, onOpen: (LocalDate) -> Unit) {
+private fun SelectedDay(
+    data: YearData,
+    category: String?,
+    selected: LocalDate?,
+    today: LocalDate,
+    onOpen: (LocalDate) -> Unit,
+) {
     val colors = PixelYearTheme.colors
     if (selected == null) {
         Text(
@@ -226,12 +251,7 @@ private fun SelectedDay(data: YearData, selected: LocalDate?, today: LocalDate, 
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    listOfNotNull(
-                        stringResource(R.string.estimated_detail).takeIf { data.isEstimated(selected) },
-                        data.days[selected]?.reason
-                            ?: score?.let { moodWord(it) }
-                            ?: stringResource(R.string.year_rate),
-                    ).joinToString(" · "),
+                    selectedText(data, category, selected),
                     color = colors.mutedText,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2,
@@ -239,6 +259,44 @@ private fun SelectedDay(data: YearData, selected: LocalDate?, today: LocalDate, 
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun selectedText(data: YearData, category: String?, date: LocalDate): String {
+    val score = data.scoreOf(date)
+    val reason = data.days[date]?.reason
+    if (category != null) {
+        val state = when {
+            !data.hasNotes(date) -> return stringResource(R.string.year_rate)
+            score == null -> stringResource(R.string.year_category_none, category)
+            data.isEstimated(date) -> "$category, " + stringResource(R.string.year_from_moments)
+            else -> category
+        }
+        return listOfNotNull(state, reason).joinToString(" · ")
+    }
+    return listOfNotNull(
+        stringResource(R.string.estimated_detail).takeIf { data.isEstimated(date) },
+        reason ?: score?.let { moodWord(it) } ?: stringResource(R.string.year_rate),
+    ).joinToString(" · ")
+}
+
+/** Note globale ou une seule catégorie. Défile à l'horizontale s'il y en a beaucoup. */
+@Composable
+private fun CategoryChoice(categories: List<CriterionEntity>, selected: Long?, onSelect: (Long?) -> Unit) {
+    if (categories.isEmpty()) return
+    val label = stringResource(R.string.year_show)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .selectableGroup()
+            .semantics { contentDescription = label },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Chip(stringResource(R.string.moment_global), selected == null) { onSelect(null) }
+        categories.forEach { Chip(it.name, selected == it.id) { onSelect(it.id) } }
     }
 }
 

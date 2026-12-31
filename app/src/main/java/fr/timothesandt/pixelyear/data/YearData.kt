@@ -1,38 +1,76 @@
 package fr.timothesandt.pixelyear.data
 
-import fr.timothesandt.pixelyear.domain.ScoredDay
 import fr.timothesandt.pixelyear.domain.MemorableReason
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
+import fr.timothesandt.pixelyear.domain.ScoredDay
 import fr.timothesandt.pixelyear.domain.YearStats
 import fr.timothesandt.pixelyear.domain.memorableReasons
 import java.time.LocalDate
 
-/** Une année telle qu'on la montre. */
+/** Une année telle qu'on la montre : par la note globale, ou par une seule catégorie. */
 data class YearData(
     val year: Int,
     val days: Map<LocalDate, DaySummary>,
-    val stats: YearStats?,
     val thresholds: MemorableThresholds,
     /** Année de la plus ancienne journée enregistrée, toutes années confondues. */
     val firstYear: Int?,
+    /** Valeurs de la catégorie montrée ; nul pour la note globale. */
+    val categoryValues: Map<LocalDate, CategoryValue>? = null,
 ) {
-    val ratedCount: Int = days.values.count { it.score != null }
+    private val scored: List<ScoredDay> =
+        categoryValues?.map { (date, value) -> ScoredDay(date, value.score) } ?: days.values.toList().scored()
 
-    fun scoreOf(date: LocalDate): Int? = days[date]?.score
+    /** Moyenne et extrêmes de ce qui est montré. */
+    val stats: YearStats? = YearStats.of(year, scored)
+    val ratedCount: Int = scored.size
 
-    /** La valeur montrée vient-elle d'une estimation ? */
-    fun isEstimated(date: LocalDate): Boolean = days[date]?.run { score != null && estimated } == true
+    fun scoreOf(date: LocalDate): Int? =
+        if (categoryValues != null) categoryValues[date]?.score else days[date]?.score
 
+    /** La valeur montrée vient-elle d'une estimation, ou des moments pour une catégorie ? */
+    fun isEstimated(date: LocalDate): Boolean = if (categoryValues != null) {
+        categoryValues[date]?.fromMoments == true
+    } else {
+        days[date]?.run { score != null && estimated } == true
+    }
+
+    /** La journée a-t-elle quelque chose à relire, même si la catégorie montrée n'y est pas notée ? */
+    fun hasNotes(date: LocalDate): Boolean = days[date]?.score != null
+
+    /** Mémorable est une propriété de la journée : la catégorie montrée n'y change rien. */
     fun memorable(date: LocalDate): Set<MemorableReason> =
         days[date]?.let { memorableReasons(it.score, it.manuallyMemorable, thresholds) }.orEmpty()
 
     companion object {
-        fun of(year: Int, days: List<DaySummary>, thresholds: MemorableThresholds, firstYear: Int?) = YearData(
-            year = year,
-            days = days.associateBy { it.date },
-            stats = YearStats.of(year, days.scored()),
-            thresholds = thresholds,
-            firstYear = firstYear,
+        fun of(year: Int, days: List<DaySummary>, thresholds: MemorableThresholds, firstYear: Int?) =
+            YearData(year, days.associateBy { it.date }, thresholds, firstYear)
+    }
+}
+
+/** Tout ce qu'il faut pour montrer une année sous n'importe quel angle. */
+data class YearSource(
+    val year: Int,
+    val records: List<DayRecord>,
+    val thresholds: MemorableThresholds,
+    val firstYear: Int?,
+    val allCategories: List<CriterionEntity>,
+) {
+    /** Catégories à proposer : les actives, et les archivées notées cette année-là. */
+    val categories: List<CriterionEntity> = run {
+        val used = records.flatMap { record ->
+            record.scores.map { it.criterionId } + record.moments.flatMap { moment -> moment.scores.map { it.criterionId } }
+        }.toSet()
+        allCategories.filter { !it.archived || it.id in used }
+    }
+
+    /** [categoryId] nul : la note globale, estimée quand elle manque. */
+    fun data(categoryId: Long?): YearData {
+        val general = YearData.of(year, records.map { it.summary() }, thresholds, firstYear)
+        if (categoryId == null) return general
+        return general.copy(
+            categoryValues = records.mapNotNull { record ->
+                record.categoryValue(categoryId)?.let { record.day.date to it }
+            }.toMap(),
         )
     }
 }
