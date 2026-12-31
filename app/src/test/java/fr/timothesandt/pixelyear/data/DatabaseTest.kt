@@ -172,6 +172,55 @@ class DatabaseTest {
     }
 
     @Test
+    fun `supprimer une categorie efface ses notes et rien d'autre`() = runTest {
+        val (work, health) = criteria.observeActive().first().map { it.id }
+        journal.saveDay(today, 74, "Bien", mapOf(work to 80, health to 20))
+        journal.setManuallyMemorable(today, true)
+        fun moment(hour: Int, global: Int? = null) =
+            MomentEntity(date = today, time = LocalTime.of(hour, 0), globalScore = global, reason = "Moment $hour")
+        journal.saveMoment(moment(8), mapOf(work to 10))
+        journal.saveMoment(moment(9), mapOf(work to 10, health to 30))
+        journal.saveMoment(moment(10, global = 50), mapOf(work to 10))
+        val tomorrow = today.plusDays(1)
+        journal.saveDay(tomorrow, null, null, mapOf(work to 80, health to 20))
+        val expected = DeletionImpact(days = 2, moments = 3, emptiedMoments = 1, changedEstimates = 1)
+        assertEquals(expected, DeletionImpact.of(journal.observeAllRecords().first(), work))
+
+        criteria.deleteForever(work)
+        assertEquals(DayEntity(today, 74, "Bien", manuallyMemorable = true), day())
+        assertEquals(listOf(CriterionScoreEntity(today, health, 20)), ownScores())
+        assertEquals("le moment vidé disparaît", listOf("Moment 9", "Moment 10"), moments().map { it.moment.reason })
+        assertEquals(listOf(30, 50), moments().map { it.value })
+        assertEquals("estimation recalculée", 20, journal.observeRecord(tomorrow).first()!!.estimate)
+        assertTrue(criteria.observeAll().first().none { it.id == work })
+
+        val again = criteria.add("Travail")
+        assertTrue("le nom est libre, mais c'est une nouvelle catégorie", again > work)
+        assertEquals(1, ownScores().size)
+    }
+
+    @Test
+    fun `une suppression qui echoue ne change rien`() = runTest {
+        val id = firstCriterion()
+        journal.saveDay(today, null, null, mapOf(id to 20))
+        journal.saveMoment(MomentEntity(date = today, time = LocalTime.NOON), mapOf(id to 30))
+        val before = database.backupDao().readAll()
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TEMP TRIGGER refuse BEFORE DELETE ON criteria BEGIN SELECT RAISE(ABORT, 'refus'); END",
+        )
+        assertTrue(runCatching { criteria.deleteForever(id) }.isFailure)
+        assertEquals(before, database.backupDao().readAll())
+    }
+
+    @Test
+    fun `on peut supprimer toutes les categories, archivees comprises`() = runTest {
+        criteria.archive(firstCriterion())
+        criteria.observeAll().first().forEach { criteria.deleteForever(it.id) }
+        assertEquals(emptyList<CriterionEntity>(), criteria.observeAll().first())
+        assertEquals("première position", 0, criteria.add("Loisirs").let { criteria.observeAll().first().single().position })
+    }
+
+    @Test
     fun `ajouter, renommer et reordonner les criteres`() = runTest {
         val added = criteria.add("  Loisirs ")
         assertEquals("Loisirs", criteria.observeActive().first().last().name)

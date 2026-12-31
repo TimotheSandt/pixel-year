@@ -41,6 +41,13 @@ class DraftHolder(private val savedState: SavedStateHandle) {
 
     fun clear() = update(EntryDraft())
 
+    /** Oublie les notes en cours des catégories supprimées entre-temps : la base les refuserait. */
+    fun keepOnly(ids: Set<Long>) {
+        if (!ids.containsAll(draft.categories.keys)) {
+            update(draft.copy(categories = draft.categories.filterKeys { it in ids }))
+        }
+    }
+
     private fun update(new: EntryDraft) {
         draft = new
         savedState[GLOBAL] = new.global?.let { it.score ?: CLEARED }

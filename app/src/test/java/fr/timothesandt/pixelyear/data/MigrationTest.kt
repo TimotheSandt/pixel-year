@@ -121,6 +121,15 @@ class MigrationTest {
         assertEquals(LocalTime.of(9, 0), database.criterionDao().observeAll().first()[1].reminderTime)
     }
 
+    @Test
+    fun `des categories toutes supprimees ne reviennent pas au redemarrage`() = runTest {
+        val first = PixelYearDatabase.open(context)
+        first.criterionDao().observeAll().first().forEach { first.criterionDao().deleteForever(it.id) }
+        first.close()
+        database = PixelYearDatabase.open(context)
+        assertEquals(emptyList<String>(), names(database!!))
+    }
+
     private suspend fun names(database: PixelYearDatabase) = database.criterionDao().observeAll().first().map { it.name }
 
     private companion object {

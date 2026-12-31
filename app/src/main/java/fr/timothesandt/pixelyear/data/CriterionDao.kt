@@ -7,7 +7,7 @@ import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalTime
 
-/** Pas de suppression : on archive, pour garder l'historique des notes. */
+/** Archiver garde l'historique des notes ; [deleteForever] l'efface. */
 @Dao
 interface CriterionDao {
     @Query("SELECT * FROM criteria WHERE archived = 0 ORDER BY position, id")
@@ -41,6 +41,18 @@ interface CriterionDao {
         unarchive(id)
     }
 
+    /**
+     * Supprime un critère et toutes ses notes, sans retour possible. Un moment qui n'avait pas d'autre
+     * note disparaît aussi. Note globale, raison et étoile des journées ne changent pas.
+     */
+    @Transaction
+    suspend fun deleteForever(id: Long) {
+        deleteMomentsOnlyNoting(id)
+        deleteMomentScoresOf(id)
+        deleteDayScoresOf(id)
+        delete(id)
+    }
+
     /** Range les critères dans l'ordre de [ids]. */
     @Transaction
     suspend fun reorder(ids: List<Long>) {
@@ -51,6 +63,24 @@ interface CriterionDao {
 
     @Query("UPDATE criteria SET archived = 0 WHERE id = :id")
     suspend fun unarchive(id: Long)
+
+    @Query(
+        """
+        DELETE FROM moments WHERE global_score IS NULL
+        AND id IN (SELECT moment_id FROM moment_scores WHERE criterion_id = :id)
+        AND id NOT IN (SELECT moment_id FROM moment_scores WHERE criterion_id != :id)
+        """,
+    )
+    suspend fun deleteMomentsOnlyNoting(id: Long)
+
+    @Query("DELETE FROM moment_scores WHERE criterion_id = :id")
+    suspend fun deleteMomentScoresOf(id: Long)
+
+    @Query("DELETE FROM criterion_scores WHERE criterion_id = :id")
+    suspend fun deleteDayScoresOf(id: Long)
+
+    @Query("DELETE FROM criteria WHERE id = :id")
+    suspend fun delete(id: Long)
 
     @Insert
     suspend fun insert(criterion: CriterionEntity): Long

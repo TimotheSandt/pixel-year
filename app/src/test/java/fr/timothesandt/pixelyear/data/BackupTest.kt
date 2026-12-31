@@ -60,6 +60,18 @@ class BackupTest {
     }
 
     @Test
+    fun `export puis import apres une suppression`() = runTest {
+        val source = database().apply { fill() }
+        source.criterionDao().observeAll().first().forEach { source.criterionDao().deleteForever(it.id) }
+        val exported = source.backupDao().readAll()
+        assertEquals("seul le moment avec une note globale reste", listOf("Midi"), exported.moments.map { it.reason })
+        val target = database()
+        target.backupDao().replaceAll(BackupFile.read(BackupFile.write(Backup(exported, settings))).content)
+        assertEquals(exported.days, target.backupDao().readAll().days)
+        assertEquals(emptyList<CriterionEntity>(), target.backupDao().readAll().criteria)
+    }
+
+    @Test
     fun `un import refuse par la base ne change rien`() = runTest {
         val database = database().apply { fill() }
         val before = database.backupDao().readAll()

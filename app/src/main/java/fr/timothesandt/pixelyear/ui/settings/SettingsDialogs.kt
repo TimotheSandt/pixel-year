@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,6 +30,7 @@ import fr.timothesandt.pixelyear.ui.components.ScoreSlider
 import fr.timothesandt.pixelyear.ui.components.ScoreTile
 import fr.timothesandt.pixelyear.ui.components.has
 import fr.timothesandt.pixelyear.ui.dayAndMonth
+import fr.timothesandt.pixelyear.ui.label
 import java.time.LocalDate
 
 @Composable
@@ -46,6 +48,7 @@ internal fun EditCriterionDialog(
     count: Int,
     onMove: (Int) -> Unit,
     onArchive: () -> Unit,
+    onDelete: () -> Unit,
     onRename: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -71,6 +74,7 @@ internal fun EditCriterionDialog(
                     TextButton(onClick = onArchive) { Text(stringResource(R.string.settings_criterion_archive)) }
                 }
                 Text(stringResource(R.string.settings_criterion_archive_detail), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = onDelete) { Text(stringResource(R.string.delete_category)) }
             }
         },
         confirmButton = {
@@ -79,6 +83,58 @@ internal fun EditCriterionDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/**
+ * Dit exactement ce qui sera effacé. Le bouton mis en avant est celui qui ne perd rien :
+ * archiver, ou annuler si la catégorie est déjà archivée.
+ */
+@Composable
+internal fun DeleteCategoryDialog(
+    pending: PendingDeletion,
+    onCancel: () -> Unit,
+    onArchive: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val archived = pending.category.archived
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.delete_question, pending.category.name)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                deletionLines(pending).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            }
+        },
+        confirmButton = {
+            Button(onClick = if (archived) onCancel else onArchive) {
+                Text(stringResource(if (archived) R.string.cancel else R.string.delete_archive_instead))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDelete) { Text(stringResource(R.string.delete_category)) }
+            if (!archived) TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun deletionLines(pending: PendingDeletion): List<String> {
+    val (category, impact) = pending
+    val days = pluralStringResource(R.plurals.delete_days, impact.days, impact.days)
+    val moments = pluralStringResource(R.plurals.delete_moments, impact.moments, impact.moments)
+    return listOfNotNull(
+        stringResource(R.string.delete_irreversible),
+        if (impact.days == 0 && impact.moments == 0) {
+            stringResource(R.string.delete_nothing)
+        } else {
+            stringResource(R.string.delete_scores, days, moments)
+        },
+        impact.emptiedMoments.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.delete_emptied, it, it) },
+        category.reminderTime?.let { stringResource(R.string.delete_reminder, it.label()) },
+        impact.changedEstimates.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.delete_estimates, it, it) },
+        stringResource(R.string.delete_kept),
+        stringResource(if (category.archived) R.string.delete_export_first else R.string.delete_alternatives),
     )
 }
 

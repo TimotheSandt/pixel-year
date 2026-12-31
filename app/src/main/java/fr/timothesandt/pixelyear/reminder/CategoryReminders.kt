@@ -93,6 +93,15 @@ class CategoryReminders(private val app: PixelYearApplication) {
     fun dismiss(day: LocalDate, categoryIds: Collection<Long>) =
         categoryIds.forEach { notifications.cancel(tag(it, day), NOTIFICATION_ID) }
 
+    /** Une catégorie supprimée pour de bon : plus d'alarme, de rappel affiché ni de trace d'envoi. */
+    fun forget(categoryId: Long): Job {
+        notifications.activeNotifications
+            .filter { it.id == NOTIFICATION_ID && it.tag.orEmpty().startsWith(tagPrefix(categoryId)) }
+            .forEach { notifications.cancel(it.tag, it.id) }
+        preferences.edit { remove(sentKey(categoryId)) }
+        return sync(Sync.MISSING_ONLY)
+    }
+
     /** Après un import, un même numéro peut désigner une autre catégorie. */
     fun forgetSent() = preferences.edit {
         preferences.all.keys.filter { it.startsWith(SENT) }.forEach(::remove)
@@ -148,7 +157,9 @@ class CategoryReminders(private val app: PixelYearApplication) {
         )
     }
 
-    private fun tag(categoryId: Long, day: LocalDate) = "category-$categoryId-$day"
+    private fun tagPrefix(categoryId: Long) = "category-$categoryId-"
+
+    private fun tag(categoryId: Long, day: LocalDate) = "${tagPrefix(categoryId)}$day"
 
     private fun sentKey(categoryId: Long) = "$SENT$categoryId"
 

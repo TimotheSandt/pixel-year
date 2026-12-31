@@ -22,7 +22,7 @@ data class DayEntity(
     }
 }
 
-/** Un critère n'est jamais supprimé : archivé, il garde son historique. */
+/** Archivé, un critère garde son historique ; le supprimer efface aussi ses notes. */
 @Entity(tableName = "criteria")
 data class CriterionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

@@ -114,7 +114,7 @@ class PixelYearAppTest {
     private fun stored(date: LocalDate): DayEntity? = runBlocking { journal.observeDay(date).first() }
 
     private fun waitForStored(date: LocalDate, expected: (DayEntity) -> Boolean) {
-        compose.waitUntil(10_000) { stored(date)?.let(expected) == true }
+        waitUntilIdle { stored(date)?.let(expected) == true }
     }
 
     private fun openTab(name: String) {
@@ -293,6 +293,90 @@ class PixelYearAppTest {
     private fun waitUntilIdle(condition: () -> Boolean) = compose.waitUntil(10_000) {
         shadowOf(Looper.getMainLooper()).idle()
         condition()
+    }
+
+    private fun openSettings() {
+        openTab("Mémorables")
+        waitFor("Jours mémorables")
+        compose.onNodeWithContentDescription("Réglages").performClick()
+        waitFor("Me demander ma journée")
+    }
+
+    @Test
+    fun `supprimer une categorie - annuler ne change rien, confirmer nettoie partout`() {
+        val sleep = runBlocking { app.database.criterionDao().observeActive().first() }.last()
+        runBlocking {
+            journal.saveDay(yesterday, 60, null, mapOf(sleep.id to 30))
+            journal.saveMoment(MomentEntity(date = yesterday, time = LocalTime.NOON), mapOf(sleep.id to 50))
+            app.database.criterionDao().setReminder(sleep.id, LocalTime.of(9, 0))
+        }
+        launch()
+        waitFor("Pas encore notée")
+        // Une note en cours pour elle, et l'année qui ne montre qu'elle.
+        slide("Sommeil", 80)
+        waitFor("Estimée : très bonne")
+        openTab("Année")
+        waitFor("jours restants")
+        press("Sommeil")
+        waitFor("moyenne 3,0")
+        openSettings()
+
+        fun ask() {
+            compose.onNodeWithContentDescription("Modifier Sommeil").performScrollTo().performClick()
+            pressInDialog("Supprimer définitivement")
+            waitFor("Supprimer « Sommeil » ?")
+        }
+        ask()
+        waitFor("Notes effacées : 1 journée et 1 moment.")
+        waitFor("Dont 1 moment qui n’a aucune autre note")
+        waitFor("Son rappel de 09:00 sera retiré.")
+        assertEquals(0, compose.onAllNodes(hasText("valeur estimée", substring = true)).fetchSemanticsNodes().size)
+        pressInDialog("Annuler")
+        waitGone("Supprimer « Sommeil » ?")
+        assertEquals("Sommeil", activeCriteria().last())
+        assertEquals(1, runBlocking { journal.observeRecord(yesterday).first() }!!.scores.size)
+
+        ask()
+        pressInDialog("Supprimer définitivement")
+        waitUntilIdle { "Sommeil" !in activeCriteria() }
+        assertEquals(DayEntity(yesterday, 60), stored(yesterday))
+        assertEquals(0, runBlocking { journal.observeRecord(yesterday).first() }!!.moments.size)
+
+        compose.onNodeWithContentDescription("Retour").performClick()
+        waitFor("Jours mémorables")
+        openTab("Année")
+        waitFor("moyenne 6,0")
+        openTab("Aujourd’hui")
+        waitFor("Pas encore notée")
+        waitGone("Sommeil")
+        slide("Note globale du jour", 70)
+        press("Enregistrer la journée")
+        waitForStored(today) { it.globalScore == 70 }
+    }
+
+    @Test
+    fun `supprimer une categorie archivee, puis noter sans aucune categorie`() {
+        runBlocking {
+            val dao = app.database.criterionDao()
+            val all = dao.observeActive().first()
+            all.drop(1).forEach { dao.deleteForever(it.id) }
+            dao.archive(all.first().id)
+        }
+        launch()
+        waitFor("Pas encore notée")
+        openSettings()
+        compose.onNodeWithContentDescription("Supprimer définitivement Travail").performScrollTo().performClick()
+        waitFor("Elle n’est notée nulle part")
+        pressInDialog("Supprimer définitivement")
+        waitGone("Catégories archivées")
+        compose.onNodeWithContentDescription("Retour").performClick()
+        waitFor("Jours mémorables")
+        openTab("Année")
+        waitFor("jours restants")
+        openTab("Aujourd’hui")
+        slide("Note globale du jour", 70)
+        press("Enregistrer la journée")
+        waitForStored(today) { it.globalScore == 70 }
     }
 
     private fun alarmTimes(): Set<LocalTime> =
@@ -526,7 +610,7 @@ class PixelYearAppTest {
         waitFor("Loisirs")
         slide("Loisirs", 70)
         press("Enregistrer sans note globale")
-        compose.waitUntil(10_000) { runBlocking { journal.observeRecord(today).first() }?.scores?.size == 1 }
+        waitUntilIdle { runBlocking { journal.observeRecord(today).first() }?.scores?.size == 1 }
         assertEquals("Loisirs", activeCriteria().last())
     }
 
