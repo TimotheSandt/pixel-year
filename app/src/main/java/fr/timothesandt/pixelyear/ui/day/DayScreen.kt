@@ -165,7 +165,7 @@ fun DayEditorScreen(
 
 /** Dit si ce qui est affiché est enregistré ou non. */
 @Composable
-private fun statusLine(state: DayEditorState): String? = when {
+internal fun statusLine(state: DayEditorState): String? = when {
     state.dirty && state.closed -> stringResource(R.string.day_changes_not_saved)
     state.dirty -> stringResource(R.string.day_not_saved)
     state.moments.isNotEmpty() ->
@@ -174,7 +174,7 @@ private fun statusLine(state: DayEditorState): String? = when {
 }
 
 @Composable
-private fun MemorableButton(memorable: Boolean, onChange: (Boolean) -> Unit) {
+internal fun MemorableButton(memorable: Boolean, onChange: (Boolean) -> Unit) {
     val label = stringResource(R.string.day_memorable)
     IconToggleButton(memorable, onChange, Modifier.semantics { contentDescription = label }) {
         Icon(
@@ -199,7 +199,7 @@ private fun MomentList(moments: List<MomentRecord>, categories: List<CriterionEn
 }
 
 @Composable
-private fun SaveButton(state: DayEditorState, onSave: () -> Unit, onClose: () -> Unit) {
+internal fun SaveButton(state: DayEditorState, onSave: () -> Unit, onClose: () -> Unit) {
     when {
         state.global != null -> BigButton(
             text = stringResource(

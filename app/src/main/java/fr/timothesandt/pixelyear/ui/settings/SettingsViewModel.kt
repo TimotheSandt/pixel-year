@@ -69,7 +69,10 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
 
     fun addCriterion(name: String) = launch { criterionDao.add(name) }
 
-    fun renameCriterion(id: Long, name: String) = launch { criterionDao.rename(id, name.trim()) }
+    fun renameCriterion(id: Long, name: String) = launch {
+        criterionDao.rename(id, name.trim())
+        app.widgets.refresh()
+    }
 
     fun archiveCriterion(id: Long) = launch {
         criterionDao.archive(id)
@@ -94,7 +97,10 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
         val to = from + by
         if (from < 0 || to !in ids.indices) return
         ids.add(to, ids.removeAt(from))
-        launch { criterionDao.reorder(ids) }
+        launch {
+            criterionDao.reorder(ids)
+            app.widgets.refresh()
+        }
     }
 
     fun export(uri: Uri) = launch {

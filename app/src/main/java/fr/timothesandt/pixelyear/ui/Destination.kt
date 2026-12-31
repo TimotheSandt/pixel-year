@@ -22,15 +22,14 @@ sealed interface Destination {
     /** Relire une journée. */
     data class Read(val date: LocalDate) : Destination
 
-    fun pendingIntent(context: Context): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java)
-            // Android ne compare pas les extras : l'action distingue les liens entre eux.
-            .setAction("$PREFIX$text")
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        return PendingIntent.getActivity(
-            context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
+    fun intent(context: Context): Intent = Intent(context, MainActivity::class.java)
+        // Android ne compare pas les extras : l'action distingue les liens entre eux.
+        .setAction("$PREFIX$text")
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+    fun pendingIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, 0, intent(context), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     private val text: String
         get() = when (this) {

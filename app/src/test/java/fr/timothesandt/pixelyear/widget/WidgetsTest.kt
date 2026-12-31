@@ -12,7 +12,11 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.DayEntity
+import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
+import fr.timothesandt.pixelyear.ui.quick.QuickEntryActivity
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 
 @RunWith(AndroidJUnit4::class)
@@ -100,6 +105,64 @@ class WidgetsTest {
         refresh()
         assertEquals("Dernier jour mémorable, 16 septembre : 8,2. Belle soirée", description(id))
         assertEquals("Belle soirée", text(id, R.id.memorable_reason))
+    }
+
+    @Test
+    fun `aujourd'hui - a noter, puis estimee, puis notee`() {
+        val id = place(TodayWidget::class.java, R.layout.widget_today)
+        refresh()
+        assertEquals("À noter", text(id, R.id.today_state))
+        assertEquals("16 septembre", text(id, R.id.today_date))
+        assertEquals("Aucune catégorie notée", text(id, R.id.today_categories))
+
+        val (work, health) = runBlocking { app.database.criterionDao().observeActive().first() }.map { it.id }
+        runBlocking {
+            journal.saveDay(today, null, null, mapOf(work to 88))
+            journal.saveMoment(MomentEntity(date = today, time = LocalTime.NOON), mapOf(health to 20))
+        }
+        refresh()
+        assertEquals("Estimée : bonne journée", text(id, R.id.today_state))
+        assertEquals("Travail\u00A08,8 · Santé\u00A02,0", text(id, R.id.today_categories))
+
+        runBlocking { journal.saveDay(today, 92, "Fête") }
+        refresh()
+        assertEquals("Exceptionnelle", text(id, R.id.today_state))
+        assertEquals("Fête", text(id, R.id.today_reason))
+        assertTrue(description(id).startsWith("Mercredi 16 septembre : 9,2, Exceptionnelle. Travail\u00A08,8"))
+    }
+
+    @Test
+    fun `aujourd'hui - l'etoile bascule sur place, le reste ouvre la petite fenetre`() {
+        val id = place(TodayWidget::class.java, R.layout.widget_today)
+        refresh()
+        fun star() = root(id).findViewById<View>(R.id.today_star)
+        assertEquals("Marquer la journée comme mémorable", star().contentDescription)
+        fun tapStar() {
+            val intent = shadowOf(TodayWidget.toggleIntent(app, today)).savedIntent
+            TodayWidget().onReceive(app, intent)
+            // Le verrou des widgets fait passer cette mise à jour après le marquage.
+            refresh()
+        }
+        tapStar()
+        assertEquals("Ne plus marquer la journée comme mémorable", star().contentDescription)
+        assertEquals(DayEntity(today, manuallyMemorable = true), runBlocking { journal.observeDay(today).first() })
+        tapStar()
+        assertEquals("Marquer la journée comme mémorable", star().contentDescription)
+
+        root(id).performClick()
+        assertEquals(QuickEntryActivity::class.java.name, shadowOf(app).nextStartedActivity.component!!.className)
+    }
+
+    @Test
+    fun `aujourd'hui - change de jour a minuit`() {
+        val id = place(TodayWidget::class.java, R.layout.widget_today)
+        runBlocking { journal.saveDay(today, 92, "Fête") }
+        refresh()
+        app.now = { today.plusDays(1).atStartOfDay() }
+        MidnightReceiver().onReceive(app, Intent())
+        refresh()
+        assertEquals("17 septembre", text(id, R.id.today_date))
+        assertEquals("À noter", text(id, R.id.today_state))
     }
 
     @Test

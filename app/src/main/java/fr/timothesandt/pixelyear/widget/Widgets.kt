@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** Met à jour les widgets posés sur l'écran d'accueil. */
@@ -31,10 +32,11 @@ class Widgets(private val app: PixelYearApplication) {
         SummaryWidget::class.java to SummaryView,
         DaysLeftWidget::class.java to DaysLeftView,
         MemorableWidget::class.java to MemorableView,
+        TodayWidget::class.java to TodayView,
     )
 
     /**
-     * À appeler après tout changement de journée ou de réglage.
+     * À appeler après tout changement de journée, de catégorie ou de réglage.
      * Ne fait rien si aucun widget n'est posé.
      */
     fun refresh(): Job = scope.launch {
@@ -46,13 +48,24 @@ class Widgets(private val app: PixelYearApplication) {
             scheduleMidnight()
             val data = WidgetData.of(
                 today = app.now().toLocalDate(),
-                days = app.database.journalDao().observeAllRecords().first().map { it.summary() },
+                records = app.database.journalDao().observeAllRecords().first(),
                 thresholds = app.settings.settings.value.thresholds,
+                categories = app.database.criterionDao().observeAll().first(),
             )
             placed.forEach { (widget, ids) ->
                 ids.forEach { manager.updateAppWidget(it, build(views.getValue(widget), data, manager.getAppWidgetOptions(it))) }
             }
         }
+    }
+
+    /** L'étoile du widget : inverse le marquage de [date], puis redessine. */
+    fun toggleMemorable(date: LocalDate): Job = scope.launch {
+        turn.withLock {
+            val journal = app.database.journalDao()
+            val marked = journal.observeDay(date).first()?.manuallyMemorable == true
+            journal.setManuallyMemorable(date, !marked)
+        }
+        refresh().join()
     }
 
     private fun build(view: WidgetView, data: WidgetData, options: Bundle): RemoteViews {

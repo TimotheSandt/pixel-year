@@ -8,9 +8,13 @@ import android.widget.RemoteViews
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.domain.Extreme
 import fr.timothesandt.pixelyear.domain.MoodGradient
+import fr.timothesandt.pixelyear.domain.MoodLevel
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.ui.Destination
+import fr.timothesandt.pixelyear.ui.components.label
 import fr.timothesandt.pixelyear.ui.dayAndMonth
+import fr.timothesandt.pixelyear.ui.fullLabel
+import fr.timothesandt.pixelyear.ui.quick.QuickEntryActivity
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -144,6 +148,68 @@ val MemorableView = WidgetView { context, data, size, images ->
     views.setOnClickPendingIntent(R.id.widget_root, open.pendingIntent(context))
     views
 }
+
+val TodayView = WidgetView { context, data, size, images ->
+    val notes = data.todayNotes
+    val date = data.today.fullLabel()
+    val word = notes.score?.let { context.getString(MoodLevel.of(it).label) }
+    val state = when {
+        word == null -> context.getString(R.string.widget_today_empty)
+        notes.estimated -> context.getString(R.string.estimated_word, word.lowercase())
+        else -> word
+    }
+    val categories = notes.categories.joinToString(" · ") { (name, score) ->
+        // Espaces insécables : une note ne doit pas passer à la ligne sans sa catégorie.
+        "${name.replace(' ', NBSP)}$NBSP${Score.format(score)}"
+    }
+        .ifEmpty { context.getString(R.string.widget_today_no_category) }
+    RemoteViews(context.packageName, R.layout.widget_today).apply {
+        setTextViewText(R.id.today_state, state)
+        // Le jour de la semaine ne tient que dans un widget large.
+        setTextViewText(R.id.today_date, if (size.width >= 400) date else data.today.dayAndMonth())
+        setTextViewText(R.id.today_categories, categories)
+        setTextViewText(R.id.today_reason, notes.reason ?: context.getString(R.string.widget_today_no_reason))
+        // Trop bas pour tout montrer : les catégories passent avant le commentaire.
+        setViewVisibility(R.id.today_reason, visibleIf(size.height >= 116))
+        val lines = if (size.height >= 150) 3 else 2
+        setInt(R.id.today_categories, "setMaxLines", if (size.height >= 116) lines else 1)
+        setInt(R.id.today_reason, "setMaxLines", lines - 1)
+        if (notes.score != null) {
+            val color = MoodGradient.colorOf(notes.score)
+            val ink = MoodGradient.inkOn(color)
+            setViewVisibility(R.id.today_fill, View.VISIBLE)
+            setInt(R.id.today_fill, "setColorFilter", color)
+            setTextColor(R.id.today_state, ink)
+            setImageViewBitmap(
+                R.id.today_number,
+                images.number(Score.format(notes.score), min(72f, size.width * 0.2f)),
+            )
+            setInt(R.id.today_number, "setColorFilter", ink)
+        }
+        setImageViewResource(
+            R.id.today_star,
+            if (notes.memorable) R.drawable.ic_widget_star_filled else R.drawable.ic_widget_star,
+        )
+        setContentDescription(
+            R.id.today_star,
+            context.getString(if (notes.memorable) R.string.widget_today_unmark else R.string.widget_today_mark),
+        )
+        setOnClickPendingIntent(R.id.today_star, TodayWidget.toggleIntent(context, data.today))
+        setContentDescription(
+            R.id.widget_root,
+            context.getString(
+                R.string.widget_today_description,
+                date,
+                listOfNotNull(notes.score?.let(Score::format), state).joinToString(", "),
+                categories,
+                notes.reason.orEmpty(),
+            ),
+        )
+        setOnClickPendingIntent(R.id.widget_root, QuickEntryActivity.pendingIntent(context, data.today))
+    }
+}
+
+private const val NBSP = '\u00A0'
 
 private fun RemoteViews.showDaysLeft(context: Context, data: WidgetData, images: WidgetImages, height: Float) {
     setImageViewBitmap(R.id.days_number, images.number("${data.daysLeft}", height))

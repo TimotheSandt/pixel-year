@@ -116,24 +116,41 @@ fun EntryEditor(
             EntryHeader(entry, status, topBar, headerAction)
             Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
                 notice()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ScoreSlider(
-                        label = stringResource(globalLabel),
-                        value = entry.global,
-                        onChange = actions.onGlobal,
-                        modifier = Modifier.weight(1f),
-                        rest = entry.estimate,
-                    )
-                    if (canClearGlobal) ClearButton(stringResource(globalLabel)) { actions.onGlobal(null) }
-                }
-                CategoriesSection(entry.categories, allCategories, actions, focusCategory, onFocused)
-                Spacer(Modifier.size(8.dp))
-                ReasonField(entry.reason, actions.onReason, reasonHint)
+                EntryFields(
+                    entry, actions, allCategories, globalLabel, reasonHint, canClearGlobal, focusCategory, onFocused,
+                )
                 footer()
             }
         }
         Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp)) { bottomBar() }
     }
+}
+
+/** Les champs seuls, sans la grande note : aussi utilisés dans la petite fenêtre du widget. */
+@Composable
+fun EntryFields(
+    entry: Entry,
+    actions: EntryActions,
+    allCategories: List<CriterionEntity>,
+    @StringRes globalLabel: Int,
+    @StringRes reasonHint: Int,
+    canClearGlobal: Boolean,
+    focusCategory: Long? = null,
+    onFocused: () -> Unit = {},
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ScoreSlider(
+            label = stringResource(globalLabel),
+            value = entry.global,
+            onChange = actions.onGlobal,
+            modifier = Modifier.weight(1f),
+            rest = entry.estimate,
+        )
+        if (canClearGlobal) ClearButton(stringResource(globalLabel)) { actions.onGlobal(null) }
+    }
+    CategoriesSection(entry.categories, allCategories, actions, focusCategory, onFocused)
+    Spacer(Modifier.size(8.dp))
+    ReasonField(entry.reason, actions.onReason, reasonHint)
 }
 
 @Composable
@@ -176,7 +193,7 @@ private fun EntryHeader(
 
 /** « Bonne journée », « Estimée : bonne journée » ou « Pas encore notée ». */
 @Composable
-private fun entryWord(entry: Entry): String = when {
+internal fun entryWord(entry: Entry): String = when {
     entry.global != null -> moodWord(entry.global)
     entry.estimate != null -> stringResource(R.string.estimated_word, moodWord(entry.estimate).lowercase())
     else -> stringResource(R.string.day_not_rated)
