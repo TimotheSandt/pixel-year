@@ -135,7 +135,7 @@ class SleepWatch(private val app: PixelYearApplication) {
         turn.withLock {
             app.settings.saveSleep(settings.copy(enabled = false))
             schedule(null)
-            notifications.activeNotifications.filter { it.id == NOTIFICATION_ID }.forEach { notifications.cancel(it.tag, it.id) }
+            cancelQuestions { true }
             attempt { app.sleepSource.revoke() }
         }
     }
@@ -178,10 +178,16 @@ class SleepWatch(private val app: PixelYearApplication) {
         flag or PendingIntent.FLAG_IMMUTABLE,
     )
 
+    private fun cancelQuestions(which: (tag: String) -> Boolean) = notifications.activeNotifications
+        .filter { it.id == NOTIFICATION_ID && which(it.tag) }
+        .forEach { notifications.cancel(it.tag, it.id) }
+
     private fun show(category: CriterionEntity, day: LocalDate, night: SleepSession, score: Int) {
         notifications.createNotificationChannel(
             NotificationChannel(CHANNEL, app.getString(R.string.sleep_channel), NotificationManager.IMPORTANCE_DEFAULT),
         )
+        // La question d'un autre matin n'a plus lieu d'être.
+        cancelQuestions { it != "$day" }
         val keep = PendingIntent.getBroadcast(
             app,
             0,

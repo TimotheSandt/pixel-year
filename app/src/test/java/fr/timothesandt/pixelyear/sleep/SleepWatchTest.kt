@@ -249,4 +249,14 @@ class SleepWatchTest {
         fixedReminder()
         assertTrue(titles().isEmpty())
     }
+
+    @Test
+    fun `la question du matin remplace celle de la veille`() {
+        check()
+        val next = day.plusDays(1)
+        app.now = { next.atTime(7, 30) }
+        source.nights = listOf(night(day.atTime(23, 0), next.atTime(6, 0)))
+        check()
+        assertEquals(listOf("7 h 00 de sommeil. Note proposée d’après ta nuit : 8,0."), texts())
+    }
 }
