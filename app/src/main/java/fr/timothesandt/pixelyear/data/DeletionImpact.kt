@@ -48,4 +48,4 @@ private fun DayRecord.without(categoryId: Long): DayRecord = copy(
 /** La période après la suppression, ou `null` s'il ne reste ni note ni texte. */
 private fun PeriodRecord.without(categoryId: Long): PeriodRecord? =
     copy(scores = scores.filter { it.criterionId != categoryId })
-        .takeIf { it.value != null || it.period.text != null }
+        .takeIf { it.value != null || !it.period.text.isNullOrBlank() }

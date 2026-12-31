@@ -77,7 +77,7 @@ interface CriterionDao {
 
     @Query(
         """
-        DELETE FROM periods WHERE score IS NULL AND text IS NULL
+        DELETE FROM periods WHERE score IS NULL AND TRIM(COALESCE(text, '')) = ''
         AND id IN (SELECT period_id FROM period_scores WHERE criterion_id = :id)
         AND id NOT IN (SELECT period_id FROM period_scores WHERE criterion_id != :id)
         """,

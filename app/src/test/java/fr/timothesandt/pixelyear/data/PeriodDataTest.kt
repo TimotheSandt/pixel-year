@@ -106,11 +106,12 @@ class PeriodDataTest {
     fun `supprimer une categorie retire ses notes de periode, et la periode devenue vide`() = runTest {
         val (work, health) = database.criterionDao().let { listOf(it.add("Travail"), it.add("Santé")) }
         periods.save(PeriodEntity(start = date(1), end = date(2)), mapOf(work to 20))
+        periods.save(PeriodEntity(start = date(1), end = date(2), text = " "), mapOf(work to 20))
         periods.save(PeriodEntity(start = date(4), end = date(5), text = "Voyage"), mapOf(work to 20))
         periods.save(PeriodEntity(start = date(7), end = date(8)), mapOf(work to 20, health to 60))
         periods.save(PeriodEntity(start = date(10), end = date(11), score = 70), mapOf(work to 20))
         val impact = DeletionImpact.of(emptyList(), work, periods.all())
-        assertEquals(DeletionImpact(0, 0, 0, changedEstimates = 6, periods = 4, emptiedPeriods = 1), impact)
+        assertEquals(DeletionImpact(0, 0, 0, changedEstimates = 6, periods = 5, emptiedPeriods = 2), impact)
         database.criterionDao().deleteForever(work)
         assertEquals(listOf(4, 7, 10), periods.all().map { it.period.start.dayOfMonth })
         assertEquals(listOf(health), periods.all().flatMap { record -> record.scores.map { it.criterionId } })
