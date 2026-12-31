@@ -9,6 +9,7 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.domain.Reminder
 import fr.timothesandt.pixelyear.domain.ReminderKind
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -43,6 +44,8 @@ class RemindersTest {
     @After
     fun close() {
         TimeZone.setDefault(zone)
+        // Attend le travail de fond en cours avant de fermer la base.
+        runBlocking { app.categoryReminders.sync(CategoryReminders.Sync.MISSING_ONLY).join() }
         app.database.close()
     }
 

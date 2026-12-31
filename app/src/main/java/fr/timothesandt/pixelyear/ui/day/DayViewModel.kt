@@ -30,6 +30,7 @@ class DayViewModel(
     savedState: SavedStateHandle,
     private val onClosed: (LocalDate) -> Unit,
     private val onDaysChanged: () -> Unit,
+    private val onCategoriesNoted: (LocalDate, Collection<Long>) -> Unit,
 ) : ViewModel() {
     private val holder = DraftHolder(savedState)
     val draft: EntryDraft get() = holder.draft
@@ -79,6 +80,7 @@ class DayViewModel(
             val reason = (saving.reason ?: before)?.trim()?.ifEmpty { null }
             journal.saveDay(date, global, reason, scores)
             if (global != null) onClosed(date)
+            onCategoriesNoted(date, scores.filterValues { it != null }.keys)
             onDaysChanged()
             // Attend de relire la saisie avant d'effacer le brouillon, sinon l'écran clignote.
             stored.first { it?.record?.let { saved ->
@@ -110,6 +112,7 @@ fun dayViewModel(
                     savedState = createSavedStateHandle(),
                     onClosed = app.reminders::dismiss,
                     onDaysChanged = app.widgets::refresh,
+                    onCategoriesNoted = app.categoryReminders::dismiss,
                 )
             }
         },

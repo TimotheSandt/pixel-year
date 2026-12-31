@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.ui.Destination
 import fr.timothesandt.pixelyear.ui.PixelYearApp
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
@@ -18,7 +19,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        (application as PixelYearApplication).reminders.ensureScheduled()
+        (application as PixelYearApplication).run {
+            reminders.ensureScheduled()
+            categoryReminders.sync(CategoryReminders.Sync.MISSING_ONLY)
+        }
         // Ni après une rotation, ni en revenant par les apps récentes : le lien a déjà été suivi.
         val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (savedInstanceState == null && !fromHistory) destination = Destination.of(intent)

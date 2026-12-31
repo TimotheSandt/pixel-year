@@ -29,6 +29,8 @@ data class CriterionEntity(
     val name: String,
     val position: Int,
     val archived: Boolean = false,
+    /** Heure de son propre rappel ; nulle s'il n'en a pas. */
+    @ColumnInfo(name = "reminder_time") val reminderTime: LocalTime? = null,
 )
 
 /** Note d'un critère pour un jour. Sans ligne ici, il n'est pas noté : la note globale ne le remplit jamais. */

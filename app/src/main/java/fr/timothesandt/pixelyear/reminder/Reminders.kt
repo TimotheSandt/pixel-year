@@ -77,7 +77,7 @@ class Reminders(private val app: PixelYearApplication) {
         val notify = ReminderRules.shouldNotify(
             reminder = reminder,
             settings = settings,
-            today = app.now().toLocalDate(),
+            now = app.now(),
             globalScore = day?.globalScore,
             firstDay = app.firstDay,
             alreadySentFor = sentFor(reminder.kind),
@@ -134,6 +134,6 @@ class Reminders(private val app: PixelYearApplication) {
         private const val KEY_OFFER_ANSWERED = "offer_answered"
 
         /** Marge laissée à Android : 10 minutes, le minimum sans alarme exacte. */
-        private val WINDOW = Duration.ofMinutes(10)
+        val WINDOW: Duration = Duration.ofMinutes(10)
     }
 }

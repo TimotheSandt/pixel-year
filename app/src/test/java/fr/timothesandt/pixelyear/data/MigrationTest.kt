@@ -103,6 +103,24 @@ class MigrationTest {
         assertEquals(listOf("Travail", " sommeil"), names(openCurrent()))
     }
 
+    @Test
+    fun `version 2 - les categories gardent tout et n'ont pas de rappel`() = runTest {
+        createOld(2) {
+            criteria("Travail", "Sommeil")
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, NULL, 0)")
+            execSQL("INSERT INTO moments VALUES (3, '2026-09-16', '12:30', NULL, NULL)")
+            execSQL("INSERT INTO moment_scores VALUES (3, 2, 40)")
+        }
+        val database = openCurrent()
+        assertEquals(
+            listOf(CriterionEntity(1, "Travail", 0), CriterionEntity(2, "Sommeil", 1)),
+            database.criterionDao().observeAll().first(),
+        )
+        assertEquals(40, database.journalDao().observeRecord(day).first()!!.moments.single().value)
+        database.criterionDao().setReminder(2, LocalTime.of(9, 0))
+        assertEquals(LocalTime.of(9, 0), database.criterionDao().observeAll().first()[1].reminderTime)
+    }
+
     private suspend fun names(database: PixelYearDatabase) = database.criterionDao().observeAll().first().map { it.name }
 
     private companion object {

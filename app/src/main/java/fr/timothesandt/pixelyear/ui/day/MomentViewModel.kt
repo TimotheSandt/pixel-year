@@ -62,6 +62,7 @@ class MomentViewModel(
     private val criteria: CriterionDao,
     private val savedState: SavedStateHandle,
     private val onDaysChanged: () -> Unit,
+    private val onCategoriesNoted: (LocalDate, Collection<Long>) -> Unit,
 ) : ViewModel() {
     private val holder = DraftHolder(savedState)
     val draft: EntryDraft get() = holder.draft
@@ -106,6 +107,7 @@ class MomentViewModel(
         val scores = state.categories.mapNotNull { row -> row.score?.let { row.id to it } }.toMap()
         viewModelScope.launch {
             journal.saveMoment(moment, scores)
+            onCategoriesNoted(date, scores.keys)
             onDaysChanged()
             onSaved()
         }
@@ -138,6 +140,7 @@ fun momentViewModel(date: LocalDate, id: Long): MomentViewModel {
                     criteria = app.database.criterionDao(),
                     savedState = createSavedStateHandle(),
                     onDaysChanged = app.widgets::refresh,
+                    onCategoriesNoted = app.categoryReminders::dismiss,
                 )
             }
         },

@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.ui.day
 
+import android.view.Window
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -31,11 +34,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -64,6 +69,7 @@ import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.theme.PixelShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import java.util.WeakHashMap
 
 /** Ce qui se note : une journée ou un moment. */
 data class Entry(
@@ -86,6 +92,7 @@ class EntryActions(
 
 /**
  * La saisie commune à une journée et à un moment : grande note, curseur global, catégories, raison.
+ * [focusCategory] : catégorie à montrer et à mettre en avant, demandée par un rappel.
  * [bottomBar] reste visible en bas : le bouton d'enregistrement ne doit pas se perdre sous les catégories.
  */
 @Composable
@@ -100,6 +107,8 @@ fun EntryEditor(
     topBar: @Composable RowScope.() -> Unit,
     bottomBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    focusCategory: Long? = null,
+    onFocused: () -> Unit = {},
     headerAction: @Composable () -> Unit = {},
     notice: @Composable () -> Unit = {},
     footer: @Composable () -> Unit = {},
@@ -119,7 +128,7 @@ fun EntryEditor(
                     )
                     if (canClearGlobal) ClearButton(stringResource(globalLabel)) { actions.onGlobal(null) }
                 }
-                CategoriesSection(entry.categories, allCategories, actions)
+                CategoriesSection(entry.categories, allCategories, actions, focusCategory, onFocused)
                 Spacer(Modifier.size(8.dp))
                 ReasonField(entry.reason, actions.onReason, reasonHint)
                 footer()
@@ -176,7 +185,23 @@ private fun entryWord(entry: Entry): String = when {
 }
 
 @Composable
-private fun CategoriesSection(rows: List<CategoryRow>, all: List<CriterionEntity>, actions: EntryActions) {
+private fun CategoriesSection(
+    rows: List<CategoryRow>,
+    all: List<CriterionEntity>,
+    actions: EntryActions,
+    focus: Long?,
+    onFocused: () -> Unit,
+) {
+    val intoView = remember { BringIntoViewRequester() }
+    var highlighted by rememberSaveable { mutableStateOf<Long?>(null) }
+    LaunchedEffect(focus) {
+        if (focus == null) return@LaunchedEffect
+        highlighted = focus
+        // Laisse la ligne se dessiner avant de la faire venir à l'écran.
+        repeat(2) { withFrameNanos { } }
+        intoView.bringIntoView()
+        onFocused()
+    }
     var adding by rememberSaveable { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -194,17 +219,24 @@ private fun CategoriesSection(rows: List<CategoryRow>, all: List<CriterionEntity
     // Texte agrandi : le curseur passe sous le nom pour garder sa largeur.
     val stacked = LocalDensity.current.fontScale > 1.15f
     rows.forEach { row ->
+        val line = if (row.id == highlighted) {
+            Modifier.bringIntoViewRequester(intoView).background(PixelYearTheme.colors.surface, MaterialTheme.shapes.medium)
+        } else {
+            Modifier
+        }
         val slider: @Composable (Modifier) -> Unit = {
             ScoreSlider(row.name, row.score, { score -> actions.onCategory(row.id, score) }, it, compact = true)
         }
         if (stacked) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CategoryName(row, Modifier.weight(1f))
-                CategoryScore(row, actions)
+            Column(line) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CategoryName(row, Modifier.weight(1f))
+                    CategoryScore(row, actions)
+                }
+                slider(Modifier.fillMaxWidth())
             }
-            slider(Modifier.fillMaxWidth())
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(line, verticalAlignment = Alignment.CenterVertically) {
                 CategoryName(row, Modifier.width(112.dp))
                 slider(Modifier.weight(1f))
                 CategoryScore(row, actions)
@@ -255,15 +287,26 @@ private fun ClearButton(name: String, onClear: () -> Unit) {
     }
 }
 
-/** Icônes d'état sombres sur une note claire, claires sinon ; rend son réglage à l'écran suivant. */
+/** Dernier écran à avoir réglé les icônes d'état de chaque fenêtre. */
+private val statusBarOwners = WeakHashMap<Window, Any>()
+
+/**
+ * Icônes d'état sombres sur une note claire, claires sinon.
+ * En partant, un écran rend le réglage du thème, sauf si le suivant a déjà posé le sien :
+ * pendant une transition, les deux existent en même temps.
+ */
 @Composable
 internal fun StatusBarIcons(darkIcons: Boolean) {
     val view = LocalView.current
     val window = LocalActivity.current?.window ?: return
     val fallback = PixelYearTheme.colors.background == Color.White
-    val controller = remember(window, view) { WindowCompat.getInsetsController(window, view) }
-    DisposableEffect(darkIcons) {
+    DisposableEffect(window, darkIcons) {
+        val controller = WindowCompat.getInsetsController(window, view)
+        val owner = Any()
+        statusBarOwners[window] = owner
         controller.isAppearanceLightStatusBars = darkIcons
-        onDispose { controller.isAppearanceLightStatusBars = fallback }
+        onDispose {
+            if (statusBarOwners[window] === owner) controller.isAppearanceLightStatusBars = fallback
+        }
     }
 }

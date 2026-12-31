@@ -24,6 +24,15 @@ class ReminderReceiver : BroadcastReceiver() {
             -> {
                 reminders.reschedule()
                 app.widgets.refresh()
+                val pending: PendingResult? = goAsync()
+                app.categoryReminders.sync(CategoryReminders.Sync.CATCH_UP).invokeOnCompletion { pending?.finish() }
+            }
+
+            CategoryReminders.ACTION_REMIND_CATEGORY -> {
+                val category = intent.getLongExtra(CategoryReminders.EXTRA_CATEGORY, 0)
+                val day = LocalDate.parse(intent.getStringExtra(Reminders.EXTRA_DAY) ?: return)
+                val pending: PendingResult? = goAsync()
+                app.categoryReminders.handle(category, day).invokeOnCompletion { pending?.finish() }
             }
 
             Reminders.ACTION_REMIND -> {

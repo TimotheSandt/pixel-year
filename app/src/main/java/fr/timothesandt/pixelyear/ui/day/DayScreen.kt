@@ -63,6 +63,8 @@ fun TodayScreen(
     onOpenMoment: (LocalDate, Long) -> Unit,
     onOpenClosing: (LocalDate) -> Unit,
     onOpenDay: (LocalDate) -> Unit,
+    focusOn: (LocalDate) -> Long?,
+    onFocused: () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     var shownText by rememberSaveable { mutableStateOf(today.toString()) }
@@ -72,7 +74,7 @@ fun TodayScreen(
     LaunchedEffect(today, dirty) { if (!dirty) shownText = today.toString() }
 
     val stored by model.stored.collectAsStateWithLifecycle()
-    DayEditorScreen(model, onOpenMoment, onOpenClosing) {
+    DayEditorScreen(model, onOpenMoment, onOpenClosing, focusOn(shown), onFocused) {
         val yesterday = shown.minusDays(1)
         if (shown != today) {
             Notice(stringResource(R.string.day_past_midnight, shown.dayAndMonth())) {
@@ -99,6 +101,8 @@ fun DayEditorScreen(
     model: DayViewModel,
     onOpenMoment: (LocalDate, Long) -> Unit,
     onOpenClosing: (LocalDate) -> Unit,
+    focusCategory: Long? = null,
+    onFocused: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     notice: @Composable () -> Unit = {},
 ) {
@@ -113,6 +117,8 @@ fun DayEditorScreen(
         entry = Entry(state.global, state.estimate, state.categories, state.reason),
         actions = EntryActions(model::setGlobal, model::setCategory, model::setReason, model::addCategory),
         allCategories = stored.allCriteria,
+        focusCategory = focusCategory,
+        onFocused = onFocused,
         globalLabel = R.string.day_score,
         reasonHint = R.string.reason_day,
         status = statusLine(state),

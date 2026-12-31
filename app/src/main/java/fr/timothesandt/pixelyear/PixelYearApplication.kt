@@ -3,6 +3,7 @@ package fr.timothesandt.pixelyear
 import android.app.Application
 import fr.timothesandt.pixelyear.data.PixelYearDatabase
 import fr.timothesandt.pixelyear.data.SettingsStore
+import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.reminder.Reminders
 import fr.timothesandt.pixelyear.widget.Widgets
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,7 @@ class PixelYearApplication : Application() {
     val database by lazy { PixelYearDatabase.open(this) }
     val settings by lazy { SettingsStore(this) }
     val reminders by lazy { Reminders(this) }
+    val categoryReminders by lazy { CategoryReminders(this) }
     val widgets by lazy { Widgets(this) }
 
     /** Heure locale du téléphone. Remplacée dans les tests. */

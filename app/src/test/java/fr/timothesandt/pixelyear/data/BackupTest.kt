@@ -42,6 +42,7 @@ class BackupTest {
         journalDao().setManuallyMemorable(LocalDate.of(2028, 2, 29), true)
         criterionDao().archive(health)
         criterionDao().add("Loisirs")
+        criterionDao().setReminder(work, LocalTime.of(9, 0))
     }
 
     @Test
@@ -70,7 +71,7 @@ class BackupTest {
     }
 
     private val valid = """
-        {"format":"pixel-year","version":2,
+        {"format":"pixel-year","version":3,
          "settings":{"reminderTime":"21:30","reminderFollowUp":true,"memorableHigh":90,"memorableLow":10},
          "criteria":[{"id":1,"name":"Travail","position":0,"archived":false}],
          "days":[{"date":"2026-09-16","score":74,"memorable":false,
@@ -98,8 +99,9 @@ class BackupTest {
             "critère sans nom" to valid.replace("\"Travail\"", "\" \""),
             "identifiant nul" to valid.replace("\"id\":1", "\"id\":0"),
             "seuils inversés" to valid.replace("\"memorableHigh\":90", "\"memorableHigh\":5"),
+            "heure de rappel impossible" to valid.replace("\"archived\":false", "\"archived\":false,\"reminderTime\":\"9h\""),
             "champ manquant" to valid.replace("\"memorable\":false,", ""),
-            "version nulle" to valid.replace("\"version\":2", "\"version\":0"),
+            "version nulle" to valid.replace("\"version\":3", "\"version\":0"),
         )
         broken.forEach { (name, text) ->
             assertThrows(name, BackupException.Invalid::class.java) { BackupFile.read(text) }
@@ -119,7 +121,7 @@ class BackupTest {
 
     @Test
     fun `un export de la version 1 se lit toujours`() {
-        val old = valid.replace("\"version\":2", "\"version\":1").replace(
+        val old = valid.replace("\"version\":3", "\"version\":1").replace(
             "{\"time\":\"08:40\",\"criteria\":[{\"criterion\":1,\"score\":35}]}",
             "{\"time\":\"08:40\",\"score\":35,\"criterion\":1},{\"time\":\"12:00\",\"score\":60,\"reason\":\"Midi\"}",
         )
@@ -130,9 +132,14 @@ class BackupTest {
     }
 
     @Test
+    fun `un export de la version 2 se lit toujours`() {
+        assertEquals(BackupFile.read(valid).content, BackupFile.read(valid.replace("\"version\":3", "\"version\":2")).content)
+    }
+
+    @Test
     fun `une version plus recente est reconnue comme telle`() {
         assertThrows(BackupException.TooRecent::class.java) {
-            BackupFile.read(valid.replace("\"version\":2", "\"version\":3"))
+            BackupFile.read(valid.replace("\"version\":3", "\"version\":4"))
         }
     }
 
