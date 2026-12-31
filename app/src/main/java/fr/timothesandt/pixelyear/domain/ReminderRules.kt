@@ -21,6 +21,12 @@ private val END_OF_NIGHT = LocalTime.of(5, 0)
 fun eveningOf(day: LocalDate, time: LocalTime): LocalDateTime =
     if (time < END_OF_NIGHT) day.plusDays(1).atTime(time) else day.atTime(time)
 
+/**
+ * L'heure est-elle passée, le même jour ? Un saut d'horloge peut livrer une alarme avant l'heure :
+ * elle reste alors programmée, et sonnera au bon moment.
+ */
+internal fun LocalDateTime.isDue(now: LocalDateTime): Boolean = this <= now && toLocalDate() == now.toLocalDate()
+
 data class ReminderSettings(val evening: LocalTime = LocalTime.of(21, 30), val followUp: Boolean = true) {
     /** Quand sonne le rappel [kind] de la journée [day]. */
     fun timeOf(kind: ReminderKind, day: LocalDate): LocalDateTime = when {
@@ -64,18 +70,18 @@ object ReminderRules {
     /**
      * Faut-il vraiment notifier, au moment où l'alarme sonne ?
      * Non si la journée est close, si ce rappel a déjà été envoyé, si l'alarme arrive
-     * un autre jour que prévu, ou si la journée précède l'installation ([firstDay]).
+     * avant l'heure ou un autre jour que prévu, ou si la journée précède l'installation ([firstDay]).
      */
     fun shouldNotify(
         reminder: Reminder,
         settings: ReminderSettings,
-        today: LocalDate,
+        now: LocalDateTime,
         globalScore: Int?,
         firstDay: LocalDate,
         alreadySentFor: LocalDate?,
     ): Boolean = !DayRules.isClosed(globalScore) &&
         (reminder.kind == ReminderKind.EVENING || settings.followUp) &&
-        settings.timeOf(reminder.kind, reminder.day).toLocalDate() == today &&
+        settings.timeOf(reminder.kind, reminder.day).isDue(now) &&
         reminder.day >= firstDay &&
         (alreadySentFor == null || reminder.day > alreadySentFor)
 }

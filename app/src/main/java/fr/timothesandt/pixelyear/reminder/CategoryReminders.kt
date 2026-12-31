@@ -78,7 +78,7 @@ class CategoryReminders(private val app: PixelYearApplication) {
             val notify = CategoryReminderRules.shouldNotify(
                 day = day,
                 time = time,
-                today = app.now().toLocalDate(),
+                now = app.now(),
                 noted = app.database.journalDao().observeRecord(day).first()?.categoryValue(categoryId) != null,
                 firstDay = app.firstDay,
                 sentFor = sentFor(categoryId),

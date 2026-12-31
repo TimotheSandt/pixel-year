@@ -35,6 +35,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.DayEntity
@@ -325,6 +326,30 @@ class PixelYearAppTest {
     private fun setHour(hour: String) {
         compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog())).onFirst().performTextReplacement(hour)
         pressInDialog("Choisir")
+    }
+
+    @Test
+    fun `un rappel ouvre la saisie meme si l'app etait restee sur un autre ecran`() {
+        val sleep = runBlocking { app.database.criterionDao().observeActive().first() }.last()
+        launch()
+        waitFor("Pas encore notée")
+        openTab("Mémorables")
+        waitFor("Aucun jour mémorable")
+        compose.onNodeWithContentDescription("Réglages").performClick()
+        waitFor("Me demander ma journée")
+        fun follow(destination: Destination) = scenario!!.onActivity {
+            InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, shadowOf(destination.pendingIntent(app)).savedIntent)
+        }
+        follow(Destination.RateCategory(today, sleep.id))
+        waitFor("Mercredi 16 septembre")
+        waitGone("Me demander ma journée")
+
+        openTab("Année")
+        waitFor("jours restants")
+        follow(Destination.Memorable)
+        waitFor("Aucun jour mémorable")
+        follow(Destination.Rate(yesterday))
+        waitFor("Mardi 15 septembre")
     }
 
     @Test

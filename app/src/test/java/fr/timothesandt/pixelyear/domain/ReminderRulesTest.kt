@@ -32,7 +32,7 @@ class ReminderRulesTest {
         assertEquals(Reminder(EVENING, day), next(day.atTime(8, 0), early))
         assertEquals(Reminder(EVENING, day.plusDays(1)), next(day.atTime(20, 0), early))
         assertFalse(
-            ReminderRules.shouldNotify(Reminder(MORNING, day), early, day.plusDays(1), null, day, null),
+            ReminderRules.shouldNotify(Reminder(MORNING, day), early, day.plusDays(1).atTime(9, 0), null, day, null),
         )
     }
 
@@ -41,7 +41,7 @@ class ReminderRulesTest {
         val late = ReminderSettings(LocalTime.of(0, 30))
         assertEquals(Reminder(EVENING, day), next(day.atTime(22, 0), late))
         assertEquals(day.plusDays(1).atTime(0, 30), late.timeOf(EVENING, day))
-        assertTrue(ReminderRules.shouldNotify(Reminder(EVENING, day), late, day.plusDays(1), null, day, null))
+        assertTrue(ReminderRules.shouldNotify(Reminder(EVENING, day), late, day.plusDays(1).atTime(0, 30), null, day, null))
         assertEquals(Reminder(MORNING, day), next(day.plusDays(1).atTime(0, 30), late))
     }
 
@@ -62,7 +62,15 @@ class ReminderRulesTest {
         score: Int? = null,
         firstDay: LocalDate = LocalDate.of(2026, 1, 1),
         sent: LocalDate? = null,
-    ) = ReminderRules.shouldNotify(Reminder(kind, day), default, today, score, firstDay, sent)
+    ) = ReminderRules.shouldNotify(Reminder(kind, day), default, today.atTime(22, 0), score, firstDay, sent)
+
+    @Test
+    fun `jamais avant l'heure, meme si un saut d'horloge livre l'alarme trop tot`() {
+        fun at(hour: Int, minute: Int) =
+            ReminderRules.shouldNotify(Reminder(EVENING, day), default, day.atTime(hour, minute), null, day, null)
+        assertFalse(at(21, 29))
+        assertTrue(at(21, 30))
+    }
 
     @Test
     fun `rien si la journee est close`() {

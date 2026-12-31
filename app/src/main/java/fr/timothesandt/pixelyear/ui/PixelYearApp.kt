@@ -156,16 +156,16 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
     LaunchedEffect(destination) {
         when (destination) {
             null -> return@LaunchedEffect
-            Destination.Today -> navController.openTab(Tab.TODAY)
-            Destination.Year -> navController.openTab(Tab.YEAR)
-            Destination.Memorable -> navController.openTab(Tab.MEMORABLE)
+            Destination.Today -> navController.showTab(Tab.TODAY)
+            Destination.Year -> navController.showTab(Tab.YEAR)
+            Destination.Memorable -> navController.showTab(Tab.MEMORABLE)
             is Destination.Rate -> navController.rate(destination.date, today)
             is Destination.RateCategory -> {
                 focus = destination
                 navController.rate(destination.date, today)
             }
             is Destination.Read -> {
-                navController.openTab(Tab.MEMORABLE)
+                navController.showTab(Tab.MEMORABLE)
                 navController.navigate(detailRoute(destination.date)) { launchSingleTop = true }
             }
         }
@@ -180,9 +180,18 @@ private fun NavController.closeScreen(entry: NavBackStackEntry) {
     if (currentBackStackEntry?.id == entry.id) popBackStack()
 }
 
+/**
+ * Montre [tab] lui-même, pour un lien venu de l'extérieur. openTab() rendrait l'écran laissé ouvert
+ * dans cet onglet, par exemple les réglages.
+ */
+private fun NavController.showTab(tab: Tab) {
+    popBackStack(Tab.TODAY.route, inclusive = false)
+    if (tab != Tab.TODAY) navigate(tab.route) { launchSingleTop = true }
+}
+
 /** Ouvre la saisie de [date] : l'onglet Aujourd'hui, ou l'écran d'une journée passée. */
 private fun NavController.rate(date: LocalDate, today: LocalDate) {
-    openTab(Tab.TODAY)
+    showTab(Tab.TODAY)
     if (date < today) navigate(dayRoute(date)) { launchSingleTop = true }
 }
 
