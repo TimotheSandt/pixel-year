@@ -115,7 +115,7 @@ val MemorableView = WidgetView { context, data, size, images ->
         return@WidgetView views
     }
     val day = memorable.day
-    val score = day.globalScore
+    val score = day.score
     val date = if (day.date.year == data.today.year) day.date.dayAndMonth() else "${day.date.dayAndMonth()} ${day.date.year}"
     val scoreText = score?.let(Score::format) ?: context.getString(R.string.day_not_rated)
     views.setTextViewText(R.id.memorable_date, date)

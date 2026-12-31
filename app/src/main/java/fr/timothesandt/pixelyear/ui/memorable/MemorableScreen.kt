@@ -57,8 +57,8 @@ import java.time.LocalDate
 class MemorableViewModel(app: PixelYearApplication) : ViewModel() {
     /** Nul tant que la base n'a pas répondu. */
     val days: StateFlow<List<MemorableDay>?> =
-        combine(app.database.journalDao().observeAllDays(), app.settings.settings) { days, settings ->
-            memorableDays(days, settings.thresholds)
+        combine(app.database.journalDao().observeAllRecords(), app.settings.settings) { days, settings ->
+            memorableDays(days.map { it.summary() }, settings.thresholds)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 }
 
@@ -112,7 +112,7 @@ fun MemorableScreen(today: LocalDate, onOpen: (date: LocalDate, rated: Boolean) 
             }
         }
         items(shown, key = { it.day.date.toString() }) { memorable ->
-            MemorableRow(memorable, today) { onOpen(memorable.day.date, memorable.day.globalScore != null) }
+            MemorableRow(memorable, today) { onOpen(memorable.day.date, memorable.day.score != null) }
         }
     }
 }
@@ -132,7 +132,7 @@ private fun MemorableRow(memorable: MemorableDay, today: LocalDate, onOpen: () -
         Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 20.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        ScoreTile(day.globalScore, 68.dp, 44.dp)
+        ScoreTile(day.score, 68.dp, 44.dp)
         Column(Modifier.weight(1f)) {
             val date = if (day.date.year == today.year) day.date.dayAndMonth() else "${day.date.dayAndMonth()} ${day.date.year}"
             Text(
@@ -141,7 +141,7 @@ private fun MemorableRow(memorable: MemorableDay, today: LocalDate, onOpen: () -
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
-                day.reason ?: day.globalScore?.let { moodWord(it) } ?: stringResource(R.string.day_not_rated),
+                day.reason ?: day.score?.let { moodWord(it) } ?: stringResource(R.string.day_not_rated),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -158,5 +158,6 @@ private fun why(memorable: MemorableDay): String {
         else -> null
     }
     val byYou = stringResource(R.string.memorable_by_you).takeIf { MemorableReason.MANUAL in memorable.reasons }
-    return listOfNotNull(automatic, byYou).joinToString().replaceFirstChar { it.uppercase() }
+    val estimated = stringResource(R.string.estimated).takeIf { memorable.day.estimated && memorable.day.score != null }
+    return listOfNotNull(automatic, byYou, estimated).joinToString().replaceFirstChar { it.uppercase() }
 }

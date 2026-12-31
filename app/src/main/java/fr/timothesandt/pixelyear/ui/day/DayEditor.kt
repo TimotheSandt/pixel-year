@@ -1,61 +1,48 @@
 package fr.timothesandt.pixelyear.ui.day
 
 import fr.timothesandt.pixelyear.data.CriterionEntity
-import fr.timothesandt.pixelyear.data.CriterionScoreEntity
-import fr.timothesandt.pixelyear.data.DayEntity
-import fr.timothesandt.pixelyear.data.MomentEntity
+import fr.timothesandt.pixelyear.data.DayRecord
+import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.domain.DayRules
 
 /** Ce que la base contient pour une journée. */
 data class StoredDay(
-    val day: DayEntity?,
+    /** Nul si rien n'a jamais été enregistré ce jour-là. */
+    val record: DayRecord?,
     val allCriteria: List<CriterionEntity>,
-    val criterionScores: List<CriterionScoreEntity>,
-    val moments: List<MomentEntity>,
-    val previousDayClosed: Boolean,
-    val previousDayHasMoments: Boolean,
-)
-
-/**
- * Modifications pas encore enregistrées. Un champ nul n'a pas été touché.
- * Dans [criteria], une note nulle demande de suivre à nouveau la note globale.
- */
-data class DayDraft(
-    val global: Int? = null,
-    val criteria: Map<Long, Int?> = emptyMap(),
-    val reason: String? = null,
+    val previousDayClosed: Boolean = true,
+    val previousDayHasNotes: Boolean = false,
 ) {
-    val isEmpty: Boolean get() = this == DayDraft()
+    val moments: List<MomentRecord>
+        get() = record?.moments.orEmpty().sortedWith(compareBy({ it.moment.time }, { it.moment.id }))
 }
-
-data class CriterionRow(val id: Long, val name: String, val own: Int?, val effective: Int?)
 
 /** Ce que l'écran montre : la base, recouverte par les modifications en cours. */
 data class DayEditorState(
     val global: Int?,
+    /** Valeur tirée des catégories et des moments, saisie en cours comprise. */
+    val estimate: Int?,
     val reason: String,
     val memorable: Boolean,
-    val criteria: List<CriterionRow>,
-    val moments: List<MomentEntity>,
-    val proposal: Int?,
+    val categories: List<CategoryRow>,
+    val moments: List<MomentRecord>,
     val closed: Boolean,
     val dirty: Boolean,
 ) {
     companion object {
-        fun of(stored: StoredDay, draft: DayDraft): DayEditorState {
-            val global = draft.global ?: stored.day?.globalScore
-            val saved = stored.criterionScores.associate { it.criterionId to it.score }
+        fun of(stored: StoredDay, draft: EntryDraft): DayEditorState {
+            val day = stored.record?.day
+            val saved = stored.record?.scores.orEmpty().associate { it.criterionId to it.score }
+            val categories = categoryRows(stored.allCriteria, saved, draft)
+            val scores = categories.mapNotNull { it.score }
             return DayEditorState(
-                global = global,
-                reason = draft.reason ?: stored.day?.reason.orEmpty(),
-                memorable = stored.day?.manuallyMemorable == true,
-                criteria = stored.allCriteria.filter { !it.archived }.map {
-                    val own = if (it.id in draft.criteria) draft.criteria[it.id] else saved[it.id]
-                    CriterionRow(it.id, it.name, own, DayRules.effectiveCriterionScore(global, own))
-                },
+                global = draft.global?.score ?: day?.globalScore,
+                estimate = stored.record?.estimate(scores) ?: DayRules.estimate(scores),
+                reason = draft.reason ?: day?.reason.orEmpty(),
+                memorable = day?.manuallyMemorable == true,
+                categories = categories,
                 moments = stored.moments,
-                proposal = DayRules.proposeGlobalScore(stored.moments.map { it.score }),
-                closed = DayRules.isClosed(stored.day?.globalScore),
+                closed = DayRules.isClosed(day?.globalScore),
                 dirty = !draft.isEmpty,
             )
         }

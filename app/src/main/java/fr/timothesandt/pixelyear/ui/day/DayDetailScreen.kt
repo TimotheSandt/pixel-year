@@ -57,17 +57,17 @@ fun DayDetailScreen(model: DayViewModel, onEdit: () -> Unit, onBack: () -> Unit)
     val yearData by yearViewModel(model.date.year).data.collectAsStateWithLifecycle()
     val day = stored ?: return
     val year = yearData ?: return
-    val state = DayEditorState.of(day, DayDraft())
+    val state = DayEditorState.of(day, EntryDraft())
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-        DetailHeader(model, state.global, year.stats?.recordOf(model.date), onEdit, onBack)
+        DetailHeader(model, state, year.stats?.recordOf(model.date), onEdit, onBack)
         Column(Modifier.padding(horizontal = 20.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
             if (state.reason.isNotEmpty()) Text(state.reason, style = MaterialTheme.typography.bodyLarge)
-            if (state.global != null) CriteriaList(day.criteriaOfDay(state.global))
-            if (day.moments.isNotEmpty()) {
+            CategoryList(state.categories.filter { it.score != null })
+            if (state.moments.isNotEmpty()) {
                 Column {
                     SectionTitle(R.string.detail_moments)
-                    day.moments.forEach { MomentRow(it, day.targetName(it.criterionId), inset = false) }
+                    state.moments.forEach { MomentRow(it, day.allCriteria) }
                 }
             }
             val reasons = year.memorable(model.date)
@@ -76,21 +76,15 @@ fun DayDetailScreen(model: DayViewModel, onEdit: () -> Unit, onBack: () -> Unit)
     }
 }
 
-/** Critères actifs, plus ceux archivés depuis mais notés ce jour-là. */
-private fun StoredDay.criteriaOfDay(global: Int): List<CriterionRow> {
-    val own = criterionScores.associate { it.criterionId to it.score }
-    return allCriteria.filter { !it.archived || it.id in own }
-        .map { CriterionRow(it.id, it.name, own[it.id], own[it.id] ?: global) }
-}
-
 @Composable
 private fun DetailHeader(
     model: DayViewModel,
-    score: Int?,
+    state: DayEditorState,
     record: YearRecord?,
     onEdit: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val score = state.global ?: state.estimate
     val colors = scoreColors(score)
     StatusBarIcons(darkIcons = colors.background.luminance() > 0.18f)
     CompositionLocalProvider(LocalContentColor provides colors.ink) {
@@ -118,6 +112,9 @@ private fun DetailHeader(
                     },
                     style = MaterialTheme.typography.titleMedium,
                 )
+                if (score != null && !state.closed) {
+                    Text(stringResource(R.string.estimated_detail), style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
     }
@@ -132,33 +129,26 @@ private fun SectionTitle(title: Int) = Text(
 )
 
 @Composable
-private fun CriteriaList(rows: List<CriterionRow>) {
+private fun CategoryList(rows: List<CategoryRow>) {
     if (rows.isEmpty()) return
     Column {
-        SectionTitle(R.string.day_criteria)
+        SectionTitle(R.string.day_categories)
         rows.forEach { row ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 36.dp).semantics(mergeDescendants = true) {},
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Spacer(Modifier.size(22.dp).background(scoreColors(row.effective).background, PixelShape))
+                Spacer(Modifier.size(22.dp).background(scoreColors(row.score).background, PixelShape))
                 Column(Modifier.weight(1f)) {
                     Text(
                         row.name,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (row.own != null) FontWeight.SemiBold else FontWeight.Normal,
-                    )
-                }
-                if (row.own == null) {
-                    Text(
-                        stringResource(R.string.detail_follows),
-                        color = PixelYearTheme.colors.mutedText,
-                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
                 Text(
-                    row.effective?.let(Score::format).orEmpty(),
+                    row.score?.let(Score::format).orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                 )

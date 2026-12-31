@@ -1,0 +1,175 @@
+package fr.timothesandt.pixelyear.ui.day
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.CriterionEntity
+import fr.timothesandt.pixelyear.data.MomentRecord
+import fr.timothesandt.pixelyear.domain.Score
+import fr.timothesandt.pixelyear.ui.components.BackButton
+import fr.timothesandt.pixelyear.ui.components.BigButton
+import fr.timothesandt.pixelyear.ui.components.ScoreColors
+import fr.timothesandt.pixelyear.ui.components.ScoreTile
+import fr.timothesandt.pixelyear.ui.components.TimeDialog
+import fr.timothesandt.pixelyear.ui.components.scoreColors
+import fr.timothesandt.pixelyear.ui.label
+import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import java.time.LocalTime
+
+/** Noter ou corriger un moment, avec la même saisie que la journée. */
+@Composable
+fun MomentEditorScreen(model: MomentViewModel, onBack: () -> Unit) {
+    val loaded by model.stored.collectAsStateWithLifecycle()
+    val stored = loaded ?: return
+    val state = MomentEditorState.of(stored, model.draft)
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    val now by app.minutes.collectAsStateWithLifecycle(app.now())
+    var pickingTime by rememberSaveable { mutableStateOf(false) }
+    var confirmingDelete by rememberSaveable { mutableStateOf(false) }
+    val isNew = model.id == 0L
+    val time = model.chosenTime
+        ?: stored.moment?.moment?.time
+        // Pour une autre journée qu'aujourd'hui, « maintenant » n'a pas de sens : fin de journée.
+        ?: if (now.toLocalDate() == model.date) now.toLocalTime() else LocalTime.of(23, 59)
+
+    EntryEditor(
+        entry = Entry(state.global, state.estimate, state.categories, state.reason),
+        actions = EntryActions(model::setGlobal, model::setCategory, model::setReason, model::addCategory),
+        allCategories = stored.allCriteria,
+        globalLabel = R.string.moment_score,
+        reasonHint = R.string.reason_moment,
+        status = stringResource(R.string.moment_note),
+        canClearGlobal = state.global != null,
+        topBar = {
+            BackButton(onBack)
+            Text(
+                stringResource(if (isNew) R.string.moment_new else R.string.moment_edit),
+                Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+            )
+            val label = stringResource(R.string.moment_time, time.label())
+            val ink = LocalContentColor.current
+            TextButton(onClick = { pickingTime = true }) {
+                Text(
+                    time.label(),
+                    Modifier.semantics { contentDescription = label },
+                    color = ink,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+        },
+        footer = {
+            if (!isNew) {
+                TextButton(onClick = { confirmingDelete = true }) { Text(stringResource(R.string.moment_delete)) }
+            }
+        },
+        bottomBar = {
+            BigButton(
+                stringResource(
+                    when {
+                        !state.canSave -> R.string.day_slide_to_rate
+                        isNew -> R.string.moment_add
+                        else -> R.string.moment_save
+                    },
+                ),
+                onClick = { model.save(state, time, onBack) },
+                enabled = state.canSave,
+                colors = if (state.canSave) {
+                    scoreColors(state.global ?: state.estimate)
+                } else {
+                    ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.mutedText)
+                },
+            )
+        },
+    )
+
+    if (pickingTime) {
+        TimeDialog(R.string.moment_time_change, time, onDismiss = { pickingTime = false }) {
+            model.setTime(it)
+            pickingTime = false
+        }
+    }
+    if (confirmingDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmingDelete = false },
+            title = { Text(stringResource(R.string.moment_delete_question)) },
+            confirmButton = {
+                TextButton(onClick = { model.delete(onBack) }) { Text(stringResource(R.string.moment_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingDelete = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+}
+
+/** Ce qu'un moment note : « Énergie », ou « Global 6,0 · Travail 8,5 » s'il y a plusieurs notes. */
+@Composable
+internal fun momentLabel(record: MomentRecord, categories: List<CriterionEntity>): String {
+    val scores = record.scores.associate { it.criterionId to it.score }
+    val parts = listOfNotNull(record.moment.globalScore?.let { stringResource(R.string.moment_global) to it }) +
+        categories.mapNotNull { category -> scores[category.id]?.let { category.name to it } }
+    return parts.singleOrNull()?.first ?: parts.joinToString(" · ") { (name, score) -> "$name ${Score.format(score)}" }
+}
+
+/** Un moment dans une liste. [onOpen] nul : à lire seulement. */
+@Composable
+internal fun MomentRow(record: MomentRecord, categories: List<CriterionEntity>, onOpen: (() -> Unit)? = null) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (onOpen == null) {
+                    Modifier.semantics(mergeDescendants = true) {}
+                } else {
+                    Modifier.clickable(onClickLabel = stringResource(R.string.moment_edit_action), onClick = onOpen)
+                },
+            )
+            .padding(vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(
+            record.moment.time.label(),
+            Modifier.widthIn(min = 44.dp).padding(top = 9.dp),
+            color = PixelYearTheme.colors.mutedText,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        ScoreTile(record.value, 40.dp, 28.dp)
+        Column(Modifier.weight(1f)) {
+            Text(
+                momentLabel(record, categories),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            record.moment.reason?.let {
+                Text(it, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}

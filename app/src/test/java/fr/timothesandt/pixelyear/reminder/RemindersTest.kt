@@ -50,7 +50,7 @@ class RemindersTest {
 
     @Test
     fun `le soir, rappelle seulement si la note globale manque`() = runTest {
-        app.database.journalDao().addMoment(MomentEntity(date = day, time = LocalTime.NOON, score = 50))
+        app.database.journalDao().saveMoment(MomentEntity(date = day, time = LocalTime.NOON, globalScore = 50))
         app.reminders.remind(evening)
         assertEquals(listOf("Comment était ta journée ?"), titles())
 
@@ -60,7 +60,7 @@ class RemindersTest {
 
     @Test
     fun `rien si la journee est close`() = runTest {
-        app.database.journalDao().closeDay(day, 74, null)
+        app.database.journalDao().saveDay(day, 74, null)
         app.reminders.remind(evening)
         app.now = { day.plusDays(1).atTime(9, 1) }
         app.reminders.remind(morning)

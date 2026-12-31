@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,12 +21,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
+import fr.timothesandt.pixelyear.ui.components.CategoryNameField
 import fr.timothesandt.pixelyear.ui.components.ScoreSlider
 import fr.timothesandt.pixelyear.ui.components.ScoreTile
+import fr.timothesandt.pixelyear.ui.components.has
 import fr.timothesandt.pixelyear.ui.dayAndMonth
 import java.time.LocalDate
 
@@ -38,42 +37,6 @@ internal fun MessageDialog(text: String, onDismiss: () -> Unit) = AlertDialog(
     text = { Text(text) },
     confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
 )
-
-/** Nom d'un critère, refusé s'il existe déjà, même archivé. */
-@Composable
-private fun NameField(name: String, taken: Boolean, onChange: (String) -> Unit) = OutlinedTextField(
-    value = name,
-    onValueChange = onChange,
-    label = { Text(stringResource(R.string.settings_criterion_name)) },
-    isError = taken,
-    supportingText = if (taken) {
-        { Text(stringResource(R.string.settings_criterion_taken)) }
-    } else {
-        null
-    },
-    singleLine = true,
-    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-)
-
-private fun List<CriterionEntity>.has(name: String, except: Long? = null) =
-    any { it.id != except && it.name.equals(name.trim(), ignoreCase = true) }
-
-@Composable
-internal fun AddCriterionDialog(all: List<CriterionEntity>, onDismiss: () -> Unit, onAdd: (String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    val taken = all.has(name)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_criterion_add)) },
-        text = { NameField(name, taken) { name = it } },
-        confirmButton = {
-            TextButton(onClick = { onAdd(name) }, enabled = name.isNotBlank() && !taken) {
-                Text(stringResource(R.string.add))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
-}
 
 @Composable
 internal fun EditCriterionDialog(
@@ -93,7 +56,7 @@ internal fun EditCriterionDialog(
         title = { Text(stringResource(R.string.settings_criterion_edit, criterion.name)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                NameField(name, taken) { name = it }
+                CategoryNameField(name, taken) { name = it }
                 Text(
                     stringResource(R.string.settings_criterion_position, "${position + 1}", "$count"),
                     style = MaterialTheme.typography.bodyMedium,

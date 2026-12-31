@@ -53,6 +53,7 @@ import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ReminderSettings
 import fr.timothesandt.pixelyear.domain.Score
+import fr.timothesandt.pixelyear.ui.components.AddCategoryDialog
 import fr.timothesandt.pixelyear.ui.components.BackHeader
 import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.components.ScoreColors
@@ -197,7 +198,7 @@ private fun CriteriaSection(criteria: List<CriterionEntity>, model: SettingsView
     }
 
     if (adding) {
-        AddCriterionDialog(criteria, onDismiss = { adding = false }) {
+        AddCategoryDialog(criteria, onDismiss = { adding = false }) {
             model.addCriterion(it)
             adding = false
         }

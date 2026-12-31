@@ -3,7 +3,10 @@ package fr.timothesandt.pixelyear.ui.day
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.CriterionScoreEntity
 import fr.timothesandt.pixelyear.data.DayEntity
+import fr.timothesandt.pixelyear.data.DayRecord
 import fr.timothesandt.pixelyear.data.MomentEntity
+import fr.timothesandt.pixelyear.data.MomentRecord
+import fr.timothesandt.pixelyear.data.MomentScoreEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -14,58 +17,67 @@ import java.time.LocalTime
 
 class DayEditorStateTest {
     private val date = LocalDate.of(2026, 9, 16)
-    private val empty = StoredDay(
-        day = null,
-        allCriteria = listOf(
-            CriterionEntity(1, "Travail", 0),
-            CriterionEntity(2, "Santé", 1),
-            CriterionEntity(3, "Ancien", 2, archived = true),
-        ),
-        criterionScores = emptyList(),
-        moments = emptyList(),
-        previousDayClosed = true,
-        previousDayHasMoments = false,
+    private val categories = listOf(
+        CriterionEntity(1, "Travail", 0),
+        CriterionEntity(2, "Santé", 1),
+        CriterionEntity(3, "Ancienne", 2, archived = true),
     )
+    private val empty = StoredDay(record = null, allCriteria = categories)
 
     @Test
     fun `sans rien, aucune note n'est affichee`() {
-        val state = DayEditorState.of(empty, DayDraft())
+        val state = DayEditorState.of(empty, EntryDraft())
         assertNull(state.global)
-        assertNull(state.proposal)
+        assertNull(state.estimate)
         assertFalse(state.closed || state.dirty)
-        assertEquals(listOf("Travail", "Santé"), state.criteria.map { it.name })
-        assertTrue(state.criteria.all { it.effective == null })
+        assertEquals(listOf("Travail", "Santé"), state.categories.map { it.name })
+        assertTrue(state.categories.all { it.score == null })
     }
 
     @Test
-    fun `un moment donne une proposition, jamais une note`() {
-        val moments = listOf(MomentEntity(1, date, LocalTime.NOON, 60), MomentEntity(2, date, LocalTime.NOON, 41))
-        val state = DayEditorState.of(empty.copy(moments = moments), DayDraft())
-        assertEquals(51, state.proposal)
-        assertNull(state.global)
-        assertFalse(state.closed)
-    }
-
-    @Test
-    fun `le brouillon recouvre la base sans la clore`() {
-        val state = DayEditorState.of(empty, DayDraft(global = 74, criteria = mapOf(1L to 88)))
+    fun `noter la journee ne remplit aucune categorie`() {
+        val state = DayEditorState.of(empty, EntryDraft(global = Edit(74), categories = mapOf(1L to Edit(88))))
         assertEquals(74, state.global)
+        assertEquals(listOf(88, null), state.categories.map { it.score })
         assertTrue(state.dirty)
         assertFalse(state.closed)
-        assertEquals(listOf(88 to 88, null to 74), state.criteria.map { it.own to it.effective })
     }
 
     @Test
-    fun `suivre a nouveau la note du jour retire la note propre`() {
-        val stored = empty.copy(
-            day = DayEntity(date, 74, "Bien"),
-            criterionScores = listOf(CriterionScoreEntity(date, 1, 20)),
+    fun `l'estimation suit la saisie en cours et compte les moments`() {
+        val moment = MomentRecord(
+            MomentEntity(1, date, LocalTime.NOON),
+            listOf(MomentScoreEntity(1, 2, 20)),
         )
-        assertEquals(20, DayEditorState.of(stored, DayDraft()).criteria[0].effective)
-        val state = DayEditorState.of(stored, DayDraft(criteria = mapOf(1L to null)))
-        assertNull(state.criteria[0].own)
-        assertEquals(74, state.criteria[0].effective)
-        assertEquals("Bien", state.reason)
-        assertTrue(state.closed && state.dirty)
+        val stored = empty.copy(
+            record = DayRecord(DayEntity(date), listOf(CriterionScoreEntity(date, 1, 50)), listOf(moment)),
+        )
+        assertEquals("(2×50 + 20) / 3", 40, DayEditorState.of(stored, EntryDraft()).estimate)
+        val edited = DayEditorState.of(stored, EntryDraft(categories = mapOf(1L to Edit(80))))
+        assertEquals("(2×80 + 20) / 3", 60, edited.estimate)
+        assertNull("une estimation n'est pas une note", edited.global)
+        val cleared = DayEditorState.of(stored, EntryDraft(categories = mapOf(1L to Edit(null))))
+        assertNull(cleared.categories[0].score)
+        assertEquals(20, cleared.estimate)
+    }
+
+    @Test
+    fun `une categorie archivee reste visible la ou elle a ete notee`() {
+        val stored = empty.copy(record = DayRecord(DayEntity(date, 74), listOf(CriterionScoreEntity(date, 3, 20))))
+        val state = DayEditorState.of(stored, EntryDraft())
+        assertEquals(listOf("Travail", "Santé", "Ancienne"), state.categories.map { it.name })
+        assertTrue(state.closed)
+    }
+
+    @Test
+    fun `un moment demande au moins une note, globale ou de categorie`() {
+        val stored = StoredMoment(null, categories)
+        assertFalse(MomentEditorState.of(stored, EntryDraft(reason = "Rien")).canSave)
+        assertTrue(MomentEditorState.of(stored, EntryDraft(global = Edit(0))).canSave)
+        assertTrue(MomentEditorState.of(stored, EntryDraft(categories = mapOf(2L to Edit(30)))).canSave)
+
+        val saved = StoredMoment(MomentRecord(MomentEntity(4, date, LocalTime.NOON, 60)), categories)
+        assertEquals(60, MomentEditorState.of(saved, EntryDraft()).global)
+        assertFalse("note globale effacée", MomentEditorState.of(saved, EntryDraft(global = Edit(null))).canSave)
     }
 }
