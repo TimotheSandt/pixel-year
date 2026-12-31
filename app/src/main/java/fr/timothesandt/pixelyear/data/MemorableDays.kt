@@ -1,13 +1,11 @@
-package fr.timothesandt.pixelyear.ui.memorable
+package fr.timothesandt.pixelyear.data
 
-import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.domain.MemorableReason
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.YearRecord
 import fr.timothesandt.pixelyear.domain.YearStats
 import fr.timothesandt.pixelyear.domain.memorableReasons
 import fr.timothesandt.pixelyear.domain.recordOf
-import fr.timothesandt.pixelyear.ui.year.closed
 
 data class MemorableDay(val day: DayEntity, val reasons: Set<MemorableReason>, val record: YearRecord?)
 

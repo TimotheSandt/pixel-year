@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.YearData
 import fr.timothesandt.pixelyear.domain.MoodGradient
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.YearCalendar

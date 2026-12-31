@@ -14,13 +14,17 @@ import java.time.LocalDate
 /** Reçoit l'alarme, et reprogramme le rappel après un redémarrage ou un changement d'heure. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val reminders = (context.applicationContext as PixelYearApplication).reminders
+        val app = context.applicationContext as PixelYearApplication
+        val reminders = app.reminders
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
-            -> reminders.reschedule()
+            -> {
+                reminders.reschedule()
+                app.widgets.refresh()
+            }
 
             Reminders.ACTION_REMIND -> {
                 val kind = ReminderKind.valueOf(intent.getStringExtra(Reminders.EXTRA_KIND) ?: return)

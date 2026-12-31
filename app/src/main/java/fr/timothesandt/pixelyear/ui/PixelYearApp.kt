@@ -75,9 +75,9 @@ private fun momentsRoute(date: LocalDate) = "moments/$date"
 private fun closingRoute(date: LocalDate) = "closing/$date"
 private const val SETTINGS = "settings"
 
-/** [dayToOpen] vient d'une notification ; [onDayOpened] confirme qu'elle a été suivie. */
+/** [destination] vient d'une notification ou d'un widget ; [onOpened] confirme qu'elle a été suivie. */
 @Composable
-fun PixelYearApp(dayToOpen: LocalDate?, onDayOpened: () -> Unit) {
+fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val now by app.minutes.collectAsStateWithLifecycle(app.now())
     val today = now.toLocalDate()
@@ -141,11 +141,24 @@ fun PixelYearApp(dayToOpen: LocalDate?, onDayOpened: () -> Unit) {
         }
     }
 
-    LaunchedEffect(dayToOpen) {
-        if (dayToOpen == null) return@LaunchedEffect
-        navController.openTab(Tab.TODAY)
-        if (dayToOpen < today) navController.navigate(dayRoute(dayToOpen)) { launchSingleTop = true }
-        onDayOpened()
+    LaunchedEffect(destination) {
+        when (destination) {
+            null -> return@LaunchedEffect
+            Destination.Today -> navController.openTab(Tab.TODAY)
+            Destination.Year -> navController.openTab(Tab.YEAR)
+            Destination.Memorable -> navController.openTab(Tab.MEMORABLE)
+            is Destination.Rate -> {
+                navController.openTab(Tab.TODAY)
+                if (destination.date < today) {
+                    navController.navigate(dayRoute(destination.date)) { launchSingleTop = true }
+                }
+            }
+            is Destination.Read -> {
+                navController.openTab(Tab.MEMORABLE)
+                navController.navigate(detailRoute(destination.date)) { launchSingleTop = true }
+            }
+        }
+        onOpened()
     }
 }
 

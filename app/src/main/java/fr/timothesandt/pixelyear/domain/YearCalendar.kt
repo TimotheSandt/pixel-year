@@ -24,13 +24,17 @@ object YearCalendar {
     }
 
     /** L'année en trois blocs : janvier à avril, mai à août, septembre à décembre. */
-    fun weekBlocks(year: Int): List<WeekBlock> = (1..Year.of(year).length())
-        .map { LocalDate.ofYearDay(year, it) }
+    fun weekBlocks(year: Int): List<WeekBlock> = daysOf(year)
         .groupBy { (it.monthValue - 1) / 4 }
         .values.map(::WeekBlock)
+
+    /** L'année en un seul bloc. */
+    fun wholeYear(year: Int): WeekBlock = WeekBlock(daysOf(year))
+
+    private fun daysOf(year: Int) = (1..Year.of(year).length()).map { LocalDate.ofYearDay(year, it) }
 }
 
-/** Quatre mois d'affilée, découpés en semaines du lundi au dimanche. */
+/** Des jours d'affilée d'une même année, découpés en semaines du lundi au dimanche. */
 class WeekBlock internal constructor(val days: List<LocalDate>) {
     private val offset = days.first().dayOfWeek.value - 1
 

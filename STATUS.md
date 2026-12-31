@@ -22,8 +22,12 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 | Jours mémorables, filtres, records de l'année | `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
 | Réglages : rappel, relance, critères, seuils | `ui/settings/`, `data/Settings.kt` | `PixelYearAppTest`, `ReminderRulesTest`, `BackupTest` |
 | Export et import JSON | `data/BackupFile.kt`, `data/BackupDao.kt` | `BackupTest`, `PixelYearAppTest` |
+| Widgets : année, bilan, jours restants, dernier jour mémorable | `widget/`, `res/layout/widget_*.xml` | `WidgetDataTest`, `WidgetsTest`, captures relues à la main |
+| Ouverture depuis un widget ou une notification | `ui/Destination.kt` | `PixelYearAppTest` |
 | Thème clair et sombre, polices | `ui/theme/` | captures Robolectric relues à la main, pas de test |
 | Permissions : notifications et redémarrage seulement ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
+
+Essayé aussi dans un émulateur Android 15 (Pixel 6), le 2026-12-30 : noter et enregistrer, accepter les notifications, recevoir le rappel du soir et ouvrir la journée depuis celui-ci, importer un fichier de 356 journées avec le sélecteur d'Android, afficher l'année, poser les widgets Année, Bilan et Dernier jour mémorable, passer minuit le 31 décembre.
 
 ## Choix à connaître
 - La proposition de note globale est la moyenne de **tous** les moments, y compris ceux qui visent un critère, comme sur la maquette.
@@ -44,14 +48,19 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 - On peut remonter jusqu'à l'année qui précède la première journée enregistrée.
 - Sur la grille, glisser à l'horizontale ou après un appui long parcourt les jours ; à la verticale, la page défile si elle dépasse de l'écran.
 
+- Widgets en `RemoteViews`, sans Glance : Glance passe par WorkManager, qui ajoute trois permissions, dont l'état du réseau.
+- Les widgets se mettent à jour après chaque enregistrement, à minuit et au changement d'heure ou de fuseau. L'alarme de minuit ne réveille pas le téléphone.
+- Les textes des widgets utilisent la police du téléphone : l'écran d'accueil n'accepte pas les polices de l'app. Les nombres sont dessinés en image, en Jersey 10.
+- Le widget Année passe à trois bandes de quatre mois quand il est assez haut.
+
 ## Manque
-- Widgets.
 - Pas de build de release ni de clé de signature stable.
 
 ## Non vérifié
-- Lancement sur un vrai téléphone ou un émulateur : seulement simulé avec Robolectric (API 36).
+- Un vrai téléphone.
+- Fluidité : l'émulateur, sans carte graphique, était trop lent pour en juger.
 - Android 8 (API 26) et Android 17 (API 37).
-- Export et import avec le vrai sélecteur de fichiers d'Android : seule la lecture et l'écriture sont testées.
-- Rappel sur un vrai téléphone : veille profonde, économie de batterie, redémarrage.
-- Lecteur d'écran, icône de l'app sur l'écran d'accueil.
+- Rappel en veille profonde, avec l'économie de batterie ou après un redémarrage ; relance du lendemain matin.
+- Export avec le vrai sélecteur de fichiers, widget Jours restants posé, redimensionnement à la main.
+- Lecteur d'écran.
 - Contraste : à la note 0,6 le texte atteint 4,48 au lieu des 4,5 conseillés, le maximum avec les deux encres de la charte.

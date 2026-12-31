@@ -37,6 +37,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.YearData
 import fr.timothesandt.pixelyear.domain.MoodGradient
 import fr.timothesandt.pixelyear.ui.theme.Onest
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
