@@ -28,7 +28,7 @@ Vérifié le 2026-12-30 sur Linux, JDK 21.
 | Widgets : année, bilan, jours restants, dernier jour mémorable | `widget/`, `res/layout/widget_*.xml` | `WidgetDataTest`, `WidgetsTest`, captures relues à la main |
 | Widget « Aujourd'hui » : lire la journée, étoile, petite fenêtre de saisie | `widget/WidgetViews.kt`, `ui/quick/` | `WidgetsTest`, `QuickEntryTest` |
 | Widgets en 2 × 2, présentation selon la taille | `widget/TodayView.kt`, `widget/TextFit.kt`, `res/layout/widget_*_small.xml` | `TodayPresentationTest`, `WidgetsTest`, captures relues à la main |
-| Note rapide depuis le widget, et « Annuler » | `JournalDao.quickRate`, `Widgets.quickRate` | `DatabaseTest`, `WidgetsTest` |
+| Note rapide depuis le widget, et « Annuler » | `JournalDao.quickRate`, `Widgets.quickRate`, `data/QuickNoteStore.kt` | `DatabaseTest`, `WidgetsTest`, `QuickEntryTest`, `PixelYearAppTest` |
 | Petite fenêtre : glisser vers le haut ouvre l'app avec la saisie, vers le bas ferme | `ui/quick/SheetSwipe.kt`, `PixelYearApplication.handedDraft` | `SheetSwipeTest`, `QuickEntryTest`, `PixelYearAppTest` |
 | Ouverture depuis un widget ou une notification | `ui/Destination.kt` | `PixelYearAppTest` |
 | Thème clair et sombre, polices | `ui/theme/` | captures Robolectric relues à la main, pas de test |
@@ -70,7 +70,9 @@ Essayé dans un émulateur neuf (Android 15, Pixel 6) le 2026-12-30, version des
 - Les textes des widgets utilisent la police du téléphone : l'écran d'accueil n'accepte pas les polices de l'app. Les nombres sont dessinés en image, en Jersey 10.
 - Le widget « Aujourd'hui » ouvre une petite fenêtre par-dessus l'écran d'accueil : un widget Android n'accepte ni curseur ni champ de texte. L'étoile et les cases de note, elles, agissent directement.
 - Les cases notent la journée affichée, en note entière : onze cases en large, cinq (1, 3, 5, 7, 9) en 2 × 2. Elles la closent comme un enregistrement normal, sans toucher au commentaire, à l'étoile ni aux catégories. La décimale se règle dans la petite fenêtre.
-- « Annuler » revient avant la première case touchée. Il disparaît à la modification suivante ou le lendemain.
+- « Annuler » remet la dernière note globale entrée normalement, même après plusieurs cases touchées, et ne change rien d'autre. Le widget le propose pour le jour affiché ; l'app aussi pour les jours passés, avec « Note du widget » et la note d'avant.
+- Ouvrir la petite fenêtre, ou enregistrer une note globale, rend la note du widget normale. Ouvrir l'app, l'étoile, une catégorie, un moment ou un commentaire ne la valident pas.
+- L'export ne dit pas qu'une note vient du widget : elle y est une note normale. Un import efface cette information.
 - Le widget « Aujourd'hui » montre deux catégories au plus, puis le nombre des autres ; aucune en 2 × 2.
 - « Aujourd'hui » et « Bilan » ont une entrée 2 × 2 dans la liste des widgets. « Année » se réduit à la main : un mois par colonne, un jour par ligne, sans repères.
 - Dans cette fenêtre, toucher à côté, glisser vers le bas ou revenir en arrière ferme, sauf si une saisie n'est pas enregistrée. La croix abandonne la saisie.

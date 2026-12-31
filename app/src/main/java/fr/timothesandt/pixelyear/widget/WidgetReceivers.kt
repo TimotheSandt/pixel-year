@@ -39,7 +39,7 @@ class TodayWidget : PixelYearWidget() {
         val job = when (intent.action) {
             ACTION_TOGGLE_MEMORABLE -> widgets.toggleMemorable(LocalDate.parse(parts[1]))
             ACTION_RATE -> widgets.quickRate(LocalDate.parse(parts[1]), parts[2].toInt())
-            ACTION_UNDO -> widgets.undoQuickRate()
+            ACTION_UNDO -> widgets.undoQuickRate(LocalDate.parse(parts[1]))
             else -> return super.onReceive(context, intent)
         }
         val pending = goAsync()
@@ -55,7 +55,7 @@ class TodayWidget : PixelYearWidget() {
 
         fun rateIntent(context: Context, date: LocalDate, score: Int) = pending(context, ACTION_RATE, "rate/$date/$score")
 
-        fun undoIntent(context: Context) = pending(context, ACTION_UNDO, "undo")
+        fun undoIntent(context: Context, date: LocalDate) = pending(context, ACTION_UNDO, "undo/$date")
 
         /** Android ne compare pas les extras : l'adresse distingue chaque case et chaque jour. */
         private fun pending(context: Context, action: String, path: String): PendingIntent = PendingIntent.getBroadcast(

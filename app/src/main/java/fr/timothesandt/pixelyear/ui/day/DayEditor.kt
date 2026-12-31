@@ -3,6 +3,7 @@ package fr.timothesandt.pixelyear.ui.day
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.DayRecord
 import fr.timothesandt.pixelyear.data.MomentRecord
+import fr.timothesandt.pixelyear.data.QuickNote
 import fr.timothesandt.pixelyear.domain.DayRules
 
 /** Ce que la base contient pour une journée. */
@@ -12,6 +13,8 @@ data class StoredDay(
     val allCriteria: List<CriterionEntity>,
     val previousDayClosed: Boolean = true,
     val previousDayHasNotes: Boolean = false,
+    /** Renseigné si la note globale vient de la barre du widget. */
+    val quickNote: QuickNote? = null,
 ) {
     val moments: List<MomentRecord>
         get() = record?.moments.orEmpty().sortedWith(compareBy({ it.moment.time }, { it.moment.id }))

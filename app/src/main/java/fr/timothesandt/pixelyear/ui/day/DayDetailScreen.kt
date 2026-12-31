@@ -64,6 +64,7 @@ fun DayDetailScreen(model: DayViewModel, onEdit: () -> Unit, onBack: () -> Unit)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
         DetailHeader(model, state, year.stats?.recordOf(model.date), onEdit, onBack)
         Column(Modifier.padding(horizontal = 20.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            day.quickNote?.let { QuickNoteNotice(it, model::undoQuickNote) }
             if (state.reason.isNotEmpty()) Text(state.reason, style = MaterialTheme.typography.bodyLarge)
             CategoryList(state.categories.filter { it.score != null })
             if (state.moments.isNotEmpty()) {

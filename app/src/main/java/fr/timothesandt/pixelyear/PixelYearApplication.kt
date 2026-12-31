@@ -2,6 +2,7 @@ package fr.timothesandt.pixelyear
 
 import android.app.Application
 import fr.timothesandt.pixelyear.data.PixelYearDatabase
+import fr.timothesandt.pixelyear.data.QuickNoteStore
 import fr.timothesandt.pixelyear.data.SettingsStore
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.reminder.Reminders
@@ -21,6 +22,7 @@ import java.time.temporal.ChronoUnit
 
 class PixelYearApplication : Application() {
     val database by lazy { PixelYearDatabase.open(this) }
+    val quickNotes by lazy { QuickNoteStore(this) }
     val settings by lazy { SettingsStore(this) }
     val reminders by lazy { Reminders(this) }
     val categoryReminders by lazy { CategoryReminders(this) }
