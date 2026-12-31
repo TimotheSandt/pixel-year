@@ -11,30 +11,43 @@ data class LibraryPhoto(
     val takenAt: Instant?,
     /** Arrivée sur le téléphone. */
     val addedAt: Instant,
+    /** Marquée comme favorite dans la galerie. Seulement montré : l'app n'y change rien. */
+    val favorite: Boolean = false,
 ) {
     /** Le moment qui compte pour la proposer : la prise de vue, sinon l'arrivée. */
     val moment: Instant get() = takenAt ?: addedAt
 }
 
-/** Ce qu'on propose pour une journée, de la plus ancienne à la plus récente. */
+/** Ce qu'on propose pour un ou plusieurs jours, de la plus ancienne à la plus récente. */
 data class PhotoSuggestions(
-    val sameDay: List<LibraryPhoto> = emptyList(),
-    /** Des jours suivants : souvent des photos de la journée, reçues plus tard. */
+    /** Celles de ces jours-là. */
+    val during: Map<LocalDate, List<LibraryPhoto>> = emptyMap(),
+    /** Des jours suivants : souvent des photos de ces jours-là, reçues plus tard. */
     val nextDays: List<LibraryPhoto> = emptyList(),
 )
 
 object PhotoRules {
-    /** Jours proposés en plus après la journée. */
+    /** Jours proposés en plus après le dernier. */
     const val NEXT_DAYS = 7L
 
-    /** Dernier jour proposé pour [day], compris. */
+    /** Jours cherchés à la fois : une longue période s'affiche au fur et à mesure. */
+    private const val WINDOW = 31L
+
+    /** Dernier jour proposé pour une période finie le [day], compris. */
     fun lastDay(day: LocalDate): LocalDate = day.plusDays(NEXT_DAYS)
 
-    fun suggest(photos: List<LibraryPhoto>, day: LocalDate, zone: ZoneId): PhotoSuggestions {
-        val byDay = photos.sortedBy { it.moment }.groupBy { it.moment.atZone(zone).toLocalDate() }
+    /** Les recherches à faire l'une après l'autre pour [first]..[last] et les jours suivants. Fin non comprise. */
+    fun windows(first: LocalDate, last: LocalDate): List<Pair<LocalDate, LocalDate>> {
+        val end = lastDay(last).plusDays(1)
+        return generateSequence(first) { it.plusDays(WINDOW) }.takeWhile { it < end }
+            .map { it to minOf(it.plusDays(WINDOW), end) }.toList()
+    }
+
+    fun suggest(photos: List<LibraryPhoto>, first: LocalDate, last: LocalDate, zone: ZoneId): PhotoSuggestions {
+        val byDay = photos.sortedBy { it.moment }.groupBy { it.moment.atZone(zone).toLocalDate() }.toSortedMap()
         return PhotoSuggestions(
-            sameDay = byDay[day].orEmpty(),
-            nextDays = byDay.filterKeys { it > day && it <= lastDay(day) }.toSortedMap().values.flatten(),
+            during = byDay.filterKeys { it in first..last },
+            nextDays = byDay.filterKeys { it > last && it <= lastDay(last) }.values.flatten(),
         )
     }
 

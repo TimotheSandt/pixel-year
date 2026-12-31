@@ -12,7 +12,7 @@ data class DeletionImpact(
     val changedEstimates: Int,
     /** Périodes où elle est notée, y compris celles de [emptiedPeriods]. */
     val periods: Int = 0,
-    /** Périodes sans autre note ni texte : elles sont supprimées aussi. */
+    /** Périodes sans autre note, ni texte, ni photo : elles sont supprimées aussi. */
     val emptiedPeriods: Int = 0,
 ) {
     companion object {
@@ -45,7 +45,7 @@ private fun DayRecord.without(categoryId: Long): DayRecord = copy(
     moments = moments.mapNotNull { it.without(categoryId) },
 )
 
-/** La période après la suppression, ou `null` s'il ne reste ni note ni texte. */
+/** La période après la suppression, ou `null` s'il ne reste ni note, ni texte, ni photo. */
 private fun PeriodRecord.without(categoryId: Long): PeriodRecord? =
     copy(scores = scores.filter { it.criterionId != categoryId })
-        .takeIf { it.value != null || !it.period.text.isNullOrBlank() }
+        .takeIf { it.hasContent }

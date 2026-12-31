@@ -25,10 +25,10 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
  * Version 4 : notes automatiques, et critères effacés par la personne.
  * Version 5 : périodes de plusieurs jours. Version 6 : leurs notes de critères, et superpositions permises.
  * Version 7 : leur étoile. Version 8 : noms des photos, dont les images sont à côté dans une archive
- * ([BackupArchive]). Toutes se lisent.
+ * ([BackupArchive]). Version 9 : photos des périodes. Toutes se lisent.
  */
 object BackupFile {
-    const val VERSION = 8
+    const val VERSION = 9
     private const val FORMAT = "pixel-year"
 
     fun write(backup: Backup): String {
@@ -38,6 +38,7 @@ object BackupFile {
         val momentScores = content.momentScores.groupBy { it.momentId }
         val refusals = content.refusals.groupBy { it.date }
         val periodScores = content.periodScores.groupBy { it.periodId }
+        val periodPhotos = content.periodPhotos.groupBy { it.periodId }
         val photos = content.photos.groupBy { it.date }
         return JSONObject()
             .put("format", FORMAT)
@@ -99,6 +100,7 @@ object BackupFile {
                         .put("start", it.start.toString()).put("end", it.end.toString())
                         .putOpt("score", it.score).putOpt("text", it.text)
                         .put("memorable", it.manuallyMemorable)
+                        .put("photos", JSONArray(periodPhotos[it.id].orEmpty().map { photo -> photo.file }))
                         .put(
                             "criteria",
                             periodScores[it.id].orEmpty().toJson { score ->
@@ -196,13 +198,13 @@ object BackupFile {
         }
         check(days.distinctBy { it.date }.size == days.size) { "Journée en double" }
         check(scores.distinctBy { it.date to it.criterionId }.size == scores.size) { "Note de critère en double" }
-        check(photos.distinctBy { it.file }.size == photos.size) { "Photo en double" }
         check(refusals.distinct().size == refusals.size) { "Critère effacé deux fois" }
         check(momentScores.distinctBy { it.momentId to it.criterionId }.size == momentScores.size) {
             "Note de critère en double dans un moment"
         }
 
         val periodScores = mutableListOf<PeriodScoreEntity>()
+        val periodPhotos = mutableListOf<PeriodPhotoEntity>()
         val periods = root.optional("periods") { key -> getJSONArray(key) }?.map { it }.orEmpty().mapIndexed { index, it ->
             val id = index + 1L
             val own = it.optional("criteria") { key -> getJSONArray(key) }?.map { score ->
@@ -210,6 +212,10 @@ object BackupFile {
             }.orEmpty()
             check(own.distinctBy { score -> score.criterionId }.size == own.size) { "Note de critère en double dans une période" }
             periodScores += own
+            val pictures = it.optional("photos") { key -> getJSONArray(key) }?.let { names ->
+                List(names.length()) { at -> PeriodPhotoEntity(periodId = id, file = names.get(at) as? String ?: "") }
+            }.orEmpty()
+            periodPhotos += pictures
             val period = PeriodEntity(
                 id = id,
                 start = LocalDate.parse(it.text("start")),
@@ -218,13 +224,18 @@ object BackupFile {
                 text = it.optional("text") { key -> text(key) },
                 manuallyMemorable = it.optional("memorable") { key -> bool(key) } ?: false,
             )
-            check(period.score != null || own.isNotEmpty() || !period.text.isNullOrBlank()) { "Période vide" }
+            check(period.score != null || own.isNotEmpty() || pictures.isNotEmpty() || !period.text.isNullOrBlank()) {
+                "Période vide"
+            }
             period
         }
 
+        val files = photos.map { it.file } + periodPhotos.map { it.file }
+        check(files.toSet().size == files.size) { "Photo en double" }
+
         val settings = root.getJSONObject("settings")
         return Backup(
-            JournalContent(criteria, days, scores, moments, momentScores, refusals, periods, periodScores, photos),
+            JournalContent(criteria, days, scores, moments, momentScores, refusals, periods, periodScores, photos, periodPhotos),
             AppSettings(
                 ReminderSettings(LocalTime.parse(settings.text("reminderTime")), settings.bool("reminderFollowUp")),
                 MemorableThresholds(settings.int("memorableHigh"), settings.int("memorableLow")),

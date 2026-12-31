@@ -16,7 +16,18 @@ data class JournalContent(
     val periods: List<PeriodEntity> = emptyList(),
     val periodScores: List<PeriodScoreEntity> = emptyList(),
     val photos: List<PhotoEntity> = emptyList(),
-)
+    val periodPhotos: List<PeriodPhotoEntity> = emptyList(),
+) {
+    /** Les fichiers de toutes les photos, journées et périodes. */
+    val photoFiles: List<String> get() = photos.map { it.file } + periodPhotos.map { it.file }
+
+    /** Ne garde que les photos acceptées par [keep]. Une période qui n'avait qu'elles disparaît : elle serait vide. */
+    fun withPhotos(keep: (String) -> Boolean): JournalContent {
+        val kept = copy(photos = photos.filter { keep(it.file) }, periodPhotos = periodPhotos.filter { keep(it.file) })
+        val filled = kept.periodScores.map { it.periodId }.toSet() + kept.periodPhotos.map { it.periodId }
+        return kept.copy(periods = periods.filter { it.score != null || !it.text.isNullOrBlank() || it.id in filled })
+    }
+}
 
 @Dao
 interface BackupDao {
@@ -24,7 +35,7 @@ interface BackupDao {
     suspend fun readAll() = JournalContent(
         allCriteria(), allDays(), allCriterionScores(), allMoments(), allMomentScores(), allRefusals(),
         allPeriods(), allPeriodScores(),
-        allPhotos(),
+        allPhotos(), allPeriodPhotos(),
     )
 
     /** Remplace tout, ou rien si une ligne est refusée. */
@@ -47,6 +58,7 @@ interface BackupDao {
         insertPeriods(content.periods)
         insertPeriodScores(content.periodScores)
         insertPhotos(content.photos)
+        insertPeriodPhotos(content.periodPhotos)
     }
 
     @Query("SELECT COUNT(*) FROM days")
@@ -81,6 +93,12 @@ interface BackupDao {
     @Insert
     suspend fun insertPeriodScores(scores: List<PeriodScoreEntity>)
 
+    @Query("SELECT * FROM period_photos ORDER BY period_id, id")
+    suspend fun allPeriodPhotos(): List<PeriodPhotoEntity>
+
+    @Insert
+    suspend fun insertPeriodPhotos(photos: List<PeriodPhotoEntity>)
+
     @Query("SELECT * FROM photos ORDER BY date, id")
     suspend fun allPhotos(): List<PhotoEntity>
 
@@ -93,7 +111,7 @@ interface BackupDao {
     @Insert
     suspend fun insertPeriods(periods: List<PeriodEntity>)
 
-    /** Emporte aussi leurs notes de critères. */
+    /** Emporte aussi leurs notes de critères et leurs photos. */
     @Query("DELETE FROM periods")
     suspend fun deletePeriods()
 

@@ -148,3 +148,21 @@ internal object Migration7To8 : Migration(7, 8) {
         db.execSQL("CREATE UNIQUE INDEX `index_photos_file` ON `photos` (`file`)")
     }
 }
+
+/** Version 9 : les photos d'une période. */
+internal object Migration8To9 : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE `period_photos` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `period_id` INTEGER NOT NULL,
+                `file` TEXT NOT NULL,
+                FOREIGN KEY(`period_id`) REFERENCES `periods`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX `index_period_photos_period_id` ON `period_photos` (`period_id`)")
+        db.execSQL("CREATE UNIQUE INDEX `index_period_photos_file` ON `period_photos` (`file`)")
+    }
+}

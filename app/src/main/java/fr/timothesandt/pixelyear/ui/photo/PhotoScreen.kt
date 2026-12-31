@@ -37,21 +37,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.R
-import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.day.StatusBarIcons
-import fr.timothesandt.pixelyear.ui.fullLabel
 
-/** Les photos d'une journée en grand, à partir de [first]. Glisser passe à la suivante. */
+/** Les photos en grand, à partir de la [first]e. Glisser passe à la suivante. */
 @Composable
-fun PhotoScreen(model: PhotoViewModel, first: Long, onBack: () -> Unit) {
+fun PhotoScreen(model: PhotoViewModel, title: String, first: Int, onBack: () -> Unit) {
     val loaded by model.photos.collectAsStateWithLifecycle()
     val photos = loaded ?: return
     // La dernière vient d'être retirée, ici ou ailleurs.
     LaunchedEffect(photos.isEmpty()) { if (photos.isEmpty()) onBack() }
     if (photos.isEmpty()) return
     var removing by rememberSaveable { mutableStateOf(false) }
-    val pager = rememberPagerState(photos.indexOfFirst { it.id == first }.coerceAtLeast(0)) { photos.size }
+    val pager = rememberPagerState(first.coerceIn(photos.indices)) { photos.size }
     val index = pager.currentPage.coerceAtMost(photos.lastIndex)
 
     StatusBarIcons(darkIcons = false)
@@ -60,7 +58,7 @@ fun PhotoScreen(model: PhotoViewModel, first: Long, onBack: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 BackButton(onBack)
                 Column(Modifier.weight(1f)) {
-                    Text(model.date.fullLabel(), style = MaterialTheme.typography.bodyMedium)
+                    Text(title, style = MaterialTheme.typography.bodyMedium)
                     if (photos.size > 1) {
                         Text(stringResource(R.string.photo_position, "${index + 1}", "${photos.size}"), style = MaterialTheme.typography.bodySmall)
                     }
@@ -69,7 +67,7 @@ fun PhotoScreen(model: PhotoViewModel, first: Long, onBack: () -> Unit) {
                     Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.photo_remove), Modifier.size(22.dp))
                 }
             }
-            HorizontalPager(pager, Modifier.weight(1f), key = { photos[it].id }) { page ->
+            HorizontalPager(pager, Modifier.weight(1f), key = { photos[it].key }) { page ->
                 Large(photos[page], model, stringResource(R.string.photo_position, "${page + 1}", "${photos.size}"))
             }
         }
@@ -78,7 +76,7 @@ fun PhotoScreen(model: PhotoViewModel, first: Long, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { removing = false },
             title = { Text(stringResource(R.string.photo_remove_question)) },
-            text = { Text(stringResource(R.string.photo_remove_detail)) },
+            text = { Text(stringResource(if (model.source.isPeriod) R.string.photo_remove_period_detail else R.string.photo_remove_detail)) },
             confirmButton = {
                 TextButton(onClick = { model.remove(photos[index]) { removing = false } }) {
                     Text(stringResource(R.string.photo_remove))
@@ -90,10 +88,10 @@ fun PhotoScreen(model: PhotoViewModel, first: Long, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Large(photo: PhotoEntity, model: PhotoViewModel, label: String) {
+private fun Large(photo: ShownPhoto, model: PhotoViewModel, label: String) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Photo(
-            rememberImage(photo.file, maxOf(constraints.maxWidth, constraints.maxHeight)) { model.load(photo, it) },
+            rememberImage(photo.key, maxOf(constraints.maxWidth, constraints.maxHeight)) { model.load(photo, it) },
             ContentScale.Fit,
             Modifier.fillMaxSize().semantics { contentDescription = label },
         )

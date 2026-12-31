@@ -2,8 +2,10 @@ package fr.timothesandt.pixelyear.ui.period
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -19,8 +21,15 @@ import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.domain.PeriodProblem
 import fr.timothesandt.pixelyear.domain.PeriodRules
+import fr.timothesandt.pixelyear.ui.photo.PeriodPhotoSource
+import fr.timothesandt.pixelyear.ui.photo.PhotoSource
+import fr.timothesandt.pixelyear.ui.photo.ShownPhoto
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -33,6 +42,8 @@ data class PeriodForm(
     /** Notes de catégories, par identifiant. */
     val categories: Map<Long, Int> = emptyMap(),
     val memorable: Boolean = false,
+    /** Photos choisies pour une période pas encore enregistrée : leurs adresses, rien n'est copié avant. */
+    val photos: List<String> = emptyList(),
 )
 
 /** Ce que l'écran doit dire de la saisie. */
@@ -57,6 +68,30 @@ class PeriodViewModel(
     private val periods = app.database.periodDao()
     private val criteria = app.database.criterionDao()
     private var saving = false
+
+    /** Photos déjà copiées d'une période enregistrée. */
+    val storedPhotos: StateFlow<Int> = periods.observePhotos(id).map { it.size }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    /** Photos choisies qui n'existent plus : la période n'a pas été enregistrée, pour le dire avant. */
+    var lostPhotos by mutableIntStateOf(0)
+        private set
+
+    /** Ses photos : tout de suite pour une période enregistrée, avec la saisie pour une nouvelle. */
+    fun photoSource(): PhotoSource {
+        val current = checkNotNull(form)
+        return if (id != 0L) PeriodPhotoSource(app, id, current.start, current.end) else Draft(current.start, current.end)
+    }
+
+    private inner class Draft(override val first: LocalDate, override val last: LocalDate) : PhotoSource {
+        override val isPeriod = true
+        override val photos = snapshotFlow { form?.photos.orEmpty().map { ShownPhoto(it) } }
+        override suspend fun add(addresses: List<String>): Int {
+            change { it.copy(photos = (it.photos + addresses).distinct()) }
+            return 0
+        }
+        override suspend fun remove(photo: ShownPhoto) = change { it.copy(photos = it.photos - photo.key) }
+    }
 
     /** Nul tant que la base n'a pas répondu, ou si la période n'existe plus. */
     var form by mutableStateOf(restore() ?: PeriodForm(start, end).takeIf { id == 0L })
@@ -87,7 +122,7 @@ class PeriodViewModel(
     }
 
     fun check(form: PeriodForm, today: LocalDate): Flow<PeriodCheck> =
-        combine(criteria.observeAll(), app.database.journalDao().observeNotedDays()) { all, noted ->
+        combine(criteria.observeAll(), app.database.journalDao().observeNotedDays(), storedPhotos) { all, noted, _ ->
             PeriodCheck(
                 days = PeriodRules.length(form.start, form.end),
                 alreadyNoted = noted.count { it in form.start..form.end },
@@ -97,7 +132,9 @@ class PeriodViewModel(
         }
 
     private fun problem(form: PeriodForm, today: LocalDate): PeriodProblem? {
-        val hasContent = form.score != null || form.categories.isNotEmpty() || form.text.isNotBlank()
+        val hasContent = form.score != null || form.categories.isNotEmpty() || form.text.isNotBlank() ||
+            // Une période enregistrée peut n'avoir plus que ses photos.
+            storedPhotos.value > 0
         return PeriodRules.problem(form.start, form.end, hasContent, today)
     }
 
@@ -127,7 +164,13 @@ class PeriodViewModel(
             // Supprimée entre-temps, par un import par exemple : la saisie devient une période nouvelle.
             val known = if (periods.all().any { it.period.id == id }) id else 0
             val period = entity(current, known)
-            periods.save(period, current.categories)
+            val lost = app.photos.savePeriod(period, current.categories, current.photos)
+            if (lost.isNotEmpty()) {
+                lostPhotos = lost.size
+                change { it.copy(photos = it.photos - lost) }
+                saving = false
+                return@launch
+            }
             app.onPeriodChanged(period)
             onSaved()
         }
@@ -135,7 +178,7 @@ class PeriodViewModel(
 
     fun delete(onDeleted: () -> Unit) {
         viewModelScope.launch {
-            periods.delete(id)
+            app.photos.removePeriod(id)
             app.widgets.refresh()
             onDeleted()
         }
@@ -155,6 +198,7 @@ class PeriodViewModel(
         savedState[SCORE] = new.score
         savedState[TEXT] = new.text
         savedState[MEMORABLE] = new.memorable
+        savedState[PHOTOS] = new.photos.toTypedArray()
         savedState[CATEGORIES] = new.categories.keys.toLongArray()
         savedState[SCORES] = new.categories.values.toIntArray()
     }
@@ -168,6 +212,7 @@ class PeriodViewModel(
             savedState.get<String>(TEXT).orEmpty(),
             (savedState.get<LongArray>(CATEGORIES) ?: LongArray(0)).zip((savedState.get<IntArray>(SCORES) ?: IntArray(0)).toList()).toMap(),
             savedState[MEMORABLE] ?: false,
+            savedState.get<Array<String>>(PHOTOS).orEmpty().toList(),
         )
     }
 
@@ -175,6 +220,7 @@ class PeriodViewModel(
         const val START = "period_start"
         const val END = "period_end"
         const val MEMORABLE = "period_memorable"
+        const val PHOTOS = "period_photos"
         const val SCORE = "period_score"
         const val TEXT = "period_text"
         const val CATEGORIES = "period_categories"

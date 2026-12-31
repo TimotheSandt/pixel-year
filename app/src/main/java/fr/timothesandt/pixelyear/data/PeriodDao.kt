@@ -25,7 +25,9 @@ interface PeriodDao {
      */
     @Transaction
     suspend fun save(period: PeriodEntity, scores: Map<Long, Int> = emptyMap()): Long {
-        require(period.score != null || scores.isNotEmpty() || !period.text.isNullOrBlank()) { "Période sans note ni texte" }
+        val noted = period.score != null || scores.isNotEmpty() || !period.text.isNullOrBlank()
+        // Ses photos ne suffisent que si elle existe déjà.
+        require(noted || countPhotos(period.id) > 0) { "Période sans note ni texte" }
         val id = if (period.id == 0L) {
             insert(period)
         } else {
@@ -37,6 +39,27 @@ interface PeriodDao {
         return id
     }
 
+    /** [save], et ajoute les photos dont les copies s'appellent [files]. À appeler par `PhotoStore`. */
+    @Transaction
+    suspend fun saveWithPhotos(period: PeriodEntity, scores: Map<Long, Int>, files: List<String>): Long {
+        val id = save(period, scores)
+        insertPhotos(files.map { PeriodPhotoEntity(periodId = id, file = it) })
+        return id
+    }
+
+    /** Retire une photo. Une période où il ne reste vraiment rien disparaît avec elle. */
+    @Transaction
+    suspend fun removePhoto(photo: PeriodPhotoEntity) {
+        deletePhoto(photo.id)
+        deleteIfEmpty(photo.periodId)
+    }
+
+    @Query("SELECT * FROM period_photos WHERE period_id = :id ORDER BY id")
+    fun observePhotos(id: Long): Flow<List<PeriodPhotoEntity>>
+
+    @Query("SELECT COUNT(*) FROM period_photos WHERE period_id = :id")
+    suspend fun countPhotos(id: Long): Int
+
     /** Change seulement ses jours : notes, texte et étoile restent. */
     @Query("UPDATE periods SET start = :start, last_day = :end WHERE id = :id")
     suspend fun setDays(id: Long, start: LocalDate, end: LocalDate)
@@ -47,6 +70,7 @@ interface PeriodDao {
     @Query("SELECT * FROM periods WHERE id = :id")
     suspend fun find(id: Long): PeriodEntity?
 
+    /** Laisse les fichiers de ses photos : passer par `PhotoStore.removePeriod`. */
     @Query("DELETE FROM periods WHERE id = :id")
     suspend fun delete(id: Long)
 
@@ -63,4 +87,19 @@ interface PeriodDao {
 
     @Insert
     suspend fun insertScores(scores: List<PeriodScoreEntity>)
+
+    @Insert
+    suspend fun insertPhotos(photos: List<PeriodPhotoEntity>)
+
+    @Query("DELETE FROM period_photos WHERE id = :id")
+    suspend fun deletePhoto(id: Long)
+
+    @Query(
+        """
+        DELETE FROM periods WHERE id = :id AND score IS NULL AND TRIM(COALESCE(text, '')) = ''
+        AND NOT EXISTS (SELECT 1 FROM period_scores WHERE period_id = :id)
+        AND NOT EXISTS (SELECT 1 FROM period_photos WHERE period_id = :id)
+        """,
+    )
+    suspend fun deleteIfEmpty(id: Long)
 }

@@ -14,8 +14,13 @@ interface PhotoDao {
     @Query("SELECT * FROM photos WHERE date = :date ORDER BY id")
     fun observe(date: LocalDate): Flow<List<PhotoEntity>>
 
-    @Query("SELECT COUNT(*) FROM photos")
+    /** Photos des journées et des périodes. */
+    @Query("SELECT (SELECT COUNT(*) FROM photos) + (SELECT COUNT(*) FROM period_photos)")
     suspend fun count(): Int
+
+    /** Tous les fichiers à garder, journées et périodes. Tout autre fichier est un reste à effacer. */
+    @Query("SELECT file FROM photos UNION ALL SELECT file FROM period_photos")
+    suspend fun files(): List<String>
 
     @Query("SELECT * FROM photos ORDER BY date, id")
     suspend fun all(): List<PhotoEntity>

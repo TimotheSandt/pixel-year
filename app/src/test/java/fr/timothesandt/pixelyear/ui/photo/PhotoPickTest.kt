@@ -15,12 +15,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.domain.LibraryPhoto
 import fr.timothesandt.pixelyear.photo.PhotoAccess
 import fr.timothesandt.pixelyear.photo.PhotoLibrary
@@ -56,10 +58,12 @@ class PhotoPickTest {
         var access = PhotoAccess.FULL
         var photos = listOf<LibraryPhoto>()
         var asked: Pair<Instant, Instant>? = null
+        val searches = mutableListOf<Pair<Instant, Instant>>()
         override fun access() = access
         override suspend fun between(from: Instant, to: Instant): List<LibraryPhoto> {
             asked = from to to
-            return photos
+            searches += from to to
+            return photos.filter { it.moment >= from && it.moment < to }
         }
         override suspend fun thumbnail(address: String, side: Int): Bitmap = createBitmap(20, 20)
     }
@@ -92,7 +96,7 @@ class PhotoPickTest {
     }
 
     private fun waitForDescription(text: String) = waitUntilIdle {
-        compose.onAllNodes(hasContentDescription(text)).fetchSemanticsNodes().isNotEmpty()
+        compose.onAllNodes(hasContentDescription(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
     }
 
     private fun waitUntilIdle(condition: () -> Boolean) = compose.waitUntil(10_000) {
@@ -163,5 +167,164 @@ class PhotoPickTest {
         waitFor("Tu ne montres que certaines photos")
         waitFor("Changer")
         waitFor("Aucune photo de ce jour.")
+    }
+
+    @Test
+    fun `un coeur sur les favoris, sans changer l'ordre ni gener le choix`() {
+        library.photos = listOf(
+            photo("a.jpg", today.atTime(9, 0)),
+            photo("b.jpg", today.atTime(14, 5)).copy(favorite = true),
+        )
+        openPick()
+        waitForDescription("Photo du 16 septembre, 14:05, favori")
+        val plain = compose.onNodeWithContentDescription("Photo du 16 septembre, 09:00")
+        val favorite = compose.onNodeWithContentDescription("Photo du 16 septembre, 14:05, favori")
+        assertTrue(plain.fetchSemanticsNode().positionInRoot.x < favorite.fetchSemanticsNode().positionInRoot.x)
+        favorite.performClick()
+        favorite.assertIsOn()
+        waitFor("Ajouter 1 photo")
+    }
+
+    private fun day(day: Int) = today.withDayOfMonth(day)
+    private fun periods() = runBlocking { app.database.periodDao().all() }
+    private fun copies() = File(app.filesDir, "photos").list().orEmpty().size
+
+    /** Une période du 10 au 12 septembre, choisie sans le geste, déjà essayé ailleurs. */
+    private fun openNewPeriod() {
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitFor("Mercredi 16 septembre")
+        compose.onNode(hasText("Année") and hasClickAction()).performClick()
+        waitForDescription("Année 2026 en pixels")
+        listOf(
+            "Noter plusieurs jours", "Commencer une semaine plus tôt", "Commencer un jour plus tard",
+            "Finir un jour plus tôt", "Finir un jour plus tôt", "Finir un jour plus tôt", "Finir un jour plus tôt",
+        ).forEach { name ->
+            val actions = compose.onNodeWithContentDescription("Année 2026 en pixels", substring = true)
+                .fetchSemanticsNode().config[SemanticsActions.CustomActions]
+            compose.runOnUiThread { actions.single { it.label == name }.action() }
+            compose.waitForIdle()
+        }
+        waitFor("10 au 12 septembre, 3 jours")
+        compose.onNode(hasText("Noter ces jours") and hasClickAction()).performClick()
+        waitFor("Photos")
+    }
+
+    private fun pressAdd() {
+        waitUntilIdle { compose.onAllNodes(hasText("Ajouter") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasText("Ajouter") and hasClickAction()).performScrollTo().performClick()
+    }
+
+    private fun choose(description: String) {
+        waitForDescription(description)
+        compose.onNodeWithContentDescription(description).performClick()
+    }
+
+    private fun prepare() {
+        library.photos = listOf(
+            photo("a.jpg", day(10).atTime(9, 0)), photo("b.jpg", day(12).atTime(10, 0)),
+            photo("c.jpg", day(14).atTime(11, 0)), photo("d.jpg", day(9).atTime(12, 0)),
+        )
+        openNewPeriod()
+        pressAdd()
+        waitFor("Pendant ces jours")
+        waitFor("Jeudi 10 septembre")
+        waitFor("Samedi 12 septembre")
+        waitFor("Les 7 jours suivants")
+        compose.onNodeWithContentDescription("Photo du 9 septembre, 12:00").assertDoesNotExist()
+        choose("Photo du 10 septembre, 09:00")
+        choose("Photo du 14 septembre, 11:00")
+        compose.onNode(hasText("Ajouter 2 photos") and hasClickAction()).performClick()
+        waitForDescription("Photo 2 sur 2")
+        assertEquals("rien n'est copié avant l'enregistrement", 0, copies())
+    }
+
+    @Test
+    fun `les photos d'une nouvelle periode attendent l'enregistrement`() {
+        prepare()
+        waitFor("Donne une note ou un texte")
+        compose.onNodeWithContentDescription("Que s’est-il passé ces jours-là ?").performScrollTo().performTextInput("Voyage")
+        scenario.recreate()
+        waitForDescription("Photo 1 sur 2")
+        // En retirer une avant d'enregistrer.
+        compose.onNodeWithContentDescription("Photo 1 sur 2").performSemanticsAction(SemanticsActions.OnClick)
+        waitForDescription("Retirer la photo")
+        compose.onNodeWithContentDescription("Retirer la photo").performClick()
+        waitFor("Elle disparaît de cette période.")
+        compose.onNode(hasText("Retirer la photo") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        waitUntilIdle { compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitForDescription("Photo 1 sur 1")
+        waitFor("Enregistrer la période")
+        compose.onNode(hasText("Enregistrer la période") and hasClickAction()).performClick()
+        waitUntilIdle { periods().isNotEmpty() }
+        assertEquals(1, periods().single().photos.size)
+        assertEquals(1, copies())
+        assertTrue("pas sur les jours", stored().isEmpty())
+    }
+
+    @Test
+    fun `abandonner une nouvelle periode n'ajoute rien`() {
+        prepare()
+        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitForDescription("Année 2026 en pixels")
+        assertEquals(0, copies())
+        assertTrue(periods().isEmpty())
+    }
+
+    @Test
+    fun `une photo choisie puis effacee du telephone est annoncee, sans rien enregistrer`() {
+        prepare()
+        compose.onNodeWithContentDescription("Que s’est-il passé ces jours-là ?").performScrollTo().performTextInput("Voyage")
+        File(app.cacheDir, "a.jpg").delete()
+        waitFor("Enregistrer la période")
+        compose.onNode(hasText("Enregistrer la période") and hasClickAction()).performClick()
+        waitFor("1 photo choisie ne se lit plus")
+        assertTrue(periods().isEmpty() && copies() == 0)
+        compose.onNode(hasText("Enregistrer la période") and hasClickAction()).performClick()
+        waitUntilIdle { periods().isNotEmpty() }
+        assertEquals(1, periods().single().photos.size)
+    }
+
+    @Test
+    fun `les photos d'une periode se voient sur sa carte et a part dans un jour, et partent avec elle`() {
+        val period = PeriodEntity(start = day(14), end = day(16), score = 60, text = "Voyage")
+        runBlocking {
+            val files = (1..6).map { photo("$it.jpg", day(14).atTime(it, 0)).address }
+            app.photos.savePeriod(period, emptyMap(), files)
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitFor("Photos de la période")
+        compose.onNodeWithContentDescription("Photo 1 sur 6").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("14 au 16 septembre")
+        waitForDescription("Retirer la photo")
+        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitFor("Photos de la période")
+        compose.onNode(hasText("Année") and hasClickAction()).performClick()
+        waitForDescription("6 photos")
+        waitFor("Modifier")
+        compose.onNode(hasText("Modifier") and hasClickAction()).performScrollTo().performClick()
+        waitForDescription("Supprimer la période")
+        waitForDescription("Photo 1 sur 6")
+        compose.onNodeWithContentDescription("Supprimer la période").performClick()
+        waitFor("6 photos ajoutées seront effacées")
+        compose.onNode(hasText("Supprimer la période") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        waitUntilIdle { periods().isEmpty() && copies() == 0 }
+    }
+
+    @Test
+    fun `une longue periode se cherche en plusieurs fois`() {
+        library.photos = listOf(photo("a.jpg", day(10).atTime(9, 0)))
+        runBlocking { app.photos.savePeriod(PeriodEntity(start = day(10).minusYears(1), end = day(16), text = "Études"), emptyMap(), emptyList()) }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitFor("Études")
+        compose.onNode(hasText("Études") and hasClickAction()).performScrollTo().performClick()
+        waitForDescription("Supprimer la période")
+        pressAdd()
+        choose("Photo du 10 septembre, 09:00")
+        waitFor("Les 7 jours suivants")
+        assertTrue(library.searches.size >= 12)
+        compose.onNode(hasText("Ajouter 1 photo") and hasClickAction()).performClick()
+        waitUntilIdle { periods().single().photos.size == 1 }
+        assertEquals("enregistrée tout de suite", 1, copies())
     }
 }

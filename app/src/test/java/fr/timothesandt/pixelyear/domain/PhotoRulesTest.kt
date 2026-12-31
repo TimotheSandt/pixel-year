@@ -15,8 +15,8 @@ class PhotoRulesTest {
     private fun photo(name: String, taken: LocalDateTime?, added: LocalDateTime) =
         LibraryPhoto(name, taken?.let(::at), at(added))
 
-    private fun suggest(vararg photos: LibraryPhoto) = PhotoRules.suggest(photos.toList(), day, zone)
-        .let { found -> found.sameDay.map { it.address } to found.nextDays.map { it.address } }
+    private fun suggest(vararg photos: LibraryPhoto) = PhotoRules.suggest(photos.toList(), day, day, zone)
+        .let { found -> found.during.values.flatten().map { it.address } to found.nextDays.map { it.address } }
 
     @Test
     fun `celles du jour d'abord, dans l'ordre, puis les 7 jours suivants`() {
@@ -39,6 +39,30 @@ class PhotoRulesTest {
             photo("ancienne, copiee aujourd'hui", day.minusYears(1).atTime(10, 0), day.atTime(10, 0)),
         )
         assertEquals(listOf("recue plus tard, avec sa date") to listOf("recue plus tard, sans date"), found)
+    }
+
+    @Test
+    fun `une periode range ses photos par jour, puis propose les 7 jours apres sa fin`() {
+        val last = day.plusDays(2)
+        fun on(date: LocalDate, hour: Int) = photo("${date.dayOfMonth}-$hour", date.atTime(hour, 0), date.atTime(hour, 0))
+        val found = PhotoRules.suggest(
+            listOf(on(last, 9), on(day, 20), on(day, 8), on(last.plusDays(7), 23), on(last.plusDays(8), 0), on(day.minusDays(1), 23)),
+            day, last, zone,
+        )
+        assertEquals(mapOf(day to listOf("16-8", "16-20"), last to listOf("18-9")), found.during.mapValues { (_, all) -> all.map { it.address } })
+        assertEquals(listOf(day, last), found.during.keys.toList())
+        assertEquals(listOf("25-23"), found.nextDays.map { it.address })
+    }
+
+    @Test
+    fun `une longue periode se cherche par morceaux, sans trou ni recouvrement`() {
+        assertEquals(listOf(day to day.plusDays(8)), PhotoRules.windows(day, day))
+        val last = day.plusYears(2)
+        val windows = PhotoRules.windows(day, last)
+        assertEquals(day, windows.first().first)
+        assertEquals(last.plusDays(8), windows.last().second)
+        assertEquals(windows.dropLast(1).map { it.second }, windows.drop(1).map { it.first })
+        assertEquals(24, windows.size)
     }
 
     @Test

@@ -140,6 +140,13 @@ class BackupTest {
             "période d'un jour" to withPeriods("""{"start":"2026-01-01","end":"2026-01-01","score":50}"""),
             "période vide" to withPeriods("""{"start":"2026-01-01","end":"2026-01-02"}"""),
             "période, étoile illisible" to withPeriods("""{"start":"2026-01-01","end":"2026-01-02","score":5,"memorable":1}"""),
+            "période, photo ailleurs" to
+                withPeriods("""{"start":"2026-01-01","end":"2026-01-02","score":5,"photos":["../evil.jpg"]}"""),
+            "même photo deux fois" to
+                withPeriods(
+                    """{"start":"2026-01-01","end":"2026-01-02","score":5,"photos":["00000000-0000-0000-0000-000000000001.jpg"]},
+                       {"start":"2026-01-01","end":"2026-01-02","score":5,"photos":["00000000-0000-0000-0000-000000000001.jpg"]}""",
+                ),
             "période, critère inconnu" to
                 withPeriods("""{"start":"2026-01-01","end":"2026-01-02","criteria":[{"criterion":9,"score":5}]}"""),
             "période, critère en double" to
@@ -192,7 +199,7 @@ class BackupTest {
     @Test
     fun `une version plus recente est reconnue comme telle`() {
         assertThrows(BackupException.TooRecent::class.java) {
-            BackupFile.read(valid.replace("\"version\":3", "\"version\":9"))
+            BackupFile.read(valid.replace("\"version\":3", "\"version\":10"))
         }
     }
 

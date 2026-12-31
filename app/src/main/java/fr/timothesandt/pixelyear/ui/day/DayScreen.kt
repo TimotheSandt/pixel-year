@@ -56,6 +56,8 @@ import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.fullLabel
 import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.period.PeriodCard
+import fr.timothesandt.pixelyear.ui.photo.PhotoStrip
+import fr.timothesandt.pixelyear.ui.photo.ShownPhoto
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
@@ -69,6 +71,7 @@ fun TodayScreen(
     onOpenClosing: (LocalDate) -> Unit,
     onOpenDay: (LocalDate) -> Unit,
     onOpenPeriod: (Long) -> Unit,
+    onOpenPeriodPhoto: (PeriodRecord, Int) -> Unit,
     photos: @Composable (LocalDate) -> Unit,
     focusOn: (LocalDate) -> Long?,
     onFocused: () -> Unit,
@@ -83,7 +86,7 @@ fun TodayScreen(
     LaunchedEffect(today, dirty) { if (!dirty) shownText = today.toString() }
 
     val stored by model.stored.collectAsStateWithLifecycle()
-    DayEditorScreen(model, onOpenMoment, onOpenClosing, onOpenPeriod, photos, focusOn(shown), onFocused, handed, onHandedTaken) {
+    DayEditorScreen(model, onOpenMoment, onOpenClosing, onOpenPeriod, onOpenPeriodPhoto, photos, focusOn(shown), onFocused, handed, onHandedTaken) {
         val yesterday = shown.minusDays(1)
         if (shown != today) {
             Notice(stringResource(R.string.day_past_midnight, shown.dayAndMonth())) {
@@ -113,6 +116,7 @@ fun DayEditorScreen(
     onOpenMoment: (LocalDate, Long) -> Unit,
     onOpenClosing: (LocalDate) -> Unit,
     onOpenPeriod: (Long) -> Unit,
+    onOpenPeriodPhoto: (PeriodRecord, Int) -> Unit,
     photos: @Composable (LocalDate) -> Unit,
     focusCategory: Long? = null,
     onFocused: () -> Unit = {},
@@ -176,7 +180,7 @@ fun DayEditorScreen(
         },
         footer = {
             photos(model.date)
-            DayPeriods(stored.periods, stored.allCriteria, model.date.year, onOpenPeriod)
+            DayPeriods(stored.periods, stored.allCriteria, model.date.year, onOpenPeriod, onOpenPeriodPhoto)
             MomentList(state.moments, stored.allCriteria) { onOpenMoment(model.date, it) }
         },
         bottomBar = {
@@ -191,7 +195,7 @@ fun DayEditorScreen(
 
 /** Les périodes qui couvrent la journée : leur note et leur texte l'expliquent aussi. */
 @Composable
-internal fun DayPeriods(periods: List<PeriodRecord>, categories: List<CriterionEntity>, year: Int, onOpen: (Long) -> Unit) {
+internal fun DayPeriods(periods: List<PeriodRecord>, categories: List<CriterionEntity>, year: Int, onOpen: (Long) -> Unit, onOpenPhoto: (PeriodRecord, Int) -> Unit) {
     if (periods.isEmpty()) return
     Column {
         Text(
@@ -200,7 +204,18 @@ internal fun DayPeriods(periods: List<PeriodRecord>, categories: List<CriterionE
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Bold,
         )
-        periods.forEach { PeriodCard(it, categories, year) { onOpen(it.period.id) } }
+        periods.forEach { record ->
+            PeriodCard(record, categories, year, showPhotos = false) { onOpen(record.period.id) }
+            if (record.photos.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.period_photos),
+                    Modifier.padding(bottom = 6.dp),
+                    color = PixelYearTheme.colors.mutedText,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                PhotoStrip(record.photos.sortedBy { it.id }.map { ShownPhoto(it) }) { onOpenPhoto(record, it) }
+            }
+        }
     }
 }
 

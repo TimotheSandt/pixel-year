@@ -198,7 +198,7 @@ private fun MemorableRow(memorable: Memorable, today: LocalDate, onOpen: () -> U
         is MemorablePeriod -> {
             val period = memorable.record.period
             val dates = rangeLabel(period.start, period.end, today.year)
-            "$dates · ${stringResource(R.string.period_of_day)}" to (period.text ?: memorable.score?.let { moodWord(it) }.orEmpty())
+            "$dates · ${stringResource(R.string.period_of_day)}" to (period.text ?: memorable.score?.let { moodWord(it) } ?: stringResource(R.string.period_photos))
         }
     }
     Row(
