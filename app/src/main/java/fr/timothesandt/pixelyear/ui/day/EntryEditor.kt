@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.ui.day
 
+import android.view.Window
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -68,6 +69,7 @@ import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.theme.PixelShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import java.util.WeakHashMap
 
 /** Ce qui se note : une journée ou un moment. */
 data class Entry(
@@ -285,15 +287,26 @@ private fun ClearButton(name: String, onClear: () -> Unit) {
     }
 }
 
-/** Icônes d'état sombres sur une note claire, claires sinon ; rend son réglage à l'écran suivant. */
+/** Dernier écran à avoir réglé les icônes d'état de chaque fenêtre. */
+private val statusBarOwners = WeakHashMap<Window, Any>()
+
+/**
+ * Icônes d'état sombres sur une note claire, claires sinon.
+ * En partant, un écran rend le réglage du thème, sauf si le suivant a déjà posé le sien :
+ * pendant une transition, les deux existent en même temps.
+ */
 @Composable
 internal fun StatusBarIcons(darkIcons: Boolean) {
     val view = LocalView.current
     val window = LocalActivity.current?.window ?: return
     val fallback = PixelYearTheme.colors.background == Color.White
-    val controller = remember(window, view) { WindowCompat.getInsetsController(window, view) }
-    DisposableEffect(darkIcons) {
+    DisposableEffect(window, darkIcons) {
+        val controller = WindowCompat.getInsetsController(window, view)
+        val owner = Any()
+        statusBarOwners[window] = owner
         controller.isAppearanceLightStatusBars = darkIcons
-        onDispose { controller.isAppearanceLightStatusBars = fallback }
+        onDispose {
+            if (statusBarOwners[window] === owner) controller.isAppearanceLightStatusBars = fallback
+        }
     }
 }

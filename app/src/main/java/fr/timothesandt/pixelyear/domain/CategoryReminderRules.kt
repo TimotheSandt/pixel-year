@@ -23,12 +23,12 @@ object CategoryReminderRules {
     fun shouldNotify(
         day: LocalDate,
         time: LocalTime,
-        today: LocalDate,
+        now: LocalDateTime,
         noted: Boolean,
         firstDay: LocalDate,
         sentFor: LocalDate?,
     ): Boolean = !noted &&
-        eveningOf(day, time).toLocalDate() == today &&
+        eveningOf(day, time).isDue(now) &&
         day >= firstDay &&
         (sentFor == null || sentFor < day)
 }

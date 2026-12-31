@@ -77,7 +77,7 @@ class Reminders(private val app: PixelYearApplication) {
         val notify = ReminderRules.shouldNotify(
             reminder = reminder,
             settings = settings,
-            today = app.now().toLocalDate(),
+            now = app.now(),
             globalScore = day?.globalScore,
             firstDay = app.firstDay,
             alreadySentFor = sentFor(reminder.kind),
