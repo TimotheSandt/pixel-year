@@ -20,8 +20,15 @@ class QuickNoteStore(context: Context) {
     /** La note du widget pour [date], si [global] est toujours celle qu'elle a écrite. */
     fun of(date: LocalDate, global: Int?): QuickNote? = notes.value.of(date, global)
 
+    /**
+     * Retient [note], qui vient d'être écrite. Après plusieurs cases touchées, « Annuler » revient toujours
+     * à la dernière note entrée normalement : on garde celle d'avant la première.
+     */
     @Synchronized
-    fun save(note: QuickNote) = store(state.value + (note.date to note))
+    fun record(note: QuickNote) {
+        val first = of(note.date, note.previous)
+        store(state.value + (note.date to (first?.copy(written = note.written) ?: note)))
+    }
 
     /** La note de [date] devient une note normale. */
     @Synchronized
@@ -33,7 +40,7 @@ class QuickNoteStore(context: Context) {
     fun clear() = store(emptyMap())
 
     private fun store(notes: Map<LocalDate, QuickNote>) {
-        preferences.edit(commit = true) {
+        preferences.edit {
             putStringSet(NOTES, notes.values.map { "${it.date}|${it.written}|${it.previous ?: ""}|${it.existed}" }.toSet())
         }
         state.value = notes

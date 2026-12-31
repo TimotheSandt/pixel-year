@@ -10,6 +10,7 @@ import android.os.Looper
 import android.util.SizeF
 import android.view.View
 import android.widget.TextView
+import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.PixelYearApplication
@@ -349,5 +350,14 @@ class WidgetsTest {
         app.now = { today.atTime(21, 31) }
         runBlocking { app.reminders.remind(Reminder(ReminderKind.EVENING, today)) }
         assertEquals(1, shadowOf(app.getSystemService(NotificationManager::class.java)).size())
+    }
+
+    @Test
+    fun `un lien annuler d'une version precedente ne fait rien`() {
+        runBlocking { app.widgets.quickRate(today, 70).join() }
+        val old = Intent(TodayWidget.undoIntent(app, today).let { shadowOf(it).savedIntent }).setData("pixelyear:/undo".toUri())
+        TodayWidget().onReceive(app, old)
+        refresh()
+        assertEquals(70, day()!!.globalScore)
     }
 }

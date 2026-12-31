@@ -39,7 +39,10 @@ class TodayWidget : PixelYearWidget() {
         val job = when (intent.action) {
             ACTION_TOGGLE_MEMORABLE -> widgets.toggleMemorable(LocalDate.parse(parts[1]))
             ACTION_RATE -> widgets.quickRate(LocalDate.parse(parts[1]), parts[2].toInt())
-            ACTION_UNDO -> widgets.undoQuickRate(LocalDate.parse(parts[1]))
+            ACTION_UNDO -> widgets.undoQuickRate(
+                // Un widget posé par une version précédente peut envoyer l'ancienne adresse, sans date.
+                parts.getOrNull(1)?.let(LocalDate::parse) ?: return,
+            )
             else -> return super.onReceive(context, intent)
         }
         val pending = goAsync()

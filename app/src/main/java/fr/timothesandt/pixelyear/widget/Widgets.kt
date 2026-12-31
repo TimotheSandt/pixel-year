@@ -70,9 +70,7 @@ class Widgets(private val app: PixelYearApplication) {
     fun quickRate(date: LocalDate, score: Int): Job = scope.launch {
         turn.withLock {
             val note = app.database.journalDao().quickRate(date, score)
-            // Plusieurs touchers : « Annuler » revient toujours à la dernière note entrée normalement.
-            val first = app.quickNotes.of(date, note.previous)
-            app.quickNotes.save(first?.copy(written = score) ?: note)
+            app.quickNotes.record(note)
             app.reminders.dismiss(date)
             redraw()
         }
