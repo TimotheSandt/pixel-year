@@ -144,6 +144,8 @@ class BackupTest {
                 withPeriods("""{"start":"2026-01-01","end":"2026-01-02","criteria":[{"criterion":9,"score":5}]}"""),
             "période, critère en double" to
                 withPeriods("""{"start":"2026-01-01","end":"2026-01-02","criteria":[{"criterion":1,"score":5},{"criterion":1,"score":6}]}"""),
+            "photo ailleurs" to valid.replace("\"memorable\":false", "\"memorable\":false,\"photos\":[\"../evil.jpg\"]"),
+            "photo sans nom" to valid.replace("\"memorable\":false", "\"memorable\":false,\"photos\":[3]"),
             "champ manquant" to valid.replace("\"memorable\":false,", ""),
             "version nulle" to valid.replace("\"version\":3", "\"version\":0"),
         )
@@ -190,7 +192,7 @@ class BackupTest {
     @Test
     fun `une version plus recente est reconnue comme telle`() {
         assertThrows(BackupException.TooRecent::class.java) {
-            BackupFile.read(valid.replace("\"version\":3", "\"version\":8"))
+            BackupFile.read(valid.replace("\"version\":3", "\"version\":9"))
         }
     }
 

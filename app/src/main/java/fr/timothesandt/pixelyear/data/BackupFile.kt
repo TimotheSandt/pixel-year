@@ -14,6 +14,7 @@ data class Backup(val content: JournalContent, val settings: AppSettings)
 /** Le fichier ne peut pas être importé. */
 sealed class BackupException(message: String, cause: Throwable? = null) : Exception(message, cause) {
     class Invalid(message: String, cause: Throwable? = null) : BackupException(message, cause)
+    class NoSpace : BackupException("Plus assez de place")
     class TooRecent(version: Int) : BackupException("Version $version inconnue")
 }
 
@@ -23,10 +24,11 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
  * et plusieurs critères. Version 3 : l'heure de rappel d'un critère.
  * Version 4 : notes automatiques, et critères effacés par la personne.
  * Version 5 : périodes de plusieurs jours. Version 6 : leurs notes de critères, et superpositions permises.
- * Version 7 : leur étoile. Toutes se lisent.
+ * Version 7 : leur étoile. Version 8 : noms des photos, dont les images sont à côté dans une archive
+ * ([BackupArchive]). Toutes se lisent.
  */
 object BackupFile {
-    const val VERSION = 7
+    const val VERSION = 8
     private const val FORMAT = "pixel-year"
 
     fun write(backup: Backup): String {
@@ -36,6 +38,7 @@ object BackupFile {
         val momentScores = content.momentScores.groupBy { it.momentId }
         val refusals = content.refusals.groupBy { it.date }
         val periodScores = content.periodScores.groupBy { it.periodId }
+        val photos = content.photos.groupBy { it.date }
         return JSONObject()
             .put("format", FORMAT)
             .put("version", VERSION)
@@ -70,6 +73,7 @@ object BackupFile {
                                     .put("automatic", it.automatic)
                             },
                         )
+                        .put("photos", JSONArray(photos[day.date].orEmpty().map { it.file }))
                         .put("erased", refusals[day.date].orEmpty().toJson { JSONObject().put("criterion", it.criterionId) })
                         .put(
                             "moments",
@@ -143,6 +147,7 @@ object BackupFile {
         val moments = mutableListOf<MomentEntity>()
         val momentScores = mutableListOf<MomentScoreEntity>()
         val refusals = mutableListOf<AutomaticRefusalEntity>()
+        val photos = mutableListOf<PhotoEntity>()
         val days = root.getJSONArray("days").map { day ->
             val date = LocalDate.parse(day.text("date"))
             scores += day.getJSONArray("criteria").map {
@@ -153,6 +158,10 @@ object BackupFile {
                     automatic = it.optional("automatic") { key -> bool(key) } == true,
                 )
             }
+            photos += day.optional("photos") { key -> getJSONArray(key) }?.let { names ->
+                // Le nom est vérifié par la classe elle-même.
+                List(names.length()) { PhotoEntity(date = date, file = names.get(it) as? String ?: "") }
+            }.orEmpty()
             refusals += day.optional("erased") { key -> getJSONArray(key) }?.map {
                 AutomaticRefusalEntity(date, known(it.long("criterion")))
             }.orEmpty()
@@ -187,6 +196,7 @@ object BackupFile {
         }
         check(days.distinctBy { it.date }.size == days.size) { "Journée en double" }
         check(scores.distinctBy { it.date to it.criterionId }.size == scores.size) { "Note de critère en double" }
+        check(photos.distinctBy { it.file }.size == photos.size) { "Photo en double" }
         check(refusals.distinct().size == refusals.size) { "Critère effacé deux fois" }
         check(momentScores.distinctBy { it.momentId to it.criterionId }.size == momentScores.size) {
             "Note de critère en double dans un moment"
@@ -214,7 +224,7 @@ object BackupFile {
 
         val settings = root.getJSONObject("settings")
         return Backup(
-            JournalContent(criteria, days, scores, moments, momentScores, refusals, periods, periodScores),
+            JournalContent(criteria, days, scores, moments, momentScores, refusals, periods, periodScores, photos),
             AppSettings(
                 ReminderSettings(LocalTime.parse(settings.text("reminderTime")), settings.bool("reminderFollowUp")),
                 MemorableThresholds(settings.int("memorableHigh"), settings.int("memorableLow")),

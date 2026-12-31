@@ -130,3 +130,21 @@ internal object Migration6To7 : Migration(6, 7) {
         db.execSQL("ALTER TABLE `periods` ADD COLUMN `manually_memorable` INTEGER NOT NULL DEFAULT 0")
     }
 }
+
+/** Version 8 : les photos d'une journée. */
+internal object Migration7To8 : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE `photos` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `date` TEXT NOT NULL,
+                `file` TEXT NOT NULL,
+                FOREIGN KEY(`date`) REFERENCES `days`(`date`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX `index_photos_date` ON `photos` (`date`)")
+        db.execSQL("CREATE UNIQUE INDEX `index_photos_file` ON `photos` (`file`)")
+    }
+}

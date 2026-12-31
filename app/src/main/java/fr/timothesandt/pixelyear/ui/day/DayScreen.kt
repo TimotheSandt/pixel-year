@@ -69,6 +69,7 @@ fun TodayScreen(
     onOpenClosing: (LocalDate) -> Unit,
     onOpenDay: (LocalDate) -> Unit,
     onOpenPeriod: (Long) -> Unit,
+    photos: @Composable (LocalDate) -> Unit,
     focusOn: (LocalDate) -> Long?,
     onFocused: () -> Unit,
     handed: HandedDraft?,
@@ -82,7 +83,7 @@ fun TodayScreen(
     LaunchedEffect(today, dirty) { if (!dirty) shownText = today.toString() }
 
     val stored by model.stored.collectAsStateWithLifecycle()
-    DayEditorScreen(model, onOpenMoment, onOpenClosing, onOpenPeriod, focusOn(shown), onFocused, handed, onHandedTaken) {
+    DayEditorScreen(model, onOpenMoment, onOpenClosing, onOpenPeriod, photos, focusOn(shown), onFocused, handed, onHandedTaken) {
         val yesterday = shown.minusDays(1)
         if (shown != today) {
             Notice(stringResource(R.string.day_past_midnight, shown.dayAndMonth())) {
@@ -102,6 +103,7 @@ fun TodayScreen(
 
 /**
  * Noter ou corriger une journée. [onOpenMoment] reçoit 0 pour un moment nouveau.
+ * [photos] montre celles de la journée et permet d'en ajouter.
  * [handed] est une saisie commencée dans la petite fenêtre du widget, à reprendre ici.
  * [onBack] n'est donné que si l'écran est ouvert depuis un autre ; il se referme alors après l'enregistrement.
  */
@@ -111,6 +113,7 @@ fun DayEditorScreen(
     onOpenMoment: (LocalDate, Long) -> Unit,
     onOpenClosing: (LocalDate) -> Unit,
     onOpenPeriod: (Long) -> Unit,
+    photos: @Composable (LocalDate) -> Unit,
     focusCategory: Long? = null,
     onFocused: () -> Unit = {},
     handed: HandedDraft? = null,
@@ -172,6 +175,7 @@ fun DayEditorScreen(
             if (state.closed && !state.dirty) ReminderOffer(app.reminders, settings.reminder.evening)
         },
         footer = {
+            photos(model.date)
             DayPeriods(stored.periods, stored.allCriteria, model.date.year, onOpenPeriod)
             MomentList(state.moments, stored.allCriteria) { onOpenMoment(model.date, it) }
         },

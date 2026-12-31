@@ -509,14 +509,14 @@ class PixelYearAppTest {
         model.readImport(file)
         waitUntilIdle { model.step == BackupStep.Failed(BackupStep.Problem.INVALID) }
 
-        model.export(file)
+        model.export(file, withPhotos = false)
         waitUntilIdle { model.step == BackupStep.Exported(2) }
         runBlocking { journal.saveDay(today, 10, "Changé") }
         rateFromWidget(today, 74)
         model.readImport(file)
         waitUntilIdle { model.step is BackupStep.Confirm }
         assertEquals("rien avant la confirmation", 74, stored(today)!!.globalScore)
-        model.confirmImport((model.step as BackupStep.Confirm).backup)
+        model.confirmImport(model.step as BackupStep.Confirm)
         waitUntilIdle { model.step == BackupStep.Imported(2) }
         assertEquals(DayEntity(today, 74, "À garder"), stored(today))
         assertEquals("importée, la note est normale", 0, app.quickNotes.notes.value.size)

@@ -32,6 +32,9 @@ Vérifié le 2026-12-31 sur Linux, JDK 21.
 | Jours et périodes mémorables, filtres, tri retenu, records de l'année | `data/MemorableDays.kt`, `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
 | Réglages : rappel, relance, catégories, seuils | `ui/settings/`, `data/Settings.kt` | `PixelYearAppTest`, `ReminderRulesTest`, `BackupTest` |
 | Suppression définitive d'une catégorie, avec ce qu'elle efface | `CriterionDao.deleteForever`, `data/DeletionImpact.kt`, `ui/settings/SettingsDialogs.kt` | `DatabaseTest`, `CategoryRemindersTest`, `BackupTest`, `PixelYearAppTest` |
+| Photos d'une journée : celles du jour, puis des 7 jours suivants, ou choix sans accès | `domain/PhotoRules.kt`, `photo/`, `ui/photo/` | `PhotoRulesTest`, `PhotoPickTest`, `PixelYearAppTest` |
+| Copies privées des photos : réduites, à l'endroit, sans position, sans fichier oublié | `photo/PhotoFiles.kt`, `photo/PhotoStore.kt`, `data/PhotoDao.kt` | `PhotoStoreTest`, `MigrationTest` |
+| Export avec les photos (archive ZIP) ou sans, et import | `data/BackupArchive.kt`, `ui/settings/` | `BackupTest`, `PhotoStoreTest`, `PixelYearAppTest` |
 | Export et import JSON | `data/BackupFile.kt`, `data/BackupDao.kt` | `BackupTest`, `PixelYearAppTest` |
 | Widgets : année, bilan, jours restants, dernier jour mémorable | `widget/`, `res/layout/widget_*.xml` | `WidgetDataTest`, `WidgetsTest`, captures relues à la main |
 | Widget « Aujourd'hui » : lire la journée, étoile, petite fenêtre de saisie | `widget/WidgetViews.kt`, `ui/quick/` | `WidgetsTest`, `QuickEntryTest` |
@@ -40,7 +43,7 @@ Vérifié le 2026-12-31 sur Linux, JDK 21.
 | Petite fenêtre : glisser vers le haut ouvre l'app avec la saisie, vers le bas ferme | `ui/quick/SheetSwipe.kt`, `PixelYearApplication.handedDraft` | `SheetSwipeTest`, `QuickEntryTest`, `PixelYearAppTest` |
 | Ouverture depuis un widget ou une notification, puis passage d'un onglet à l'autre | `ui/Destination.kt`, `ui/PixelYearApp.kt` | `PixelYearAppTest`, `TabsTest` |
 | Thème clair et sombre, polices | `ui/theme/` | captures Robolectric relues à la main, pas de test |
-| Permissions : notifications, redémarrage, lecture du sommeil et lecture en arrière-plan, rien d'autre ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
+| Permissions : notifications, redémarrage, lecture du sommeil et lecture en arrière-plan, lecture des images, rien d'autre ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
 
 Essayé aussi dans un émulateur Android 15 (Pixel 6), le 2026-12-30 : noter et enregistrer, accepter les notifications, recevoir le rappel du soir et ouvrir la journée depuis celui-ci, importer un fichier de 356 journées avec le sélecteur d'Android, afficher l'année, poser les widgets Année, Bilan et Dernier jour mémorable, passer minuit le 31 décembre.
 
@@ -53,6 +56,8 @@ Essayé dans l'émulateur Android 15 le 2026-12-31, version de la PR 11 install�
 Essayé dans l'émulateur Android 15 le 2026-12-31, version de la PR 12 installée par-dessus celle de la PR 11 : période de 24 jours créée avec le calendrier, pixels collés en vues Semaines et Mois, en clair et en sombre, au changement de bloc, de mois et d'année, dans le widget de l'année ; jour noté à part ; texte seul ; suppression. Puis, base version 5 mise à jour en version 6 sans perte : vrais gestes en vues Semaines et Mois, en clair et en sombre (appui long, glissement, reprise de chaque extrémité, croisement, Retour, défilement rapide inchangé), deux périodes superposées avec une catégorie.
 
 Essayé dans l'émulateur Android 15 le 2026-12-31, base version 6 mise à jour en version 7 sans perte : période de janvier prolongée jusqu'en décembre de l'année d'avant, retour aux pixels depuis la saisie, étoile, périodes sous le jour touché, bout déplacé en vue Mois et en sombre, liste, tri des mémorables.
+
+Essayé dans l'émulateur Android 15 le 2026-12-31, base mise à jour en version 8 sans perte, avec des images de test : accès refusé, partiel puis total, sélecteur d'Android sans accès, photo tournée avec position GPS remise à l'endroit et sans position, photo reçue plus tard, photo en grand, retrait, jour sans note, export en archive, archive abîmée refusée sans rien changer, import complet.
 
 ## Choix à connaître
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
@@ -105,6 +110,11 @@ Essayé dans l'émulateur Android 15 le 2026-12-31, base version 6 mise à jour 
 - Une période n'est mémorable que par son étoile, jamais par sa note. Elle apparaît une fois dans Mémorables, à la place de son dernier jour, et porte un seul repère dans les pixels, sur son premier jour montré.
 - Mémorables va du plus récent au plus ancien par défaut. Pour les tris par note, ce qui n'a pas de note va à la fin, et à note égale le plus récent passe d'abord. Le tri choisi est retenu, mais pas exporté. Le widget reste du plus récent au plus ancien.
 - Chaque jour couvert compte dans la moyenne. La plus haute et la plus basse journée sont cherchées parmi les jours notés un par un, sauf s'il n'y en a aucun. Une période ne rend pas ses jours mémorables ; l'étoile, si.
+- Une photo appartient à une journée. Rien n'est ajouté sans la choisir. Sa date est celle de la prise de vue, sinon celle de son arrivée sur le téléphone : une photo reçue plus tard sans date apparaît donc dans les 7 jours suivants.
+- L'accès aux images est demandé au premier ajout, en lecture seule. Refusé, le sélecteur d'Android reste disponible. Partiel, l'app ne propose que les photos accordées.
+- L'app garde sa propre copie, de 2048 pixels au plus, sans position ni autres informations. L'original n'est jamais modifié ni supprimé, et le supprimer de la galerie ne change rien dans l'app.
+- Un jour qui n'a que des photos est gardé, sans note. Il disparaît avec sa dernière photo.
+- L'export avec photos est une archive ZIP, sans photos un fichier JSON comme avant. Un import remplace tout, photos comprises : importer un export sans photos les efface, et l'app le dit avant de confirmer.
 - « Sommeil au réveil » est désactivé au départ. Désactivé, Santé Connect n'est jamais appelé.
 - La nuit est la période de sommeil la plus longue qui finit ce jour-là, d'au moins 3 heures et finie depuis 15 minutes. Une seule source : deux applications qui décrivent la même nuit ne s'ajoutent pas.
 - La note proposée est celle de Pixel Year, pas celle de la montre : Santé Connect n'a pas de champ pour une note de sommeil. Elle suit la durée (9 de 7 h 30 à 9 h) et baisse d'au plus 3 points si on reste éveillé plus de 20 minutes.
@@ -124,6 +134,7 @@ Essayé dans l'émulateur Android 15 le 2026-12-31, base version 6 mise à jour 
 - Rappels en veille profonde, avec l'économie de batterie ou après un vrai redémarrage.
 - Export avec le vrai sélecteur de fichiers, widget Jours restants posé.
 - Lecteur d'écran.
+- Photos au format HEIC ou d'un compte Google Photos, et Android 12 et avant pour l'accès aux images.
 - Une vraie montre : on ne sait pas si OHealth écrit les phases, ni quand il envoie la nuit. La page « Ce que Santé Connect donne » sert à le vérifier.
 - Santé Connect sur Android 13 et avant, où c'est une application à part.
 - Contraste : à la note 0,6 le texte atteint 4,48 au lieu des 4,5 conseillés, le maximum avec les deux encres de la charte.

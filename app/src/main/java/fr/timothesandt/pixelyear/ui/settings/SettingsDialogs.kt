@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.ui.settings
 
+import android.text.format.Formatter
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -167,7 +169,7 @@ internal fun ThresholdDialog(
 }
 
 @Composable
-internal fun BackupDialogs(model: SettingsViewModel) {
+internal fun BackupDialogs(model: SettingsViewModel, onExport: (withPhotos: Boolean) -> Unit) {
     when (val step = model.step) {
         null -> Unit
         is BackupStep.Exported ->
@@ -175,12 +177,36 @@ internal fun BackupDialogs(model: SettingsViewModel) {
         is BackupStep.Imported ->
             MessageDialog(pluralStringResource(R.plurals.backup_imported, step.days, step.days), model::closeStep)
         is BackupStep.Failed -> MessageDialog(stringResource(step.problem.message), model::closeStep)
+        is BackupStep.ChoosePhotos -> AlertDialog(
+            onDismissRequest = model::closeStep,
+            title = { Text(stringResource(R.string.export_photos_title)) },
+            text = {
+                val size = Formatter.formatShortFileSize(LocalContext.current, step.size)
+                Text(pluralStringResource(R.plurals.export_photos_detail, step.count, step.count, size))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        model.closeStep()
+                        onExport(true)
+                    },
+                ) { Text(stringResource(R.string.export_with_photos)) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        model.closeStep()
+                        onExport(false)
+                    },
+                ) { Text(stringResource(R.string.export_without_photos)) }
+            },
+        )
         is BackupStep.Confirm -> AlertDialog(
             onDismissRequest = model::closeStep,
             title = { Text(stringResource(R.string.backup_confirm_title)) },
             text = { Text(confirmText(step), Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = {
-                TextButton(onClick = { model.confirmImport(step.backup) }) {
+                TextButton(onClick = { model.confirmImport(step) }) {
                     Text(stringResource(R.string.backup_replace))
                 }
             },
@@ -200,7 +226,12 @@ private fun confirmText(step: BackupStep.Confirm): String {
         " " + stringResource(R.string.backup_period, days.minOf { it.date }.withYear(), days.maxOf { it.date }.withYear())
     }
     val current = pluralStringResource(R.plurals.backup_current_days, step.currentDays, step.currentDays)
-    return "$file$period.\n\n$current\n\n${stringResource(R.string.backup_replace_detail)}"
+    val newPhotos = step.backup.content.photos.size
+    val photos = listOfNotNull(
+        newPhotos.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.backup_file_photos, it, it) },
+        step.currentPhotos.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.backup_current_photos, it, it) },
+    )
+    return (listOf("$file$period.", current) + photos + stringResource(R.string.backup_replace_detail)).joinToString("\n\n")
 }
 
 private val BackupStep.Problem.message: Int
@@ -208,6 +239,7 @@ private val BackupStep.Problem.message: Int
         BackupStep.Problem.EXPORT -> R.string.backup_export_failed
         BackupStep.Problem.UNREADABLE -> R.string.backup_unreadable
         BackupStep.Problem.INVALID -> R.string.backup_invalid
+        BackupStep.Problem.NO_SPACE -> R.string.backup_no_space
         BackupStep.Problem.TOO_RECENT -> R.string.backup_too_recent
         BackupStep.Problem.IMPORT -> R.string.backup_import_failed
     }

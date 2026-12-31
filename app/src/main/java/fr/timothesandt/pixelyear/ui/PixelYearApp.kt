@@ -62,6 +62,10 @@ import fr.timothesandt.pixelyear.ui.memorable.MemorableScreen
 import fr.timothesandt.pixelyear.ui.period.PeriodListScreen
 import fr.timothesandt.pixelyear.ui.period.PeriodScreen
 import fr.timothesandt.pixelyear.ui.period.periodViewModel
+import fr.timothesandt.pixelyear.ui.photo.DayPhotos
+import fr.timothesandt.pixelyear.ui.photo.PhotoPickScreen
+import fr.timothesandt.pixelyear.ui.photo.PhotoScreen
+import fr.timothesandt.pixelyear.ui.photo.photoViewModel
 import fr.timothesandt.pixelyear.ui.settings.SettingsScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepDataScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepScreen
@@ -89,6 +93,9 @@ private fun closingRoute(date: LocalDate) = "closing/$date"
 private const val PERIOD = "period"
 private const val END = "end"
 private fun periodRoute(id: Long, start: LocalDate, end: LocalDate = start) = "period/$id/$start/$end"
+private const val PHOTO = "photo"
+private fun photosRoute(date: LocalDate) = "photos/$date"
+private fun photoRoute(date: LocalDate, id: Long) = "photo/$date/$id"
 private const val PERIODS = "periods"
 private fun daysRoute(start: LocalDate, end: LocalDate) = "days/$start/$end"
 private const val SETTINGS = "settings"
@@ -133,6 +140,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onOpenClosing = { navController.navigate(closingRoute(it)) },
                     onOpenDay = { navController.navigate(dayRoute(it)) },
                     onOpenPeriod = { navController.navigate(periodRoute(it, today)) },
+                    photos = { DayPhotosOf(it, navController) },
                     focusOn = ::focusOn,
                     onFocused = { focus = null },
                     // Celle d'une journée passée s'ouvre dans son propre écran.
@@ -187,6 +195,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     model = dayViewModel(entry.date()),
                     onEdit = { navController.navigate(dayRoute(entry.date())) },
                     onOpenPeriod = { navController.navigate(periodRoute(it, entry.date())) },
+                    photos = { DayPhotosOf(entry.date(), navController) },
                     onBack = { navController.closeScreen(entry) },
                 )
             }
@@ -196,6 +205,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onOpenMoment = { date, id -> navController.navigate(momentRoute(date, id)) },
                     onOpenClosing = { navController.navigate(closingRoute(it)) },
                     onOpenPeriod = { navController.navigate(periodRoute(it, entry.date())) },
+                    photos = { DayPhotosOf(it, navController) },
                     focusCategory = focusOn(entry.date()),
                     onFocused = { focus = null },
                     handed = handed?.takeIf { it.date != today },
@@ -214,6 +224,13 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onChangeDays = { start, end -> navController.navigate(daysRoute(start, end)) },
                     onBack = { navController.closeScreen(entry) },
                 )
+            }
+            composable("photos/{$DATE}") { entry ->
+                PhotoPickScreen(photoViewModel(entry.date())) { navController.closeScreen(entry) }
+            }
+            composable("photo/{$DATE}/{$PHOTO}") { entry ->
+                val id = checkNotNull(entry.arguments?.getString(PHOTO)).toLong()
+                PhotoScreen(photoViewModel(entry.date()), id) { navController.closeScreen(entry) }
             }
             // Les pixels de l'année, par-dessus la saisie d'une période qui attend ses nouveaux jours.
             composable("days/{$DATE}/{$END}") { entry ->
@@ -268,6 +285,13 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
         onOpened()
     }
 }
+
+@Composable
+private fun DayPhotosOf(date: LocalDate, navController: NavController) = DayPhotos(
+    model = photoViewModel(date),
+    onAdd = { navController.navigate(photosRoute(date)) },
+    onOpen = { navController.navigate(photoRoute(date, it.id)) },
+)
 
 private fun NavBackStackEntry.date(): LocalDate = LocalDate.parse(checkNotNull(arguments?.getString(DATE)))
 

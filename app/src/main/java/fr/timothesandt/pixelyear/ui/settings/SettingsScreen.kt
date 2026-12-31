@@ -92,7 +92,6 @@ fun SettingsScreen(onOpenSleep: () -> Unit, onBack: () -> Unit) {
             Spacer(Modifier.size(24.dp))
         }
     }
-    BackupDialogs(model)
 }
 
 @Composable
@@ -344,7 +343,10 @@ private fun ThresholdRow(title: Int, score: Int, onEdit: () -> Unit) {
 private fun BackupSection(model: SettingsViewModel) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
-        it?.let(model::export)
+        it?.let { uri -> model.export(uri, withPhotos = false) }
+    }
+    val createArchive = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) {
+        it?.let { uri -> model.export(uri, withPhotos = true) }
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::readImport) }
     var noPicker by rememberSaveable { mutableStateOf(false) }
@@ -355,6 +357,11 @@ private fun BackupSection(model: SettingsViewModel) {
     }
     val quiet = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text)
 
+    val fileName = "pixel-year-${app.now().toLocalDate()}"
+
+    BackupDialogs(model) { withPhotos ->
+        orExplain { if (withPhotos) createArchive.launch("$fileName.zip") else create.launch("$fileName.json") }
+    }
     SectionTitle(R.string.settings_data)
     Text(
         stringResource(R.string.settings_data_detail),
@@ -363,10 +370,9 @@ private fun BackupSection(model: SettingsViewModel) {
         style = MaterialTheme.typography.bodyMedium,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        val fileName = "pixel-year-${app.now().toLocalDate()}.json"
         BigButton(
             stringResource(R.string.settings_export),
-            onClick = { orExplain { create.launch(fileName) } },
+            onClick = { model.prepareExport { orExplain { create.launch("$fileName.json") } } },
             modifier = Modifier.weight(1f),
             colors = quiet,
         )
