@@ -3,20 +3,26 @@ package fr.timothesandt.pixelyear.domain
 import kotlin.math.roundToInt
 
 object DayRules {
+    /** Dans une estimation, une catégorie notée pour la journée pèse deux fois celle d'un moment. */
+    const val DAY_WEIGHT = 2
+    const val MOMENT_WEIGHT = 1
+
     /** Une journée est close dès qu'elle a une note globale, et seulement dans ce cas. */
     fun isClosed(globalScore: Int?): Boolean = globalScore != null
 
-    /** Un critère suit la note globale, sauf s'il a sa propre note. */
-    fun effectiveCriterionScore(globalScore: Int?, ownScore: Int?): Int? = ownScore ?: globalScore
-
-    /** Note propre à enregistrer pour un critère, ou `null` s'il doit simplement suivre la note globale. */
-    fun ownCriterionScore(globalScore: Int?, chosen: Int): Int? =
-        Score.requireValid(chosen).takeIf { it != globalScore }
-
     /**
-     * Moyenne de tous les moments de la journée, quelle que soit leur cible.
-     * Ce n'est qu'une proposition : elle ne clôt jamais la journée sans validation.
+     * Valeur d'une journée ou d'un moment sans note globale, ou `null` s'il n'y a rien pour l'estimer.
+     * Moyenne pondérée des catégories notées ; sans catégorie, moyenne des notes globales des moments.
+     * Ce n'est qu'une estimation : elle ne clôt jamais la journée.
      */
-    fun proposeGlobalScore(momentScores: List<Int>): Int? =
-        momentScores.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+    fun estimate(
+        dayCategories: Collection<Int>,
+        momentCategories: Collection<Int> = emptyList(),
+        momentGlobals: Collection<Int> = emptyList(),
+    ): Int? {
+        val weight = dayCategories.size * DAY_WEIGHT + momentCategories.size * MOMENT_WEIGHT
+        if (weight == 0) return momentGlobals.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+        val total = dayCategories.sum() * DAY_WEIGHT + momentCategories.sum() * MOMENT_WEIGHT
+        return (total.toDouble() / weight).roundToInt()
+    }
 }

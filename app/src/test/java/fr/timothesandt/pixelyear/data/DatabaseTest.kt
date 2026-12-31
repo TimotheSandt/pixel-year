@@ -39,29 +39,31 @@ class DatabaseTest {
     fun close() = database.close()
 
     private suspend fun day() = journal.observeDay(today).first()
-    private suspend fun ownScores() = journal.observeCriterionScores(today).first()
+    private suspend fun record() = journal.observeRecord(today).first()
+    private suspend fun ownScores() = record()?.scores.orEmpty()
+    private suspend fun moments() = record()?.moments.orEmpty().sortedBy { it.moment.time }
     private suspend fun firstCriterion() = criteria.observeActive().first().first().id
 
     @Test
     fun `les criteres de depart sont crees dans l'ordre`() = runTest {
         val names = criteria.observeActive().first().map { it.name }
-        assertEquals(listOf("Travail", "Santé", "Relations", "Énergie"), names)
+        assertEquals(listOf("Travail", "Santé", "Relations", "Énergie", "Sommeil"), names)
     }
 
     @Test
     fun `clore puis corriger garde une seule journee et son marquage`() = runTest {
         journal.setManuallyMemorable(today, true)
         assertNull(day()!!.globalScore)
-        journal.closeDay(today, 74, "Bon repas")
-        journal.closeDay(today, 80, null)
+        journal.saveDay(today, 74, "Bon repas")
+        journal.saveDay(today, 80, null)
         assertEquals(DayEntity(today, 80, null, manuallyMemorable = true), day())
     }
 
     @Test
     fun `une note hors limites est refusee sans rien ecrire`() = runTest {
-        assertTrue(runCatching { journal.closeDay(today, 101, null) }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { journal.saveDay(today, 101, null) }.exceptionOrNull() is IllegalArgumentException)
         assertTrue(
-            runCatching { journal.setCriterionScore(today, firstCriterion(), -1) }
+            runCatching { journal.saveDay(today, 50, null, mapOf(firstCriterion() to -1)) }
                 .exceptionOrNull() is IllegalArgumentException,
         )
         assertNull(day())
@@ -70,35 +72,45 @@ class DatabaseTest {
     @Test
     fun `les journees sont lues par periode, bornes incluses`() = runTest {
         listOf("2025-12-31", "2026-12-31", "2026-01-01", "2027-01-01").forEach {
-            journal.closeDay(LocalDate.parse(it), 50, null)
+            journal.saveDay(LocalDate.parse(it), 50, null)
         }
-        val days = journal.observeDays(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31)).first()
-        assertEquals(listOf("2026-01-01", "2026-12-31"), days.map { it.date.toString() })
+        val days = journal.observeRecords(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31)).first()
+        assertEquals(listOf("2026-01-01", "2026-12-31"), days.map { it.day.date.toString() })
     }
 
     @Test
-    fun `un critere n'est enregistre que s'il differe de la note globale`() = runTest {
+    fun `la note globale ne remplit ni ne modifie aucune categorie`() = runTest {
         val id = firstCriterion()
-        journal.closeDay(today, 74, null)
-        journal.setCriterionScore(today, id, 74)
-        assertTrue(ownScores().isEmpty())
+        journal.saveDay(today, 74, null)
+        assertTrue("non notée, elle reste vide", ownScores().isEmpty())
 
-        journal.setCriterionScore(today, id, 20)
-        journal.setCriterionScore(today, id, 30)
-        assertEquals(listOf(CriterionScoreEntity(today, id, 30)), ownScores())
+        journal.saveDay(today, 74, null, mapOf(id to 74))
+        assertEquals("même valeur, sa propre ligne", listOf(CriterionScoreEntity(today, id, 74)), ownScores())
+        journal.saveDay(today, 60, null)
+        assertEquals(74, ownScores().single().score)
 
-        journal.closeDay(today, 60, null)
-        assertEquals("corriger la note globale ne touche pas le critère", 30, ownScores().single().score)
-
-        journal.setCriterionScore(today, id, 60)
-        assertTrue(ownScores().isEmpty())
+        journal.saveDay(today, null, null, mapOf(id to null))
+        assertTrue("effacée", ownScores().isEmpty())
+        assertEquals("sans note globale donnée, l'ancienne reste", 60, day()!!.globalScore)
     }
 
     @Test
-    fun `enregistrer une journee ecrit la note et les criteres touches ensemble`() = runTest {
+    fun `des categories seules ne closent pas la journee, elles l'estiment`() = runTest {
+        val (work, health) = criteria.observeActive().first().map { it.id }
+        journal.saveDay(today, null, "Sans note globale", mapOf(work to 80, health to 60))
+        assertNull(day()!!.globalScore)
+        assertEquals(DaySummary(today, 70, estimated = true, reason = "Sans note globale"), record()!!.summary())
+
+        journal.saveMoment(MomentEntity(date = today, time = LocalTime.NOON), mapOf(work to 20))
+        assertEquals("(2×80 + 2×60 + 20) / 5", 60, record()!!.estimate)
+        journal.saveDay(today, 90, null)
+        assertEquals(DaySummary(today, 90, estimated = false), record()!!.summary())
+    }
+
+    @Test
+    fun `enregistrer une journee ecrit la note et les categories touchees ensemble`() = runTest {
         val (work, health, relations) = criteria.observeActive().first().map { it.id }
-        journal.setCriterionScore(today, health, 20)
-        journal.setCriterionScore(today, relations, 90)
+        journal.saveDay(today, null, null, mapOf(health to 20, relations to 90))
 
         journal.saveDay(today, 74, "Présentation", mapOf(work to 88, health to null))
         assertEquals(DayEntity(today, 74, "Présentation"), day())
@@ -109,24 +121,36 @@ class DatabaseTest {
     }
 
     @Test
-    fun `un moment ne clot jamais la journee`() = runTest {
-        val id = firstCriterion()
-        journal.addMoment(MomentEntity(date = today, time = LocalTime.of(21, 0), score = 40, criterionId = id))
-        journal.addMoment(MomentEntity(date = today, time = LocalTime.of(8, 40), score = 38, reason = "Réveil"))
-        val moments = journal.observeMoments(today).first()
-        assertEquals(listOf(38, 40), moments.map { it.score })
-        assertEquals(listOf(null, id), moments.map { it.criterionId })
+    fun `un moment note plusieurs categories et ne clot jamais la journee`() = runTest {
+        val (work, health) = criteria.observeActive().first().map { it.id }
+        val id = journal.saveMoment(
+            MomentEntity(date = today, time = LocalTime.of(21, 0), globalScore = 40),
+            mapOf(work to 80, health to 20),
+        )
+        journal.saveMoment(MomentEntity(date = today, time = LocalTime.of(8, 40), reason = "Réveil"), mapOf(health to 38))
+        assertEquals(listOf(38, 40), moments().map { it.value })
+        assertEquals(mapOf(work to 80, health to 20), moments()[1].scores.associate { it.criterionId to it.score })
         assertNull(day()!!.globalScore)
 
-        journal.updateMoment(moments[0].copy(score = 45))
-        journal.deleteMoment(moments[1])
-        assertEquals(listOf(moments[0].copy(score = 45)), journal.observeMoments(today).first())
+        // Corriger remplace toutes ses notes ; sans note globale, sa valeur vient de ses catégories.
+        journal.saveMoment(MomentEntity(id, today, LocalTime.of(20, 0)), mapOf(work to 90, health to 60))
+        assertEquals(75, moments()[1].value)
+        journal.deleteMoment(id)
+        assertEquals(1, moments().size)
+        assertEquals(1, database.backupDao().allMomentScores().size)
+    }
+
+    @Test
+    fun `un moment sans aucune note est refuse`() = runTest {
+        val empty = MomentEntity(date = today, time = LocalTime.NOON, reason = "Rien")
+        assertTrue(runCatching { journal.saveMoment(empty) }.exceptionOrNull() is IllegalArgumentException)
+        assertNull(day())
     }
 
     @Test
     fun `archiver un critere garde ses notes`() = runTest {
         val id = firstCriterion()
-        journal.setCriterionScore(today, id, 20)
+        journal.saveDay(today, null, null, mapOf(id to 20))
         criteria.archive(id)
         assertTrue(criteria.observeActive().first().none { it.id == id })
         assertTrue(criteria.observeAll().first().single { it.id == id }.archived)
@@ -139,7 +163,7 @@ class DatabaseTest {
     @Test
     fun `la base refuse de supprimer un critere deja note`() = runTest {
         val id = firstCriterion()
-        journal.setCriterionScore(today, id, 20)
+        journal.saveDay(today, null, null, mapOf(id to 20))
         assertThrows(SQLiteConstraintException::class.java) {
             database.openHelper.writableDatabase.execSQL("DELETE FROM criteria WHERE id = $id")
         }
@@ -147,12 +171,12 @@ class DatabaseTest {
 
     @Test
     fun `ajouter, renommer et reordonner les criteres`() = runTest {
-        val added = criteria.add("  Sommeil ")
-        assertEquals("Sommeil", criteria.observeActive().first().last().name)
-        criteria.rename(added, "Nuit")
+        val added = criteria.add("  Loisirs ")
+        assertEquals("Loisirs", criteria.observeActive().first().last().name)
+        criteria.rename(added, "Jeux")
         criteria.reorder(criteria.observeActive().first().map { it.id }.reversed())
         assertEquals(
-            listOf("Nuit", "Énergie", "Relations", "Santé", "Travail"),
+            listOf("Jeux", "Sommeil", "Énergie", "Relations", "Santé", "Travail"),
             criteria.observeActive().first().map { it.name },
         )
         assertTrue(runCatching { criteria.add(" ") }.exceptionOrNull() is IllegalArgumentException)

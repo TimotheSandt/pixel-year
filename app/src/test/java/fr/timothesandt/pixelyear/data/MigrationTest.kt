@@ -1,0 +1,111 @@
+package fr.timothesandt.pixelyear.data
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
+
+/** Part d'une vraie base de chaque ancienne version, créée d'après son schéma versionné. */
+@RunWith(AndroidJUnit4::class)
+class MigrationTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private var database: PixelYearDatabase? = null
+    private val day = LocalDate.of(2026, 9, 16)
+
+    @After
+    fun close() {
+        database?.close()
+    }
+
+    private fun createOld(version: Int, fill: SQLiteDatabase.() -> Unit) {
+        val schema = JSONObject(File("schemas/${PixelYearDatabase::class.java.name}/$version.json").readText())
+            .getJSONObject("database")
+        val file = context.getDatabasePath(NAME).apply { parentFile?.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            val entities = schema.getJSONArray("entities")
+            for (i in 0 until entities.length()) {
+                val entity = entities.getJSONObject(i)
+                val table = entity.getString("tableName")
+                db.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
+                val indices = entity.optJSONArray("indices") ?: continue
+                for (j in 0 until indices.length()) {
+                    db.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table))
+                }
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
+            db.version = version
+            db.fill()
+        }
+    }
+
+    /** Room compare lui-même le résultat au schéma actuel : une migration fausse échoue ici. */
+    private fun openCurrent(): PixelYearDatabase =
+        Room.databaseBuilder(context, PixelYearDatabase::class.java, NAME)
+            .addMigrations(*PixelYearDatabase.migrations(context))
+            .build()
+            .also { database = it }
+
+    private fun SQLiteDatabase.criteria(vararg names: String) = names.forEachIndexed { index, name ->
+        execSQL("INSERT INTO criteria (id, name, position, archived) VALUES (?, ?, ?, 0)", arrayOf<Any>(index + 1, name, index))
+    }
+
+    @Test
+    fun `version 1 - rien n'est perdu`() = runTest {
+        createOld(1) {
+            criteria("Travail", "Santé")
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Présentation', 1)")
+            execSQL("INSERT INTO days VALUES ('2026-09-17', NULL, NULL, 0)")
+            execSQL("INSERT INTO criterion_scores VALUES ('2026-09-16', 1, 88)")
+            execSQL("INSERT INTO moments VALUES (5, '2026-09-16', '08:40', 35, 'Nuit courte', 2)")
+            execSQL("INSERT INTO moments VALUES (9, '2026-09-16', '12:30', 60, NULL, NULL)")
+        }
+        val database = openCurrent()
+        val record = database.journalDao().observeRecord(day).first()!!
+        assertEquals(DayEntity(day, 74, "Présentation", manuallyMemorable = true), record.day)
+        assertEquals(listOf(CriterionScoreEntity(day, 1, 88)), record.scores)
+        assertEquals(
+            listOf(
+                MomentRecord(
+                    MomentEntity(5, day, LocalTime.of(8, 40), null, "Nuit courte"),
+                    listOf(MomentScoreEntity(5, 2, 35)),
+                ),
+                MomentRecord(MomentEntity(9, day, LocalTime.of(12, 30), 60, null)),
+            ),
+            record.moments.sortedBy { it.moment.id },
+        )
+        assertEquals(2, database.journalDao().observeAllRecords().first().size)
+        assertEquals(listOf("Travail", "Santé", "Sommeil"), names(database))
+
+        // Les numéros continuent après les anciens, et supprimer un moment emporte ses notes.
+        assertEquals(10L, database.journalDao().saveMoment(MomentEntity(date = day, time = LocalTime.NOON, globalScore = 1)))
+        database.journalDao().deleteMoment(5)
+        assertEquals(emptyList<MomentScoreEntity>(), database.backupDao().allMomentScores())
+    }
+
+    @Test
+    fun `version 1 - Sommeil n'est pas ajoute deux fois, meme archive`() = runTest {
+        createOld(1) {
+            criteria("Travail", " sommeil")
+            execSQL("UPDATE criteria SET archived = 1 WHERE id = 2")
+        }
+        assertEquals(listOf("Travail", " sommeil"), names(openCurrent()))
+    }
+
+    private suspend fun names(database: PixelYearDatabase) = database.criterionDao().observeAll().first().map { it.name }
+
+    private companion object {
+        const val NAME = "migration-test.db"
+    }
+}

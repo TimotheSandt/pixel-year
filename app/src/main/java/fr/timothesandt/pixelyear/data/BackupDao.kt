@@ -11,17 +11,19 @@ data class JournalContent(
     val days: List<DayEntity>,
     val criterionScores: List<CriterionScoreEntity>,
     val moments: List<MomentEntity>,
+    val momentScores: List<MomentScoreEntity>,
 )
 
 @Dao
 interface BackupDao {
     @Transaction
-    suspend fun readAll() = JournalContent(allCriteria(), allDays(), allCriterionScores(), allMoments())
+    suspend fun readAll() = JournalContent(allCriteria(), allDays(), allCriterionScores(), allMoments(), allMomentScores())
 
     /** Remplace tout, ou rien si une ligne est refusée. */
     @Transaction
     suspend fun replaceAll(content: JournalContent) {
         // Les enfants d'abord : un critère encore utilisé ne peut pas être supprimé.
+        deleteMomentScores()
         deleteMoments()
         deleteCriterionScores()
         deleteDays()
@@ -30,6 +32,7 @@ interface BackupDao {
         insertDays(content.days)
         insertCriterionScores(content.criterionScores)
         insertMoments(content.moments)
+        insertMomentScores(content.momentScores)
     }
 
     @Query("SELECT COUNT(*) FROM days")
@@ -48,6 +51,12 @@ interface BackupDao {
 
     @Query("SELECT * FROM moments ORDER BY date, time, id")
     suspend fun allMoments(): List<MomentEntity>
+
+    @Query("SELECT * FROM moment_scores ORDER BY moment_id, criterion_id")
+    suspend fun allMomentScores(): List<MomentScoreEntity>
+
+    @Query("DELETE FROM moment_scores")
+    suspend fun deleteMomentScores()
 
     @Query("DELETE FROM moments")
     suspend fun deleteMoments()
@@ -72,4 +81,7 @@ interface BackupDao {
 
     @Insert
     suspend fun insertMoments(moments: List<MomentEntity>)
+
+    @Insert
+    suspend fun insertMomentScores(scores: List<MomentScoreEntity>)
 }

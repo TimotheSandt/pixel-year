@@ -8,7 +8,7 @@ import java.time.LocalDate
 
 class MemorableDaysTest {
     private fun day(date: String, score: Int?, manual: Boolean = false) =
-        DayEntity(LocalDate.parse(date), score, manuallyMemorable = manual)
+        DaySummary(LocalDate.parse(date), score, manuallyMemorable = manual)
 
     private val days = listOf(
         day("2025-06-01", 95),

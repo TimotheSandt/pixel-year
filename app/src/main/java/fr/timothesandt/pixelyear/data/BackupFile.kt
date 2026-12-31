@@ -17,15 +17,20 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
     class TooRecent(version: Int) : BackupException("Version $version inconnue")
 }
 
-/** Le fichier d'export : du JSON versionné, lisible sans l'app. */
+/**
+ * Le fichier d'export : du JSON versionné, lisible sans l'app.
+ * Version 1 : un moment avait une note et une seule cible. Version 2 : une note globale facultative
+ * et plusieurs critères. Les deux se lisent.
+ */
 object BackupFile {
-    const val VERSION = 1
+    const val VERSION = 2
     private const val FORMAT = "pixel-year"
 
     fun write(backup: Backup): String {
         val (content, settings) = backup
         val scores = content.criterionScores.groupBy { it.date }
         val moments = content.moments.groupBy { it.date }
+        val momentScores = content.momentScores.groupBy { it.momentId }
         return JSONObject()
             .put("format", FORMAT)
             .put("version", VERSION)
@@ -63,9 +68,14 @@ object BackupFile {
                             moments[day.date].orEmpty().toJson {
                                 JSONObject()
                                     .put("time", it.time.toString())
-                                    .put("score", it.score)
+                                    .putOpt("score", it.globalScore)
                                     .putOpt("reason", it.reason)
-                                    .putOpt("criterion", it.criterionId)
+                                    .put(
+                                        "criteria",
+                                        momentScores[it.id].orEmpty().toJson { score ->
+                                            JSONObject().put("criterion", score.criterionId).put("score", score.score)
+                                        },
+                                    )
                             },
                         )
                 },
@@ -89,7 +99,7 @@ object BackupFile {
         check(root.opt("format") == FORMAT) { "Ce n'est pas un export de Pixel Year" }
         val version = root.int("version")
         if (version > VERSION) throw BackupException.TooRecent(version)
-        check(version == VERSION) { "Version $version invalide" }
+        check(version >= 1) { "Version $version invalide" }
 
         val criteria = root.getJSONArray("criteria").map {
             CriterionEntity(it.long("id"), it.text("name"), it.int("position"), it.bool("archived"))
@@ -102,19 +112,33 @@ object BackupFile {
 
         val scores = mutableListOf<CriterionScoreEntity>()
         val moments = mutableListOf<MomentEntity>()
+        val momentScores = mutableListOf<MomentScoreEntity>()
         val days = root.getJSONArray("days").map { day ->
             val date = LocalDate.parse(day.text("date"))
             scores += day.getJSONArray("criteria").map {
                 CriterionScoreEntity(date, known(it.long("criterion")), it.int("score"))
             }
-            moments += day.getJSONArray("moments").map {
-                MomentEntity(
+            day.getJSONArray("moments").map {
+                // Numérotés ici : les notes de critères doivent retrouver leur moment dans la base.
+                val id = moments.size + 1L
+                val target = if (version == 1) it.optional("criterion") { key -> known(long(key)) } else null
+                val own = when {
+                    target != null -> listOf(MomentScoreEntity(id, target, it.int("score")))
+                    version == 1 -> emptyList()
+                    else -> it.getJSONArray("criteria").map { score ->
+                        MomentScoreEntity(id, known(score.long("criterion")), score.int("score"))
+                    }
+                }
+                val moment = MomentEntity(
+                    id = id,
                     date = date,
                     time = LocalTime.parse(it.text("time")),
-                    score = it.int("score"),
+                    globalScore = if (target != null) null else it.optional("score") { key -> int(key) },
                     reason = it.optional("reason") { key -> text(key) },
-                    criterionId = it.optional("criterion") { key -> known(long(key)) },
                 )
+                check(moment.globalScore != null || own.isNotEmpty()) { "Moment sans note" }
+                moments += moment
+                momentScores += own
             }
             DayEntity(
                 date = date,
@@ -125,10 +149,13 @@ object BackupFile {
         }
         check(days.distinctBy { it.date }.size == days.size) { "Journée en double" }
         check(scores.distinctBy { it.date to it.criterionId }.size == scores.size) { "Note de critère en double" }
+        check(momentScores.distinctBy { it.momentId to it.criterionId }.size == momentScores.size) {
+            "Note de critère en double dans un moment"
+        }
 
         val settings = root.getJSONObject("settings")
         return Backup(
-            JournalContent(criteria, days, scores, moments),
+            JournalContent(criteria, days, scores, moments, momentScores),
             AppSettings(
                 ReminderSettings(LocalTime.parse(settings.text("reminderTime")), settings.bool("reminderFollowUp")),
                 MemorableThresholds(settings.int("memorableHigh"), settings.int("memorableLow")),

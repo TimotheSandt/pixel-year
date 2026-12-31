@@ -37,14 +37,12 @@ class BackupTest {
         val first = LocalDate.of(2026, 9, 16)
         journalDao().saveDay(first, 74, "Guillemets « \" », accents é, emoji 🎉\net retour", mapOf(work to 88))
         journalDao().setManuallyMemorable(first, true)
-        journalDao().addMoment(MomentEntity(date = first, time = LocalTime.of(8, 40), score = 35, criterionId = health))
-        journalDao().addMoment(MomentEntity(date = first, time = LocalTime.of(12, 0), score = 60, reason = "Midi"))
+        journalDao().saveMoment(MomentEntity(date = first, time = LocalTime.of(8, 40)), mapOf(health to 35, work to 50))
+        journalDao().saveMoment(MomentEntity(date = first, time = LocalTime.of(12, 0), globalScore = 60, reason = "Midi"))
         journalDao().setManuallyMemorable(LocalDate.of(2028, 2, 29), true)
         criterionDao().archive(health)
-        criterionDao().add("Sommeil")
+        criterionDao().add("Loisirs")
     }
-
-    private fun JournalContent.withoutMomentIds() = copy(moments = moments.map { it.copy(id = 0) })
 
     @Test
     fun `aller-retour complet vers un autre telephone`() = runTest {
@@ -54,9 +52,9 @@ class BackupTest {
         assertEquals(settings, read.settings)
 
         val target = database()
-        target.journalDao().closeDay(LocalDate.of(2020, 1, 1), 10, "Ancienne donnée")
+        target.journalDao().saveDay(LocalDate.of(2020, 1, 1), 10, "Ancienne donnée")
         target.backupDao().replaceAll(read.content)
-        assertEquals(exported.withoutMomentIds(), target.backupDao().readAll().withoutMomentIds())
+        assertEquals(exported, target.backupDao().readAll())
         assertEquals(1, target.backupDao().readAll().days.count { it.globalScore != null })
     }
 
@@ -65,19 +63,19 @@ class BackupTest {
         val database = database().apply { fill() }
         val before = database.backupDao().readAll()
         val orphan = before.copy(
-            moments = listOf(MomentEntity(date = LocalDate.of(2030, 1, 1), time = LocalTime.NOON, score = 1)),
+            moments = listOf(MomentEntity(date = LocalDate.of(2030, 1, 1), time = LocalTime.NOON, globalScore = 1)),
         )
         assertTrue(runCatching { database.backupDao().replaceAll(orphan) }.isFailure)
         assertEquals(before, database.backupDao().readAll())
     }
 
     private val valid = """
-        {"format":"pixel-year","version":1,
+        {"format":"pixel-year","version":2,
          "settings":{"reminderTime":"21:30","reminderFollowUp":true,"memorableHigh":90,"memorableLow":10},
          "criteria":[{"id":1,"name":"Travail","position":0,"archived":false}],
          "days":[{"date":"2026-09-16","score":74,"memorable":false,
                   "criteria":[{"criterion":1,"score":88}],
-                  "moments":[{"time":"08:40","score":35,"criterion":1}]}]}
+                  "moments":[{"time":"08:40","criteria":[{"criterion":1,"score":35}]}]}]}
     """.trimIndent()
 
     @Test
@@ -95,12 +93,13 @@ class BackupTest {
             "date impossible" to valid.replace("2026-09-16", "2026-02-30"),
             "heure impossible" to valid.replace("08:40", "25:00"),
             "critère inconnu" to valid.replace("\"criterion\":1,\"score\":88", "\"criterion\":2,\"score\":88"),
-            "cible inconnue" to valid.replace("\"score\":35,\"criterion\":1", "\"score\":35,\"criterion\":9"),
+            "cible inconnue" to valid.replace("\"criterion\":1,\"score\":35", "\"criterion\":9,\"score\":35"),
+            "moment sans note" to valid.replace("{\"criterion\":1,\"score\":35}", ""),
             "critère sans nom" to valid.replace("\"Travail\"", "\" \""),
             "identifiant nul" to valid.replace("\"id\":1", "\"id\":0"),
             "seuils inversés" to valid.replace("\"memorableHigh\":90", "\"memorableHigh\":5"),
             "champ manquant" to valid.replace("\"memorable\":false,", ""),
-            "version nulle" to valid.replace("\"version\":1", "\"version\":0"),
+            "version nulle" to valid.replace("\"version\":2", "\"version\":0"),
         )
         broken.forEach { (name, text) ->
             assertThrows(name, BackupException.Invalid::class.java) { BackupFile.read(text) }
@@ -119,9 +118,21 @@ class BackupTest {
     }
 
     @Test
+    fun `un export de la version 1 se lit toujours`() {
+        val old = valid.replace("\"version\":2", "\"version\":1").replace(
+            "{\"time\":\"08:40\",\"criteria\":[{\"criterion\":1,\"score\":35}]}",
+            "{\"time\":\"08:40\",\"score\":35,\"criterion\":1},{\"time\":\"12:00\",\"score\":60,\"reason\":\"Midi\"}",
+        )
+        val content = BackupFile.read(old).content
+        assertEquals(listOf(null, 60), content.moments.map { it.globalScore })
+        assertEquals(listOf(MomentScoreEntity(content.moments[0].id, 1, 35)), content.momentScores)
+        assertEquals("Midi", content.moments[1].reason)
+    }
+
+    @Test
     fun `une version plus recente est reconnue comme telle`() {
         assertThrows(BackupException.TooRecent::class.java) {
-            BackupFile.read(valid.replace("\"version\":1", "\"version\":2"))
+            BackupFile.read(valid.replace("\"version\":2", "\"version\":3"))
         }
     }
 
