@@ -38,6 +38,8 @@ Essayé aussi dans un émulateur Android 15 (Pixel 6), le 2026-12-30 : noter et 
 
 Essayé dans le même émulateur le 2026-12-30, version des PR 5 à 8 installée par-dessus celle de la PR 4 : 357 journées et 2 moments conservés, moment à plusieurs catégories, année par catégorie, relance du matin, rappel d'une catégorie reçu et suivi, widget « Aujourd'hui » posé, étoile, note enregistrée depuis sa fenêtre.
 
+Essayé dans un émulateur neuf (Android 15, Pixel 6) le 2026-12-30, version des PR 9 et 10 installée par-dessus celle de la PR 8 : 356 journées conservées et widget déjà posé intact, « Aujourd'hui » et « Bilan » posés en 2 × 2, « Aujourd'hui » redimensionné dans les deux sens, « Année » réduite en 2 × 2, cases, étoile et « Annuler », petite fenêtre tirée vers le haut avec une saisie puis vers le bas, bouton retour, suppression d'une catégorie.
+
 ## Choix à connaître
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
 - Sans note globale, la journée est **estimée** : moyenne des catégories notées, où une note de la journée compte double de celle d'un moment. Sans aucune catégorie, moyenne des notes globales des moments. L'estimation n'est jamais enregistrée comme note globale.
@@ -83,6 +85,6 @@ Essayé dans le même émulateur le 2026-12-30, version des PR 5 à 8 installée
 - Fluidité : l'émulateur, sans carte graphique, était trop lent pour en juger.
 - Android 8 (API 26) et Android 17 (API 37).
 - Rappels en veille profonde, avec l'économie de batterie ou après un vrai redémarrage.
-- Export avec le vrai sélecteur de fichiers, widget Jours restants posé, redimensionnement à la main.
+- Export avec le vrai sélecteur de fichiers, widget Jours restants posé.
 - Lecteur d'écran.
 - Contraste : à la note 0,6 le texte atteint 4,48 au lieu des 4,5 conseillés, le maximum avec les deux encres de la charte.
