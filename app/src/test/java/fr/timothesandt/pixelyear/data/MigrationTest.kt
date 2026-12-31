@@ -162,20 +162,42 @@ class MigrationTest {
         assertEquals(DayEntity(day, 74, "Raison", manuallyMemorable = true), record.day)
         assertEquals(listOf(CriterionScoreEntity(day, 1, 40, automatic = true)), record.scores)
         assertEquals(1, database.backupDao().allRefusals().size)
-        assertEquals(null, database.periodDao().save(PeriodEntity(start = day, end = day.plusDays(1), score = 50)))
+        database.periodDao().save(PeriodEntity(start = day, end = day.plusDays(1), score = 50))
         assertEquals(1, database.periodDao().all().size)
     }
 
     @Test
-    fun `version 5 - tout reste, et une journee peut n'avoir que des photos`() = runTest {
+    fun `version 5 - les periodes restent, et peuvent noter des categories`() = runTest {
         createOld(5) {
             criteria("Travail")
             execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO periods VALUES (3, '2026-09-10', '2026-09-12', 60, 'Rhume')")
+            execSQL("INSERT INTO periods VALUES (4, '2026-09-11', '2026-09-20', NULL, 'Voyage')")
+        }
+        val database = openCurrent()
+        val old = PeriodEntity(3, day.minusDays(6), day.minusDays(4), 60, "Rhume")
+        assertEquals(
+            listOf(PeriodRecord(old), PeriodRecord(PeriodEntity(4, day.minusDays(5), day.plusDays(4), null, "Voyage"))),
+            database.periodDao().all(),
+        )
+        assertEquals(74, database.journalDao().observeRecord(day).first()!!.day.globalScore)
+        database.periodDao().save(old, mapOf(1L to 30))
+        assertEquals(listOf(PeriodScoreEntity(3, 1, 30)), database.periodDao().all().first().scores)
+        assertEquals("les numéros continuent", 5L, database.periodDao().save(old.copy(id = 0)))
+    }
+
+    @Test
+    fun `version 6 - tout reste, et une journee peut n'avoir que des photos`() = runTest {
+        createOld(6) {
+            criteria("Travail")
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
             execSQL("INSERT INTO periods VALUES (3, '2026-09-01', '2026-09-05', 60, 'Vacances')")
+            execSQL("INSERT INTO period_scores VALUES (3, 1, 40)")
         }
         val database = openCurrent()
         assertEquals(DayEntity(day, 74, "Raison", manuallyMemorable = true), database.journalDao().findDay(day))
-        assertEquals("Vacances", database.periodDao().all().single().text)
+        assertEquals("Vacances", database.periodDao().all().single().period.text)
+        assertEquals(listOf(PeriodScoreEntity(3, 1, 40)), database.periodDao().all().single().scores)
         val photo = PhotoEntity(1, day.plusDays(1), "00000000-0000-0000-0000-000000000001.jpg")
         database.photoDao().add(photo)
         assertEquals(DayEntity(day.plusDays(1)), database.journalDao().findDay(day.plusDays(1)))

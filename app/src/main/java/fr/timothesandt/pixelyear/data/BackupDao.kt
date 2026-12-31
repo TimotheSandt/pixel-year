@@ -14,6 +14,7 @@ data class JournalContent(
     val momentScores: List<MomentScoreEntity>,
     val refusals: List<AutomaticRefusalEntity> = emptyList(),
     val periods: List<PeriodEntity> = emptyList(),
+    val periodScores: List<PeriodScoreEntity> = emptyList(),
     val photos: List<PhotoEntity> = emptyList(),
 )
 
@@ -22,7 +23,7 @@ interface BackupDao {
     @Transaction
     suspend fun readAll() = JournalContent(
         allCriteria(), allDays(), allCriterionScores(), allMoments(), allMomentScores(), allRefusals(),
-        allPeriods(),
+        allPeriods(), allPeriodScores(),
         allPhotos(),
     )
 
@@ -30,13 +31,13 @@ interface BackupDao {
     @Transaction
     suspend fun replaceAll(content: JournalContent) {
         // Les enfants d'abord : un critère encore utilisé ne peut pas être supprimé.
+        deletePeriods()
         deleteMomentScores()
         deleteMoments()
         deleteCriterionScores()
         // Emporte aussi les refus de note automatique et les photos.
         deleteDays()
         deleteCriteria()
-        deletePeriods()
         insertCriteria(content.criteria)
         insertDays(content.days)
         insertCriterionScores(content.criterionScores)
@@ -44,6 +45,7 @@ interface BackupDao {
         insertMomentScores(content.momentScores)
         insertRefusals(content.refusals)
         insertPeriods(content.periods)
+        insertPeriodScores(content.periodScores)
         insertPhotos(content.photos)
     }
 
@@ -73,6 +75,12 @@ interface BackupDao {
     @Insert
     suspend fun insertRefusals(refusals: List<AutomaticRefusalEntity>)
 
+    @Query("SELECT * FROM period_scores ORDER BY period_id, criterion_id")
+    suspend fun allPeriodScores(): List<PeriodScoreEntity>
+
+    @Insert
+    suspend fun insertPeriodScores(scores: List<PeriodScoreEntity>)
+
     @Query("SELECT * FROM photos ORDER BY date, id")
     suspend fun allPhotos(): List<PhotoEntity>
 
@@ -85,6 +93,7 @@ interface BackupDao {
     @Insert
     suspend fun insertPeriods(periods: List<PeriodEntity>)
 
+    /** Emporte aussi leurs notes de critères. */
     @Query("DELETE FROM periods")
     suspend fun deletePeriods()
 

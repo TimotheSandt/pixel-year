@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 6,
-    "identityHash": "1009abeffef3ffa58b8b2e7518411cf4",
+    "identityHash": "ca6fa22c2812937da64c3b5b0902d847",
     "entities": [
       {
         "tableName": "days",
@@ -384,64 +384,67 @@
         }
       },
       {
-        "tableName": "photos",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `date` TEXT NOT NULL, `file` TEXT NOT NULL, FOREIGN KEY(`date`) REFERENCES `days`(`date`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "tableName": "period_scores",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`period_id` INTEGER NOT NULL, `criterion_id` INTEGER NOT NULL, `score` INTEGER NOT NULL, PRIMARY KEY(`period_id`, `criterion_id`), FOREIGN KEY(`period_id`) REFERENCES `periods`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`criterion_id`) REFERENCES `criteria`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
         "fields": [
           {
-            "fieldPath": "id",
-            "columnName": "id",
+            "fieldPath": "periodId",
+            "columnName": "period_id",
             "affinity": "INTEGER",
             "notNull": true
           },
           {
-            "fieldPath": "date",
-            "columnName": "date",
-            "affinity": "TEXT",
+            "fieldPath": "criterionId",
+            "columnName": "criterion_id",
+            "affinity": "INTEGER",
             "notNull": true
           },
           {
-            "fieldPath": "file",
-            "columnName": "file",
-            "affinity": "TEXT",
+            "fieldPath": "score",
+            "columnName": "score",
+            "affinity": "INTEGER",
             "notNull": true
           }
         ],
         "primaryKey": {
-          "autoGenerate": true,
+          "autoGenerate": false,
           "columnNames": [
-            "id"
+            "period_id",
+            "criterion_id"
           ]
         },
         "indices": [
           {
-            "name": "index_photos_date",
+            "name": "index_period_scores_criterion_id",
             "unique": false,
             "columnNames": [
-              "date"
+              "criterion_id"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_photos_date` ON `${TABLE_NAME}` (`date`)"
-          },
-          {
-            "name": "index_photos_file",
-            "unique": true,
-            "columnNames": [
-              "file"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_photos_file` ON `${TABLE_NAME}` (`file`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_period_scores_criterion_id` ON `${TABLE_NAME}` (`criterion_id`)"
           }
         ],
         "foreignKeys": [
           {
-            "table": "days",
+            "table": "periods",
             "onDelete": "CASCADE",
             "onUpdate": "NO ACTION",
             "columns": [
-              "date"
+              "period_id"
             ],
             "referencedColumns": [
-              "date"
+              "id"
+            ]
+          },
+          {
+            "table": "criteria",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "criterion_id"
+            ],
+            "referencedColumns": [
+              "id"
             ]
           }
         ]
@@ -449,7 +452,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1009abeffef3ffa58b8b2e7518411cf4')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ca6fa22c2812937da64c3b5b0902d847')"
     ]
   }
 }

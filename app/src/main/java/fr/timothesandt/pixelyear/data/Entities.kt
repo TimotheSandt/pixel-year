@@ -110,8 +110,8 @@ data class MomentScoreEntity(
 }
 
 /**
- * Plusieurs jours d'affilée, bornes comprises, avec une note, un texte ou les deux. Jamais recopiée dans
- * ses journées : la supprimer les rend à leur état d'avant.
+ * Plusieurs jours d'affilée, bornes comprises, avec une note globale, des notes de critères, un texte, ou
+ * plusieurs à la fois. Jamais recopiée dans ses journées : la supprimer les rend à leur état d'avant.
  */
 @Entity(tableName = "periods")
 data class PeriodEntity(
@@ -124,12 +124,27 @@ data class PeriodEntity(
     init {
         score?.let(Score::requireValid)
         require(PeriodRules.length(start, end) >= PeriodRules.SHORTEST) { "Période de moins de deux jours" }
-        require(score != null || !text.isNullOrBlank()) { "Période sans note ni texte" }
     }
+}
 
-    operator fun contains(date: LocalDate): Boolean = date in start..end
-
-    fun overlaps(other: PeriodEntity): Boolean = PeriodRules.overlap(start, end, other.start, other.end)
+/** Note d'un critère pour une période. */
+@Entity(
+    tableName = "period_scores",
+    primaryKeys = ["period_id", "criterion_id"],
+    foreignKeys = [
+        ForeignKey(PeriodEntity::class, ["id"], ["period_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(CriterionEntity::class, ["id"], ["criterion_id"], onDelete = ForeignKey.RESTRICT),
+    ],
+    indices = [Index("criterion_id")],
+)
+data class PeriodScoreEntity(
+    @ColumnInfo(name = "period_id") val periodId: Long,
+    @ColumnInfo(name = "criterion_id") val criterionId: Long,
+    val score: Int,
+) {
+    init {
+        Score.requireValid(score)
+    }
 }
 
 /** Une photo ajoutée à une journée. [file] est le nom de la copie privée, jamais un chemin. */

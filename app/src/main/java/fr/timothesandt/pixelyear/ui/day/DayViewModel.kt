@@ -63,7 +63,7 @@ class DayViewModel(
             allCriteria = all,
             // Passée et couverte par une période notée, la veille n'a plus rien à demander.
             previousDayClosed = previous?.day?.globalScore != null ||
-                allPeriods.any { it.score != null && date.minusDays(1) in it },
+                allPeriods.any { it.period.score != null && date.minusDays(1) in it },
             previousDayHasNotes = previous?.estimate != null,
             quickNote = notes.of(date, record?.day?.globalScore),
             periods = allPeriods.filter { date in it },

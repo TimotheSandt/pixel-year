@@ -377,6 +377,17 @@ class WidgetsTest {
     }
 
     @Test
+    fun `aujourd'hui dans deux periodes - leur moyenne`() {
+        val id = place(TodayWidget::class.java, R.layout.widget_today)
+        runBlocking {
+            app.database.periodDao().save(PeriodEntity(start = today.minusDays(3), end = today, score = 100))
+            app.database.periodDao().save(PeriodEntity(start = today.minusDays(1), end = today, score = 0))
+        }
+        refresh()
+        assertEquals("Période : correcte", text(id, R.id.today_state))
+    }
+
+    @Test
     fun `l'annee compte les jours d'une periode`() {
         val id = place(YearWidget::class.java, R.layout.widget_year)
         runBlocking { app.database.periodDao().save(PeriodEntity(start = today.minusDays(3), end = today, score = 70)) }

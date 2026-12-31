@@ -43,13 +43,15 @@ interface CriterionDao {
 
     /**
      * Supprime un critère et toutes ses notes, sans retour possible. Un moment qui n'avait pas d'autre
-     * note disparaît aussi. Note globale, raison et étoile des journées ne changent pas.
+     * note disparaît aussi, et une période sans autre note ni texte. Note globale, raison et étoile des journées ne changent pas.
      */
     @Transaction
     suspend fun deleteForever(id: Long) {
         deleteMomentsOnlyNoting(id)
         deleteMomentScoresOf(id)
         deleteDayScoresOf(id)
+        deletePeriodsOnlyNoting(id)
+        deletePeriodScoresOf(id)
         delete(id)
     }
 
@@ -72,6 +74,18 @@ interface CriterionDao {
         """,
     )
     suspend fun deleteMomentsOnlyNoting(id: Long)
+
+    @Query(
+        """
+        DELETE FROM periods WHERE score IS NULL AND TRIM(COALESCE(text, '')) = ''
+        AND id IN (SELECT period_id FROM period_scores WHERE criterion_id = :id)
+        AND id NOT IN (SELECT period_id FROM period_scores WHERE criterion_id != :id)
+        """,
+    )
+    suspend fun deletePeriodsOnlyNoting(id: Long)
+
+    @Query("DELETE FROM period_scores WHERE criterion_id = :id")
+    suspend fun deletePeriodScoresOf(id: Long)
 
     @Query("DELETE FROM moment_scores WHERE criterion_id = :id")
     suspend fun deleteMomentScoresOf(id: Long)

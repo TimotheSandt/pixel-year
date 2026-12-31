@@ -68,13 +68,13 @@ fun DayDetailScreen(
     val state = DayEditorState.of(day, EntryDraft())
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-        DetailHeader(model, state, year.stats?.recordOf(model.date), onEdit, onBack)
+        DetailHeader(model, state, (day.fromPeriods.global?.periods?.size ?: 0) > 1, year.stats?.recordOf(model.date), onEdit, onBack)
         Column(Modifier.padding(horizontal = 20.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
             day.quickNote?.let { QuickNoteNotice(it, model::validateQuickNote, model::undoQuickNote) }
             if (state.reason.isNotEmpty()) Text(state.reason, style = MaterialTheme.typography.bodyLarge)
             photos()
-            DayPeriods(day.periods, model.date.year, onOpenPeriod)
-            CategoryList(state.categories.filter { it.score != null })
+            DayPeriods(day.periods, day.allCriteria, model.date.year, onOpenPeriod)
+            CategoryList(state.categories.filter { it.score != null || it.fromPeriods != null })
             if (state.moments.isNotEmpty()) {
                 Column {
                     SectionTitle(R.string.detail_moments)
@@ -91,6 +91,8 @@ fun DayDetailScreen(
 private fun DetailHeader(
     model: DayViewModel,
     state: DayEditorState,
+    /** Plusieurs périodes notées se superposent ce jour-là. */
+    averaged: Boolean,
     record: YearRecord?,
     onEdit: () -> Unit,
     onBack: () -> Unit,
@@ -125,8 +127,11 @@ private fun DetailHeader(
                 )
                 if (score != null && !state.closed) {
                     Text(
-                        stringResource(if (state.period != null) R.string.period_from else R.string.estimated_detail)
-                            .replaceFirstChar { it.uppercase() },
+                        when {
+                            state.period == null && state.ownEstimate != null -> stringResource(R.string.estimated_detail)
+                            averaged -> stringResource(R.string.period_average)
+                            else -> stringResource(R.string.period_from).replaceFirstChar { it.uppercase() }
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -154,7 +159,7 @@ private fun CategoryList(rows: List<CategoryRow>) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Spacer(Modifier.size(22.dp).background(scoreColors(row.score).background, PixelShape))
+                Spacer(Modifier.size(22.dp).background(scoreColors(row.score ?: row.fromPeriods).background, PixelShape))
                 Column(Modifier.weight(1f)) {
                     Text(
                         row.name,
@@ -164,7 +169,7 @@ private fun CategoryList(rows: List<CategoryRow>) {
                     AutomaticMark(row)
                 }
                 Text(
-                    row.score?.let(Score::format).orEmpty(),
+                    (row.score ?: row.fromPeriods)?.let(Score::format).orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                 )

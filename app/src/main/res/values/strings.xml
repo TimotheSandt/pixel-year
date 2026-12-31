@@ -70,6 +70,12 @@
     <string name="period_word">Période : %1$s</string>
     <string name="period_short">Période</string>
     <string name="period_from">note de la période</string>
+    <string name="period_average">Moyenne des périodes</string>
+    <string name="score_from_period">d’après la période</string>
+    <string name="year_select_hint">Maintiens un jour et glisse pour en noter plusieurs.</string>
+    <string name="year_select_adjust">Déplace une poignée pour corriger.</string>
+    <string name="year_rate_these_days">Noter ces jours</string>
+    <string name="year_rate_several">Noter plusieurs jours</string>
     <string name="period_new">Plusieurs jours</string>
     <string name="period_edit">Modifier la période</string>
     <string name="period_start">Premier jour</string>
@@ -90,11 +96,9 @@
     <string name="period_save_too_short">Choisis au moins deux jours</string>
     <string name="period_save_future">Pas de jours à venir</string>
     <string name="period_save_empty">Donne une note ou un texte</string>
-    <string name="period_clash">La période « %1$s » donne déjà %2$s à certains de ces jours. Change les dates, enlève la note, ou modifie cette période.</string>
-    <string name="period_clash_open">Ouvrir cette période</string>
     <string name="period_delete">Supprimer la période</string>
     <string name="period_delete_question">Supprimer cette période ?</string>
-    <string name="period_delete_detail">Sa note et son texte seront effacés. Les notes et commentaires de chaque jour restent.</string>
+    <string name="period_delete_detail">Ses notes et son texte seront effacés. Les notes et commentaires de chaque jour restent.</string>
     <string name="period_of_day">Période</string>
     <string name="period_list">Périodes</string>
     <string name="estimated_word">Estimée : %1$s</string>
@@ -201,6 +205,17 @@
         <item quantity="one">%1$d journée</item>
         <item quantity="many">%1$d journées</item>
         <item quantity="other">%1$d journées</item>
+    </plurals>
+    <string name="delete_scores_periods">Notes effacées : %1$s, %2$s et %3$s.</string>
+    <plurals name="delete_periods">
+        <item quantity="one">%1$d période</item>
+        <item quantity="many">%1$d périodes</item>
+        <item quantity="other">%1$d périodes</item>
+    </plurals>
+    <plurals name="delete_emptied_periods">
+        <item quantity="one">Dont %1$d période sans autre note ni texte : elle sera supprimée en entier.</item>
+        <item quantity="many">Dont %1$d périodes sans autre note ni texte : elles seront supprimées en entier.</item>
+        <item quantity="other">Dont %1$d périodes sans autre note ni texte : elles seront supprimées en entier.</item>
     </plurals>
     <plurals name="delete_moments">
         <item quantity="one">%1$d moment</item>

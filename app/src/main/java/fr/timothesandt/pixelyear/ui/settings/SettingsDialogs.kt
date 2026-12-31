@@ -127,11 +127,15 @@ private fun deletionLines(pending: PendingDeletion): List<String> {
     val moments = pluralStringResource(R.plurals.delete_moments, impact.moments, impact.moments)
     return listOfNotNull(
         stringResource(R.string.delete_irreversible),
-        if (impact.days == 0 && impact.moments == 0) {
-            stringResource(R.string.delete_nothing)
-        } else {
-            stringResource(R.string.delete_scores, days, moments)
+        when {
+            impact.periods > 0 -> {
+                val periods = pluralStringResource(R.plurals.delete_periods, impact.periods, impact.periods)
+                stringResource(R.string.delete_scores_periods, days, moments, periods)
+            }
+            impact.days == 0 && impact.moments == 0 -> stringResource(R.string.delete_nothing)
+            else -> stringResource(R.string.delete_scores, days, moments)
         },
+        impact.emptiedPeriods.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.delete_emptied_periods, it, it) },
         impact.emptiedMoments.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.delete_emptied, it, it) },
         category.reminderTime?.let { stringResource(R.string.delete_reminder, it.label()) },
         impact.changedEstimates.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.delete_estimates, it, it) },

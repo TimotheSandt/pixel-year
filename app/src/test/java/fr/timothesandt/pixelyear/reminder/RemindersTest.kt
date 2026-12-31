@@ -164,4 +164,13 @@ class RemindersTest {
         app.reminders.remind(morning)
         assertTrue(titles().isEmpty())
     }
+
+    @Test
+    fun `une periode sans note globale ne repond pas pour la veille`() = runTest {
+        val category = app.database.criterionDao().add("Voyage")
+        app.database.periodDao().save(PeriodEntity(start = day.minusDays(3), end = day), mapOf(category to 60))
+        app.now = { day.plusDays(1).atTime(9, 1) }
+        app.reminders.remind(morning)
+        assertEquals(1, titles().size)
+    }
 }

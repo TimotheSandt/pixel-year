@@ -1,9 +1,11 @@
 package fr.timothesandt.pixelyear.ui.year
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -14,21 +16,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,9 +46,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -50,14 +59,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
-import fr.timothesandt.pixelyear.data.PeriodEntity
+import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.data.YearData
+import fr.timothesandt.pixelyear.domain.DaySelection
 import fr.timothesandt.pixelyear.domain.MoodGradient
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.YearCalendar
-import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.components.Chip
-import fr.timothesandt.pixelyear.ui.components.ScoreColors
 import fr.timothesandt.pixelyear.ui.components.ScoreTile
 import fr.timothesandt.pixelyear.ui.components.moodWord
 import fr.timothesandt.pixelyear.ui.fullLabel
@@ -65,18 +73,20 @@ import fr.timothesandt.pixelyear.ui.period.PeriodCard
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.Jersey10
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
 /**
  * L'onglet Année. [onOpen] reçoit le jour choisi et s'il est déjà noté.
- * [onOpenPeriod] reçoit 0 pour une nouvelle période, proposée à partir du jour choisi.
+ * [onOpenPeriod] ouvre une période existante, [onNewPeriod] en propose une sur les jours choisis.
  */
 @Composable
 fun YearScreen(
     today: LocalDate,
     onOpen: (date: LocalDate, rated: Boolean) -> Unit,
-    onOpenPeriod: (id: Long, day: LocalDate) -> Unit,
+    onOpenPeriod: (PeriodRecord) -> Unit,
+    onNewPeriod: (start: LocalDate, end: LocalDate) -> Unit,
 ) {
     var year by rememberSaveable { mutableIntStateOf(today.year) }
     var followedYear by rememberSaveable { mutableIntStateOf(today.year) }
@@ -98,6 +108,16 @@ fun YearScreen(
         // Sans choix : aujourd'hui, ou la dernière journée notée d'une année passée.
         ?: if (year == today.year) today else data.days.keys.maxOrNull()
     val scroll = rememberScrollState()
+    var held by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    // Une sélection ne vaut que pour l'année où elle a été faite.
+    val selection = held.map(LocalDate::parse).takeIf { it.size == 2 && it.all { day -> day.year == year } }
+        ?.let { (fixed, moving) -> DaySelection(fixed, moving) }
+    fun change(new: DaySelection?) {
+        held = new?.let { listOf(it.fixed.toString(), it.moving.toString()) }.orEmpty()
+    }
+    BackHandler(enabled = selection != null) { change(null) }
+    val card = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(scroll)) {
         YearHeader(data, today, mode, { mode = it }, { year = it })
@@ -116,24 +136,71 @@ fun YearScreen(
             canScroll = { scroll.maxValue > 0 },
             onSelect = { chosen = it.toString() },
             onOpen = { selected?.let { onOpen(it, data.hasNotes(it)) } },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            selection = selection,
+            onSelection = ::change,
+            onSelectionEnd = { scope.launch { card.bringIntoView() } },
+            onRateSeveral = { (selected ?: lastDay).let { onNewPeriod(it, it) } },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
         )
-        val texts = source.periods.filter { selected != null && selected in it }.mapNotNull { it.text }
-        SelectedDay(data, category?.name, selected, today, texts.joinToString(" · ").ifEmpty { null }) { onOpen(it, data.hasNotes(it)) }
-        BigButton(
-            stringResource(R.string.period_new),
-            onClick = { onOpenPeriod(0, selected ?: lastDay) },
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
-            colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text),
+        Text(
+            stringResource(if (selection == null) R.string.year_select_hint else R.string.year_select_adjust),
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            color = PixelYearTheme.colors.mutedText,
+            style = MaterialTheme.typography.bodySmall,
         )
+        Box(Modifier.bringIntoViewRequester(card)) {
+            if (selection == null) {
+                val texts = source.periods.filter { selected != null && selected in it }.mapNotNull { it.period.text }
+                SelectedDay(data, category?.name, selected, today, texts.joinToString(" · ").ifEmpty { null }) {
+                    onOpen(it, data.hasNotes(it))
+                }
+            } else {
+                SelectedPeriod(
+                    selection = selection,
+                    onRate = {
+                        change(null)
+                        onNewPeriod(selection.start, selection.end)
+                    },
+                    onCancel = { change(null) },
+                )
+            }
+        }
         Legend()
-        PeriodList(source.periods, today) { onOpenPeriod(it.id, it.start) }
+        PeriodList(source.periods, source.allCategories, today) { onOpenPeriod(it) }
+    }
+}
+
+/** Les jours choisis au doigt, et ce qu'on peut en faire. */
+@Composable
+private fun SelectedPeriod(selection: DaySelection, onRate: () -> Unit, onCancel: () -> Unit) {
+    val colors = PixelYearTheme.colors
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        shape = ButtonShape,
+        color = colors.surface,
+        contentColor = colors.text,
+        border = BorderStroke(1.dp, colors.line),
+    ) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)) {
+            Text(
+                selectionLabel(selection, selection.start.year),
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onRate, enabled = selection.isPeriod, shape = ButtonShape) {
+                    Text(stringResource(R.string.year_rate_these_days))
+                }
+                TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+            }
+        }
     }
 }
 
 /** Les périodes de l'année : celles qui n'ont qu'un texte ne se voient pas dans les pixels. */
 @Composable
-private fun PeriodList(periods: List<PeriodEntity>, today: LocalDate, onOpen: (PeriodEntity) -> Unit) {
+private fun PeriodList(periods: List<PeriodRecord>, categories: List<CriterionEntity>, today: LocalDate, onOpen: (PeriodRecord) -> Unit) {
     if (periods.isEmpty()) return
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 20.dp)) {
         Text(
@@ -142,7 +209,7 @@ private fun PeriodList(periods: List<PeriodEntity>, today: LocalDate, onOpen: (P
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Bold,
         )
-        periods.asReversed().forEach { PeriodCard(it, today.year) { onOpen(it) } }
+        periods.asReversed().forEach { PeriodCard(it, categories, today.year) { onOpen(it) } }
     }
 }
 
@@ -236,7 +303,7 @@ private fun dayDescription(data: YearData, date: LocalDate, category: String?): 
         stringResource(R.string.score_state, Score.format(score), moodWord(score))
     }
     val estimated = when {
-        data.periodOf(date) != null -> ", " + stringResource(R.string.period_from)
+        data.periodsOf(date).isNotEmpty() -> ", " + stringResource(R.string.period_from)
         !data.isEstimated(date) -> ""
         category == null -> ", " + stringResource(R.string.estimated)
         else -> ", " + stringResource(R.string.year_from_moments)
@@ -302,18 +369,20 @@ private fun SelectedDay(
 private fun selectedText(data: YearData, category: String?, date: LocalDate, periodText: String?): String {
     val score = data.scoreOf(date)
     val reason = data.days[date]?.reason ?: periodText
+    val fromPeriod = data.periodsOf(date).isNotEmpty()
     if (category != null) {
         val state = when {
             !data.hasNotes(date) -> return stringResource(R.string.year_rate)
             score == null -> stringResource(R.string.year_category_none, category)
+            fromPeriod -> "$category, " + stringResource(R.string.period_from)
             data.isEstimated(date) -> "$category, " + stringResource(R.string.year_from_moments)
             else -> category
         }
         return listOfNotNull(state, reason).joinToString(" · ")
     }
     return listOfNotNull(
-        stringResource(R.string.period_from).replaceFirstChar { it.uppercase() }.takeIf { data.periodOf(date) != null },
-        stringResource(R.string.estimated_detail).takeIf { data.isEstimated(date) },
+        stringResource(R.string.period_from).replaceFirstChar { it.uppercase() }.takeIf { fromPeriod },
+        stringResource(R.string.estimated_detail).takeIf { data.isEstimated(date) && !fromPeriod },
         reason ?: score?.let { moodWord(it) } ?: stringResource(R.string.year_rate),
     ).joinToString(" · ")
 }

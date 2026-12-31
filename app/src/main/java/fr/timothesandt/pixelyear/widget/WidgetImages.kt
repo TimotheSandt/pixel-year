@@ -127,7 +127,7 @@ class WidgetImages(context: Context, private val maxPixels: Int) {
                         mask.drawText(name, min(start, width - text.measureText(name)), baseline, text)
                     }
                 }
-                colors.join(data, glue(block.days, grid, data.year::periodOf, ::boxOf))
+                colors.join(data, glue(block.days, grid, data.year::periodsOf, ::boxOf))
             }
         }
     }
@@ -157,7 +157,7 @@ class WidgetImages(context: Context, private val maxPixels: Int) {
                     else -> mask.cell(left, top, cellWidth, cellHeight, UNRATED)
                 }
             }
-            colors.join(data, glue(days, PixelGrid.MONTHS, data.year::periodOf, ::boxOf))
+            colors.join(data, glue(days, PixelGrid.MONTHS, data.year::periodsOf, ::boxOf))
         }
     }
 
