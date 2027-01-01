@@ -8,6 +8,7 @@ import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.report.Reports
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -82,7 +83,8 @@ class OnlineWriter(private val app: PixelYearApplication) {
     fun send(year: Int, text: String, target: OnlineTarget): Job {
         work?.takeIf { !it.isCompleted }?.let { return it }
         current.value = State.Sending(year)
-        return scope.launch {
+        // Retenu avant de commencer : annuler tout de suite marche aussi.
+        return scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val answer = ask(text, target)
                 ensureActive()
@@ -92,7 +94,10 @@ class OnlineWriter(private val app: PixelYearApplication) {
                 current.value = State.Idle()
                 throw e
             }
-        }.also { work = it }
+        }.also {
+            work = it
+            it.start()
+        }
     }
 
     private fun ask(text: String, target: OnlineTarget): OnlineAnswer {

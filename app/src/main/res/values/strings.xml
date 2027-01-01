@@ -291,7 +291,7 @@
     <string name="online_claude">Claude (Anthropic)</string>
     <string name="online_compatible">Autre service, au format d’OpenAI</string>
     <string name="online_address">Adresse du service</string>
-    <string name="online_address_detail">Par exemple https://api.openai.com/v1. Seules les adresses chiffrées (https) sont acceptées, même pour un ordinateur chez toi.</string>
+    <string name="online_address_detail">Ainsi : https://api.openai.com/v1. Seules les adresses chiffrées (https) sont acceptées, même pour un ordinateur chez toi.</string>
     <string name="online_address_wrong">Il faut une adresse qui commence par https://</string>
     <string name="online_model">Modèle</string>
     <string name="online_model_claude">claude-opus-5-6 est le plus soigné des modèles courants. claude-sonnet-5-6 coûte moitié moins.</string>
