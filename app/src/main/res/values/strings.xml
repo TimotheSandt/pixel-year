@@ -261,7 +261,7 @@
     <string name="report_phone_warning">Elle peut se tromper. L’app refuse une page qui contient un chiffre, un nom ou un mot imprévu et garde alors ses propres phrases, mais ce contrôle n’est pas parfait : relis le rapport.</string>
     <string name="report_phone_cost">Cela prend quelques minutes, environ 2 Go de mémoire et de la batterie.</string>
     <string name="report_phone_write">Écrire le rapport</string>
-    <string name="report_phone_writing">L’IA écrit… %1$d page(s) sur %2$d</string>
+    <string name="report_phone_writing">L’IA écrit… Pages faites : %1$s sur %2$s</string>
     <string name="report_phone_leave">Tu peux quitter cet écran, mais garde Pixel Year ouverte.</string>
     <string name="report_phone_little">Il n’y a pas encore assez de journées pour que l’IA ait quelque chose à raconter.</string>
     <string name="report_phone_nothing">L’IA n’a rien écrit d’assez sûr. Le récap de l’app reste là. Tu peux réessayer.</string>

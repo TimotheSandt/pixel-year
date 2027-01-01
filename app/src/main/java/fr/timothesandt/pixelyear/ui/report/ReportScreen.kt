@@ -265,7 +265,7 @@ private fun AskPhone(year: Int, today: LocalDate, onPrepare: () -> Unit) {
     when (val now = state) {
         is PhoneWriter.State.Writing -> {
             Text(
-                stringResource(R.string.report_phone_writing, now.done, now.total),
+                stringResource(R.string.report_phone_writing, "${now.done}", "${now.total}"),
                 Modifier.keepScreenOn().semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodyLarge,
             )
