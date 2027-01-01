@@ -393,7 +393,7 @@ class PixelYearAppTest {
         assertEquals(0, runBlocking { journal.observeRecord(yesterday).first() }!!.moments.size)
 
         compose.onNodeWithContentDescription("Retour").performClick()
-        waitFor("Ajoutés par moi")
+        waitFor("Périodes")
         openTab("Année")
         waitFor("moyenne 6,0")
         openTab("Aujourd’hui")
@@ -420,7 +420,7 @@ class PixelYearAppTest {
         pressInDialog("Supprimer définitivement")
         waitGone("Catégories archivées")
         compose.onNodeWithContentDescription("Retour").performClick()
-        waitFor("Ajoutés par moi")
+        waitFor("Périodes")
         openTab("Année")
         waitFor("jours restants")
         openTab("Aujourd’hui")
