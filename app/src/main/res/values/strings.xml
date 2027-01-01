@@ -806,7 +806,7 @@
     <string name="memorable_lowest">Plus bas de l’année</string>
     <string name="memorable_extreme">Note extrême</string>
     <string name="memorable_by_you">ajouté par toi</string>
-    <string name="memorable_empty">Aucun jour mémorable pour l’instant. Les notes extrêmes, et les journées ou périodes marquées d’une étoile apparaîtront ici.</string>
+    <string name="memorable_empty">Rien de mémorable pour l’instant. Les notes extrêmes, et les journées, moments ou périodes marqués d’une étoile apparaîtront ici.</string>
     <string name="memorable_empty_filter">Rien ne correspond à ce filtre.</string>
 
     <string name="settings_title">Réglages</string>
@@ -1162,4 +1162,12 @@
     <string name="moment_add_photos_detail">Le moment s’enregistre d’abord.</string>
     <string name="moment_add_photos_needs">Note d’abord le moment pour y ajouter des photos ou des vidéos.</string>
     <string name="moment_delete_detail">Ses photos et vidéos restent dans la journée.</string>
+    <string name="memorable_days">Jours</string>
+    <string name="memorable_moments">Moments</string>
+    <string name="memorable_periods">Périodes</string>
+    <string name="memorable_any_reason">toutes</string>
+    <string name="memorable_why">Raison : %1$s</string>
+    <string name="memorable_moment_of">Moment de %1$s, %2$s</string>
+    <string name="moment_memorable">Moment mémorable</string>
+    <string name="moment_memorable_detail">Ta journée ne le devient pas pour autant.</string>
 </resources>

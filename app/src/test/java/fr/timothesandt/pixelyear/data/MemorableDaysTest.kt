@@ -4,6 +4,7 @@ import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.YearRecord
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalTime
 import java.time.LocalDate
 
 class MemorableDaysTest {
@@ -67,6 +68,7 @@ class MemorableDaysTest {
     private fun names(sort: MemorableSort, filter: MemorableFilter = MemorableFilter.ALL) = mixed.filter(filter::accepts).sorted(sort).map {
         when (it) {
             is MemorableDay -> it.date.toString()
+            is MemorableMoment -> "m${it.record.moment.id}"
             is MemorablePeriod -> "p${it.record.period.id}"
         }
     }
@@ -101,5 +103,26 @@ class MemorableDaysTest {
             listOf("2026-09-01", "2026-07-18", "p2", "p1", "2026-02-14", "p3"),
             names(MemorableSort.NEWEST, MemorableFilter.MANUAL),
         )
+    }
+
+    @Test
+    fun `un moment et sa journee sont memorables chacun de son cote`() {
+        fun moment(id: Long, date: String, time: LocalTime, memorable: Boolean, score: Int = 50, night: Boolean = false) =
+            MomentRecord(MomentEntity(id, LocalDate.parse(date), time, score, "m$id", night, memorable), emptyList())
+        fun day(date: String, star: Boolean, vararg moments: MomentRecord) =
+            DayRecord(DayEntity(LocalDate.parse(date), 50, null, star), emptyList(), moments.toList()).summary()
+        val all = memorables(
+            listOf(
+                day("2026-09-10", false, moment(1, "2026-09-10", LocalTime.of(8, 0), true), moment(2, "2026-09-10", LocalTime.of(1, 0), true, night = true), moment(3, "2026-09-10", LocalTime.of(9, 0), false, 99)),
+                day("2026-09-11", true, moment(4, "2026-09-11", LocalTime.of(8, 0), false)),
+                day("2026-09-12", true, moment(5, "2026-09-12", LocalTime.of(8, 0), true)),
+            ),
+            emptyList(), MemorableThresholds(),
+        )
+        fun names(kind: MemorableKind) = all.filter(kind::accepts).map { (it as? MemorableMoment)?.record?.moment?.reason ?: it.date.toString() }
+        assertEquals("la journée d'abord, puis ses moments du dernier au premier", listOf("2026-09-12", "m5", "2026-09-11", "m2", "m1"), names(MemorableKind.ALL))
+        assertEquals(listOf("2026-09-12", "2026-09-11"), names(MemorableKind.DAYS))
+        assertEquals(listOf("m5", "m2", "m1"), names(MemorableKind.MOMENTS))
+        assertEquals(emptyList<String>(), names(MemorableKind.PERIODS))
     }
 }

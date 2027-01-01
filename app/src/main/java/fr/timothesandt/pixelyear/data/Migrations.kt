@@ -321,3 +321,10 @@ internal object Migration18To19 : Migration(18, 19) {
         db.execSQL("CREATE VIEW `period_media_tags` AS SELECT DISTINCT period_id, tag_id FROM media_tags JOIN period_photos ON period_photos.file = media_tags.file")
     }
 }
+
+/** Version 20 : un moment peut être mémorable sans que sa journée le soit. */
+internal object Migration19To20 : Migration(19, 20) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `moments` ADD COLUMN `memorable` INTEGER NOT NULL DEFAULT 0")
+    }
+}

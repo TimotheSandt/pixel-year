@@ -94,6 +94,7 @@ data class YearRecap(val year: Int, val lastDay: LocalDate, val ongoing: Boolean
                         item,
                         when (item) {
                             is MemorableDay -> ofDay[item.date].orEmpty()
+                            is MemorableMoment -> ofDay[item.date].orEmpty().filter { it.momentId == item.record.moment.id }
                             is MemorablePeriod -> item.record.photos.sortedBy { it.id }
                         },
                     )

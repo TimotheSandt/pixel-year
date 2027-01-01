@@ -422,6 +422,22 @@ class MigrationTest {
         assertEquals("la journée les garde", photos, database.photoDao().all())
     }
 
+    @Test
+    fun `version 19 - tout reste, et aucun moment n'est memorable, meme un jour memorable`() = runTest {
+        createOld(19) {
+            criteria("Travail")
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO moments VALUES (5, '2026-09-16', '12:30', 98, 'Midi', 0)")
+            execSQL("INSERT INTO moment_scores VALUES (5, 1, 40)")
+        }
+        val database = openCurrent()
+        val content = database.backupDao().readAll()
+        assertEquals(listOf(MomentEntity(5, day, LocalTime.of(12, 30), 98, "Midi")), content.moments)
+        assertEquals(listOf(true) to 1, content.days.map { it.manuallyMemorable } to content.momentScores.size)
+        database.journalDao().saveMoment(content.moments.single().copy(memorable = true))
+        assertEquals(listOf(true), database.backupDao().readAll().moments.map { it.memorable })
+    }
+
     private companion object {
         const val NAME = "migration-test.db"
     }

@@ -42,7 +42,7 @@ class BackupTest {
         journalDao().saveDay(first, 74, "Guillemets « \" », accents é, emoji 🎉\net retour", mapOf(work to 88))
         journalDao().setManuallyMemorable(first, true)
         journalDao().saveMoment(MomentEntity(date = first, time = LocalTime.of(8, 40)), mapOf(health to 35, work to 50))
-        journalDao().saveMoment(MomentEntity(date = first, time = LocalTime.of(12, 0), globalScore = 60, reason = "Midi"))
+        journalDao().saveMoment(MomentEntity(date = first, time = LocalTime.of(12, 0), globalScore = 60, reason = "Midi", memorable = true))
         journalDao().saveMoment(MomentEntity(date = first.plusDays(3), time = LocalTime.of(1, 0), globalScore = 80, reason = "Nuit", afterMidnight = true))
         journalDao().applyAutomatic(first.plusDays(1), work, 65)
         journalDao().saveDay(first.plusDays(1), null, null, mapOf(health to null))
@@ -172,6 +172,14 @@ class BackupTest {
         assertEquals(ReportAuthor.PHONE, read(good).single().author)
         listOf("$good,$good", good.replace("PHONE", "MOI"), good.replace("Une année.", "  "), good.replace("2027-01-01", "hier"), good.replace("false", "0"), good.replace("Une année.", "a".repeat(20_001)))
             .forEach { assertThrows(it.take(120), BackupException.Invalid::class.java) { read(it) } }
+    }
+
+    @Test
+    fun `moments memorables - absents d'un ancien export, et lus d'un recent`() {
+        fun read(version: Int, extra: String) = BackupFile.read(valid.replace("\"version\":3", "\"version\":$version").replace("\"time\":\"08:40\"", "\"time\":\"08:40\"$extra")).content.moments.map { it.memorable }
+        assertEquals(listOf(false), read(17, ""))
+        assertEquals(listOf(true), read(18, ",\"memorable\":true"))
+        assertThrows(BackupException.Invalid::class.java) { read(18, ",\"memorable\":\"oui\"") }
     }
 
     @Test

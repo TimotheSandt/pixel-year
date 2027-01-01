@@ -37,10 +37,11 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
  * Version 16 : photos et vidéos rangées dans un moment de leur journée.
  * Version 17 : tags des moments, des photos et des vidéos, et par qui chaque tag a été posé. Un passage de « Créer tous les tags »
  * en cours, et ce qu'il proposait, ne sont pas exportés : on le relance.
+ * Version 18 : moments mémorables.
  * Toutes se lisent.
  */
 object BackupFile {
-    const val VERSION = 17
+    const val VERSION = 18
     private const val FORMAT = "pixel-year"
 
     fun write(backup: Backup): String {
@@ -123,6 +124,7 @@ object BackupFile {
                                 JSONObject()
                                     .put("time", it.time.toString())
                                     .put("afterMidnight", it.afterMidnight)
+                                    .put("memorable", it.memorable)
                                     .putPlace(momentPlaces[it.id])
                                     .putOpt("score", it.globalScore)
                                     .putOpt("reason", it.reason)
@@ -260,6 +262,7 @@ object BackupFile {
                     globalScore = if (target != null) null else it.optional("score") { key -> int(key) },
                     reason = it.optional("reason") { key -> text(key) },
                     afterMidnight = it.optional("afterMidnight") { key -> bool(key) } == true,
+                    memorable = it.optional("memorable") { key -> bool(key) } == true,
                 )
                 check(moment.globalScore != null || own.isNotEmpty()) { "Moment sans note" }
                 moments += moment

@@ -7,6 +7,9 @@ import fr.timothesandt.pixelyear.domain.Streak
 import fr.timothesandt.pixelyear.domain.TagGap
 import fr.timothesandt.pixelyear.domain.Trend
 import fr.timothesandt.pixelyear.domain.biggestChange
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -33,6 +36,7 @@ fun RecapPage.story(): Story = when (this) {
 fun RecapPage.Memorables.quotes(): List<Quote> = items.mapNotNull { (memorable) ->
     val (on, text) = when (memorable) {
         is MemorableDay -> "Le ${French.day(memorable.date)}" to memorable.day.reason
+        is MemorableMoment -> memorable.record.moment.let { "Moment de ${it.time.hourAndMinute()}, le ${French.day(it.date)}" to it.reason }
         is MemorablePeriod -> memorable.record.period.let { "Du ${French.day(it.start)} au ${French.day(it.end)}" to it.text }
     }
     text?.takeIf { it.isNotBlank() }?.let { Quote(on + memorable.score?.let { score -> ", ${Score.format(score)}" }.orEmpty(), it) }
@@ -96,9 +100,11 @@ private fun tags(page: RecapPage.Tags): List<String> = buildList {
 
 private fun memorables(page: RecapPage.Memorables): List<String> {
     val periods = page.items.count { it.memorable is MemorablePeriod }
-    val days = page.items.size - periods
+    val moments = page.items.count { it.memorable is MemorableMoment }
+    val days = page.items.size - periods - moments
     val parts = listOfNotNull(
         if (days > 0) French.count(days, "journée") else null,
+        if (moments > 0) French.count(moments, "moment") else null,
         if (periods > 0) French.count(periods, "période") else null,
     )
     return listOf("${French.sentence(French.list(parts))} ${if (page.items.size == 1) "sort" else "sortent"} du lot, dans l’ordre de l’année.")
@@ -106,3 +112,6 @@ private fun memorables(page: RecapPage.Memorables): List<String> {
 
 private const val GOOD = Streak.GOOD
 private const val HARD = 35
+
+/** « 06:50 ». */
+private fun LocalTime.hourAndMinute(): String = format(DateTimeFormatter.ofPattern("HH:mm", Locale.FRENCH))

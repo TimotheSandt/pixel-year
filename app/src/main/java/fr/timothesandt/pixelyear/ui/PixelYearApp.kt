@@ -233,6 +233,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 MemorableScreen(
                     today = today,
                     onOpen = ::open,
+                    onOpenMoment = { date, id -> navController.navigate(momentRoute(date, id)) },
                     onOpenPeriod = {
                         shownPeriod = it
                         navController.showTab(Tab.YEAR)

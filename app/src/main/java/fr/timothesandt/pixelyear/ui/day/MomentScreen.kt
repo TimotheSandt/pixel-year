@@ -5,9 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,9 +23,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -112,6 +119,7 @@ fun MomentEditorScreen(
             }
         },
         footer = {
+            MemorableMomentChoice(model.chosenMemorable ?: (saved?.memorable == true), model::setMemorable)
             if (isNew) {
                 TextButton(onClick = { model.save(state, time, afterMidnight, onAddPhotos) }, enabled = state.canSave) { Text(stringResource(R.string.moment_add_photos)) }
                 Text(
@@ -168,6 +176,22 @@ fun MomentEditorScreen(
     }
 }
 
+/** L'étoile du moment, à lui seul. */
+@Composable
+internal fun MemorableMomentChoice(memorable: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(memorable, role = Role.Checkbox, onValueChange = onChange).padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(if (memorable) R.drawable.ic_memorable_filled else R.drawable.ic_memorable), null, Modifier.size(22.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.moment_memorable), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.moment_memorable_detail), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
 /** L'heure proposée. Pour une autre journée qu'aujourd'hui, « maintenant » n'a pas de sens : fin de journée. */
 internal fun momentTime(now: LocalDateTime, date: LocalDate, end: DayEnd): LocalTime =
     if (end.dayOf(now) == date) now.toLocalTime() else LocalTime.of(23, 59)
@@ -207,6 +231,12 @@ internal fun MomentRow(record: MomentRecord, categories: List<CriterionEntity>, 
         Column(Modifier.weight(1f)) {
             if (record.moment.afterMidnight) {
                 Text(stringResource(R.string.after_midnight), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall)
+            }
+            if (record.moment.memorable) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_memorable_filled), null, Modifier.size(14.dp))
+                    Text(stringResource(R.string.moment_memorable), style = MaterialTheme.typography.bodySmall)
+                }
             }
             Text(
                 momentLabel(record, categories),

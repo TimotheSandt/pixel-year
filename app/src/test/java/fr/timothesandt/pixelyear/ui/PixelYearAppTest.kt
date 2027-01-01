@@ -61,6 +61,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
@@ -261,6 +262,8 @@ class PixelYearAppTest {
         waitFor("18 juillet · Record de l’année")
         waitFor("3 mars · Plus bas de l’année")
         waitFor("15 septembre · Ajouté par toi")
+        press("Raison : toutes")
+        waitFor("Hauts")
         press("Bas")
         waitGone("Lac")
         waitFor("Réveil")
@@ -294,6 +297,8 @@ class PixelYearAppTest {
         assertEquals(listOf("Belle", "Voyage", "Triste"), order())
         sort("Meilleures notes", "Moins bonnes notes")
         assertEquals(listOf("Triste", "Voyage", "Belle"), order())
+        press("Raison : toutes")
+        waitFor("Hauts")
         press("Ajoutés par moi")
         waitGone("Triste")
         waitFor("Voyage")
@@ -304,7 +309,7 @@ class PixelYearAppTest {
     fun `reglages - categories, seuils et relance sont enregistres`() {
         launch()
         openTab("Mémorables")
-        waitFor("Aucun jour mémorable")
+        waitFor("Rien de mémorable")
         compose.onNodeWithContentDescription("Réglages").performClick()
         waitFor("Me demander ma journée")
 
@@ -342,7 +347,7 @@ class PixelYearAppTest {
 
     private fun openSettings() {
         openTab("Mémorables")
-        waitFor("Ajoutés par moi")
+        waitFor("Périodes")
         compose.onNodeWithContentDescription("Réglages").performClick()
         waitFor("Me demander ma journée")
     }
@@ -432,7 +437,7 @@ class PixelYearAppTest {
     fun `reglages - l'heure du soir et celle d'une categorie deplacent les alarmes`() {
         launch()
         openTab("Mémorables")
-        waitFor("Aucun jour mémorable")
+        waitFor("Rien de mémorable")
         compose.onNodeWithContentDescription("Réglages").performClick()
         waitFor("Me demander ma journée")
         waitUntilIdle { LocalTime.of(21, 30) in alarmTimes() }
@@ -463,7 +468,7 @@ class PixelYearAppTest {
         launch()
         waitFor("Pas encore notée")
         openTab("Mémorables")
-        waitFor("Aucun jour mémorable")
+        waitFor("Rien de mémorable")
         compose.onNodeWithContentDescription("Réglages").performClick()
         waitFor("Me demander ma journée")
         fun follow(destination: Destination) = scenario!!.onActivity {
@@ -476,7 +481,7 @@ class PixelYearAppTest {
         openTab("Année")
         waitFor("jours restants")
         follow(Destination.Memorable)
-        waitFor("Aucun jour mémorable")
+        waitFor("Rien de mémorable")
         follow(Destination.Rate(yesterday))
         waitFor("Mardi 15 septembre")
     }
@@ -629,6 +634,39 @@ class PixelYearAppTest {
         waitGone("Désaccord")
         assertEquals(0, moments().size)
         assertEquals("supprimer un moment ne change pas la note", 40, stored(today)!!.globalScore)
+    }
+
+    @Test
+    fun `un moment memorable l'est sans sa journee, se filtre, s'ouvre et cesse de l'etre`() {
+        runBlocking {
+            journal.saveDay(today, 50, "Journée banale")
+            journal.saveMoment(MomentEntity(date = today, time = LocalTime.of(6, 50), globalScore = 60, reason = "Lever du soleil"))
+            journal.setManuallyMemorable(yesterday, true)
+        }
+        launch()
+        waitFor("Lever du soleil")
+        press("Lever du soleil")
+        waitFor("Ta journée ne le devient pas pour autant.")
+        press("Moment mémorable")
+        assertFalse("rien avant d'enregistrer", moments().single().moment.memorable)
+        press("Enregistrer le moment")
+        waitUntilIdle { moments().single().moment.memorable }
+        assertFalse("la journée ne change pas", stored(today)!!.manuallyMemorable)
+        openTab("Mémorables")
+        waitFor("Moment de 06:50, 16 septembre")
+        waitFor("Ajouté par toi")
+        press("Moments")
+        waitGone("Ajouté par toi")
+        press("Jours")
+        waitGone("Lever du soleil")
+        waitFor("Ajouté par toi")
+        press("Moments")
+        press("Lever du soleil")
+        waitFor("Modifier le moment")
+        press("Moment mémorable")
+        press("Enregistrer le moment")
+        waitFor("Rien ne correspond à ce filtre.")
+        assertEquals("et l'étoile d'hier est restée", true, stored(yesterday)!!.manuallyMemorable)
     }
 
     @Test
@@ -852,14 +890,14 @@ class PixelYearAppTest {
     @Test
     fun `un moment commence dans la petite fenetre continue dans l'ecran Moment`() {
         runBlocking { app.widgets.quickRate(today, 30).join() }
-        app.handedDraft = HandedDraft(today, EntryDraft(global = Edit(30), reason = "Midi"), HandedMoment(LocalTime.of(12, 30)))
+        app.handedDraft = HandedDraft(today, EntryDraft(global = Edit(30), reason = "Midi"), HandedMoment(LocalTime.of(12, 30), memorable = true))
         launch(Destination.Rate(today))
         waitFor("Nouveau moment")
         waitFor("Midi")
         waitFor("12:30")
         press("Noter ce moment")
         waitForStored(today) { it.globalScore == null }
-        assertEquals(listOf(30), runBlocking { journal.observeRecord(today).first() }!!.moments.map { it.moment.globalScore })
+        assertEquals(listOf(30 to true), runBlocking { journal.observeRecord(today).first() }!!.moments.map { it.moment.globalScore to it.moment.memorable })
         waitFor("1 moment noté")
         assertNull(app.handedDraft)
     }

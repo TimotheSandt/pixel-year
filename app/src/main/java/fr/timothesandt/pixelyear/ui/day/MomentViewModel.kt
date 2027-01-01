@@ -42,13 +42,14 @@ data class MomentEditorState(
 
     val scores: Map<Long, Int> get() = categories.mapNotNull { row -> row.score?.let { row.id to it } }.toMap()
 
-    fun toMoment(date: LocalDate, time: LocalTime, afterMidnight: Boolean, id: Long = 0) = MomentEntity(
+    fun toMoment(date: LocalDate, time: LocalTime, afterMidnight: Boolean, memorable: Boolean, id: Long = 0) = MomentEntity(
         id = id,
         date = date,
         time = time.truncatedTo(ChronoUnit.MINUTES),
         globalScore = global,
         reason = reason.trim().ifEmpty { null },
         afterMidnight = afterMidnight,
+        memorable = memorable,
     )
 
     companion object {
@@ -92,6 +93,15 @@ class MomentViewModel(
     var chosenTime by mutableStateOf(savedState.get<String>(TIME)?.let(LocalTime::parse))
         private set
 
+    /** L'étoile touchée ici ; nulle tant qu'elle ne l'a pas été. Enregistrée avec le reste. */
+    var chosenMemorable by mutableStateOf(savedState.get<Boolean>(MEMORABLE))
+        private set
+
+    fun setMemorable(memorable: Boolean) {
+        chosenMemorable = memorable
+        savedState[MEMORABLE] = memorable
+    }
+
     val stored: StateFlow<StoredMoment?> = combine(journal.observeRecord(date), criteria.observeAll()) { record, all ->
         StoredMoment(record?.moments?.find { it.moment.id == id }, all)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -115,6 +125,7 @@ class MomentViewModel(
     fun take(draft: EntryDraft, moment: HandedMoment) {
         holder.merge(draft)
         moment.time?.let(::setTime)
+        if (moment.memorable) setMemorable(true)
         savedState[FROM_WIDGET] = true
     }
 
@@ -123,7 +134,7 @@ class MomentViewModel(
         if (saving) return
         saving = true
         // Supprimé entre-temps, par un import par exemple : la saisie devient un moment nouveau.
-        val moment = state.toMoment(date, time, afterMidnight, if (stored.value?.moment == null) 0 else id)
+        val moment = state.toMoment(date, time, afterMidnight, chosenMemorable ?: (stored.value?.moment?.moment?.memorable == true), if (stored.value?.moment == null) 0 else id)
         val scores = state.scores
         viewModelScope.launch {
             val saved = if (savedState[FROM_WIDGET] ?: false) onSaveQuickMoment(moment, scores) else journal.saveMoment(moment, scores).also { onNoted(date, it) }
@@ -143,6 +154,7 @@ class MomentViewModel(
 
     private companion object {
         const val TIME = "time"
+        const val MEMORABLE = "memorable"
         const val FROM_WIDGET = "from_widget"
     }
 }

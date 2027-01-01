@@ -79,6 +79,7 @@ data class DayRecord(
             periods = fromPeriods,
             reason = day.reason,
             manuallyMemorable = day.manuallyMemorable,
+            memorableMoments = moments.filter { it.moment.memorable },
         )
     }
 
@@ -118,4 +119,6 @@ data class DaySummary(
     val periods: Set<Long> = emptySet(),
     val reason: String? = null,
     val manuallyMemorable: Boolean = false,
+    /** Ses moments marqués d'une étoile, qui ne la rendent pas mémorable elle-même. */
+    val memorableMoments: List<MomentRecord> = emptyList(),
 )

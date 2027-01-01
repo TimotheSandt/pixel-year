@@ -87,6 +87,8 @@ data class MomentEntity(
     val reason: String? = null,
     /** Dans la nuit qui termine [date] : son heure est celle du lendemain au calendrier, et il vient après le soir. */
     @ColumnInfo(name = "after_midnight", defaultValue = "0") val afterMidnight: Boolean = false,
+    /** Marqué d'une étoile. Ni lui ni sa journée ne rend l'autre mémorable. */
+    @ColumnInfo(defaultValue = "0") val memorable: Boolean = false,
 ) {
     init {
         globalScore?.let(Score::requireValid)

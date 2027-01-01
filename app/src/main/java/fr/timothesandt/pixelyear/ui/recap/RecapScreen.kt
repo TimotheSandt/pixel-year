@@ -68,6 +68,7 @@ import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.Memorable
 import fr.timothesandt.pixelyear.data.MemorableDay
 import fr.timothesandt.pixelyear.data.MemorableItem
+import fr.timothesandt.pixelyear.data.MemorableMoment
 import fr.timothesandt.pixelyear.data.MemorablePeriod
 import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.data.RecapPage
@@ -89,6 +90,7 @@ import fr.timothesandt.pixelyear.ui.components.moodWord
 import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.fullLabel
+import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.photo.PhotoStrip
 import fr.timothesandt.pixelyear.ui.photo.ShownPhoto
 import fr.timothesandt.pixelyear.ui.photo.Thumbnail
@@ -444,6 +446,7 @@ private fun TagGaps(title: Int, gaps: List<Pair<TagEntity, TagGap>>) {
 
 private fun keyOf(memorable: Memorable): String = when (memorable) {
     is MemorableDay -> "${memorable.date}"
+    is MemorableMoment -> "moment-${memorable.record.moment.id}"
     is MemorablePeriod -> "period-${memorable.record.period.id}"
 }
 
@@ -452,10 +455,13 @@ private fun MemorableRow(item: MemorableItem, year: Int, onOpenDay: (LocalDate, 
     val memorable = item.memorable
     val (date, text) = when (memorable) {
         is MemorableDay -> memorable.date.fullLabel() to memorable.day.reason
+        is MemorableMoment -> memorable.record.moment.let { stringResource(R.string.memorable_moment_of, it.time.label(), it.date.dayAndMonth()) to it.reason }
         is MemorablePeriod -> memorable.record.period.let { rangeLabel(it.start, it.end, year) to it.text }
     }
     fun open() = when (memorable) {
         is MemorableDay -> onOpenDay(memorable.date, memorable.score != null)
+        // Sa journée, qui le montre avec le reste.
+        is MemorableMoment -> onOpenDay(memorable.date, true)
         is MemorablePeriod -> onOpenPeriod(memorable.record)
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
