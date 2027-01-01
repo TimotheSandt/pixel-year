@@ -69,7 +69,7 @@
     <string name="period_saving">Enregistrement…</string>
     <string name="export_media_title">Que mettre dans l’export ?</string>
     <string name="export_media_detail">Sans tes photos ou tes vidéos, l’export ne permettra pas de les retrouver sur un autre téléphone.</string>
-    <string name="export_places">Ce fichier contiendra aussi les lieux où tes photos et vidéos ont été prises. Fais attention à qui tu l’envoies.</string>
+    <string name="export_places">Ce fichier contiendra aussi les informations de tes photos et vidéos : lieux, dates et appareil. Fais attention à qui tu l’envoies.</string>
     <string name="export_media_size">Fichier d’environ %1$s</string>
     <string name="export_media_none">Ni photo ni vidéo</string>
     <string name="backup_exporting">Export en cours</string>
@@ -80,7 +80,7 @@
     <string name="backup_current_media">Ce que tu as ajouté dans l’app (%1$s) sera effacé. Les originaux restent dans ta galerie.</string>
     <string name="photos_add">Ajouter</string>
     <string name="photos_add_title">Ajouter des photos ou des vidéos</string>
-    <string name="photos_why">Autorise l’accès à tes photos et vidéos pour que l’app te propose celles de cette journée et des 7 jours suivants. Elle les lit seulement, avec le lieu de la prise de vue pour le garder dans sa copie : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
+    <string name="photos_why">Autorise l’accès à tes photos et vidéos pour que l’app te propose celles de cette journée et des 7 jours suivants. Elle les lit seulement, avec leurs informations (lieu, date, appareil) pour les garder dans l’app : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
     <string name="photos_denied">Accès refusé. Tu peux l’accorder plus tard dans les réglages d’Android, ou choisir ci-dessous.</string>
     <string name="photos_allow">Proposer mes photos et vidéos</string>
     <string name="photos_places_hidden">Android cache le lieu des photos et vidéos : il ne sera pas gardé.</string>
@@ -91,7 +91,7 @@
     <string name="photos_during">Pendant ces jours</string>
     <string name="photos_none_during">Aucune photo ni vidéo de ces jours.</string>
     <string name="photos_searching">Recherche en cours…</string>
-    <string name="photos_why_period">Autorise l’accès à tes photos et vidéos pour que l’app te propose celles de ces jours et des 7 jours suivants. Elle les lit seulement, avec le lieu de la prise de vue pour le garder dans sa copie : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
+    <string name="photos_why_period">Autorise l’accès à tes photos et vidéos pour que l’app te propose celles de ces jours et des 7 jours suivants. Elle les lit seulement, avec leurs informations (lieu, date, appareil) pour les garder dans l’app : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
     <string name="photo_favorite">favori</string>
     <string name="photo_remove_period_detail">Elle disparaît de cette période. Ta galerie n’est pas touchée. Si l’original n’y est plus, cette copie sera perdue.</string>
     <string name="period_photos">Photos et vidéos de la période</string>
@@ -132,6 +132,108 @@
     <string name="media_remove_detail">Seules les copies gardées par l’app sont retirées. Ta galerie n’est pas touchée. Si un original n’y est plus, sa copie sera perdue.</string>
     <string name="media_remove_day_vanishes">Cette journée n’a rien d’autre : elle disparaîtra aussi.</string>
     <string name="media_remove_period_vanishes">Cette période n’a rien d’autre : elle disparaîtra aussi.</string>
+    <string name="info_open">Infos</string>
+    <string name="info_title">Informations</string>
+    <string name="info_all">Toutes les informations</string>
+    <string name="info_essential">Revenir à l’essentiel</string>
+    <string name="info_date">Date et heure</string>
+    <string name="info_size">Résolution</string>
+    <string name="info_original_size">Résolution d’origine</string>
+    <string name="info_copy_size">Copie gardée par l’app</string>
+    <string name="info_lost">Non conservée</string>
+    <string name="info_camera">Appareil</string>
+    <string name="info_lens">Objectif</string>
+    <string name="info_exposure">Réglages</string>
+    <string name="info_duration">Durée</string>
+    <string name="info_video">Image</string>
+    <string name="info_audio">Son</string>
+    <string name="info_place">Lieu</string>
+    <string name="info_altitude">altitude %1$d m</string>
+    <string name="info_file">Fichier d’origine</string>
+    <string name="info_before">Ajoutée avant que l’app garde les informations de l’original : voici seulement ce qu’il reste dans la copie.</string>
+    <string name="info_before_video">Ajoutée avant que l’app garde les informations de l’original : voici ce que dit la copie, qui est entière.</string>
+    <string name="info_nothing">Ce fichier ne contient aucune information.</string>
+    <!-- Nom technique, puis nom affiché. -->
+    <string-array name="media_field_names">
+        <item>Make|Marque de l’appareil</item>
+        <item>Model|Modèle de l’appareil</item>
+        <item>LensMake|Marque de l’objectif</item>
+        <item>LensModel|Objectif</item>
+        <item>LensSpecification|Plage de l’objectif</item>
+        <item>LensSerialNumber|Numéro de série de l’objectif</item>
+        <item>BodySerialNumber|Numéro de série de l’appareil</item>
+        <item>CameraOwnerName|Propriétaire de l’appareil</item>
+        <item>DateTimeOriginal|Date de prise de vue</item>
+        <item>DateTimeDigitized|Date de numérisation</item>
+        <item>DateTime|Date de modification</item>
+        <item>OffsetTimeOriginal|Fuseau de la prise de vue</item>
+        <item>OffsetTimeDigitized|Fuseau de la numérisation</item>
+        <item>OffsetTime|Fuseau de la modification</item>
+        <item>SubSecTimeOriginal|Fraction de seconde</item>
+        <item>ExposureTime|Temps de pose, en secondes</item>
+        <item>FNumber|Ouverture</item>
+        <item>PhotographicSensitivity|Sensibilité ISO</item>
+        <item>FocalLength|Focale, en mm</item>
+        <item>FocalLengthIn35mmFilm|Focale équivalente 24×36</item>
+        <item>ExposureBiasValue|Correction d’exposition</item>
+        <item>ExposureProgram|Programme d’exposition</item>
+        <item>ExposureMode|Mode d’exposition</item>
+        <item>MeteringMode|Mesure de la lumière</item>
+        <item>Flash|Flash</item>
+        <item>WhiteBalance|Balance des blancs</item>
+        <item>LightSource|Source de lumière</item>
+        <item>DigitalZoomRatio|Zoom numérique</item>
+        <item>SceneCaptureType|Type de scène</item>
+        <item>BrightnessValue|Luminosité</item>
+        <item>MaxApertureValue|Ouverture maximale</item>
+        <item>ApertureValue|Ouverture (APEX)</item>
+        <item>ShutterSpeedValue|Vitesse (APEX)</item>
+        <item>SubjectDistance|Distance du sujet</item>
+        <item>Orientation|Sens de l’image</item>
+        <item>ImageWidth|Largeur annoncée</item>
+        <item>ImageLength|Hauteur annoncée</item>
+        <item>PixelXDimension|Largeur EXIF</item>
+        <item>PixelYDimension|Hauteur EXIF</item>
+        <item>ColorSpace|Espace de couleur</item>
+        <item>Software|Logiciel</item>
+        <item>Artist|Auteur</item>
+        <item>Copyright|Droits</item>
+        <item>ImageDescription|Description</item>
+        <item>UserComment|Commentaire</item>
+        <item>ImageUniqueID|Identifiant de l’image</item>
+        <item>MakerNote|Données du fabricant</item>
+        <item>Xmp|Données XMP</item>
+        <item>GPSLatitude|Latitude EXIF</item>
+        <item>GPSLatitudeRef|Nord ou sud</item>
+        <item>GPSLongitude|Longitude EXIF</item>
+        <item>GPSLongitudeRef|Est ou ouest</item>
+        <item>GPSAltitude|Altitude EXIF</item>
+        <item>GPSSpeed|Vitesse de déplacement</item>
+        <item>GPSImgDirection|Direction de la photo</item>
+        <item>GPSDateStamp|Date GPS</item>
+        <item>GPSTimeStamp|Heure GPS (UTC)</item>
+        <item>GPSHPositioningError|Précision du lieu, en mètres</item>
+        <item>GPSProcessingMethod|Méthode de localisation</item>
+        <item>FileName|Nom du fichier</item>
+        <item>FileType|Type de fichier</item>
+        <item>FileSize|Taille, en octets</item>
+        <item>Width|Largeur de l’original</item>
+        <item>Height|Hauteur de l’original</item>
+        <item>Latitude|Latitude</item>
+        <item>Longitude|Longitude</item>
+        <item>Altitude|Altitude, en mètres</item>
+        <item>GalleryDate|Date dans la galerie, en millisecondes</item>
+        <item>VideoDate|Date de la vidéo (UTC)</item>
+        <item>Duration|Durée, en millisecondes</item>
+        <item>Rotation|Rotation, en degrés</item>
+        <item>FrameRate|Images par seconde</item>
+        <item>Bitrate|Débit, en bits par seconde</item>
+        <item>VideoCodec|Format d’image</item>
+        <item>AudioCodec|Format du son</item>
+        <item>Hdr|HDR</item>
+        <item>Title|Titre</item>
+        <item>Author|Auteur de la vidéo</item>
+    </string-array>
     <string name="photo_remove">Retirer la photo</string>
     <string name="photo_remove_question">Retirer cette photo ?</string>
     <string name="photo_remove_detail">Elle disparaît de cette journée. Ta galerie n’est pas touchée. Si l’original n’y est plus, cette copie sera perdue.</string>

@@ -26,8 +26,9 @@ import fr.timothesandt.pixelyear.R
         PeriodTagEntity::class,
         DayTagRefusalEntity::class,
         PeriodTagRefusalEntity::class,
+        MediaInfoEntity::class,
     ],
-    version = 12,
+    version = 13,
 )
 @TypeConverters(Converters::class)
 abstract class PixelYearDatabase : RoomDatabase() {
@@ -35,6 +36,7 @@ abstract class PixelYearDatabase : RoomDatabase() {
     abstract fun criterionDao(): CriterionDao
     abstract fun periodDao(): PeriodDao
     abstract fun photoDao(): PhotoDao
+    abstract fun mediaInfoDao(): MediaInfoDao
     abstract fun tagDao(): TagDao
     abstract fun backupDao(): BackupDao
 
@@ -50,7 +52,7 @@ abstract class PixelYearDatabase : RoomDatabase() {
             arrayOf(
                 Migration1To2(context.getString(R.string.category_sleep)),
                 Migration2To3, Migration3To4, Migration4To5, Migration5To6, Migration6To7, Migration7To8, Migration8To9, Migration9To10,
-                Migration10To11, Migration11To12,
+                Migration10To11, Migration11To12, Migration12To13,
             )
 
         /** Crée les critères de départ, seulement à la création de la base. */

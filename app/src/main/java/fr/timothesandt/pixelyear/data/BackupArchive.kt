@@ -12,7 +12,7 @@ import java.util.zip.ZipOutputStream
 
 /**
  * Un export avec photos ou vidéos : une archive ZIP qui contient le même JSON, et les copies dans « photos/ »
- * et « videos/ ». Sans elles, l'export reste le simple fichier JSON.
+ * et « videos/ ». Les informations de chaque original sont dans « infos/ ». Sans elles, l'export reste le simple fichier JSON.
  * Tout passe par petits morceaux : une archive peut dépasser 4 Go sans remplir la mémoire.
  */
 object BackupArchive {
@@ -23,7 +23,10 @@ object BackupArchive {
     private const val JSON = "pixel-year.json"
     private const val PHOTOS = "photos/"
     private const val VIDEOS = "videos/"
+    private const val INFOS = "infos/"
+    private const val INFO_EXTENSION = ".json"
     private const val MAX_JSON = 50L * 1024 * 1024
+    private const val MAX_INFO = 200L * 1024
     private const val MAX_PHOTO = 30L * 1024 * 1024
 
     /** Le seul nom de photo accepté : ni dossier, ni « .. », ni lien. */
@@ -35,8 +38,20 @@ object BackupArchive {
     private fun extension(name: String): String? = NAME.matchEntire(name)?.groupValues?.last()
     private fun pathOf(name: String) = (if (isVideoName(name)) VIDEOS else PHOTOS) + name
 
-    /** [onBytes] reçoit ce qui vient d'être écrit ; il peut lever une exception pour tout arrêter. */
-    fun write(backup: Backup, output: OutputStream, fileOf: (String) -> File, onBytes: (Int) -> Unit = {}) {
+    /** Où [read] prépare les informations de la photo [name]. */
+    fun infoFile(staging: File, name: String) = File(staging, name + INFO_EXTENSION)
+
+    /**
+     * [infoOf] donne les informations d'une photo, en JSON, si on les a.
+     * [onBytes] reçoit ce qui vient d'être écrit ; il peut lever une exception pour tout arrêter.
+     */
+    suspend fun write(
+        backup: Backup,
+        output: OutputStream,
+        fileOf: (String) -> File,
+        infoOf: suspend (String) -> String? = { null },
+        onBytes: (Int) -> Unit = {},
+    ) {
         ZipOutputStream(output.buffered()).use { zip ->
             zip.putNextEntry(ZipEntry(JSON))
             zip.write(BackupFile.write(backup).toByteArray())
@@ -47,6 +62,12 @@ object BackupArchive {
                 zip.putNextEntry(ZipEntry(pathOf(name)))
                 fileOf(name).inputStream().use { it.copyTo(zip, onBytes) }
                 zip.closeEntry()
+                infoOf(name)?.let {
+                    zip.setLevel(Deflater.BEST_SPEED)
+                    zip.putNextEntry(ZipEntry(INFOS + name + INFO_EXTENSION))
+                    zip.write(it.toByteArray())
+                    zip.closeEntry()
+                }
             }
         }
     }
@@ -106,10 +127,17 @@ object BackupArchive {
                         }
                     }
                 }
+                isInfoPath(entry.name) -> infoFile(staging, name.removeSuffix(INFO_EXTENSION))
+                    .writeBytes(zip.limitedTo(MAX_INFO).readBytes())
                 // Le reste est ignoré, sans jamais servir de chemin.
             }
         }
         return BackupFile.read(json ?: throw BackupException.Invalid("Archive sans données"))
+    }
+
+    private fun isInfoPath(path: String): Boolean {
+        val name = path.removePrefix(INFOS).removeSuffix(INFO_EXTENSION)
+        return path == INFOS + name + INFO_EXTENSION && (isPhotoName(name) || isVideoName(name))
     }
 
     private fun InputStream.copyTo(output: OutputStream, onBytes: (Int) -> Unit) {

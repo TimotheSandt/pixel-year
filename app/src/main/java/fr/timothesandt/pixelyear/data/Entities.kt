@@ -158,6 +158,9 @@ interface StoredPhoto {
 
     /** Durée d'une vidéo en millisecondes ; nulle pour une photo. */
     val duration: Long?
+
+    /** Ajoutée avant que l'app garde les informations de l'original. Jamais vrai pour une nouvelle. */
+    val toComplete: Boolean
 }
 
 /** Une photo ajoutée à une journée. */
@@ -171,6 +174,7 @@ data class PhotoEntity(
     val date: LocalDate,
     override val file: String,
     @ColumnInfo(name = "duration_ms") override val duration: Long? = null,
+    @ColumnInfo(name = "to_complete", defaultValue = "0") override val toComplete: Boolean = false,
 ) : StoredPhoto {
     init {
         requireMedia(this)
@@ -188,6 +192,7 @@ data class PeriodPhotoEntity(
     @ColumnInfo(name = "period_id") val periodId: Long,
     override val file: String,
     @ColumnInfo(name = "duration_ms") override val duration: Long? = null,
+    @ColumnInfo(name = "to_complete", defaultValue = "0") override val toComplete: Boolean = false,
 ) : StoredPhoto {
     init {
         requireMedia(this)
@@ -199,3 +204,10 @@ private fun requireMedia(media: StoredPhoto) {
     val valid = if (duration == null) BackupArchive.isPhotoName(media.file) else BackupArchive.isVideoName(media.file) && duration >= 0
     require(valid) { "Nom de photo ou de vidéo refusé" }
 }
+
+/**
+ * Ce que l'original de la copie [file] disait de lui, en JSON : voir `MediaInfo`. À part des photos, et lu seulement
+ * pour celle qu'on regarde : il peut y en avoir des milliers.
+ */
+@Entity(tableName = "media_info")
+data class MediaInfoEntity(@PrimaryKey val file: String, val fields: String)

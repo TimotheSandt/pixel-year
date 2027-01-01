@@ -15,6 +15,7 @@ import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.DeletionImpact
 import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.PeriodEntity
+import fr.timothesandt.pixelyear.data.StoredPhoto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -26,6 +27,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -157,7 +159,7 @@ class PhotoStoreTest {
     }
 
     private fun export(): ByteArray = ByteArrayOutputStream().also { out ->
-        runBlocking { app.photos.export(photos = true, videos = true) { backup, fileOf, _ -> BackupArchive.write(backup, out, fileOf) } }
+        runBlocking { app.photos.export(photos = true, videos = true) { backup, fileOf, _ -> BackupArchive.write(backup, out, fileOf, app.photos::infoOf) } }
     }.toByteArray()
 
     private fun read(bytes: ByteArray): Pair<Backup, File> {
@@ -232,7 +234,7 @@ class PhotoStoreTest {
         val evil = "evil".toByteArray()
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
-            listOf("photos/../../evil.jpg", "../evil.jpg", "/evil.jpg", "photos/sous/evil.jpg", "photos/evil.jpg").forEach {
+            listOf("photos/../../evil.jpg", "../evil.jpg", "/evil.jpg", "photos/sous/evil.jpg", "photos/evil.jpg", "infos/../evil.jpg", "infos/evil.jpg.json").forEach {
                 zip.putNextEntry(ZipEntry(it))
                 zip.write(evil)
                 zip.closeEntry()
@@ -245,8 +247,8 @@ class PhotoStoreTest {
             }
         }
         val (backup, staging) = read(out.toByteArray())
-        assertEquals(backup.content.photos.map { it.file }, staging.list().orEmpty().toList())
-        assertFalse(app.filesDir.parentFile!!.walkTopDown().any { it.name == "evil.jpg" })
+        assertEquals(backup.content.photos.flatMap { listOf(it.file, "${it.file}.json") }.toSet(), staging.list().orEmpty().toSet())
+        assertFalse(app.filesDir.parentFile!!.walkTopDown().any { it.name.startsWith("evil.jpg") })
     }
 
     @Test
@@ -531,6 +533,74 @@ class PhotoStoreTest {
         assertFalse("une journée notée reste", runBlocking { app.database.photoDao().hasOnlyPhotos(day) })
     }
 
+    private fun infoOf(photo: StoredPhoto) = runBlocking { app.database.mediaInfoDao().find(photo.file) }
+    private fun describe(photo: StoredPhoto) = runBlocking { app.photos.describe(photo) }
+
+    private fun rich(name: String) = image(name, width = 3000, height = 1500) {
+        it.setLatLong(48.85, 2.35)
+        mapOf(
+            ExifInterface.TAG_MODEL to "Pixel 8", ExifInterface.TAG_F_NUMBER to "1.8", ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY to "50",
+            ExifInterface.TAG_DATETIME_ORIGINAL to "2026:09:16 14:30:00", ExifInterface.TAG_USER_COMMENT to "Lac", ExifInterface.TAG_ORIENTATION to "6",
+        ).forEach { (tag, value) -> it.setAttribute(tag, value) }
+    }
+
+    @Test
+    fun `les informations de l'original sont gardees, et la copie n'est jamais prise pour lui`() {
+        add(rich("riche.jpg"), video())
+        val (photo, film) = photos()
+        assertEquals(listOf(false, false), photos().map { it.toComplete })
+        val described = describe(photo)
+        assertTrue(described.complete)
+        assertEquals("debout", 1500 to 3000, described.info.dimensions)
+        assertEquals(1024 to 2048, described.copy)
+        assertEquals("f/1,8 · ISO 50", described.info.exposure)
+        assertEquals("Pixel 8", described.info.camera)
+        assertEquals("Lac", described.info.fields["UserComment"])
+        assertEquals(48.85, described.info.place!!.latitude, 0.001)
+        assertEquals(1080 to 1920, describe(film).info.dimensions)
+        assertNull(describe(film).copy)
+        runBlocking { app.photos.remove(photo) }
+        assertNull("parties avec elle", infoOf(photo))
+        assertNotNull(infoOf(film))
+    }
+
+    @Test
+    fun `export puis import gardent les informations, et l'etat de chacune`() {
+        add(rich("a.jpg"), image("b.jpg"))
+        val before = photos().map { infoOf(it) }
+        app.database.openHelper.writableDatabase.execSQL("UPDATE photos SET to_complete = 1 WHERE id = 2")
+        val (backup, staging) = read(export())
+        runBlocking { app.photos.replaceAll(backup, staging) }
+        assertEquals(before, photos().map { infoOf(it) })
+        assertEquals(listOf(false, true), photos().map { it.toComplete })
+        runBlocking { app.photos.removePeriod(1) }
+        assertEquals(2, photos().mapNotNull { infoOf(it) }.size)
+    }
+
+    @Test
+    fun `informations abimees ou trop grosses dans une archive`() {
+        add(rich("a.jpg"))
+        val archive = export()
+        val broken = rewrite(archive) { name, bytes -> name to if (name.startsWith("infos/")) "pas du JSON".toByteArray() else bytes }
+        val (backup, staging) = read(broken)
+        runBlocking { app.photos.replaceAll(backup, staging) }
+        assertNull("la photo reste, sans elles", infoOf(photos().single()))
+        val huge = rewrite(archive) { name, bytes -> name to if (name.startsWith("infos/")) ByteArray(300_000) else bytes }
+        assertThrows(BackupException.Invalid::class.java) { read(huge) }
+    }
+
+    @Test
+    fun `photo d'avant - on dit ce que la copie a garde, sans donner sa taille pour celle de l'original`() {
+        add(rich("a.jpg"))
+        app.database.openHelper.writableDatabase.execSQL("DELETE FROM media_info")
+        val described = describe(photos().single())
+        assertFalse(described.complete)
+        assertNull(described.info.dimensions)
+        assertEquals(1024 to 2048, described.copy)
+        assertEquals(2026, described.info.takenAt?.first?.year)
+        assertNull(described.info.camera)
+    }
+
     @Test
     fun `trop gros pour la place libre - rien n'est copie`() {
         ShadowStatFs.registerStats(app.filesDir.path, 1_000_000, 1, 1)
@@ -561,7 +631,7 @@ class PhotoStoreTest {
         save(period(1, null, "Voyage"), video("p.mp4", FakeVideos.mp4(5_000)))
         fun export(photos: Boolean, videos: Boolean): Pair<Backup, File> {
             val out = ByteArrayOutputStream()
-            runBlocking { app.photos.export(photos, videos) { backup, fileOf, _ -> BackupArchive.write(backup, out, fileOf) } }
+            runBlocking { app.photos.export(photos, videos) { backup, fileOf, _ -> BackupArchive.write(backup, out, fileOf, app.photos::infoOf) } }
             return read(out.toByteArray())
         }
         fun Backup.names() = content.photoFiles.map { it.substringAfterLast('.') }.sorted()

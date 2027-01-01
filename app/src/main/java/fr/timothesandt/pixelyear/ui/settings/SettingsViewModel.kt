@@ -187,7 +187,7 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
                     // « wt » : sans lui, un ancien fichier plus long garderait sa fin.
                     val stream = app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Pas de flux")
                     if (photos || videos) {
-                        BackupArchive.write(backup, stream, fileOf, counter(exporting = true, size, job))
+                        BackupArchive.write(backup, stream, fileOf, app.photos::infoOf, counter(exporting = true, size, job))
                     } else {
                         stream.bufferedWriter().use { it.write(BackupFile.write(backup)) }
                     }

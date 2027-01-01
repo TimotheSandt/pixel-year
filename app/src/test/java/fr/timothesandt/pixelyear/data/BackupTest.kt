@@ -136,6 +136,17 @@ class BackupTest {
         }
     }
 
+    @Test
+    fun `les photos d'un ancien export sont a completer, celles d'un recent seulement si c'est dit`() {
+        fun names(n: Int) = "00000000-0000-0000-0000-00000000000$n.jpg"
+        fun read(version: Int, extra: String = "") = BackupFile.read(
+            valid.replace("\"version\":3", "\"version\":$version$extra").replaceFirst("\"memorable\":false", "\"memorable\":false,\"photos\":[\"${names(1)}\",\"${names(2)}\"]"),
+        ).content.photos.map { it.toComplete }
+        assertEquals(listOf(true, true), read(12))
+        assertEquals(listOf(false, false), read(13))
+        assertEquals(listOf(false, true), read(13, ",\"mediaToComplete\":[\"${names(2)}\"]"))
+    }
+
     private fun withPeriods(periods: String) = valid.replaceFirst("\"days\":", "\"periods\":[$periods],\"days\":")
 
     @Test

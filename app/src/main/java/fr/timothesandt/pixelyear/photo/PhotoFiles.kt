@@ -79,11 +79,6 @@ object PhotoFiles {
         }
     }
 
-    /** Quand Android cache le lieu, il laisse des zéros sans hémisphère : ce n'est pas un endroit. */
-    private fun ExifInterface.hasPlace(): Boolean = latLong != null &&
-        getAttribute(ExifInterface.TAG_GPS_LATITUDE_REF) in setOf("N", "S") &&
-        getAttribute(ExifInterface.TAG_GPS_LONGITUDE_REF) in setOf("E", "W")
-
     private val PLACE = listOf(
         ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LATITUDE_REF,
         ExifInterface.TAG_GPS_LONGITUDE, ExifInterface.TAG_GPS_LONGITUDE_REF,
@@ -125,3 +120,8 @@ object PhotoFiles {
         return matrix
     }
 }
+
+/** Quand Android cache le lieu, il laisse des zéros sans hémisphère : ce n'est pas un endroit. */
+internal fun ExifInterface.hasPlace(): Boolean = latLong != null &&
+    getAttribute(ExifInterface.TAG_GPS_LATITUDE_REF) in setOf("N", "S") &&
+    getAttribute(ExifInterface.TAG_GPS_LONGITUDE_REF) in setOf("E", "W")

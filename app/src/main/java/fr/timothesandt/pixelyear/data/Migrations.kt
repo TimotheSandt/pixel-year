@@ -216,3 +216,17 @@ internal object Migration11To12 : Migration(11, 12) {
         db.execSQL("ALTER TABLE `moments` ADD COLUMN `after_midnight` INTEGER NOT NULL DEFAULT 0")
     }
 }
+
+/**
+ * Version 13 : les informations de l'original. Les photos et vidéos déjà là ont été copiées sans elles :
+ * elles seules sont à compléter.
+ */
+internal object Migration12To13 : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE `media_info` (`file` TEXT NOT NULL, `fields` TEXT NOT NULL, PRIMARY KEY(`file`))")
+        listOf("photos", "period_photos").forEach { table ->
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `to_complete` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE `$table` SET `to_complete` = 1")
+        }
+    }
+}

@@ -13,6 +13,10 @@ object FakeVideos : VideoReader {
     const val LENGTH = 12_000L
 
     override fun duration(file: File): Long? = LENGTH.takeIf { file.readText(Charsets.ISO_8859_1).contains("IMAGES") }
+    override fun fields(file: File): Map<String, String?> = if (duration(file) == null) emptyMap() else mapOf(
+        "Width" to "1920", "Height" to "1080", "Rotation" to "90", "Duration" to "$LENGTH", "VideoCodec" to "H.265", "FrameRate" to "29.97",
+        "VideoDate" to "20260916T123000.000Z", "Latitude" to "48.8584", "Longitude" to "2.2945",
+    )
     override fun poster(file: File, side: Int): Bitmap? = createBitmap(32, 18).takeIf { duration(file) != null }
     override fun poster(context: Context, address: Uri, side: Int): Bitmap = createBitmap(32, 18)
 

@@ -19,6 +19,7 @@ import fr.timothesandt.pixelyear.domain.LibraryPhoto
 import fr.timothesandt.pixelyear.domain.PhotoRules
 import fr.timothesandt.pixelyear.domain.PhotoSuggestions
 import fr.timothesandt.pixelyear.photo.CopyFailure
+import fr.timothesandt.pixelyear.photo.MediaDescription
 import fr.timothesandt.pixelyear.photo.MediaSize
 import fr.timothesandt.pixelyear.photo.PhotoAccess
 import fr.timothesandt.pixelyear.photo.PhotoStore
@@ -190,6 +191,9 @@ class PhotoViewModel(val source: PhotoSource, private val app: PixelYearApplicat
     }
 
     suspend fun sizeOf(photos: List<ShownPhoto>): Long = app.photos.sizeOf(photos.mapNotNull { it.stored })
+
+    suspend fun describe(photo: ShownPhoto): MediaDescription =
+        photo.stored?.let { app.photos.describe(it) } ?: app.photos.describe(photo.key)
 
     suspend fun load(photo: ShownPhoto, side: Int): Bitmap? = app.photos.load(photo, side)
 

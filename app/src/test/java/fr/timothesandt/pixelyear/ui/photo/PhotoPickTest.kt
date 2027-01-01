@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -25,8 +26,10 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
 import androidx.core.graphics.createBitmap
+import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -569,5 +572,41 @@ class PhotoPickTest {
         compose.onNodeWithContentDescription("Retour").performClick()
         waitFor("Changer les jours sur les pixels")
         waitForDescription("Photo 1 sur 1")
+    }
+
+    @Test
+    fun `glisser vers le haut montre l'essentiel, puis tout, et une photo d'avant le dit`() {
+        val file = File(app.cacheDir, "infos.jpg")
+        file.outputStream().use { createBitmap(400, 300).compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        ExifInterface(file).run {
+            setAttribute(ExifInterface.TAG_MODEL, "Pixel 8")
+            setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2026:09:16 14:30:00")
+            setAttribute(ExifInterface.TAG_F_NUMBER, "1.8")
+            setLatLong(48.85, 2.35)
+            saveAttributes()
+        }
+        runBlocking { app.photos.add(today, listOf("file://${file.path}", "file://${file.path}")) }
+        app.database.openHelper.writableDatabase.execSQL("DELETE FROM media_info WHERE file IN (SELECT file FROM photos WHERE id = 2)")
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitForDescription("Photo 1 sur 2")
+        compose.onNodeWithContentDescription("Photo 1 sur 2").performSemanticsAction(SemanticsActions.OnClick)
+        waitForDescription("Infos")
+        compose.onNode(hasContentDescription("Photo 1 sur 2")).performTouchInput { swipeUp() }
+        waitFor("Mercredi 16 septembre 2026, 14:30")
+        waitFor("400 × 300 (0,1 Mpx)")
+        waitFor("Pixel 8")
+        waitFor("f/1,8")
+        waitFor("48,85000° N, 2,35000° E")
+        compose.onNode(hasText("Toutes les informations") and hasClickAction()).performScrollTo().performClick()
+        waitFor("Ouverture (FNumber)")
+        waitFor("Revenir à l’essentiel")
+        // La fenêtre a son propre retour : on la ferme comme un lecteur d'écran.
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+        waitGone("Revenir à l’essentiel")
+        compose.onNode(hasContentDescription("Photo 1 sur 2")).performTouchInput { swipeLeft() }
+        waitForDescription("Photo 2 sur 2")
+        compose.onNodeWithContentDescription("Infos").performClick()
+        waitFor("Non conservée")
+        waitFor("seulement ce qu’il reste dans la copie")
     }
 }
