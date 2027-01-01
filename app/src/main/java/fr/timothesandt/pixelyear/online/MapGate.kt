@@ -96,8 +96,12 @@ class MapGate(private val mayPass: (MapService) -> Boolean, private val onFailur
         )
     }
 
-    /** Coupe ce qui est en route. */
-    fun cancelAll() = client.dispatcher.cancelAll()
+    /** Coupe ce qui est en route, et ferme les connexions : sinon elles se fermeraient d'elles-mêmes, 30 secondes plus tard. */
+    fun cancelAll() {
+        client.dispatcher.cancelAll()
+        // Fermer écrit un dernier mot au service : jamais sur le fil de l'interface.
+        client.dispatcher.executorService.execute(client.connectionPool::evictAll)
+    }
 
     private companion object {
         const val AGENT = "PixelYear"
