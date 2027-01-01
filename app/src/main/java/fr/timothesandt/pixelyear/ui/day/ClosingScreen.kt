@@ -123,8 +123,9 @@ private fun MomentStrip(moments: List<MomentRecord>, categories: List<CriterionE
             moments.forEach { moment ->
                 Column(Modifier.width(cell).semantics(mergeDescendants = true) {}) {
                     Spacer(Modifier.fillMaxWidth().height(36.dp).background(scoreColors(moment.value).background))
+                    val night = if (moment.moment.afterMidnight) "\n${stringResource(R.string.after_midnight)}" else ""
                     Text(
-                        "${moment.moment.time.label()}\n${momentLabel(moment, categories)}",
+                        "${moment.moment.time.label()}$night\n${momentLabel(moment, categories)}",
                         Modifier.padding(top = 6.dp),
                         color = PixelYearTheme.colors.mutedText,
                         style = MaterialTheme.typography.bodySmall,

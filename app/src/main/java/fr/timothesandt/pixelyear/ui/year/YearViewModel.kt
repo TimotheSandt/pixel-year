@@ -68,7 +68,7 @@ fun yearViewModel(year: Int): YearViewModel {
                     criteria = app.database.criterionDao(),
                     periods = app.database.periodDao(),
                     settings = app.settings.settings,
-                    today = { app.now().toLocalDate() },
+                    today = app::today,
                     onPeriodChanged = app::onPeriodChanged,
                 )
             }
