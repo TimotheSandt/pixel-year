@@ -12,6 +12,7 @@ import fr.timothesandt.pixelyear.domain.Place
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.time.LocalDate
 
 /** Qui écrit le rapport d'une année. Le récap calculé par l'app, lui, est toujours là. */
@@ -39,34 +40,47 @@ class Reports(private val app: PixelYearApplication) {
         )
     }
 
-    /** L'année du dernier texte confié : c'est d'elle que parle la réponse. */
-    fun markAsked(year: Int) = preferences.edit { putInt(ASKED, year) }
+    /** L'année et l'empreinte du dernier texte confié : la réponse parle de cette année, et n'est pas ce texte. */
+    fun markAsked(year: Int, text: String) = preferences.edit {
+        putInt(ASKED, year)
+        putInt(ASKED_TEXT, text.hashCode())
+    }
 
     /** Un rapport arrivé pour [year], pas encore gardé. */
     data class Answer(val year: Int, val text: String, val author: ReportAuthor)
 
-    private val arrived = MutableStateFlow<Answer?>(null)
+    private val arrived = MutableStateFlow(waiting())
 
     /**
-     * Rapport partagé par une autre app ou fini par l'IA du téléphone, à relire : rien n'est enregistré sans la personne. Gardée ici jusqu'à sa décision,
-     * et non par l'écran : il peut en exister deux à la fois, le temps d'une ouverture.
+     * Rapports partagés par une autre app ou finis par une IA, à relire : rien n'est enregistré sans la personne. Un par année,
+     * gardés ici jusqu'à sa décision, même si Android ferme l'app, et non par l'écran : il peut en exister deux à la fois, le
+     * temps d'une ouverture.
      */
-    val incoming: StateFlow<Answer?> = arrived.asStateFlow()
+    val incoming: StateFlow<Map<Int, Answer>> = arrived.asStateFlow()
+
+    private fun waiting(): Map<Int, Answer> = preferences.all.keys.filter { it.startsWith(ARRIVED) }.mapNotNull { key ->
+        val year = key.removePrefix(ARRIVED).toIntOrNull() ?: return@mapNotNull null
+        val (author, text) = preferences.getString(key, null)?.split('\n', limit = 2)?.takeIf { it.size == 2 } ?: return@mapNotNull null
+        ReportAuthor.entries.find { it.name == author }?.let { Answer(year, text, it) }
+    }.associateBy { it.year }
 
     /** L'année à ouvrir, ou nul si ce texte n'était pas attendu : n'importe quelle app peut en envoyer un. */
     fun receive(text: String?): Int? {
         if (writer.value != ReportWriter.APP || text.isNullOrBlank()) return null
         val year = preferences.getInt(ASKED, app.today().year)
-        arrived.value = Answer(year, text.trim().take(YearReportEntity.LONGEST), ReportAuthor.APP)
+        // Le texte confié, renvoyé tel quel : l'écran s'ouvre, sans le prendre pour une réponse.
+        if (text.hashCode() != preferences.getInt(ASKED_TEXT, 0)) offer(Answer(year, text.trim().take(YearReportEntity.LONGEST), ReportAuthor.APP))
         return year
     }
 
     fun offer(answer: Answer) {
-        arrived.value = answer
+        preferences.edit { putString(ARRIVED + answer.year, answer.author.name + "\n" + answer.text) }
+        arrived.update { it + (answer.year to answer) }
     }
 
-    fun forgetIncoming() {
-        arrived.value = null
+    fun forgetIncoming(year: Int) {
+        preferences.edit { remove(ARRIVED + year) }
+        arrived.update { it - year }
     }
 
     /** Les villes où les journées de [year] se sont passées, de la plus fréquente à la moins fréquente. */
@@ -76,10 +90,12 @@ class Reports(private val app: PixelYearApplication) {
             .groupBy({ it.first }, { it.second }).map { (city, dates) -> CityDays(city, dates.distinct().size) }
             .sortedByDescending { it.days }.take(MOST_CITIES)
 
-    private companion object {
-        const val WRITER = "writer"
-        const val ASKED = "asked"
+    companion object {
+        private const val WRITER = "writer"
+        private const val ASKED = "asked"
+        private const val ASKED_TEXT = "asked_text"
+        private const val ARRIVED = "arrived_"
         const val RECEIVER = "fr.timothesandt.pixelyear.ReceiveReport"
-        const val MOST_CITIES = 12
+        private const val MOST_CITIES = 12
     }
 }

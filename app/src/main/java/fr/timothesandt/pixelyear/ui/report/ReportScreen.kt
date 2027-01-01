@@ -2,6 +2,7 @@ package fr.timothesandt.pixelyear.ui.report
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.StringRes
@@ -59,6 +60,7 @@ import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.data.request
 import fr.timothesandt.pixelyear.report.PhoneWriter
 import fr.timothesandt.pixelyear.report.ReportWriter
+import fr.timothesandt.pixelyear.report.Reports
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.components.ScoreColors
@@ -76,12 +78,15 @@ fun ReportScreen(year: Int, today: LocalDate, onPrepare: () -> Unit, onBack: () 
     val dao = app.database.reportDao()
     val scope = rememberCoroutineScope()
     val writer by app.reports.writer.collectAsStateWithLifecycle()
-    val incoming by app.reports.incoming.collectAsStateWithLifecycle()
+    val arrived by app.reports.incoming.collectAsStateWithLifecycle()
+    val incoming = arrived[year]
     // Nul dans la liste : lu, et il n'y en a pas.
     val loaded by produceState<List<YearReportEntity?>?>(null, year) { dao.observe(year).collect { value = listOf(it) } }
     var draft by rememberSaveable { mutableStateOf<String?>(null) }
     var correcting by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf(false) }
+    // Ici et pas plus bas : un envoi raté ou une réponse annulée ne doit pas remettre les cases comme au départ.
+    var chosen by rememberSaveable { mutableStateOf(ReportPart.DEFAULT.map { it.name }) }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             BackButton(onBack)
@@ -93,10 +98,10 @@ fun ReportScreen(year: Int, today: LocalDate, onPrepare: () -> Unit, onBack: () 
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // Une réponse arrivée passe après la correction en cours, sans la perdre.
-            val writing = draft ?: incoming?.takeIf { it.year == year }?.text
+            val writing = draft ?: incoming?.text
             fun finish() {
                 // La réponse arrivée n'attend plus, sauf si c'était une correction qui la cachait.
-                if (!correcting) app.reports.forgetIncoming()
+                if (!correcting) app.reports.forgetIncoming(year)
                 draft = null
                 correcting = false
             }
@@ -124,7 +129,7 @@ fun ReportScreen(year: Int, today: LocalDate, onPrepare: () -> Unit, onBack: () 
                     onDelete = { scope.launch { dao.delete(year) } },
                     onRedo = { asking = true }.takeIf { writer != ReportWriter.NOBODY },
                 )
-                writer == ReportWriter.APP -> AskMyApp(year, today) {
+                writer == ReportWriter.APP -> AskMyApp(year, today, chosen, { chosen = it }) {
                     correcting = false
                     draft = it
                 }
@@ -136,7 +141,10 @@ fun ReportScreen(year: Int, today: LocalDate, onPrepare: () -> Unit, onBack: () 
 }
 
 @Composable
-private fun Muted(@StringRes text: Int) = Text(stringResource(text), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
+private fun Muted(@StringRes text: Int) = Muted(stringResource(text))
+
+@Composable
+private fun Muted(text: String) = Text(text, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
 
 @Composable
 private fun Written(report: YearReportEntity, onCorrect: () -> Unit, onDelete: () -> Unit, onRedo: (() -> Unit)?) {
@@ -190,12 +198,11 @@ private fun Draft(text: String, correcting: Boolean, replaces: Boolean, onChange
 
 /** Préparer le texte, le montrer en entier, le partager, puis rapporter la réponse. */
 @Composable
-private fun AskMyApp(year: Int, today: LocalDate, onAnswer: (String) -> Unit) {
+private fun AskMyApp(year: Int, today: LocalDate, chosen: List<String>, onChoose: (List<String>) -> Unit, onAnswer: (String) -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as PixelYearApplication
     val recap = rememberRecap(year, today) ?: return
     if (recap.pages.isEmpty()) return Muted(R.string.recap_empty)
-    var chosen by rememberSaveable { mutableStateOf(ReportPart.DEFAULT.map { it.name }) }
     var nothing by remember { mutableStateOf(false) }
     val parts = ReportPart.entries.filter { it.name in chosen }.toSet()
     val cities by produceState(emptyList<CityDays>(), year, ReportPart.CITIES in parts) { if (ReportPart.CITIES in parts) value = app.reports.citiesOf(year) }
@@ -205,7 +212,7 @@ private fun AskMyApp(year: Int, today: LocalDate, onAnswer: (String) -> Unit) {
     Muted(R.string.report_leaves)
     ReportPart.entries.forEach { part ->
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(part in parts, role = Role.Checkbox) { chosen = if (it) chosen + part.name else chosen - part.name },
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(part in parts, role = Role.Checkbox) { onChoose(if (it) chosen + part.name else chosen - part.name) },
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -215,24 +222,27 @@ private fun AskMyApp(year: Int, today: LocalDate, onAnswer: (String) -> Unit) {
     }
     Muted(R.string.report_never_photos)
     Heading(R.string.report_step_read)
-    SelectionContainer {
+    if (text == null) Muted(R.string.report_nothing_chosen)
+    if (text != null) SelectionContainer {
         Text(text, Modifier.fillMaxWidth().background(PixelYearTheme.colors.surface, ButtonShape).padding(14.dp), style = MaterialTheme.typography.bodySmall)
     }
     Heading(R.string.report_step_send)
     BigButton(
         stringResource(R.string.report_send),
         {
-            app.reports.markAsked(year)
-            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+            app.reports.markAsked(year, text.orEmpty())
+            val chooser = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)
+            // Pixel Year attend une réponse, pas sa propre demande.
+            context.startActivity(chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context.packageName, Reports.RECEIVER))))
         },
-        enabled = parts.isNotEmpty(),
+        enabled = text != null,
     )
     TextButton(
         onClick = {
-            app.reports.markAsked(year)
+            app.reports.markAsked(year, text.orEmpty())
             context.clipboard.setPrimaryClip(ClipData.newPlainText("Pixel Year", text))
         },
-        enabled = parts.isNotEmpty(),
+        enabled = text != null,
     ) { Text(stringResource(R.string.report_copy)) }
     Heading(R.string.report_step_back)
     Muted(R.string.report_how_back)
@@ -264,14 +274,15 @@ private fun AskPhone(year: Int, today: LocalDate, onPrepare: () -> Unit) {
     }
     when (val now = state) {
         is PhoneWriter.State.Writing -> {
+            if (now.year != year) Muted(stringResource(R.string.report_other_year, "${now.year}"))
             Text(
                 stringResource(R.string.report_phone_writing, "${now.done}", "${now.total}"),
                 Modifier.keepScreenOn().semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodyLarge,
             )
             LinearProgressIndicator({ now.done / now.total.toFloat() }, Modifier.fillMaxWidth(), color = PixelYearTheme.colors.text)
-            Muted(R.string.report_phone_leave)
-            TextButton(onClick = phone::cancel) { Text(stringResource(R.string.cancel)) }
+            Muted(if (now.stopping) R.string.report_phone_stopping else R.string.report_phone_leave)
+            TextButton(onClick = phone::cancel, enabled = !now.stopping) { Text(stringResource(R.string.cancel)) }
         }
         is PhoneWriter.State.Idle -> {
             Text(stringResource(R.string.report_phone_how), style = MaterialTheme.typography.bodyLarge)

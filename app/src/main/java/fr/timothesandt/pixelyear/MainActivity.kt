@@ -47,10 +47,10 @@ class MainActivity : ComponentActivity() {
         destination = destinationOf(intent)
     }
 
-    /** Un texte partagé est la réponse d'une app d'IA, si on en attend une. */
+    /** Un texte partagé est la réponse d'une app d'IA, si on en attend une. Il peut arriver avec sa mise en forme. */
     private fun destinationOf(intent: Intent): Destination? =
         if (intent.action == Intent.ACTION_SEND) {
-            (application as PixelYearApplication).reports.receive(intent.getStringExtra(Intent.EXTRA_TEXT))?.let(Destination::Report)
+            (application as PixelYearApplication).reports.receive(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())?.let(Destination::Report)
         } else {
             Destination.of(intent)
         }

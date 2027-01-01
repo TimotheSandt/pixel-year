@@ -5,7 +5,10 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.os.Looper
+import android.text.SpannableString
+import android.text.style.StyleSpan
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
@@ -31,6 +34,7 @@ import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.report.FakeWriter
 import fr.timothesandt.pixelyear.report.ReportWriter
+import fr.timothesandt.pixelyear.report.Reports
 import fr.timothesandt.pixelyear.ui.Destination
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -100,7 +104,7 @@ class ReportScreenTest {
         assertFalse(isShown("Rapport"))
         assertFalse(isReceiving())
         assertNull(app.reports.receive("Un texte"))
-        assertNull(app.reports.incoming.value)
+        assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
     }
 
     @Test
@@ -160,7 +164,7 @@ class ReportScreenTest {
     @Test
     fun `une reponse partagee s'ouvre a relire, pour l'annee demandee`() {
         app.reports.setWriter(ReportWriter.APP)
-        app.reports.markAsked(2025)
+        app.reports.markAsked(2025, "demande")
         launch(shared("Réponse de l’IA"))
         waitFor("Rapport 2025")
         waitFor("Réponse de l’IA")
@@ -178,18 +182,55 @@ class ReportScreenTest {
         waitFor("Réponse tardive")
         press("Garder ce rapport")
         waitUntilIdle { report()?.text == "Réponse tardive" }
-        assertNull(app.reports.incoming.value)
+        assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
+    }
+
+    @Test
+    fun `une reponse attend sa propre annee, meme apres une fermeture, et n'est pas la demande`() {
+        app.reports.setWriter(ReportWriter.APP)
+        app.reports.offer(Reports.Answer(2025, "Pour 2025", ReportAuthor.PHONE))
+        open(Destination.Report(2026))
+        press("Copier le texte")
+        val asked = clipboard.primaryClip!!.getItemAt(0).text
+        scenario!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, shared(asked.toString())) }
+        waitFor("1. Ce que tu confies")
+        assertFalse("sa propre demande n'est pas une réponse", isShown("Relis-le avant de le garder"))
+        val styled = SpannableString("Pour 2026").apply { setSpan(StyleSpan(Typeface.BOLD), 0, 4, 0) }
+        scenario!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, shared(null).putExtra(Intent.EXTRA_TEXT, styled as CharSequence)) }
+        waitFor("Pour 2026")
+        press("Garder ce rapport")
+        waitUntilIdle { report()?.text == "Pour 2026" }
+        assertEquals("celle de 2025 attend toujours", setOf(2025), app.reports.incoming.value.keys)
+        assertEquals("même relue depuis le téléphone", mapOf(2025 to Reports.Answer(2025, "Pour 2025", ReportAuthor.PHONE)), Reports(app).incoming.value)
+    }
+
+    @Test
+    fun `les cases restent comme elles sont apres une reponse annulee, et rien de vide ne part`() {
+        app.reports.setWriter(ReportWriter.APP)
+        open(Destination.Report(2026))
+        press(hasText("Mes chiffres, et le nom de mes catégories") and isToggleable())
+        waitFor("Il n’y a rien à envoyer dans ce que tu as coché")
+        press(hasText("Mes tags") and isToggleable())
+        waitFor("Il n’y a rien à envoyer dans ce que tu as coché")
+        press(hasText("Mes textes") and isToggleable())
+        waitFor("« Mot intime »")
+        clipboard.setPrimaryClip(ClipData.newPlainText("", "Réponse"))
+        press("Coller la réponse")
+        waitFor("Relis-le avant de le garder")
+        press("Annuler")
+        waitFor("« Mot intime »")
+        assertFalse("la partie refusée ne revient pas", isShown("MES CHIFFRES"))
     }
 
     @Test
     fun `un texte non attendu ou demesure est sans effet`() {
         launch(shared("Spam"))
         waitFor("Mercredi 16 septembre")
-        assertNull(app.reports.incoming.value)
+        assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
         app.reports.setWriter(ReportWriter.APP)
         assertNull(app.reports.receive("  "))
         app.reports.receive("a".repeat(90_000))
-        assertEquals(YearReportEntity.LONGEST, app.reports.incoming.value?.text?.length)
+        assertEquals(YearReportEntity.LONGEST, app.reports.incoming.value.values.single().text.length)
     }
 
     @Test
