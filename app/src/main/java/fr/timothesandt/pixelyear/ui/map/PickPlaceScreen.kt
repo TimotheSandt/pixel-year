@@ -126,7 +126,7 @@ fun PickPlaceScreen(target: PlaceTarget, onBack: () -> Unit) {
 
 @Composable
 private fun Chosen(place: Place, settled: Boolean, onChoose: () -> Unit) {
-    val label = rememberPlaceLabel(place, null)
+    val label = rememberPlaceLabel(place, null, keep = false)
     Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding()) {
         Column(Modifier.padding(bottom = 10.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(label.title ?: stringResource(R.string.pick_place_nowhere), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)

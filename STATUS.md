@@ -42,6 +42,7 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Originaux introuvables : liste avec la raison, choix à la main dans la galerie, annulation | `ui/photo/PickOriginalScreen.kt`, `ui/photo/CompletePhotosScreen.kt`, `photo/PhotoCompleter.kt` | `PickOriginalTest`, `PhotoCompleterTest`, `MigrationTest` |
 | Lieu des notes, mesuré une fois à l'enregistrement, retiré ou repris d'une photo | `place/Places.kt`, `place/Locator.kt`, `data/PlaceDao.kt`, `ui/place/PlaceParts.kt` | `PlacesTest`, `PlaceScreenTest`, `MigrationTest`, `BackupTest`, `PrivacyTest` |
 | Nom de l'endroit : le sien, l'adresse sur accord, ou la ville la plus proche hors ligne | `domain/PlaceRules.kt`, `domain/CityIndex.kt`, `place/AddressFinder.kt` | `PlaceRulesTest`, `PlacesTest`, `PlaceScreenTest` |
+| Adresse exacte hors ligne, d'après un fichier officiel par département | `domain/AddressIndex.kt`, `place/AddressFiles.kt`, `ui/place/AddressFilesScreen.kt` | `AddressIndexTest`, `AddressFilesTest`, `PlaceScreenTest` |
 | Carte des endroits : ronds de la couleur de la moyenne, regroupés selon le zoom, panneau, filtre par année, liste qui dit la même chose | `domain/PlaceMap.kt`, `data/MapContent.kt`, `ui/map/MapScreen.kt`, `ui/map/PlacePanel.kt` | `PlaceMapTest`, `MapContentTest`, `MapScreenTest` |
 | Fond de carte dans l'app, clair et sombre, sans aucune adresse Internet | `assets/map/`, `ui/map/MapStyle.kt`, `ui/map/MapLibreSurface.kt` | `MapStyleTest`, `PrivacyTest`, captures relues à la main |
 | Cartes détaillées ajoutées par la personne : contrôle du fichier, place libre, progression, annulation, suppression | `place/Regions.kt`, `domain/RegionRules.kt`, `ui/map/MapBackgroundScreen.kt` | `RegionsTest`, `RegionRulesTest`, `MapScreenTest` |
@@ -118,6 +119,8 @@ Carte, essayée dans l'émulateur Android 15 le 2027-01-01, avec 474 journées e
 - jour de 2024 jamais noté, placé à Mamoudzou en cherchant « mamoudz ».
 
 Adresse, essayée le même jour dans le même émulateur, qui a les services de Google : sans permission Internet dans l'app, le service du téléphone répond bien. Rien ne part avant « Accepter » ; l'adresse s'affiche ensuite et reste en base. Pas vérifié : un téléphone sans ce service, et la justesse des adresses.
+
+Adresses hors ligne, essayées le même jour dans le même émulateur avec le vrai fichier du Rhône (12,6 Mo) choisi dans les téléchargements : 353 879 adresses lues en 53 secondes sur un PC chargé, 6,9 Mo gardés, puis l'adresse d'un lieu affichée seule. Pas vérifié : la durée et la mémoire sur un vrai téléphone, et le plus gros département (Nord, 36 Mo).
 
 Ville la plus proche, mesurée sur 7 500 adresses réelles tirées au hasard dans la Base Adresse Nationale (1 500 par département) : la bonne commune dans 87 % des cas dans le Rhône et à Paris, 89 % en Ille-et-Vilaine, 84 % en Lozère, 73 % en Haute-Corse. Sinon, une commune voisine : l'app écrit donc toujours « Près de ».
 
@@ -201,7 +204,9 @@ Le fichier couvre tous les pays : 211 747 villes hors de France et 34 969 commun
 - Lieu d'une note : une seule mesure après l'enregistrement, pour la journée en cours seulement, si la personne l'a accepté. L'accord n'est pas dans l'export. Retiré, un lieu ne revient pas tout seul.
 - Une journée qui n'a qu'un lieu choisi à la main est gardée. Un lieu mesuré ou repris d'une photo ne suffit pas.
 - Un endroit s'appelle par le nom donné par la personne (100 m autour, plus l'imprécision de la mesure, 100 m au plus), sinon par son adresse, sinon par la ville la plus proche. Changer un nom le change partout où il sert.
-- Adresse exacte : demandée au service du téléphone, qui peut l'envoyer à son fournisseur. Coupé au départ. Une fois accepté, les nouveaux lieux sont cherchés ; un ancien, seulement quand on touche « Chercher l'adresse ». Le résultat est gardé et n'est pas redemandé.
+- Adresse exacte hors ligne : la personne télécharge le fichier de son département (Base Adresse Nationale, 1 à 36 Mo) et le donne à l'app, qui n'en garde que l'essentiel. L'adresse vient alors seule, pour tous les lieux à moins de 75 m d'une adresse connue, anciens compris, et passe avant le service du téléphone. Effacer le fichier garde les adresses déjà trouvées. Ces fichiers n'entrent pas dans l'export.
+- Un numéro à partir de 5 000 est un repère de la base pour les lieux sans numéro : il n'est pas montré.
+- Sinon, adresse exacte demandée au service du téléphone, qui peut l'envoyer à son fournisseur. Coupé au départ. Une fois accepté, les nouveaux lieux sont cherchés ; un ancien, seulement quand on touche « Chercher l'adresse ». Le résultat est gardé et n'est pas redemandé.
 - La carte s'ouvre depuis l'écran Année, par son icône ou « Voir la carte ». Pas de quatrième onglet : la barre en a trois, et un texte agrandi y est déjà réduit pour tenir.
 - Carte : une journée compte une fois par endroit. Elle y vaut la moyenne de ses moments d'ici, sinon sa valeur habituelle (note, périodes, estimation). Le nombre dans le rond est celui des jours, notés ou non ; la couleur ne vient que des jours notés, et reste neutre s'il n'y en a aucun.
 - Une photo place sa journée là où elle a été prise, même si la journée a été notée ailleurs. Une photo de période compte pour le jour de sa prise de vue si on le connaît, sinon pour aucun jour.
@@ -209,7 +214,7 @@ Le fichier couvre tous les pays : 211 747 villes hors de France et 34 969 commun
 - La liste regroupe à environ 200 m, quel que soit le zoom de la carte.
 - Le lieu d'une photo ne se change pas à la main : l'export ne garde que celui de l'original, et un import effacerait donc le changement. On peut déplacer la journée ou le moment.
 - Retirer le lieu choisi à la main d'une journée qui n'avait que lui efface cette journée.
-- Cartes détaillées : au format MBTiles et au schéma Shortbread, celui de Geofabrik. L'app ne télécharge rien : elle donne l'adresse, et la passe au navigateur si on le demande. Elles ne sont pas dans l'export. Son catalogue du 1er janvier 2027 en propose 356, dans le monde entier ; quelques pays n'en ont pas, comme le Canada ou Cuba.
+- Cartes détaillées : au format MBTiles et au schéma Shortbread, celui de Geofabrik. L'app ne télécharge rien : elle donne l'adresse, et la passe au navigateur si on le demande. Elles ne sont pas dans l'export. Son catalogue du 1er janvier 2027 en propose 356, dans le monde entier ; quelques pays n'en ont pas, comme le Canada.
 - La police de la carte dessine les alphabets latin, grec et cyrillique. Sur une carte détaillée, un nom dans un autre alphabet est écrit en anglais si le fichier le donne.
 - L'app ne contient que le code natif des téléphones 64 bits (arm64-v8a) et de l'émulateur (x86_64). Un téléphone 32 bits ne peut plus l'installer.
 - Le fond inclus a la même précision partout dans le monde. Sans aucun lieu connu, le choix d'un lieu part du monde entier.

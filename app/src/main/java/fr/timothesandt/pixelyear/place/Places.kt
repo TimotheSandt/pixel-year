@@ -73,14 +73,21 @@ class Places(private val app: PixelYearApplication) {
         onlineState.value = online
     }
 
+    /** Cherche l'adresse dans les fichiers du téléphone, et la garde. Rien ne sort : aucun accord à demander. */
+    suspend fun findOnPhone(place: Place): Boolean {
+        val text = app.addressFiles.find(place) ?: return false
+        app.database.placeDao().putAddress(AddressEntity(PlaceRules.spot(place), text, AddressSource.FILE, app.today()))
+        return true
+    }
+
     /**
-     * Cherche l'adresse de [place] et la garde, pour ne jamais la redemander. Ne fait rien si la personne ne l'a pas
-     * permis. Faux si elle reste inconnue.
+     * Cherche l'adresse de [place] et la garde, pour ne jamais la redemander. D'abord dans les fichiers du
+     * téléphone, puis par son service si la personne l'a permis. Faux si elle reste inconnue.
      */
     suspend fun findAddress(place: Place): Boolean {
         val dao = app.database.placeDao()
         val spot = PlaceRules.spot(place)
-        if (dao.findAddress(spot) != null) return true
+        if (dao.findAddress(spot) != null || findOnPhone(place)) return true
         if (!online.value) return false
         val text = withTimeoutOrNull(WAIT) { app.addressFinder.find(place) } ?: return false
         dao.putAddress(AddressEntity(spot, text, AddressSource.PHONE, app.today()))

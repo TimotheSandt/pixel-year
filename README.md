@@ -4,6 +4,8 @@ Application Android pour noter chaque journée de 0 à 10, dire pourquoi, et voi
 
 Les données restent sur le téléphone : pas d'accès à Internet, sauvegarde Android désactivée. Une seule exception, coupée au départ et expliquée avant : « Adresses des lieux » envoie les coordonnées d'un lieu, et rien d'autre, au service d'adresses du téléphone.
 
+Adresses hors ligne, si la personne donne le fichier de son département : [Base Adresse Nationale](https://adresse.data.gouv.fr) (Licence Ouverte 2.0).
+
 Villes hors ligne : communes françaises de [geo.api.gouv.fr](https://geo.api.gouv.fr) (Licence Ouverte), autres pays de [GeoNames](https://www.geonames.org) (CC BY 4.0), réduits à leur nom, pays, position et population.
 
 Carte : dessinée sur le téléphone par [MapLibre Native](https://maplibre.org) (BSD 2 clauses). Terres, lacs et frontières de [Natural Earth](https://www.naturalearthdata.com) (domaine public). Cartes détaillées facultatives, à télécharger soi-même chez [Geofabrik](https://download.geofabrik.de) : © les contributeurs d'[OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL).

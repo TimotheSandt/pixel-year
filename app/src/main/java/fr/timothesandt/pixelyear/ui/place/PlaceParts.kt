@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -111,21 +112,31 @@ fun PlaceText(noted: NotedPlace, place: Place, modifier: Modifier = Modifier) {
 /** Comment appeler un endroit : [title], nul tant qu'on n'a que ses coordonnées, et [address] si elle n'est pas déjà le titre. */
 data class PlaceLabel(val title: String? = null, val address: String? = null, val named: String? = null, val hasAddress: Boolean = false)
 
-/** Le nom donné par la personne, sinon l'adresse trouvée, sinon la ville la plus proche. Jamais rien d'inventé. */
+/**
+ * Le nom donné par la personne, sinon l'adresse trouvée, sinon la ville la plus proche. Jamais rien d'inventé.
+ * [keep] faux : un point qu'on ne fait que survoler, dont l'adresse ne doit pas rester dans la base ni l'export.
+ */
 @Composable
-fun rememberPlaceLabel(place: Place, accuracy: Double?): PlaceLabel {
+fun rememberPlaceLabel(place: Place, accuracy: Double?, keep: Boolean = true): PlaceLabel {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val dao = app.database.placeDao()
     val names by remember { dao.observeNames() }.collectAsStateWithLifecycle(null)
     val spot = PlaceRules.spot(place)
     val address by remember(spot) { dao.observeAddress(spot) }.collectAsStateWithLifecycle(null)
     val city by produceState<City?>(null, spot) { value = app.places.cityNear(place) }
+    val files by app.addressFiles.state.collectAsStateWithLifecycle()
+    var passing by remember(spot) { mutableStateOf<String?>(null) }
+    LaunchedEffect(spot, files.departments) {
+        if (files.departments.isEmpty() || dao.findAddress(spot) != null) return@LaunchedEffect
+        if (keep) app.places.findOnPhone(place) else passing = app.addressFiles.find(place)
+    }
     // Rien avant la réponse de la base : un titre ne doit pas changer sous les yeux.
     val known = names ?: return PlaceLabel()
     val named = PlaceRules.nameAt(known, place, accuracy) { Place(it.latitude, it.longitude) }?.name
     val near = city?.let { stringResource(R.string.place_near, PlaceRules.of(it.name)) + if (it.country == "FR") "" else ", " + countryName(it.country) }
-    val title = named ?: address?.text ?: near
-    return PlaceLabel(title, (address?.text ?: near).takeIf { it != title }, named, address != null)
+    val exact = address?.text ?: passing
+    val title = named ?: exact ?: near
+    return PlaceLabel(title, (exact ?: near).takeIf { it != title }, named, exact != null)
 }
 
 /** « Italie » pour « IT ». */
