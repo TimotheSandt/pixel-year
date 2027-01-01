@@ -176,7 +176,7 @@
     <string name="complete_left">Laissées comme ça</string>
     <string name="complete_reason_none">Aucune photo visible dans ta galerie.</string>
     <string name="complete_reason_shape">Aucune photo n’a la même forme : l’original a peut-être été recadré ou supprimé.</string>
-    <string name="complete_reason_lookalike">Aucune photo ne lui ressemble : l’original a peut-être été supprimé ou beaucoup retouché.</string>
+    <string name="complete_reason_lookalike">Aucune photo ne semble être la même : l’original a peut-être été supprimé ou beaucoup retouché.</string>
     <string name="complete_reason_partial">L’app ne voit qu’une partie de tes photos.</string>
     <string name="complete_reason_unreadable">La copie gardée par l’app ne se lit plus.</string>
     <string name="complete_reason_rejected">Tu n’as reconnu aucune de celles qui lui ressemblent.</string>
@@ -188,7 +188,7 @@
     <string name="complete_picker">Ouvrir le sélecteur d’Android</string>
     <string name="complete_compare">Comparer</string>
     <string name="complete_original">Dans ta galerie</string>
-    <string name="complete_different">Ces deux images semblent différentes. Si c’est bien l’original, par exemple recadré ou retouché, tu peux quand même le choisir.</string>
+    <string name="complete_different">Ces deux images semblent différentes. Si c’est bien l’original, recadré ou retouché depuis, tu peux quand même le choisir.</string>
     <string name="complete_no_place">Android cache le lieu de cette photo : il ne sera pas repris.</string>
     <string name="complete_with_image">Remplacer aussi l’image gardée par l’app par celle-ci</string>
     <string name="complete_confirm">C’est l’original</string>
