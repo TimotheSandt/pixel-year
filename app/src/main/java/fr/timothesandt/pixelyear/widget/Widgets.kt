@@ -77,7 +77,6 @@ class Widgets(private val app: PixelYearApplication) {
             app.quickNotes.record(note)
             app.quickNotes.countGesture(date)
             app.reminders.dismiss(date)
-            app.places.onNoted(date)
             redraw()
         }
     }
@@ -93,10 +92,14 @@ class Widgets(private val app: PixelYearApplication) {
         }
     }
 
-    /** La note du widget convient telle quelle : elle devient normale. */
+    /**
+     * La note du widget convient telle quelle : elle devient normale. C'est ici qu'on prend son lieu : Android ne donne
+     * pas la position à une app fermée, ce qui est le cas quand une case est touchée (essayé sur Android 15).
+     */
     fun validateQuickRate(date: LocalDate): Job = scope.launch {
         turn.withLock {
             app.quickNotes.validate(date)
+            app.places.onNoted(date)
             redraw()
         }
     }
