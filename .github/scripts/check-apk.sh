@@ -19,5 +19,7 @@ if grep -qF "'android.permission.INTERNET'" <<< "$badging"; then echo "L'APK dem
 grep -qF "'arm64-v8a'" <<< "$badging" || { echo "L'APK ne s'installerait pas sur un téléphone 64 bits" >&2; exit 1; }
 grep -qF "'armeabi-v7a'" <<< "$badging" || { echo "L'APK ne s'installerait plus sur un téléphone 32 bits" >&2; exit 1; }
 if grep -qF "'x86_64'" <<< "$badging"; then echo "L'APK contient le code de l'émulateur" >&2; exit 1; fi
-if unzip -l "$apk" | grep -qF "lib/armeabi-v7a/libmaplibre.so"; then echo "L'APK contient le code 32 bits de la carte" >&2; exit 1; fi
+# Lu d'abord en entier : sous pipefail, un grep qui s'arrête tôt ferait échouer unzip, et le contrôle passerait à tort.
+files=$(unzip -l "$apk")
+if grep -qF "lib/armeabi-v7a/libmaplibre.so" <<< "$files"; then echo "L'APK contient le code 32 bits de la carte" >&2; exit 1; fi
 echo "APK vérifié : $version, certificat attendu"
