@@ -157,6 +157,17 @@ class TagPassTest {
     }
 
     @Test
+    fun `une image disparue est comptee, et ne bloque pas les autres`() {
+        installAi()
+        val files = addPhotos(2)
+        app.photos.file(files[0]).delete()
+        run()
+        assertEquals(1, embedder.photos)
+        assertEquals(1, pass.unreadable.value)
+        assertEquals(true, runBlocking { runs.last() }?.finished)
+    }
+
+    @Test
     fun `un moteur en panne se dit, et rien n'est perdu`() {
         installAi()
         addPhotos(1)

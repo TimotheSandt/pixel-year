@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear.ui.tag
 
 import android.os.Looper
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -147,7 +149,8 @@ class TagPassScreenTest {
         val id = runBlocking { journal.saveMoment(MomentEntity(date = today, time = LocalTime.of(12, 0), globalScore = 70, reason = "Piscine")) }
         scenario = ActivityScenario.launch(shadowOf(Destination.Today.pendingIntent(app)).savedIntent)
         waitFor("Piscine")
-        compose.onNode(hasText("Piscine", substring = true) and hasClickAction()).performScrollTo().performClick()
+        // Par son action : la liste bouge encore pendant que ses photos se chargent, et un toucher tomberait à côté.
+        compose.onNode(hasText("Piscine", substring = true) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         waitUntilIdle { compose.onAllNodes(hasContentDescription("Ajouter le tag proposé Sport")).fetchSemanticsNodes().isNotEmpty() && isShown("Modifier le moment") }
         compose.onNode(hasContentDescription("Ajouter le tag proposé Sport")).performScrollTo().performClick()
         waitUntilIdle { at(TagTarget.Moment(id)) == listOf("Sport") }

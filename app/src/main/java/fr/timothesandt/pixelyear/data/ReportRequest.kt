@@ -65,7 +65,8 @@ private fun YearRecap.figures(): String? = section(
                 ("Moyenne de chaque mois : " + page.recap.months.joinToString { "${French.month(it.month)} ${Score.format(it.average)}" } + ".")
             is RecapPage.Categories -> page.story().sentences +
                 page.evolutions.map { (category, it) -> "« ${category.name} » : ${Score.format(it.average)} de moyenne sur ${French.count(it.days, "jour")}." }
-            is RecapPage.Tags, is RecapPage.Photos -> emptyList()
+            // Jamais ici : des tags et des villes ne partent que si la personne les a cochés.
+            is RecapPage.Tags, is RecapPage.TagPortraits, is RecapPage.Places, is RecapPage.Rhythm, is RecapPage.Photos -> emptyList()
         }
     },
 )

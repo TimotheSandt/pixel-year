@@ -258,6 +258,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     today = today,
                     onOpenDay = ::open,
                     onOpenPeriod = { navController.navigate(periodRoute(it.period.id, it.period.start)) },
+                    onOpenTag = { navController.navigate(tagRoute(it)) },
                     onReport = { navController.navigate(reportRoute(checkNotNull(entry.arguments?.getString(YEAR)).toInt())) },
                     onBack = { navController.closeScreen(entry) },
                 )
