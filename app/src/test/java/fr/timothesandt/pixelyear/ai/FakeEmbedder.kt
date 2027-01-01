@@ -18,5 +18,5 @@ class FakeEmbedder(private val answer: (String) -> FloatArray, private val photo
 /** L'app attend [content] à la place du vrai modèle. */
 internal fun ModelFile.expect(content: File) {
     val bytes = content.readBytes()
-    expected = expected.copy(bytes = bytes.size.toLong(), sha256 = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) })
+    expected = expected.copy(working = 0, bytes = bytes.size.toLong(), sha256 = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) })
 }

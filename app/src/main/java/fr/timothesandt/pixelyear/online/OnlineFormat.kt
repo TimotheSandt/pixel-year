@@ -12,11 +12,18 @@ enum class OnlineService { CLAUDE, COMPATIBLE }
 /** À qui le texte part. [address] : sans barre à la fin, toujours en HTTPS. */
 data class OnlineTarget(val service: OnlineService, val address: String, val model: String) {
     val host: String get() = URI(address).host
+
+    /** La machine et sa porte : la même clé ne sert pas à deux services d'un même ordinateur. */
+    val server: String get() = URI(address).let { "${it.host.lowercase()}:${if (it.port < 0) HTTPS else it.port}" }
     val url: URL get() = URI(address + if (service == OnlineService.CLAUDE) "/v1/messages" else "/chat/completions").toURL()
+
+    private companion object {
+        const val HTTPS = 443
+    }
 }
 
 /** Pourquoi il n'y a pas de rapport. Jamais le message du service : certains y recopient une partie de la clé. */
-enum class OnlineFailure { NO_KEY, KEY_REFUSED, NO_CREDIT, TOO_MANY, UNKNOWN_MODEL, TOO_LONG, REJECTED, SERVICE_DOWN, NO_NETWORK, TIMEOUT, NOT_SECURE, CUT, DECLINED, UNREADABLE }
+enum class OnlineFailure { NO_KEY, VAULT, KEY_REFUSED, NO_CREDIT, TOO_MANY, UNKNOWN_MODEL, TOO_LONG, REJECTED, SERVICE_DOWN, NO_NETWORK, TIMEOUT, NOT_SECURE, INTERRUPTED, CUT, DECLINED, UNREADABLE }
 
 sealed interface OnlineAnswer {
     data class Text(val text: String) : OnlineAnswer

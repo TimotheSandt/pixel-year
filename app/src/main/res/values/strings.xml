@@ -266,6 +266,9 @@
     <string name="report_phone_writing">L’IA écrit… Pages faites : %1$s sur %2$s</string>
     <string name="report_phone_leave">Tu peux quitter cet écran, mais garde Pixel Year ouverte.</string>
     <string name="report_phone_little">Il n’y a pas encore assez de journées pour que l’IA ait quelque chose à raconter.</string>
+    <string name="report_nothing_chosen">Il n’y a rien à envoyer dans ce que tu as coché.</string>
+    <string name="report_other_year">C’est le rapport %1$s, pas celui de cette année-ci.</string>
+    <string name="report_phone_stopping">L’IA s’arrête après la page en cours…</string>
     <string name="report_phone_nothing">L’IA n’a rien écrit d’assez sûr. Le récap de l’app reste là. Tu peux réessayer.</string>
     <string name="report_phone_broken">L’IA s’est arrêtée, peut-être par manque de mémoire. Ferme d’autres apps, puis réessaie.</string>
     <string name="report_online_not_ready">Il manque ta clé, ou l’adresse et le modèle du service.</string>
@@ -279,7 +282,7 @@
     <string name="report_online_kept_openai">OpenAI annonce garder le texte jusqu’à 30 jours contre les abus, et ne pas entraîner ses modèles avec, sauf si tu l’acceptes chez lui.</string>
     <string name="report_online_kept_unknown">L’app ne sait pas combien de temps ce service garde le texte, ni ce qu’il en fait. Lis ses règles avant.</string>
     <string name="report_online_send">Envoyer</string>
-    <string name="report_online_waiting">Envoyé à %1$s. L’IA écrit, souvent pendant une minute ou deux…</string>
+    <string name="report_online_waiting">Envoyé à %1$s. L’IA écrit, souvent pendant une minute ou deux. Garde Pixel Year ouverte : sinon Android peut couper la connexion, et la demande serait perdue.</string>
     <string name="report_online_cancel_detail">Si tu annules, le service a peut-être déjà reçu le texte et peut compter cette demande.</string>
     <string name="report_online_code"> (code %1$d)</string>
     <string name="report_online_recap_stays">Le récap de l’app est toujours là, sans IA.</string>
@@ -314,9 +317,11 @@
     <string name="online_error_long">Le texte est trop long pour ce service. Décoche une partie.</string>
     <string name="online_error_rejected">Le service refuse cette demande. Vérifie le modèle, l’adresse et ton crédit.</string>
     <string name="online_error_down">Le service est en panne ou débordé. Réessaie plus tard.</string>
-    <string name="online_error_network">Pas de réponse : vérifie ta connexion et l’adresse du service.</string>
+    <string name="online_error_network">Impossible de joindre le service : vérifie ta connexion et l’adresse. Rien n’a été envoyé.</string>
     <string name="online_error_timeout">Le service a mis trop de temps. Il a peut-être compté la demande.</string>
     <string name="online_error_secure">La connexion n’est pas sûre : le certificat du service est refusé. Rien n’a été envoyé.</string>
+    <string name="online_error_vault">Le téléphone n’arrive pas à chiffrer ou à relire la clé. Réessaie, ou redonne-la.</string>
+    <string name="online_error_interrupted">La connexion s’est coupée en route. Le service a peut-être reçu le texte, et compté la demande.</string>
     <string name="online_error_cut">La réponse est coupée avant la fin. Elle n’est pas gardée.</string>
     <string name="online_error_declined">L’IA a refusé d’écrire ce rapport.</string>
     <string name="online_error_unreadable">La réponse du service est illisible.</string>
@@ -324,7 +329,7 @@
     <string name="writer_row_ready">Prête. Touche pour l’effacer et libérer de la place.</string>
     <string name="writer_row_absent">Il lui manque son fichier (2,5 Go).</string>
     <string name="writer_what">Une petite IA écrit une partie du rapport de ton année, sur ton téléphone : la page de ta moyenne et celle de tes tags. Elle reçoit les phrases du récap et les relie.</string>
-    <string name="writer_limits">Attends-toi à peu de différence avec le récap de l’app : elle écrit bien moins bien qu’une grande IA, et elle peut se tromper. Il faut environ 3,5 Go de place, et 2 Go de mémoire pendant qu’elle écrit.</string>
+    <string name="writer_limits">Attends-toi à peu de différence avec le récap de l’app : elle écrit bien moins bien qu’une grande IA, et elle peut se tromper. Il faut environ 3,4 Go libres en plus du fichier téléchargé, que tu pourras effacer ensuite, et 2 Go de mémoire pendant qu’elle écrit.</string>
     <string name="writer_ready_detail">Ouvre le récap d’une année, puis « Rapport ».</string>
     <string name="writer_delete_detail">Son fichier quitte l’app. Les rapports déjà gardés restent.</string>
     <string name="writer_source">Gemma 4 E2B de Google, licence Apache 2.0, avec LiteRT-LM. Ce fichier n’entre pas dans l’export.</string>
@@ -359,7 +364,7 @@
     <string name="ai_choose">Choisir le fichier</string>
     <string name="ai_importing">Copie et vérification : %1$d %%</string>
     <string name="ai_wrong_file">Ce n’est pas le bon fichier, ou il est incomplet.</string>
-    <string name="ai_no_room">Il n’y a pas assez de place sur le téléphone.</string>
+    <string name="ai_no_room">Il n’y a pas assez de place sur le téléphone : il faut %1$s libres, en plus du fichier téléchargé.</string>
     <string name="ai_unreadable">Ce fichier n’a pas pu être lu.</string>
     <string name="ai_ready">L’IA est prête.</string>
     <string name="ai_ready_detail">Touche « Tag » sur une journée ou une période : ses idées arrivent en haut de la liste. Chaque photo est regardée une seule fois.</string>

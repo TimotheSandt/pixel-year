@@ -117,13 +117,11 @@ fun ModelSteps(model: ModelFile, known: KnownModel, isSupported: Boolean, @Strin
                 BigButton(stringResource(R.string.ai_choose), { pick.launch(arrayOf("*/*")) })
                 now.failure?.let {
                     Text(
-                        stringResource(
-                            when (it) {
-                                ModelFile.Failure.NOT_THIS_FILE -> R.string.ai_wrong_file
-                                ModelFile.Failure.NO_ROOM -> R.string.ai_no_room
-                                ModelFile.Failure.UNREADABLE -> R.string.ai_unreadable
-                            },
-                        ),
+                        when (it) {
+                            ModelFile.Failure.NOT_THIS_FILE -> stringResource(R.string.ai_wrong_file)
+                            ModelFile.Failure.NO_ROOM -> stringResource(R.string.ai_no_room, fileSize(known.room))
+                            ModelFile.Failure.UNREADABLE -> stringResource(R.string.ai_unreadable)
+                        },
                         Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
