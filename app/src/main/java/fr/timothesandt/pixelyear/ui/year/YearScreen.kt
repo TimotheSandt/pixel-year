@@ -62,6 +62,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.PeriodRecord
+import fr.timothesandt.pixelyear.data.TagEntity
 import fr.timothesandt.pixelyear.data.YearData
 import fr.timothesandt.pixelyear.domain.DaySelection
 import fr.timothesandt.pixelyear.domain.MoodGradient
@@ -73,12 +74,16 @@ import fr.timothesandt.pixelyear.ui.components.moodWord
 import fr.timothesandt.pixelyear.ui.day.MemorableButton
 import fr.timothesandt.pixelyear.ui.fullLabel
 import fr.timothesandt.pixelyear.ui.period.PeriodCard
+import fr.timothesandt.pixelyear.ui.tag.TagToggle
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.Jersey10
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.roundToInt
+
+/** Un tag à montrer seul dans les pixels de [year]. */
+data class TagInYear(val id: Long, val year: Int)
 
 /** Jours d'une période en cours de saisie, à changer sur les pixels. [onDone] reçoit nul si rien ne doit changer. */
 class DaysToChange(val current: DaySelection, val onDone: (DaySelection?) -> Unit)
@@ -96,9 +101,15 @@ fun YearScreen(
     onOpenPeriod: (PeriodRecord) -> Unit,
     onNewPeriod: (start: LocalDate, end: LocalDate) -> Unit,
     onListPeriods: () -> Unit,
+    onListTags: () -> Unit,
+    onOpenTag: (Long) -> Unit,
+    onOpenRecap: (year: Int) -> Unit,
+    onOpenMap: () -> Unit,
     show: Long? = null,
     onShown: () -> Unit = {},
     change: DaysToChange? = null,
+    /** Tag à montrer dans une année ; [onShown] confirme aussi. */
+    showTag: TagInYear? = null,
 ) {
     var year by rememberSaveable { mutableIntStateOf(minOf(change?.current?.end ?: today, today).year) }
     var followedYear by rememberSaveable { mutableIntStateOf(today.year) }
@@ -116,6 +127,7 @@ fun YearScreen(
     // La période déjà enregistrée dont on change les jours.
     var edited by rememberSaveable { mutableStateOf<Long?>(null) }
     var shown by rememberSaveable { mutableStateOf<Long?>(null) }
+    var tagId by rememberSaveable { mutableStateOf<Long?>(null) }
     val model = yearViewModel(year)
     val loaded by model.source.collectAsStateWithLifecycle()
     val source = loaded ?: return
@@ -123,6 +135,8 @@ fun YearScreen(
     val category = source.categories.find { it.id == categoryId }
     val data = remember(source, category?.id) { source.data(category?.id) }
     val lastDay = minOf(today, LocalDate.of(year, 12, 31))
+    val tag = source.tags.find { it.id == tagId }.takeIf { change == null }
+    val tagged = remember(source, tag?.id) { tag?.let { source.daysTagged(it.id) } }
     val selected = chosen?.let(LocalDate::parse)?.takeIf { it.year == year }
         // Sans choix : aujourd'hui, ou la dernière journée notée d'une année passée.
         ?: if (year == today.year) today else data.days.keys.maxOrNull()
@@ -138,6 +152,15 @@ fun YearScreen(
     }
     val card = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(showTag) {
+        if (showTag != null) {
+            year = showTag.year
+            tagId = showTag.id
+            shown = null
+            select(null)
+            onShown()
+        }
+    }
     LaunchedEffect(show) {
         val period = source.allPeriods.find { it.period.id == show }?.period
         if (period != null) {
@@ -156,8 +179,9 @@ fun YearScreen(
     val adjustments = if (selection == null) emptyList() else adjustments(selection, today, ::select)
 
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(scroll)) {
-        YearHeader(data, today, mode, { mode = it }, { year = it }, oldest = selection?.start?.year)
+        YearHeader(data, today, mode, { mode = it }, { year = it }, oldest = selection?.start?.year, onOpenMap = onOpenMap.takeIf { change == null })
         CategoryChoice(source.categories, category?.id) { categoryId = it }
+        if (change == null) TagChoice(source.tags, tag?.id) { tagId = it }
         PixelGrid(
             data = data,
             mode = mode,
@@ -168,7 +192,7 @@ fun YearScreen(
             } else {
                 stringResource(R.string.year_description_category, year, category.name, summary(data, today))
             },
-            selectedDescription = selected?.let { dayDescription(data, it, category?.name) } ?: stringResource(R.string.year_pick),
+            selectedDescription = selected?.let { dayDescription(data, it, category?.name) + tagDescription(tag, tagged, it) } ?: stringResource(R.string.year_pick),
             canScroll = { scroll.maxValue > 0 },
             onSelect = {
                 chosen = it.toString()
@@ -178,6 +202,7 @@ fun YearScreen(
             selection = selection,
             keepSelection = change != null || edited != null,
             highlight = highlight,
+            focus = tagged,
             selectionActions = adjustments,
             onSelection = ::select,
             onSelectionEnd = { scope.launch { card.bringIntoView() } },
@@ -187,16 +212,32 @@ fun YearScreen(
             },
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
         )
-        Text(
-            when {
-                selection == null -> stringResource(R.string.year_select_hint)
-                selection.leaves(year) -> stringResource(R.string.year_select_far, "$year")
-                else -> stringResource(R.string.year_select_adjust)
-            },
-            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-            color = PixelYearTheme.colors.mutedText,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        if (tag != null && tagged != null && selection == null) {
+            FlowRow(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    pluralStringResource(R.plurals.tag_year_days, tagged.size, tag.name, tagged.size),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                TextButton(onClick = { onOpenTag(tag.id) }) { Text(stringResource(R.string.tag_see_list)) }
+            }
+        } else {
+            Text(
+                when {
+                    selection == null -> stringResource(R.string.year_select_hint)
+                    selection.leaves(year) -> stringResource(R.string.year_select_far, "$year")
+                    else -> stringResource(R.string.year_select_adjust)
+                },
+                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                color = PixelYearTheme.colors.mutedText,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         Column(Modifier.bringIntoViewRequester(card)) {
             if (selection == null) {
                 SelectedDay(data, category?.name, selected, today) { onOpen(it, data.hasNotes(it)) }
@@ -245,9 +286,17 @@ fun YearScreen(
             }
         }
         Legend()
-        if (selection == null && source.allPeriods.isNotEmpty()) {
-            TextButton(onClick = onListPeriods, Modifier.padding(start = 8.dp, bottom = 12.dp)) {
-                Text(stringResource(R.string.period_see_all))
+        if (selection == null) {
+            FlowRow(Modifier.padding(start = 8.dp, bottom = 12.dp)) {
+                // Des photos ou une étoile sans note se racontent aussi.
+                if (data.days.isNotEmpty() || source.periods.isNotEmpty()) {
+                    TextButton(onClick = { onOpenRecap(year) }) { Text(stringResource(R.string.recap_open)) }
+                }
+                TextButton(onClick = onOpenMap) { Text(stringResource(R.string.map_open)) }
+                if (source.allPeriods.isNotEmpty()) {
+                    TextButton(onClick = onListPeriods) { Text(stringResource(R.string.period_see_all)) }
+                }
+                TextButton(onClick = onListTags) { Text(stringResource(R.string.tag_see_all)) }
             }
         }
     }
@@ -347,6 +396,8 @@ private fun YearHeader(
     onYear: (Int) -> Unit,
     /** Année où commence la sélection en cours : on peut remonter avant elle. */
     oldest: Int?,
+    /** Nul quand l'écran ne sert qu'à changer les jours d'une période. */
+    onOpenMap: (() -> Unit)?,
 ) {
     val size = with(LocalDensity.current) { 62.dp.toSp() }
     Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp)) {
@@ -370,6 +421,9 @@ private fun YearHeader(
                 color = PixelYearTheme.colors.mutedText,
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (onOpenMap != null) {
+                IconButton(onClick = onOpenMap) { Icon(painterResource(R.drawable.ic_map), stringResource(R.string.map_open)) }
+            }
             // On peut remonter d'un an avant la première journée, pour rattraper des jours passés.
             val first = minOf(data.firstYear ?: today.year, oldest ?: today.year, today.year) - 1
             IconButton(onClick = { onYear(data.year - 1) }, enabled = data.year > first) {
@@ -535,6 +589,27 @@ private fun CategoryChoice(categories: List<CriterionEntity>, selected: Long?, o
         categories.forEach { Chip(it.name, selected == it.id) { onSelect(it.id) } }
     }
 }
+
+/** Les tags de l'année. En toucher un efface un peu les autres jours ; le retoucher les rend. */
+@Composable
+private fun TagChoice(tags: List<TagEntity>, selected: Long?, onSelect: (Long?) -> Unit) {
+    if (tags.isEmpty()) return
+    val label = stringResource(R.string.tag_year_filter)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .semantics { contentDescription = label },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        tags.forEach { TagToggle(it.name, selected == it.id) { onSelect(it.id.takeIf { id -> id != selected }) } }
+    }
+}
+
+@Composable
+private fun tagDescription(tag: TagEntity?, tagged: Set<LocalDate>?, date: LocalDate): String =
+    if (tag != null && tagged != null && date in tagged) ", ${tag.name}" else ""
 
 @Composable
 private fun Legend() {
