@@ -127,6 +127,9 @@ class Places(private val app: PixelYearApplication) {
     /** La ville la plus proche, trouvée sur le téléphone. */
     suspend fun cityNear(place: Place): City? = cities.await().let { withContext(Dispatchers.Default) { it.nearest(place) } }
 
+    /** La ville dont [place] est un quartier ou une banlieue, d'au moins [people] centaines d'habitants ; nul s'il n'y en a pas. */
+    suspend fun largeCityNear(place: Place, people: Int): Town? = cities.await().let { withContext(Dispatchers.Default) { it.largeNear(place, people) } }
+
     private var search: Deferred<PlaceSearch>? = null
 
     private fun searching(): Deferred<PlaceSearch> = synchronized(this) {

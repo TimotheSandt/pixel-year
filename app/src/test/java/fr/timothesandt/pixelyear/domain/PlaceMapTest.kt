@@ -128,6 +128,21 @@ class PlaceMapTest {
     private val cities by lazy { GZIPInputStream(File("src/main/assets/places.bin").inputStream()).use(CityIndex::read) }
 
     @Test
+    fun `de loin, un quartier ou une banlieue porte le nom de sa grande ville`() {
+        assertEquals("Lisbonne", cities.largeNear(Place(38.757, -9.115), 500)?.name)
+        assertEquals("Lyon", cities.largeNear(Place(45.771, 4.890), 500)?.name)
+        assertEquals("au milieu de l'océan", null, cities.largeNear(Place(-40.0, -120.0), 0))
+        assertEquals("pas de ville assez grande autour", null, cities.largeNear(Place(64.9, -18.5), 3000))
+    }
+
+    @Test
+    fun `tout voir laisse la place des taches et des noms`() {
+        val places = listOf(Place(-34.6, -58.4), Place(35.0, 135.8), Place(64.1, -21.9), Place(-1.3, 36.8))
+        val view = MapRules.fit(places, 411.0, 480.0, 68.0, 44.0)
+        places.map { MapRules.onScreen(view, it, 411.0, 480.0) }.forEach { (x, y) -> assertTrue("$x $y", x in 67.0..344.0 && y in 43.0..437.0) }
+    }
+
+    @Test
     fun `les plus grandes villes d'une zone, par-dessus le changement de date aussi`() {
         val around = MapRules.bounds(MapView(lyon, 9.0), 400.0, 600.0)
         val largest = cities.largest(around, 5)

@@ -39,7 +39,7 @@ object QuoteLayout {
     private val SHIFTS = listOf(0.5, 0.2, 0.8)
 
     /** Couvrir une autre tache coûte autant que s'éloigner d'autant de dp ; changer de place aussi. */
-    private const val COVERED = 40.0
+    private const val COVERED = 120.0
     private const val MOVED = 30.0
 
     /**

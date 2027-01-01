@@ -141,10 +141,10 @@ object MapRules {
     fun placeOn(zoom: Double, right: Double, down: Double): Place = worldSize(zoom).let { placeAt(right / it, down / it) }
 
     /**
-     * De quoi voir tous les [places] dans un écran de [width] sur [height] dp, en gardant [margin] dp autour. Cherche le
+     * De quoi voir tous les [places] dans un écran de [width] sur [height] dp, en gardant [margin] dp de côté et [above] en haut et en bas. Cherche le
      * plus petit côté du monde qui les contient, même de part et d'autre du changement de date.
      */
-    fun fit(places: List<Place>, width: Double, height: Double, margin: Double = 48.0, closest: Double = 13.0): MapView {
+    fun fit(places: List<Place>, width: Double, height: Double, margin: Double = 48.0, above: Double = margin, closest: Double = 13.0): MapView {
         if (places.isEmpty()) return WORLD_VIEW
         val columns = places.map { x(it.longitude) }.distinct().sorted()
         // Le plus grand vide est ce qu'il ne faut pas montrer : on part juste après lui.
@@ -153,10 +153,10 @@ object MapRules {
         val wide = (columns[if (start == 0) columns.lastIndex else start - 1] - first).mod(1.0)
         val rows = places.map { y(it.latitude) }
         val (top, bottom) = rows.min() to rows.max()
-        fun zoom(room: Double, size: Double) = if (size <= 0) closest else log2(max(room - 2 * margin, 1.0) / (size * WORLD))
+        fun zoom(room: Double, free: Double, size: Double) = if (size <= 0) closest else log2(max(room - 2 * free, 1.0) / (size * WORLD))
         return MapView(
             placeAt(first + wide / 2, (top + bottom) / 2),
-            min(zoom(width, wide), zoom(height, bottom - top)).coerceIn(0.0, closest),
+            min(zoom(width, margin, wide), zoom(height, above, bottom - top)).coerceIn(0.0, closest),
         )
     }
 

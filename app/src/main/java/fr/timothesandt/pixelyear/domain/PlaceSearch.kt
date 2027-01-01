@@ -51,9 +51,10 @@ class SearchContext(val around: Place? = null, used: List<Place> = emptyList()) 
  * Chercher une ville ou un quartier par un de ses noms, dans toutes les langues connues, même mal écrit. Complète
  * [CityIndex] avec un fichier qui ne sert qu'à cela (GeoNames, CC BY 4.0), à ne garder en mémoire que le temps de chercher.
  *
- * Trois parties séparées par une ligne vide : les régions, une par ligne ; puis, pour chaque ville dans l'ordre de
- * [CityIndex], le numéro de sa région (-1 si inconnue) et ses autres noms ; puis les quartiers : latitude et longitude en
- * millièmes de degré, centaines d'habitants, pays et nom collés, région.
+ * Rangé par colonnes, qui se compriment bien mieux que des lignes. Les régions, une par ligne, puis une ligne vide. Les
+ * numéros de région des villes, dans l'ordre de [CityIndex] (-1 si inconnue), puis leurs autres noms, une ligne par ville.
+ * Puis les quartiers : leurs latitudes et leurs longitudes, en millièmes de degré et en écart avec le précédent, leurs
+ * centaines d'habitants, leurs régions, leurs pays collés, et enfin leurs noms, un par ligne.
  */
 class PlaceSearch private constructor(
     private val cities: CityIndex,
@@ -237,18 +238,17 @@ class PlaceSearch private constructor(
         return if (rank == 0) null else raw(hit.entry).split('\t').getOrNull(rank - 1)
     }
 
-    private fun bigNeighbour(town: Town): String? {
-        val (latitude, longitude) = town.place
-        val wide = NEIGHBOURHOOD / cos(Math.toRadians(latitude.coerceIn(-80.0, 80.0)))
-        val box = MapBounds(latitude - NEIGHBOURHOOD, (longitude - wide).coerceAtLeast(-180.0), latitude + NEIGHBOURHOOD, (longitude + wide).coerceAtMost(180.0))
-        return cities.largest(box, 12) { it.people > town.people && it.name != town.name }
-            .maxByOrNull { it.people / (1 + PlaceRules.distance(it.place, town.place) / 1000).let { far -> far * far } }?.name
-    }
+    private fun bigNeighbour(town: Town): String? = cities.largeNear(town.place, town.people + 1, town.name)?.name
 
     companion object {
         private const val LINE = '\n'.code.toByte()
         private const val SPACE = ' '.code.toByte()
         private const val TAB = '\t'.code.toByte()
+        private const val MINUS = '-'.code.toByte()
+        private const val ZERO = '0'.code.toByte()
+
+        /** La ligne vide, les régions des villes, et les cinq colonnes des quartiers. */
+        private const val OTHER_LINES = 7
 
         // Ce que vaut chaque façon de répondre. Dix fois plus d'habitants valent un point.
         private const val FULL = 4.0
@@ -266,9 +266,6 @@ class PlaceSearch private constructor(
         private const val CLOSE = 30.0
         private const val KILOMETRES = 111.2
         private const val FEWEST = 30.0
-
-        /** En degrés de latitude. */
-        private const val NEIGHBOURHOOD = 0.3
 
         /** En dessous, la demande est sans doute mal écrite. */
         private const val FEW = 5
@@ -324,12 +321,20 @@ class PlaceSearch private constructor(
                 while (all[at] != LINE) at++
                 return String(all, from, at++ - from)
             }
+            fun numbers(count: Int) = IntArray(count) {
+                val negative = all[at] == MINUS
+                if (negative) at++
+                var value = 0
+                while (all[at] != TAB && all[at] != LINE) value = value * 10 + (all[at++] - ZERO)
+                check(all[at++] == (if (it == count - 1) LINE else TAB)) { "Ce fichier ne va pas avec ces villes" }
+                if (negative) -value else value
+            }
             val regions = generateSequence { line().ifEmpty { null } }.toList()
             val (names, written) = Bytes(all.size) to Bytes(all.size)
-            val rest = all.count { it == LINE } - regions.size - cities.size - 2
+            val rest = all.count { it == LINE } - regions.size - cities.size - OTHER_LINES
             val total = cities.size + rest
             val (namesAt, writtenAt) = IntArray(total) to IntArray(total + 1)
-            val regionOf = ShortArray(total)
+            val cityRegions = numbers(cities.size)
             val key = StringBuilder()
             fun name(text: String) {
                 key.clear()
@@ -338,32 +343,36 @@ class PlaceSearch private constructor(
             }
             names.add(LINE)
             for (city in 0 until cities.size) {
-                val parts = line().split('\t')
-                regionOf[city] = parts[0].toShort()
                 namesAt[city] = names.size
                 writtenAt[city] = written.size
                 name(cities.nameOf(city))
-                for (i in 1 until parts.size) {
-                    name(parts[i])
-                    if (i > 1) written.add(TAB)
-                    written.add(parts[i])
-                }
+                val others = line()
+                if (others.isEmpty()) continue
+                others.split('\t').forEach(::name)
+                written.add(others)
             }
-            check(line().isEmpty()) { "Ce fichier ne va pas avec ces villes" }
-            val numbers = Array(3) { IntArray(rest) }
+            val (latitudes, longitudes) = numbers(rest) to numbers(rest)
+            for (i in 1 until rest) {
+                latitudes[i] += latitudes[i - 1]
+                longitudes[i] += longitudes[i - 1]
+            }
+            val people = numbers(rest)
+            val quarterRegions = numbers(rest)
+            val countries = line()
+            check(countries.length == 2 * rest) { "Ce fichier ne va pas avec ces villes" }
             for (i in 0 until rest) {
-                val parts = line().split('\t')
-                for (column in 0..2) numbers[column][i] = parts[column].toInt()
                 val entry = cities.size + i
-                regionOf[entry] = parts[4].toShort()
                 namesAt[entry] = names.size
                 writtenAt[entry] = written.size
-                name(parts[3].drop(2))
-                written.add(parts[3])
+                val quarter = line()
+                name(quarter)
+                written.add(countries.substring(2 * i, 2 * i + 2))
+                written.add(quarter)
             }
             writtenAt[total] = written.size
+            val regionOf = ShortArray(total) { (if (it < cities.size) cityRegions[it] else quarterRegions[it - cities.size]).toShort() }
             return PlaceSearch(
-                cities, regions, regionOf, numbers[0], numbers[1], numbers[2],
+                cities, regions, regionOf, latitudes, longitudes, people,
                 written.all.copyOf(written.size), writtenAt, names.all.copyOf(names.size), namesAt,
             )
         }

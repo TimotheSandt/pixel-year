@@ -71,6 +71,7 @@ import fr.timothesandt.pixelyear.domain.MapView
 import fr.timothesandt.pixelyear.domain.PaintSpots
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.PlaceGroup
+import fr.timothesandt.pixelyear.domain.PlaceRules
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.Town
 import fr.timothesandt.pixelyear.domain.Zone
@@ -322,7 +323,7 @@ private fun MapWithPanels(
             val low = stops[0].value.toDouble()
             // Cadré au-dessus du panneau.
             zoneState.stop = ZoneStop.LOW
-            camera.move(MapRules.shift(MapRules.fit(known, width, height - low, closest = closest(13.0, known, regions.orEmpty())), low / 2))
+            camera.move(MapRules.shift(MapRules.fit(known, width, height - low, NAME_ROOM, SPOT_ROOM, closest = closest(13.0, known, regions.orEmpty())), low / 2))
         }
         // Les régions d'abord : elles disent jusqu'où zoomer.
         LaunchedEffect(regions != null) { if (regions != null && !camera.placed) fit() }
@@ -415,6 +416,10 @@ private fun SpokenSpots(all: List<PlaceGroup>, names: SpotNames, view: MapView, 
     }
 }
 
+/** Autour de tous les endroits, en dp : une tache entière, et son nom sur le côté. */
+private const val NAME_ROOM = 68.0
+private const val SPOT_ROOM = 44.0
+
 private const val MOST_SPOKEN = 30
 
 /**
@@ -449,18 +454,20 @@ fun Attribution(modifier: Modifier = Modifier) = Surface(modifier, color = Pixel
 private class SpotNames(val written: Map<String, String> = emptyMap(), val spoken: Map<String, String> = emptyMap())
 
 /**
- * De loin, la ville, une seule fois et pour l'endroit le plus fréquenté. De près, le nom que la personne a donné : dix
+ * De loin, la grande ville, jamais un quartier, une seule fois et pour l'endroit le plus fréquenté. De près, le nom que la personne a donné : dix
  * taches d'une même ville n'en portent pas dix fois le nom.
  */
 @Composable
 private fun names(all: List<PlaceGroup>, content: MapContent, zoom: Double): SpotNames {
     val app = LocalContext.current.applicationContext as PixelYearApplication
-    val cities by produceState(emptyMap<String, String>(), all) { value = all.mapNotNull { group -> app.places.cityNear(group.place)?.let { group.key to it.name } }.toMap() }
     val far = zoom < CITY_NAME_ZOOM
-    return remember(all, content, cities, far) {
+    val least = leastPeople(zoom)
+    val cities by produceState(emptyMap<String, String>(), all) { value = all.mapNotNull { group -> app.places.cityNear(group.place)?.let { group.key to it.name } }.toMap() }
+    val large by produceState(emptyMap<String, String>(), all, least) { value = all.mapNotNull { group -> app.places.largeCityNear(group.place, least)?.let { group.key to it.name } }.toMap() }
+    return remember(all, content, cities, large, far) {
         val own = all.mapNotNull { group -> content.names[group.place]?.let { group.key to it } }.toMap()
         val used = HashSet<String>()
-        val cityOnce = all.sortedByDescending { it.days.size }.mapNotNull { group -> cities[group.key]?.takeIf(used::add)?.let { group.key to it } }.toMap()
+        val cityOnce = all.sortedByDescending { it.days.size }.mapNotNull { group -> large[group.key]?.takeIf(used::add)?.let { group.key to it } }.toMap()
         SpotNames((if (far) cityOnce else own).filterValues(::isWritable), cities + own)
     }
 }
@@ -487,12 +494,23 @@ fun townsIn(camera: MapCamera, width: Double, height: Double, regions: List<Regi
     val view = camera.view
     val towns by produceState(emptyList<Town>(), view, width, height, regions) {
         val detailed = if (view.zoom >= REGION_TOWNS) regions.map { it.bounds } else emptyList()
-        value = app.places.townsIn(MapRules.bounds(view, width, height), TOWN_COUNT) { town ->
-            isWritable(town.name) && detailed.none { town.place in it }
+        val least = leastPeople(view.zoom)
+        val found = app.places.townsIn(MapRules.bounds(view, width, height), TOWN_COUNT) { town ->
+            town.people >= least && isWritable(town.name) && detailed.none { town.place in it }
+        }
+        // De loin, une banlieue ou un quartier s'efface devant la grande ville d'à côté.
+        value = if (view.zoom >= CITY_NAME_ZOOM) found else buildList {
+            found.sortedByDescending { it.people }.forEach { town -> if (none { PlaceRules.distance(it.place, town.place) < SUBURB }) add(town) }
         }
     }
     return towns
 }
+
+/** De plus en plus petites en s'approchant, en centaines d'habitants. */
+private fun leastPeople(zoom: Double): Int = if (zoom < 4) 3000 else if (zoom < 6) 500 else if (zoom < CITY_NAME_ZOOM) 50 else 0
+
+/** Jusqu'où une grande ville cache les noms voisins, vue de loin, en mètres. */
+private const val SUBURB = 15_000.0
 
 /** Part de l'écran que le panneau peut prendre : la carte reste visible au-dessus. */
 private const val PANEL = 0.6f

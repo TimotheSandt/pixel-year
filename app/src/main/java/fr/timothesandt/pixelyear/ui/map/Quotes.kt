@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextMeasurer
@@ -54,8 +53,7 @@ private val QUOTE_WIDTH = 168.dp
 private val QUOTE_PADDING = 8.dp
 private val QUOTE_CORNER = 8.dp
 private val POINTER_BASE = 13.dp
-private val DOT = 4.5.dp
-private val DOT_EDGE = 1.5.dp
+private val ANCHOR = 5.dp
 private const val LINES_FAR = 2
 private const val LINES_NEAR = 4
 private const val NEAR_ZOOM = 10.0
@@ -150,7 +148,7 @@ private fun drawLabel(text: String, foot: String, lines: Int, measurer: TextMeas
     }
 }
 
-/** Une pointe pleine du bord de l'étiquette jusqu'à l'endroit exact, marqué d'un petit point cerclé. */
+/** Une pointe pleine du bord de l'étiquette jusqu'à l'endroit exact, que la carte marque d'un petit point cerclé. */
 private fun drawPointer(quote: PlacedQuote, density: Density, colors: PixelYearColors): MapImage = with(density) {
     val (right, down) = (quote.from.x - quote.at.x).dp.toPx() to (quote.from.y - quote.at.y).dp.toPx()
     val long = hypot(right, down).coerceAtLeast(1f)
@@ -160,7 +158,8 @@ private fun drawPointer(quote: PlacedQuote, density: Density, colors: PixelYearC
     val half = POINTER_BASE.toPx() / 2
     val across = Offset(-down / long * half, right / long * half)
     val corners = listOf(base + across, base - across, Offset.Zero)
-    val room = DOT.toPx() / 2 + DOT_EDGE.toPx() + 1
+    // De quoi tenir le point d'accroche, que la carte dessine par-dessus tout.
+    val room = ANCHOR.toPx()
     val (left, top) = minOf(-room, corners.minOf { it.x }) to minOf(-room, corners.minOf { it.y })
     val (end, bottom) = maxOf(room, corners.maxOf { it.x }) to maxOf(room, corners.maxOf { it.y })
     val origin = Offset(-left, -top)
@@ -171,8 +170,6 @@ private fun drawPointer(quote: PlacedQuote, density: Density, colors: PixelYearC
             close()
         }
         drawPath(path, colors.background)
-        drawCircle(colors.background, DOT.toPx() / 2, origin)
-        drawCircle(colors.text, DOT.toPx() / 2 + DOT_EDGE.toPx() / 2, origin, style = Stroke(DOT_EDGE.toPx()))
     }
     MapImage(drawn.image, left / density.density + drawn.width / 2, top / density.density + drawn.height / 2)
 }

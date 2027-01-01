@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.domain
 
+import java.util.stream.IntStream
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cbrt
@@ -175,6 +176,9 @@ object PaintSpots {
     private const val RIM = 1.75
     private const val SOFT = 0.25
 
+    /** Lignes d'une bande. */
+    private const val STRIP = 96
+
     // Calculés une fois, selon le carré de la distance. Les couleurs s'éteignent tout à fait au bord, sans marche visible.
     private const val TABLE = 2048
     private val falls = FloatArray(TABLE) { exp(-FALL * square(it)).toFloat() }
@@ -189,7 +193,7 @@ object PaintSpots {
 
     private val colors = IntArray(101) { MoodGradient.colorOf(it) }
 
-    /** Ce qu'un groupe peint, dans sa partie de l'image. Resservi d'un groupe à l'autre. */
+    /** Ce qu'un groupe peint, dans sa partie d'une bande. */
     private class Field(size: Int) {
         val cubes = FloatArray(size)
         val weights = FloatArray(size)
@@ -206,8 +210,9 @@ object PaintSpots {
         val isEmpty get() = right < left || bottom < top
     }
 
-    /** L'image entière : en chaque point le groupe le plus fort, et la force du suivant. */
-    private class Sheet(val width: Int, val height: Int) {
+    /** Une bande de l'image, de [top] à [bottom] exclu : en chaque point le groupe le plus fort, et la force du suivant. */
+    private class Sheet(val width: Int, val top: Int, val bottom: Int) {
+        private val height = bottom - top
         val cubes = FloatArray(width * height)
         val radii = FloatArray(width * height)
         val next = FloatArray(width * height)
@@ -253,37 +258,47 @@ object PaintSpots {
      * quand la carte bouge.
      */
     fun paint(spots: List<PaintSpot>, width: Int, height: Int, scale: Double, gap: Double = GAP, originX: Int = 0, originY: Int = 0): IntArray {
-        val sheet = Sheet(width, height)
         // Une même image quel que soit l'ordre des lieux.
         val groups = spots.groupBy { it.group }.values.map { group -> group.sortedWith(compareBy({ it.x }, { it.y }, { it.seed })) }.sortedWith(compareBy({ it.first().x }, { it.first().y }))
-        val areas = groups.map { group -> areaOf(group, width, height, scale) }
-        val field = Field(areas.maxOfOrNull { if (it.isEmpty) 0 else it.width * (it.bottom - it.top + 1) } ?: 0)
-        groups.forEachIndexed { i, group ->
-            val area = areas[i]
-            if (area.isEmpty) return@forEachIndexed
-            group.forEach { spot ->
-                add(field, area, spot.x * scale, spot.y * scale, spot.radius * scale, shapeOf(spot.seed, spot.usual), spot.score, spot.weight.toFloat(), spot.radius.toFloat())
-                val around = spots.filter { it !== spot && hypot(it.x - spot.x, it.y - spot.y) < (it.radius + spot.radius) * 2 }
-                drops(spot) { x, y, small ->
-                    // Une goutte tombée dans une autre tache y ferait un rond étranger.
-                    if (around.none { hypot(it.x - x, it.y - y) < it.radius * 1.3 + small }) add(field, area, x * scale, y * scale, small * scale, shapeOf(0, small), spot.score, spot.weight.toFloat(), small.toFloat())
-                }
-            }
-            lay(field, area, sheet)
+            .map { group -> group.flatMap { blobs(it, spots, scale) } }
+        val down = (SHADOW_DOWN * scale).roundToInt()
+        val pixels = IntArray(width * height)
+        // Par bandes : plusieurs à la fois, et la mémoire reste petite. L'ombre vient d'un peu plus haut que chaque bande.
+        val strips = (height + STRIP - 1) / STRIP
+        IntStream.range(0, strips).parallel().forEach { strip ->
+            val first = strip * STRIP
+            val sheet = Sheet(width, max(0, first - down), min(height, first + STRIP))
+            groups.forEach { group -> areaOf(group, sheet)?.let { area ->
+                val field = Field(area.width * (area.bottom - area.top + 1))
+                group.forEach { add(field, area, it) }
+                lay(field, area, sheet)
+            } }
+            color(sheet, first, down, gap.toFloat(), originX, originY, pixels)
         }
-        return color(sheet, (SHADOW_DOWN * scale).roundToInt(), gap.toFloat(), originX, originY)
+        return pixels
     }
 
-    private fun areaOf(group: List<PaintSpot>, width: Int, height: Int, scale: Double) = Area(
-        max(0, floor(group.minOf { (it.x - it.radius * FAR) * scale }).toInt()), max(0, floor(group.minOf { (it.y - it.radius * FAR) * scale }).toInt()),
-        min(width - 1, group.maxOf { (it.x + it.radius * FAR) * scale }.toInt()), min(height - 1, group.maxOf { (it.y + it.radius * FAR) * scale }.toInt()),
-    )
+    /** Une tache ou une de ses gouttes, en pixels de l'image, sauf [size], son rayon en dp. */
+    private class Blob(val x: Double, val y: Double, val radius: Double, val shape: Shape, val score: Int?, val mass: Float, val size: Float)
 
-    /** Pose ce groupe sur l'image, et vide [field] pour le suivant. */
+    private fun blobs(spot: PaintSpot, all: List<PaintSpot>, scale: Double): List<Blob> = buildList {
+        fun put(x: Double, y: Double, radius: Double, shape: Shape) = add(Blob(x * scale, y * scale, radius * scale, shape, spot.score, spot.weight.toFloat(), radius.toFloat()))
+        put(spot.x, spot.y, spot.radius, shapeOf(spot.seed, spot.usual))
+        val around = all.filter { it !== spot && hypot(it.x - spot.x, it.y - spot.y) < (it.radius + spot.radius) * 2 }
+        // Une goutte tombée dans une autre tache y ferait un rond étranger.
+        drops(spot) { x, y, small -> if (around.none { hypot(it.x - x, it.y - y) < it.radius * 1.3 + small }) put(x, y, small, shapeOf(0, small)) }
+    }
+
+    private fun areaOf(group: List<Blob>, sheet: Sheet): Area? = Area(
+        max(0, floor(group.minOf { it.x - it.radius * FAR }).toInt()), max(sheet.top, floor(group.minOf { it.y - it.radius * FAR }).toInt()),
+        min(sheet.width - 1, group.maxOf { it.x + it.radius * FAR }.toInt()), min(sheet.bottom - 1, group.maxOf { it.y + it.radius * FAR }.toInt()),
+    ).takeUnless { it.isEmpty }
+
+    /** Pose ce groupe sur la bande. */
     private fun lay(field: Field, area: Area, sheet: Sheet) {
         for (row in area.top..area.bottom) {
             var from = (row - area.top) * area.width
-            var at = row * sheet.width + area.left
+            var at = (row - sheet.top) * sheet.width + area.left
             repeat(area.width) {
                 val own = field.cubes[from]
                 if (own > 0) {
@@ -300,12 +315,6 @@ object PaintSpots {
                         sheet.next[at] = own
                         sheet.nextRadii[at] = radius
                     }
-                    field.cubes[from] = 0f
-                    field.weights[from] = 0f
-                    field.scores[from] = 0f
-                    field.unknown[from] = 0f
-                    field.radii[from] = 0f
-                    field.shares[from] = 0f
                 }
                 from++
                 at++
@@ -323,31 +332,36 @@ object PaintSpots {
         }
     }
 
-    /** Tout en pixels, sauf [size], le rayon en dp. */
-    private fun add(field: Field, area: Area, x: Double, y: Double, radius: Double, shape: Shape, score: Int?, mass: Float, size: Float) {
-        val far = radius * FAR
-        val (left, right) = max(area.left, floor(x - far).toInt()) to min(area.right, (x + far).toInt())
-        val (top, bottom) = max(area.top, floor(y - far).toInt()) to min(area.bottom, (y + far).toInt())
+    private fun add(field: Field, area: Area, blob: Blob) {
+        val far = blob.radius * FAR
+        val (left, right) = max(area.left, floor(blob.x - far).toInt()) to min(area.right, (blob.x + far).toInt())
+        val (top, bottom) = max(area.top, floor(blob.y - far).toInt()) to min(area.bottom, (blob.y + far).toInt())
         val step = (SHAPE / (2 * far)).toFloat()
-        val value = (score ?: 0).toFloat()
+        val value = (blob.score ?: 0).toFloat()
+        // La forme est plus grossière que l'image : sans ce fondu entre ses cases, le bord serait en escalier.
+        val line = FloatArray(SHAPE)
         for (row in top..bottom) {
-            val line = ((row + 0.5 - y + far) * step).toInt()
-            if (line !in 0 until SHAPE) continue
-            var place = ((left + 0.5 - x + far) * step).toFloat()
+            val high = ((row + 0.5 - blob.y + far) * step - 0.5).toFloat().coerceIn(0f, SHAPE - 1.001f)
+            val upper = high.toInt()
+            val lower = high - upper
+            val from = upper * SHAPE
+            for (i in 0 until SHAPE) line[i] = blob.shape.entries[from + i] * (1 - lower) + blob.shape.entries[from + SHAPE + i] * lower
+            var place = ((left + 0.5 - blob.x + far) * step - 0.5).toFloat()
             var at = (row - area.top) * area.width + left - area.left
             for (column in left..right) {
-                val cell = place.toInt()
+                val cell = place.coerceIn(0f, SHAPE - 1.001f)
+                val before = cell.toInt()
+                val entry = (line[before] + (line[before + 1] - line[before]) * (cell - before)).toInt()
                 place += step
-                if (cell in 0 until SHAPE) {
-                    val entry = shape.entries[line * SHAPE + cell].toInt()
+                if (entry < TABLE - 1) {
                     val fall = falls[entry]
                     val cube = fall * fall * fall
-                    val weight = spreads[entry] * mass
+                    val weight = spreads[entry] * blob.mass
                     field.cubes[at] += cube
                     // Le rayon qui compte est celui de la tache la plus forte ici.
-                    field.radii[at] += cube * size
+                    field.radii[at] += cube * blob.size
                     field.shares[at] += cube
-                    if (score == null) field.unknown[at] += weight else {
+                    if (blob.score == null) field.unknown[at] += weight else {
                         field.weights[at] += weight
                         field.scores[at] += weight * value
                     }
@@ -362,11 +376,11 @@ object PaintSpots {
 
     private val edgePart = sqrt(-ln((EDGE_OUT + EDGE_IN) / 2) / FALL.toFloat())
 
-    private fun color(sheet: Sheet, down: Int, gap: Float, originX: Int, originY: Int): IntArray {
-        val (width, height) = sheet.width to sheet.height
-        val pixels = IntArray(width * height)
-        for (row in 0 until height) for (column in 0 until width) {
-            val at = row * width + column
+    /** Colore les lignes de la bande à partir de [first], dans l'image entière [pixels]. */
+    private fun color(sheet: Sheet, first: Int, down: Int, gap: Float, originX: Int, originY: Int, pixels: IntArray) {
+        val width = sheet.width
+        for (row in first until sheet.bottom) for (column in 0 until width) {
+            val at = (row - sheet.top) * width + column
             val above = if (row >= down) sheet.cubes[at - down * width] else 0f
             val own = sheet.cubes[at]
             if (own < LEAST && above < LEAST) continue
@@ -405,9 +419,8 @@ object PaintSpots {
                 blue = channel(0)
             }
             fun byte(part: Float) = (part + 0.5f).toInt().coerceIn(0, 255)
-            pixels[at] = byte(alpha * 255) shl 24 or (byte(red) shl 16) or (byte(green) shl 8) or byte(blue)
+            pixels[row * width + column] = byte(alpha * 255) shl 24 or (byte(red) shl 16) or (byte(green) shl 8) or byte(blue)
         }
-        return pixels
     }
 
     /** La plus petite des deux distances, arrondie là où elles se valent : c'est ce qui arrondit les coins du trou. */
