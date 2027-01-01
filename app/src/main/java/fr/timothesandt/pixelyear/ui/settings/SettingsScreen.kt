@@ -84,6 +84,7 @@ fun SettingsScreen(
     onOpenAddresses: () -> Unit,
     onCompletePhotos: () -> Unit,
     onOpenAi: () -> Unit,
+    onOpenWriter: () -> Unit,
     onBack: () -> Unit,
 ) {
     val model = settingsViewModel()
@@ -113,7 +114,7 @@ fun SettingsScreen(
             ) {}
             AddressRow()
             AiRow(onOpenAi)
-            ReportRow()
+            ReportRow(onOpenWriter)
             CriteriaSection(categories, model)
             ThresholdSection(settings.thresholds, model::setThresholds)
             BackupSection(model)
@@ -197,17 +198,31 @@ private fun AddressRow() {
 
 /** Qui écrit le rapport d'une année. Personne au départ : le récap de l'app n'en a pas besoin. */
 @Composable
-private fun ReportRow() {
-    val reports = (LocalContext.current.applicationContext as PixelYearApplication).reports
+private fun ReportRow(onOpenWriter: () -> Unit) {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    val reports = app.reports
+    val model by app.phoneWriter.model.state.collectAsStateWithLifecycle()
     val writer by reports.writer.collectAsStateWithLifecycle()
     var choosing by rememberSaveable { mutableStateOf(false) }
-    val names = mapOf(ReportWriter.NOBODY to R.string.report_writer_nobody, ReportWriter.APP to R.string.report_writer_app)
-    val details = mapOf(ReportWriter.NOBODY to R.string.report_writer_nobody_detail, ReportWriter.APP to R.string.report_writer_app_detail)
+    val names = mapOf(ReportWriter.NOBODY to R.string.report_writer_nobody, ReportWriter.PHONE to R.string.report_writer_phone, ReportWriter.APP to R.string.report_writer_app)
+    val details = mapOf(
+        ReportWriter.NOBODY to R.string.report_writer_nobody_detail,
+        ReportWriter.PHONE to R.string.report_writer_phone_detail,
+        ReportWriter.APP to R.string.report_writer_app_detail,
+    )
     SettingRow(
         stringResource(R.string.report_writer),
         Modifier.clickable { choosing = true },
         stringResource(R.string.report_writer_detail),
     ) { Value(stringResource(names.getValue(writer))) }
+    // Aussi quand elle n'est plus choisie : sinon ses 2,5 Go resteraient sans que rien ne le dise.
+    if (writer == ReportWriter.PHONE || model is ModelFile.State.Ready) {
+        SettingRow(
+            stringResource(R.string.writer_title),
+            Modifier.clickable(onClick = onOpenWriter),
+            stringResource(if (model is ModelFile.State.Ready) R.string.writer_row_ready else R.string.writer_row_absent),
+        ) { Value(stringResource(if (model is ModelFile.State.Ready) R.string.sleep_on else R.string.sleep_off)) }
+    }
     if (!choosing) return
     AlertDialog(
         onDismissRequest = { choosing = false },

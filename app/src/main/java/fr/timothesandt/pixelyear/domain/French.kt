@@ -18,6 +18,9 @@ object French {
     /** « a », « a et b », « a, b et c ». */
     fun list(items: List<String>): String = if (items.size < 2) items.joinToString("") else items.dropLast(1).joinToString() + " et " + items.last()
 
+    /** « de mars », « d’avril ». */
+    fun of(name: String): String = (if (name.first() in "aeiouyéèêh") "d’" else "de ") + name
+
     /** L'écart entre deux notes : « 1,2 point », « 2,0 points ». */
     fun points(gap: Int): String = Score.format(gap) + if (gap < 20) " point" else " points"
 

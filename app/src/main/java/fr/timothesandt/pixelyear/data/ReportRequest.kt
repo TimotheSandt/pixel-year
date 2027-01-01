@@ -73,13 +73,7 @@ private fun YearRecap.tags(): String? = section(
 )
 
 private fun YearRecap.texts(): String? {
-    val marked = pages.filterIsInstance<RecapPage.Memorables>().flatMap { it.items }.mapNotNull { (memorable) ->
-        val (on, text) = when (memorable) {
-            is MemorableDay -> "Le ${French.day(memorable.date)}" to memorable.day.reason
-            is MemorablePeriod -> memorable.record.period.let { "Du ${French.day(it.start)} au ${French.day(it.end)}" to it.text }
-        }
-        text?.takeIf { it.isNotBlank() }?.let { Quote(on + memorable.score?.let { score -> ", ${Score.format(score)}" }.orEmpty(), it) }
-    }
+    val marked = pages.filterIsInstance<RecapPage.Memorables>().flatMap { it.quotes() }
     val extremes = pages.filterIsInstance<RecapPage.Overview>().flatMap { it.quotes }.filter { quote -> marked.none { it.text == quote.text } }
     // Trop de textes dépasseraient ce que ces apps acceptent : régulièrement répartis, du premier au dernier.
     return section("MES MOTS", (extremes + marked.spreadOver(MOST_TEXTS)).map { "${it.from} : « ${it.text.trim().replace(Regex("\\s+"), " ").take(LONGEST_TEXT)} »" })

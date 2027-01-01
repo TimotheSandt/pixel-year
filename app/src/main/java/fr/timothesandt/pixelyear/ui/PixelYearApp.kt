@@ -53,6 +53,7 @@ import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.data.PlaceTarget
 import fr.timothesandt.pixelyear.domain.DaySelection
 import fr.timothesandt.pixelyear.ui.ai.AiScreen
+import fr.timothesandt.pixelyear.ui.ai.WriterScreen
 import fr.timothesandt.pixelyear.ui.day.ClosingScreen
 import fr.timothesandt.pixelyear.ui.day.DayDetailScreen
 import fr.timothesandt.pixelyear.ui.day.DayEditorScreen
@@ -141,6 +142,7 @@ private const val SETTINGS = "settings"
 private const val SLEEP = "sleep"
 private const val COMPLETE_PHOTOS = "complete-photos"
 private const val AI = "ai"
+private const val WRITER = "writer"
 private const val ADDRESSES = "addresses"
 private const val FILE = "file"
 private const val SEVERAL = "several"
@@ -253,7 +255,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 )
             }
             composable("report/{$YEAR}") { entry ->
-                ReportScreen(checkNotNull(entry.arguments?.getString(YEAR)).toInt(), today) { navController.closeScreen(entry) }
+                ReportScreen(checkNotNull(entry.arguments?.getString(YEAR)).toInt(), today, { navController.navigate(WRITER) }) { navController.closeScreen(entry) }
             }
             composable(MAP) { entry ->
                 MapScreen(
@@ -290,6 +292,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 SettingsScreen(
                     onOpenSleep = { navController.navigate(SLEEP) },
                     onOpenAi = { navController.navigate(AI) },
+                    onOpenWriter = { navController.navigate(WRITER) },
                     onOpenAddresses = { navController.navigate(ADDRESSES) },
                     onCompletePhotos = { navController.navigate(COMPLETE_PHOTOS) },
                 ) { navController.closeScreen(entry) }
@@ -302,6 +305,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 PickOriginalScreen(checkNotNull(entry.arguments?.getString(FILE)), several, today) { navController.closeScreen(entry) }
             }
             composable(AI) { entry -> AiScreen { navController.closeScreen(entry) } }
+            composable(WRITER) { entry -> WriterScreen { navController.closeScreen(entry) } }
             composable(ADDRESSES) { entry -> AddressFilesScreen { navController.closeScreen(entry) } }
             composable(SLEEP) { entry ->
                 SleepScreen(onOpenData = { navController.navigate(SLEEP_DATA) }) { navController.closeScreen(entry) }

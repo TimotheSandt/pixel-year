@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import androidx.core.content.edit
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.CityDays
+import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.domain.Place
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.time.LocalDate
 
 /** Qui écrit le rapport d'une année. Le récap calculé par l'app, lui, est toujours là. */
-enum class ReportWriter { NOBODY, APP }
+enum class ReportWriter { NOBODY, PHONE, APP }
 
 /**
  * Les rapports écrits par une IA. Avec « mon app d'IA », Pixel Year n'envoie rien : elle prépare un texte, la personne le
@@ -41,13 +42,13 @@ class Reports(private val app: PixelYearApplication) {
     /** L'année du dernier texte confié : c'est d'elle que parle la réponse. */
     fun markAsked(year: Int) = preferences.edit { putInt(ASKED, year) }
 
-    /** Une réponse arrivée pour [year]. */
-    data class Answer(val year: Int, val text: String)
+    /** Un rapport arrivé pour [year], pas encore gardé. */
+    data class Answer(val year: Int, val text: String, val author: ReportAuthor)
 
     private val arrived = MutableStateFlow<Answer?>(null)
 
     /**
-     * Réponse partagée par une autre app, à relire : rien n'est enregistré sans la personne. Gardée ici jusqu'à sa décision,
+     * Rapport partagé par une autre app ou fini par l'IA du téléphone, à relire : rien n'est enregistré sans la personne. Gardée ici jusqu'à sa décision,
      * et non par l'écran : il peut en exister deux à la fois, le temps d'une ouverture.
      */
     val incoming: StateFlow<Answer?> = arrived.asStateFlow()
@@ -56,8 +57,12 @@ class Reports(private val app: PixelYearApplication) {
     fun receive(text: String?): Int? {
         if (writer.value != ReportWriter.APP || text.isNullOrBlank()) return null
         val year = preferences.getInt(ASKED, app.today().year)
-        arrived.value = Answer(year, text.trim().take(YearReportEntity.LONGEST))
+        arrived.value = Answer(year, text.trim().take(YearReportEntity.LONGEST), ReportAuthor.APP)
         return year
+    }
+
+    fun offer(answer: Answer) {
+        arrived.value = answer
     }
 
     fun forgetIncoming() {

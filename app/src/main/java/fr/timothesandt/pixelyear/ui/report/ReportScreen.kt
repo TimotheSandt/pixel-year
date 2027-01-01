@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -37,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -44,15 +46,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.ai.ModelFile
 import fr.timothesandt.pixelyear.data.CityDays
 import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.ReportPart
 import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.data.request
+import fr.timothesandt.pixelyear.report.PhoneWriter
 import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.components.BigButton
@@ -66,7 +71,7 @@ import java.time.LocalDate
 
 /** Le rapport de [year] écrit par une IA : le lire, le corriger, l'effacer, ou en demander un. */
 @Composable
-fun ReportScreen(year: Int, today: LocalDate, onBack: () -> Unit) {
+fun ReportScreen(year: Int, today: LocalDate, onPrepare: () -> Unit, onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val dao = app.database.reportDao()
     val scope = rememberCoroutineScope()
@@ -104,7 +109,7 @@ fun ReportScreen(year: Int, today: LocalDate, onBack: () -> Unit) {
                     val saved = if (correcting && report != null) {
                         report.copy(text = writing.trim(), edited = true)
                     } else {
-                        YearReportEntity(year, writing.trim(), ReportAuthor.APP, today)
+                        YearReportEntity(year, writing.trim(), incoming?.author ?: writer.author, today)
                     }
                     finish()
                     asking = false
@@ -123,6 +128,7 @@ fun ReportScreen(year: Int, today: LocalDate, onBack: () -> Unit) {
                     correcting = false
                     draft = it
                 }
+                writer == ReportWriter.PHONE -> AskPhone(year, today, onPrepare)
                 else -> Muted(R.string.report_nobody)
             }
         }
@@ -235,6 +241,49 @@ private fun AskMyApp(year: Int, today: LocalDate, onAnswer: (String) -> Unit) {
     )
     if (nothing) Text(stringResource(R.string.report_nothing_to_paste), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
 }
+
+/** Faire écrire le rapport ici, sans que rien ne sorte du téléphone. */
+@Composable
+private fun AskPhone(year: Int, today: LocalDate, onPrepare: () -> Unit) {
+    val phone = (LocalContext.current.applicationContext as PixelYearApplication).phoneWriter
+    val model by phone.model.state.collectAsStateWithLifecycle()
+    val state by phone.state.collectAsStateWithLifecycle()
+    val recap = rememberRecap(year, today) ?: return
+    if (recap.pages.isEmpty()) return Muted(R.string.recap_empty)
+    if (!phone.isSupported || model !is ModelFile.State.Ready) {
+        Muted(if (phone.isSupported) R.string.report_phone_no_model else R.string.ai_unsupported)
+        if (phone.isSupported) BigButton(stringResource(R.string.report_phone_prepare), onPrepare)
+        return
+    }
+    when (val now = state) {
+        is PhoneWriter.State.Writing -> {
+            Text(
+                stringResource(R.string.report_phone_writing, now.done, now.total),
+                Modifier.keepScreenOn().semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            LinearProgressIndicator({ now.done / now.total.toFloat() }, Modifier.fillMaxWidth(), color = PixelYearTheme.colors.text)
+            Muted(R.string.report_phone_leave)
+            TextButton(onClick = phone::cancel) { Text(stringResource(R.string.cancel)) }
+        }
+        is PhoneWriter.State.Idle -> {
+            Text(stringResource(R.string.report_phone_how), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.report_phone_warning), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+            Muted(R.string.report_phone_cost)
+            BigButton(stringResource(R.string.report_phone_write), { phone.write(recap) })
+            now.failure?.let {
+                Text(
+                    stringResource(if (it == PhoneWriter.Failure.NOTHING_SURE) R.string.report_phone_nothing else R.string.report_phone_broken),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+/** L'auteur d'un texte que l'écran tient encore alors que l'app a été fermée entre-temps. */
+private val ReportWriter.author: ReportAuthor get() = if (this == ReportWriter.PHONE) ReportAuthor.PHONE else ReportAuthor.APP
 
 @Composable
 private fun Heading(@StringRes text: Int) = Text(stringResource(text), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)

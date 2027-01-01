@@ -29,6 +29,15 @@ fun RecapPage.story(): Story = when (this) {
     is RecapPage.Photos -> Story(listOf("Tu as gardé ${French.count(total, "photo ou vidéo", "photos et vidéos")} de cette année."))
 }
 
+/** Ce que la personne a écrit de ses moments marquants, dans l'ordre de l'année. */
+fun RecapPage.Memorables.quotes(): List<Quote> = items.mapNotNull { (memorable) ->
+    val (on, text) = when (memorable) {
+        is MemorableDay -> "Le ${French.day(memorable.date)}" to memorable.day.reason
+        is MemorablePeriod -> memorable.record.period.let { "Du ${French.day(it.start)} au ${French.day(it.end)}" to it.text }
+    }
+    text?.takeIf { it.isNotBlank() }?.let { Quote(on + memorable.score?.let { score -> ", ${Score.format(score)}" }.orEmpty(), it) }
+}
+
 private fun overview(page: RecapPage.Overview): Story {
     val (stats, counted) = page.stats to page.counted
     if (counted == 1) return Story(listOf("Une seule journée compte pour l’instant : ${Score.format(stats.average.roundToInt())}."), page.quotes)

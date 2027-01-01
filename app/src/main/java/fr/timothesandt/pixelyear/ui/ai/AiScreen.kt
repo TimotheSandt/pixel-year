@@ -40,6 +40,7 @@ import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.ai.KnownModel
 import fr.timothesandt.pixelyear.ai.LocalAi
 import fr.timothesandt.pixelyear.ai.ModelFile
+import fr.timothesandt.pixelyear.report.PhoneWriter
 import fr.timothesandt.pixelyear.ui.components.BackHeader
 import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.components.ScoreColors
@@ -60,6 +61,24 @@ fun AiScreen(onBack: () -> Unit) {
             Muted(stringResource(R.string.ai_limits))
             ModelSteps(ai.model, LocalAi.MODEL, ai.isSupported, R.string.ai_ready_detail, R.string.ai_delete_detail, ai::delete)
             Muted(stringResource(R.string.ai_source))
+        }
+    }
+}
+
+/** L'IA du téléphone qui écrit le rapport : ce qu'elle fait, et son fichier. */
+@Composable
+fun WriterScreen(onBack: () -> Unit) {
+    val writer = (LocalContext.current.applicationContext as PixelYearApplication).phoneWriter
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        BackHeader(R.string.writer_title, onBack)
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(stringResource(R.string.writer_what), style = MaterialTheme.typography.bodyLarge)
+            Muted(stringResource(R.string.writer_limits))
+            ModelSteps(writer.model, PhoneWriter.MODEL, writer.isSupported, R.string.writer_ready_detail, R.string.writer_delete_detail, writer::delete)
+            Muted(stringResource(R.string.writer_source))
         }
     }
 }

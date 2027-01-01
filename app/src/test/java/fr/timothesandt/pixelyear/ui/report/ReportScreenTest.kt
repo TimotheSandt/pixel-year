@@ -19,13 +19,17 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.core.net.toUri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.ai.expect
+import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.YearReportEntity
+import fr.timothesandt.pixelyear.report.FakeWriter
 import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.ui.Destination
 import kotlinx.coroutines.flow.first
@@ -40,6 +44,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowStatFs
+import java.io.File
 import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
@@ -184,5 +190,38 @@ class ReportScreenTest {
         assertNull(app.reports.receive("  "))
         app.reports.receive("a".repeat(90_000))
         assertEquals(YearReportEntity.LONGEST, app.reports.incoming.value?.text?.length)
+    }
+
+    @Test
+    fun `l'IA du telephone - la choisir, lui donner son fichier, ecrire, relire, garder`() {
+        val file = File(app.cacheDir, "bon.litertlm").apply { writeBytes(ByteArray(1_000) { 7 }) }
+        val phone = app.phoneWriter
+        phone.isSupported = true
+        phone.model.expect(file)
+        phone.open = { FakeWriter(FakeWriter.COPY) }
+        ShadowStatFs.registerStats(app.filesDir.path, 1_000_000, 500_000, 500_000)
+        open(Destination.Year)
+        press("Mémorables")
+        press(hasContentDescription("Réglages"))
+        press(hasText("Qui écrit le récap ?", substring = true))
+        press(hasText("L’IA du téléphone", substring = true))
+        press(hasText("IA du téléphone pour le rapport", substring = true))
+        waitFor("elle peut se tromper")
+        scenario!!.close()
+
+        open(Destination.Report(2026))
+        press("Préparer l’IA")
+        waitFor("gemma-4-E2B-it.litertlm")
+        runBlocking { phone.model.import(file.toUri()).join() }
+        waitFor("L’IA est prête.")
+        press(hasContentDescription("Retour"))
+        waitFor("Elle peut se tromper.")
+        press("Écrire le rapport")
+        waitFor("Relis-le avant de le garder")
+        assertNull("rien avant l'accord", report())
+        press("Garder ce rapport")
+        waitFor("Écrit par l’IA du téléphone, le 16 septembre 2026")
+        assertEquals(ReportAuthor.PHONE, report()?.author)
+        assertTrue(report()!!.text.endsWith("« Mot intime »"))
     }
 }
