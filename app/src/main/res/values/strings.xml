@@ -630,12 +630,23 @@
     <string name="pass_no_ai_detail">Tes photos et tes vidéos n’auront pas de tag.</string>
     <string name="pass_get_ai">Installer l’IA</string>
     <string name="pass_nothing">Il n’y a encore rien à lire.</string>
-    <string name="pass_to_read">À lire : %1$s.</string>
-    <string name="pass_texts_and_media">%1$s et %2$s</string>
+    <string name="pass_to_read">À lire</string>
+    <string name="pass_results">%1$s et %2$s</string>
     <string name="pass_start">Commencer</string>
     <string name="pass_again">Tout relire</string>
     <string name="pass_open_only">L’app doit rester ouverte : elle s’arrête quand tu la quittes, et reprend quand tu reviens. L’écran reste allumé pendant ce temps. Elle s’arrête aussi à %1$d %% de batterie si le téléphone n’est pas branché.</string>
     <string name="pass_progress">%1$d sur %2$d</string>
+    <string name="pass_percent">%1$d %%</string>
+    <string name="pass_days">Textes des journées</string>
+    <string name="pass_moments">Textes des moments</string>
+    <string name="pass_periods">Textes des périodes</string>
+    <string name="pass_photos">Photos</string>
+    <string name="pass_videos">Vidéos</string>
+    <plurals name="pass_to_review">
+        <item quantity="one">%1$d à relire</item>
+        <item quantity="many">%1$d à relire</item>
+        <item quantity="other">%1$d à relire</item>
+    </plurals>
     <string name="pass_pause">Mettre en pause</string>
     <string name="pass_stop">Arrêter là</string>
     <string name="pass_resume">Reprendre</string>
@@ -658,16 +669,6 @@
     <string name="pass_refuse_named">Refuser le tag %1$s partout</string>
     <string name="pass_photo_of">Photo du %1$s</string>
     <string name="pass_video_of">Vidéo du %1$s</string>
-    <plurals name="pass_texts">
-        <item quantity="one">%1$d texte</item>
-        <item quantity="many">%1$d textes</item>
-        <item quantity="other">%1$d textes</item>
-    </plurals>
-    <plurals name="pass_media">
-        <item quantity="one">%1$d photo ou vidéo</item>
-        <item quantity="many">%1$d photos et vidéos</item>
-        <item quantity="other">%1$d photos et vidéos</item>
-    </plurals>
     <plurals name="pass_added">
         <item quantity="one">%1$d tag posé</item>
         <item quantity="many">%1$d tags posés</item>

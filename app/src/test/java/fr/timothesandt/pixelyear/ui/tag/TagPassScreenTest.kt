@@ -20,8 +20,10 @@ import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.ai.Battery
 import fr.timothesandt.pixelyear.data.MomentEntity
+import fr.timothesandt.pixelyear.data.TagRunEntity
 import fr.timothesandt.pixelyear.data.TagTarget
 import fr.timothesandt.pixelyear.data.names
+import fr.timothesandt.pixelyear.domain.TagFound
 import fr.timothesandt.pixelyear.ui.Destination
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -85,7 +87,7 @@ class TagPassScreenTest {
     @Test
     fun `tout creer sans l'IA, relire en groupe, puis tout annuler`() {
         open()
-        waitFor("À lire : 4 textes.")
+        waitFor("Textes des journées")
         assertEquals("l'écran dit que les photos ne seront pas lues", true, isShown("Sans l’IA, seuls les mots de tes textes sont lus."))
         scrollTo("Commencer")
         press("Commencer")
@@ -121,6 +123,23 @@ class TagPassScreenTest {
         press("Ajouter « Amis » à 1 endroit")
         waitUntilIdle { at(TagTarget.Day(today.minusDays(4))) == listOf("Amis", "Sport") }
         assertEquals(listOf("amis"), runBlocking { tags.refusedAt(TagTarget.Day(today.minusDays(5))) })
+    }
+
+    @Test
+    fun `interrompu, l'ecran dit ou il en est d'un seul mot, et sait reprendre ou annuler`() {
+        runBlocking {
+            val run = app.database.tagRunDao().insertRun(TagRunEntity(started = today.atTime(10, 0), withAi = false))
+            app.database.tagRunDao().record(run, TagTarget.Day(today.minusDays(1)), listOf(TagFound("Sport", sure = true), TagFound("Ballon", sure = false)))
+        }
+        open()
+        waitUntilIdle { compose.onAllNodes(hasContentDescription("25 %")).fetchSemanticsNodes().size == 1 }
+        waitFor("1 tag posé et 1 à relire")
+        waitFor("1 sur 4")
+        scrollTo("Reprendre")
+        compose.onNode(hasText("Annuler") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasText("Annuler tout") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        waitUntilIdle { at(TagTarget.Day(today.minusDays(1))).isEmpty() }
+        waitFor("Commencer")
     }
 
     @Test
