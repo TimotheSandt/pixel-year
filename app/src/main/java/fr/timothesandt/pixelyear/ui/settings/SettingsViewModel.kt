@@ -22,14 +22,18 @@ import fr.timothesandt.pixelyear.data.DeletionImpact
 import fr.timothesandt.pixelyear.data.SleepSettings
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ReminderSettings
-import fr.timothesandt.pixelyear.photo.PhotoFiles
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -44,14 +48,17 @@ sealed interface BackupStep {
     data class Exported(val days: Int) : BackupStep
 
     /** Fichier entièrement vérifié : rien n'est encore remplacé. */
-    data class Confirm(val backup: Backup, val currentDays: Int, val currentPhotos: Int, val staging: File) : BackupStep
+    data class Confirm(val backup: Backup, val currentDays: Int, val currentPhotos: Int, val currentVideos: Int, val staging: File) : BackupStep
 
-    /** Il y a des photos : les mettre dans l'export, ou non ? [size] en octets. */
-    data class ChoosePhotos(val count: Int, val size: Long) : BackupStep
+    /** Il y a des photos ou des vidéos : lesquelles mettre dans l'export ? Nombre, puis taille en octets. */
+    data class ChooseMedia(val photos: Pair<Int, Long>, val videos: Pair<Int, Long>) : BackupStep
+
+    /** Lecture ou écriture en cours. [total] nul : taille inconnue. */
+    data class Working(val exporting: Boolean, val done: Long, val total: Long?) : BackupStep
     data class Imported(val days: Int) : BackupStep
     data class Failed(val problem: Problem) : BackupStep
 
-    enum class Problem { EXPORT, UNREADABLE, INVALID, TOO_RECENT, NO_SPACE, IMPORT }
+    enum class Problem { EXPORT, EXPORT_CANCELLED, UNREADABLE, INVALID, TOO_RECENT, NO_SPACE, IMPORT }
 }
 
 class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
@@ -139,53 +146,87 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
         }
     }
 
-    /** Demande d'abord s'il faut mettre les photos, s'il y en a. */
+    /** Demande d'abord s'il faut mettre les photos et les vidéos, s'il y en a. */
     fun prepareExport(onWithout: () -> Unit) = launch {
-        val count = app.database.photoDao().count()
-        if (count == 0) onWithout() else step = BackupStep.ChoosePhotos(count, app.photos.size())
+        val photos = app.photos.kept(videos = false)
+        val videos = app.photos.kept(videos = true)
+        if (photos.first + videos.first == 0) onWithout() else step = BackupStep.ChooseMedia(photos, videos)
     }
 
-    fun export(uri: Uri, withPhotos: Boolean) = launch {
-        step = try {
-            val days = app.photos.export(withPhotos) { backup, fileOf ->
-                // « wt » : sans lui, un ancien fichier plus long garderait sa fin.
-                val stream = app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Pas de flux")
-                if (withPhotos) {
-                    BackupArchive.write(backup, stream, fileOf)
-                } else {
-                    stream.bufferedWriter().use { it.write(BackupFile.write(backup)) }
-                }
+    private var work: Job? = null
+
+    /** Montre où en est [step], sans redessiner à chaque petit morceau. */
+    private fun counter(exporting: Boolean, total: Long?, job: Job): (Int) -> Unit {
+        var done = 0L
+        var shown = 0L
+        return { bytes ->
+            job.ensureActive()
+            done += bytes
+            if (done - shown >= SHOW_EVERY) {
+                shown = done
+                step = BackupStep.Working(exporting, done, total)
             }
-            BackupStep.Exported(days)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // L'app qui range le fichier peut échouer de toutes les façons.
-            BackupStep.Failed(BackupStep.Problem.EXPORT)
         }
     }
 
-    /** Lit et vérifie le fichier, puis demande confirmation. */
-    fun readImport(uri: Uri) = launch {
-        val staging = withContext(Dispatchers.IO) { app.photos.newStaging() }
-        step = try {
-            val backup = withContext(Dispatchers.IO) {
-                val stream = app.contentResolver.openInputStream(uri) ?: throw IOException("Pas de flux")
-                stream.use { BackupArchive.read(it, staging, PhotoFiles::isImage, app.photos::hasRoom) }
+    fun export(uri: Uri, photos: Boolean, videos: Boolean) {
+        work = launch {
+            val job = currentCoroutineContext().job
+            step = try {
+                val days = app.photos.export(photos, videos) { backup, fileOf, size ->
+                    step = BackupStep.Working(exporting = true, 0, size)
+                    // « wt » : sans lui, un ancien fichier plus long garderait sa fin.
+                    val stream = app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Pas de flux")
+                    if (photos || videos) {
+                        BackupArchive.write(backup, stream, fileOf, counter(exporting = true, size, job))
+                    } else {
+                        stream.bufferedWriter().use { it.write(BackupFile.write(backup)) }
+                    }
+                }
+                BackupStep.Exported(days)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // L'app qui range le fichier peut échouer de toutes les façons.
+                BackupStep.Failed(BackupStep.Problem.EXPORT)
             }
-            BackupStep.Confirm(backup, backupDao.countDays(), app.database.photoDao().count(), staging)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            discard(staging)
-            BackupStep.Failed(
-                when (e) {
-                    is BackupException.TooRecent -> BackupStep.Problem.TOO_RECENT
-                    is BackupException.NoSpace -> BackupStep.Problem.NO_SPACE
-                    is BackupException.Invalid -> BackupStep.Problem.INVALID
-                    else -> BackupStep.Problem.UNREADABLE
-                },
-            )
+        }
+    }
+
+    /** Arrête l'export ou la lecture en cours. Les données de l'app n'ont pas changé. */
+    fun cancelWork() {
+        val exporting = (step as? BackupStep.Working)?.exporting == true
+        work?.cancel()
+        step = if (exporting) BackupStep.Failed(BackupStep.Problem.EXPORT_CANCELLED) else null
+    }
+
+    /** Lit et vérifie le fichier, puis demande confirmation. */
+    fun readImport(uri: Uri) {
+        work = launch {
+            val job = currentCoroutineContext().job
+            val staging = withContext(Dispatchers.IO) { app.photos.newStaging() }
+            step = BackupStep.Working(exporting = false, 0, null)
+            step = try {
+                val backup = withContext(Dispatchers.IO) {
+                    val stream = app.contentResolver.openInputStream(uri) ?: throw IOException("Pas de flux")
+                    val onBytes = counter(exporting = false, total = null, job)
+                    stream.use { BackupArchive.read(it, staging, app.photos::isMedia, app.photos::hasRoom, onBytes) }
+                }
+                BackupStep.Confirm(backup, backupDao.countDays(), app.photos.kept(false).first, app.photos.kept(true).first, staging)
+            } catch (e: CancellationException) {
+                withContext(NonCancellable) { discard(staging) }
+                throw e
+            } catch (e: Exception) {
+                discard(staging)
+                BackupStep.Failed(
+                    when (e) {
+                        is BackupException.TooRecent -> BackupStep.Problem.TOO_RECENT
+                        is BackupException.NoSpace -> BackupStep.Problem.NO_SPACE
+                        is BackupException.Invalid -> BackupStep.Problem.INVALID
+                        else -> BackupStep.Problem.UNREADABLE
+                    },
+                )
+            }
         }
     }
 
@@ -221,8 +262,10 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
         step = null
     }
 
-    private fun launch(action: suspend () -> Unit) {
-        viewModelScope.launch { action() }
+    private fun launch(action: suspend () -> Unit): Job = viewModelScope.launch { action() }
+
+    private companion object {
+        const val SHOW_EVERY = 1024L * 1024
     }
 }
 

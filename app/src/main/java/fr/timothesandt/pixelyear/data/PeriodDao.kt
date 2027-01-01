@@ -21,13 +21,13 @@ interface PeriodDao {
 
     /**
      * Ajoute [period], ou la remplace si elle a déjà un identifiant, avec exactement [scores] comme
-     * notes de catégories. Renvoie son identifiant.
+     * notes de catégories. [morePhotos] : des photos la suivent dans la même transaction. Renvoie son identifiant.
      */
     @Transaction
-    suspend fun save(period: PeriodEntity, scores: Map<Long, Int> = emptyMap()): Long {
+    suspend fun save(period: PeriodEntity, scores: Map<Long, Int> = emptyMap(), morePhotos: Boolean = false): Long {
         val noted = period.score != null || scores.isNotEmpty() || !period.text.isNullOrBlank()
         // Ses photos ne suffisent que si elle existe déjà.
-        require(noted || countPhotos(period.id) > 0) { "Période sans note ni texte" }
+        require(noted || morePhotos || countPhotos(period.id) > 0) { "Période sans note ni texte" }
         val id = if (period.id == 0L) {
             insert(period)
         } else {
@@ -39,11 +39,16 @@ interface PeriodDao {
         return id
     }
 
-    /** [save], et ajoute les photos dont les copies s'appellent [files]. À appeler par `PhotoStore`. */
+    /**
+     * [save], et ajoute les copies [photos], dont la période n'est pas encore connue. À appeler par `PhotoStore`.
+     * La copie a pu durer : une période supprimée entre-temps est recréée, une catégorie supprimée est oubliée.
+     */
     @Transaction
-    suspend fun saveWithPhotos(period: PeriodEntity, scores: Map<Long, Int>, files: List<String>): Long {
-        val id = save(period, scores)
-        insertPhotos(files.map { PeriodPhotoEntity(periodId = id, file = it) })
+    suspend fun saveWithPhotos(period: PeriodEntity, scores: Map<Long, Int>, photos: List<PeriodPhotoEntity>): Long {
+        val categories = categoryIds().toSet()
+        val current = if (find(period.id) == null) period.copy(id = 0) else period
+        val id = save(current, scores.filterKeys { it in categories }, morePhotos = photos.isNotEmpty())
+        insertPhotos(photos.map { it.copy(periodId = id) })
         return id
     }
 
@@ -75,6 +80,9 @@ interface PeriodDao {
     suspend fun delete(id: Long)
 
     // Briques de la transaction ci-dessus : ne pas les appeler directement.
+
+    @Query("SELECT id FROM criteria")
+    suspend fun categoryIds(): List<Long>
 
     @Insert
     suspend fun insert(period: PeriodEntity): Long

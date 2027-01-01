@@ -2,11 +2,11 @@ package fr.timothesandt.pixelyear.ui.period
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStoreOwner
@@ -21,15 +21,21 @@ import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.domain.PeriodProblem
 import fr.timothesandt.pixelyear.domain.PeriodRules
+import fr.timothesandt.pixelyear.photo.CopyFailure
+import fr.timothesandt.pixelyear.photo.isVideo
 import fr.timothesandt.pixelyear.ui.photo.PeriodPhotoSource
 import fr.timothesandt.pixelyear.ui.photo.PhotoSource
 import fr.timothesandt.pixelyear.ui.photo.ShownPhoto
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -67,14 +73,17 @@ class PeriodViewModel(
 ) : ViewModel() {
     private val periods = app.database.periodDao()
     private val criteria = app.database.criterionDao()
-    private var saving = false
 
     /** Photos déjà copiées d'une période enregistrée. */
     val storedPhotos: StateFlow<Int> = periods.observePhotos(id).map { it.size }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
-    /** Photos choisies qui n'existent plus : la période n'a pas été enregistrée, pour le dire avant. */
-    var lostPhotos by mutableIntStateOf(0)
+    /** Photos et vidéos qui n'ont pas pu être copiées : la période n'a pas été enregistrée, pour le dire avant. */
+    var refused by mutableStateOf<Map<String, CopyFailure>>(emptyMap())
+        private set
+
+    /** Enregistrement en cours : une vidéo peut prendre du temps. */
+    var saving by mutableStateOf(false)
         private set
 
     /** Ses photos : tout de suite pour une période enregistrée, avec la saisie pour une nouvelle. */
@@ -85,10 +94,11 @@ class PeriodViewModel(
 
     private inner class Draft(override val first: LocalDate, override val last: LocalDate) : PhotoSource {
         override val isPeriod = true
-        override val photos = snapshotFlow { form?.photos.orEmpty().map { ShownPhoto(it) } }
-        override suspend fun add(addresses: List<String>): Int {
+        override val photos = snapshotFlow { form?.photos.orEmpty() }
+            .map { all -> all.map { ShownPhoto(it, isVideo(app, it.toUri())) } }.flowOn(Dispatchers.IO)
+        override suspend fun add(addresses: List<String>): Map<String, CopyFailure> {
             change { it.copy(photos = (it.photos + addresses).distinct()) }
-            return 0
+            return emptyMap()
         }
         override suspend fun remove(photo: ShownPhoto) = change { it.copy(photos = it.photos - photo.key) }
     }
@@ -160,19 +170,28 @@ class PeriodViewModel(
         // Un double appui ne doit pas créer deux périodes.
         if (saving || problem(current, today) != null) return
         saving = true
+        refused = emptyMap()
         viewModelScope.launch {
-            // Supprimée entre-temps, par un import par exemple : la saisie devient une période nouvelle.
-            val known = if (periods.all().any { it.period.id == id }) id else 0
-            val period = entity(current, known)
-            val lost = app.photos.savePeriod(period, current.categories, current.photos)
-            if (lost.isNotEmpty()) {
-                lostPhotos = lost.size
-                change { it.copy(photos = it.photos - lost) }
+            try {
+                // Supprimée entre-temps, par un import par exemple : la saisie devient une période nouvelle.
+                val known = if (periods.all().any { it.period.id == id }) id else 0
+                val period = entity(current, known)
+                refused = app.photos.savePeriod(period, current.categories, current.photos)
+                if (refused.isNotEmpty()) {
+                    // Celles qui ne se lisent plus ne reviendront pas ; les autres attendent un choix.
+                    change { it.copy(photos = it.photos - refused.filterValues { why -> why == CopyFailure.UNREADABLE }.keys) }
+                    return@launch
+                }
+                app.onPeriodChanged(period)
+                onSaved()
+            } catch (e: CancellationException) {
+                // Copie annulée par la personne : la saisie reste telle quelle.
+                if (!isActive) throw e
+            } catch (_: IllegalArgumentException) {
+                // Sa seule catégorie a été supprimée pendant la copie : il ne reste rien à enregistrer, et l'écran le dit.
+            } finally {
                 saving = false
-                return@launch
             }
-            app.onPeriodChanged(period)
-            onSaved()
         }
     }
 
