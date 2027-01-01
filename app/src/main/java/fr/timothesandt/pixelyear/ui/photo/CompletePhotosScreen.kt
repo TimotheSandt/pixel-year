@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -139,7 +140,7 @@ fun CompletePhotosScreen(today: LocalDate, onPick: (file: String) -> Unit, onBac
                     Muted(stringResource(R.string.complete_not_found_detail))
                     notFound.forEach { media ->
                         NotFound(media, today, { onPick(media.file) }) {
-                            TextButton(onClick = { scope.launch { completer.ignore(media.file) } }) { Text(stringResource(R.string.complete_leave)) }
+                            TextButton(onClick = { scope.launch { completer.ignore(media.file) } }, contentPadding = FLUSH) { Text(stringResource(R.string.complete_leave)) }
                         }
                     }
                     if (access != PhotoAccess.DENIED) {
@@ -176,9 +177,9 @@ private fun NotFound(media: IncompleteMedia, today: LocalDate, onPick: () -> Uni
         Column(Modifier.weight(1f)) {
             Text(days, style = MaterialTheme.typography.bodyLarge)
             if (media.state == SearchState.NOT_FOUND) media.reason?.let { Muted(stringResource(it.text)) }
-            FlowRow {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 val choose = stringResource(R.string.complete_pick)
-                TextButton(onClick = onPick, Modifier.semantics { contentDescription = "$choose, $days" }) { Text(choose) }
+                TextButton(onClick = onPick, Modifier.semantics { contentDescription = "$choose, $days" }, contentPadding = FLUSH) { Text(choose) }
                 other()
             }
         }
@@ -257,4 +258,7 @@ internal fun Side(key: String, label: String, load: suspend (Int) -> Bitmap?) {
 }
 
 private const val SIDE = 900
+
+/** Le texte du bouton s'aligne avec celui au-dessus. */
+private val FLUSH = PaddingValues(horizontal = 0.dp, vertical = 8.dp)
 private const val THUMBNAIL_SIDE = 300
