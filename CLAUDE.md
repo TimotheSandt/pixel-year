@@ -1,0 +1,75 @@
+# CLAUDE.md
+
+**Pixel Year** (`fr.timothesandt.pixelyear`) : app Android, une note par jour de 0 à 10 et l'année en pixels. Kotlin, Jetpack Compose, Room. minSdk 26, un seul module `app/`. Usage personnel, données locales uniquement.
+
+Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui n'est pas vérifié.
+
+## Git
+- `main` : réservée à Timothe. Ne jamais commiter ni pousser dessus.
+- `dev` : intégration, uniquement par PR. Seul Timothe fusionne.
+- Branches courtes `feat/`, `fix/`, `chore/`, `docs/` depuis `dev`, PR vers `dev`. Pas de jalons : petit projet.
+- Commits petits : `type(ID): résumé` en français.
+- Les étapes s'enchaînent sans attendre la fusion : chacune a sa branche, créée depuis la précédente, et sa PR vers `dev`. Le corps de la PR dit l'ordre de fusion. Une correction faite sur une branche est ensuite fusionnée dans les suivantes.
+- Interdits : push forcé, `--no-verify`, réécriture d'historique partagé, suppression de branche non fusionnée, secrets, APK ou gros binaires.
+
+## Revue
+- Les PR sont relues par **Revuo** (GitHub App `revuo-ia`, outil de Timothe), à l'ouverture et à chaque push. Il ignore les brouillons.
+- Attendre la fin de la CI et de la revue, puis trier : corriger, ou répondre avec la raison du désaccord.
+
+## Règles de travail
+- Preuve avant « fait » : fichier + test ou commande + résultat, notés dans `STATUS.md`.
+- Aucun écran qui fait semblant : ce qui n'existe pas est annoncé comme tel.
+- Bug : branche `fix/`, test qui échoue d'abord.
+- Santé Connect : lecture du sommeil seulement. Jamais d'écriture, même pour un essai : utiliser une app de test à part. Rien de brut dans la base ni l'export.
+- Jamais de permission `INTERNET` ni de sauvegarde cloud (`PrivacyTest` le vérifie).
+
+## Architecture
+- `domain/` : règles en Kotlin pur. Aucun import Android, Room ou Compose.
+- `data/` : base Room. Peut utiliser `domain/`, pas `ui/`.
+- `reminder/` : alarme et notification du rappel ; ses règles sont dans `domain/ReminderRules.kt`.
+- `sleep/` : lecture de Santé Connect derrière `SleepSource`, et question au réveil. Ses règles sont dans `domain/Sleep.kt`.
+- `photo/` : lecture de la galerie derrière `PhotoLibrary`, copies privées dans `PhotoStore`. Ses règles sont dans `domain/PhotoRules.kt`.
+- `widget/` : écran d'accueil, en `RemoteViews`. Données dans `WidgetData`, images dans `WidgetImages`.
+- `ui/` : Compose. Textes dans `strings.xml`, couleurs par `PixelYearTheme.colors`, couleurs des notes par `MoodGradient`.
+
+## Terminé
+Build et lint sans avertissement (les avertissements sont des erreurs), tests ajoutés et verts, `STATUS.md` à jour.
+
+## Commandes (vérifiées le 2026-12-30, Linux, JDK 21)
+```bash
+./gradlew :app:assembleDebug          # APK : app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:testDebugUnitTest      # règles, base et interface (Robolectric)
+./gradlew :app:lintDebug              # lint Android
+./gradlew :app:testDebugUnitTest --tests '*DayRulesTest'   # une seule classe
+```
+
+## Pièges
+- `local.properties` (non versionné) : `sdk.dir=/home/<user>/Android/Sdk`, ou variable `ANDROID_HOME`.
+- `compileSdk` est 37.2, car Compose 1.13 exige au moins 37.1. `targetSdk` reste 37.
+- AGP 9 compile Kotlin lui-même : ne pas ajouter le plugin `kotlin-android`. La version de Kotlin vient du `classpath` de `build.gradle.kts`.
+- Robolectric simule l'API 36 (`robolectric.properties`), pas la 37.
+- Base : tout changement d'entité demande une nouvelle version, une migration dans `data/Migrations.kt` avec un test dans `MigrationTest` et le nouveau schéma versionné dans `app/schemas/`. La CI échoue si le schéma n'est pas à jour.
+- L'heure vient de `PixelYearApplication.now`, jamais de `LocalDate.now()` : les tests la remplacent.
+- Room répond hors du fil de l'interface : dans un test d'écran, attendre le texte avec `waitUntil`.
+- Fichier d'export (`BackupFile`) : tout changement de contenu demande une nouvelle `VERSION`, et l'ancienne doit rester lisible. `org.json` convertit les types en silence : passer par ses lecteurs stricts.
+- Tout nouveau code qui modifie une journée, un seuil ou une catégorie doit appeler `app.widgets.refresh()`.
+- `app.quickNotes` retient les notes venues de la barre du widget, par jour. Tout code qui écrit une note globale choisie par la personne doit appeler `quickNotes.validate(date)`.
+- Présentation d'un widget : elle dépend de sa taille, pas du modèle choisi dans la liste (`SMALL_WIDTH`). Un texte qui peut manquer de place passe par `TextFit`.
+- Un `PendingIntent` de widget se distingue par son adresse, jamais par ses extras.
+- Mise en page de widget : seulement les vues acceptées par `RemoteViews` (pas de `Space`, `View` ni Compose). Couleurs par ressources `widget_*`, pour suivre le thème sans mise à jour.
+- Alarmes : Android remplace deux `PendingIntent` qui ne diffèrent que par leurs extras. Chaque catégorie a donc sa propre adresse (`pixelyear:category/<id>`). Tout code qui change les catégories ou leurs heures appelle `app.categoryReminders.sync()`.
+- Pas de Glance ni de WorkManager : ils ajoutent des permissions (`PrivacyTest` échouerait).
+- Pixels collés : `glue()` décide, `PixelGrid` dit quels jours se touchent dans chaque présentation. Une nouvelle présentation de l'année doit y être ajoutée.
+- Notes en entier de 0 à 100 (7,4 = 74), jamais en décimal.
+- `criterion_scores.automatic` : note proposée d'après la nuit. Lire les notes d'une journée par `DayRecord.ownScores`, qui l'écarte devant celle d'un moment. Toute écriture par la personne passe par `saveDay`.
+- « Catégorie » à l'écran, `criterion` dans le code. Sans ligne dans `criterion_scores`, elle n'est pas notée : ne jamais la remplir avec la note globale.
+- Une catégorie peut disparaître (`deleteForever`) : un écran ou un brouillon qui garde son identifiant doit supporter qu'elle n'existe plus.
+- Après toute écriture d'une période, appeler `app.onPeriodChanged(period)` : widgets et relance de la veille.
+- `YearScreen` : tout état à garder d'une année à l'autre se déclare avant `loaded ?: return`, sinon il est perdu au chargement.
+- La valeur d'une journée se lit par `daySummaries(records, periods)` (note globale, sinon moyenne des périodes, sinon estimation), et ses catégories par `completedDays(...)`, qui ajoutent aussi les jours couverts sans rien d'enregistré. `DayRecord.summary()` et `categoryValue()` sans `PeriodValues` ignorent les périodes. Pour proposer une note à enregistrer, utiliser `ownEstimate`, jamais une valeur venue d'une période. `DayEntity.globalScore` seul ne sert qu'à savoir si elle est close.
+- Photos : toute écriture ou suppression passe par `app.photos` (`PhotoStore`), qui garde base et fichiers ensemble. Supprimer une ligne sans lui laisse un fichier, enlevé au lancement suivant par `sweep()`. Un nom de fichier lu dans une archive n'est jamais utilisé sans être validé.
+- Écrans de photos : communs aux journées et aux périodes par `PhotoSource`. Supprimer une période passe par `app.photos.removePeriod`, l'enregistrer avec des photos par `savePeriod`. Une nouvelle table de photos doit entrer dans `PhotoDao.files()`, sinon `sweep()` effacerait ses fichiers.
+- Images : toujours lues hors du fil de l'interface et réduites (`PhotoFiles`), jamais en taille réelle.
+- Clé de signature : la release et les APK du PC de Timothe ont la même, sa clé de debug (empreinte dans `.github/scripts/check-apk.sh`), et se remplacent sans perte. L'APK de debug de la CI a une autre clé : passer de l'un à l'autre demande de désinstaller, ce qui efface les données. Perdre ou changer cette clé aurait le même effet.
+- `release.yml` : seul un tag `v*` le lance, et lui seul peut lire la clé, dans l'environnement GitHub `release`. Ne jamais ajouter la clé à `ci.yml`, qui tourne sur des PR de n'importe qui. Actions épinglées par commit, pas de cache Gradle.
+- Seul Timothe crée les tags et les releases.

@@ -1,0 +1,52 @@
+package fr.timothesandt.pixelyear.ui.photo
+
+import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.data.PeriodPhotoEntity
+import fr.timothesandt.pixelyear.data.PhotoEntity
+import fr.timothesandt.pixelyear.data.StoredPhoto
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+
+/** Une photo à l'écran : [stored] si l'app en a sa copie, sinon [key] est son adresse dans le téléphone. */
+data class ShownPhoto(val key: String, val stored: StoredPhoto? = null) {
+    constructor(stored: StoredPhoto) : this(stored.file, stored)
+}
+
+/** Ce à quoi appartiennent des photos : une journée, une période, ou une période pas encore enregistrée. */
+interface PhotoSource {
+    val first: LocalDate
+    val last: LocalDate
+    val isPeriod: Boolean
+    val photos: Flow<List<ShownPhoto>>
+
+    /** Ajoute les photos à ces [addresses]. Renvoie combien n'ont pas pu l'être. */
+    suspend fun add(addresses: List<String>): Int
+    suspend fun remove(photo: ShownPhoto)
+}
+
+class DayPhotoSource(private val app: PixelYearApplication, date: LocalDate) : PhotoSource {
+    override val first = date
+    override val last = date
+    override val isPeriod = false
+    override val photos = app.database.photoDao().observe(date).map { all -> all.map { photo: PhotoEntity -> ShownPhoto(photo) } }
+    override suspend fun add(addresses: List<String>) = app.photos.add(first, addresses)
+    override suspend fun remove(photo: ShownPhoto) {
+        photo.stored?.let { app.photos.remove(it) }
+    }
+}
+
+/** [first] et [last] ne servent qu'à proposer des photos. */
+class PeriodPhotoSource(
+    private val app: PixelYearApplication,
+    private val id: Long,
+    override val first: LocalDate,
+    override val last: LocalDate,
+) : PhotoSource {
+    override val isPeriod = true
+    override val photos = app.database.periodDao().observePhotos(id).map { all -> all.map { photo: PeriodPhotoEntity -> ShownPhoto(photo) } }
+    override suspend fun add(addresses: List<String>) = app.photos.add(id, addresses)
+    override suspend fun remove(photo: ShownPhoto) {
+        photo.stored?.let { app.photos.remove(it) }
+    }
+}

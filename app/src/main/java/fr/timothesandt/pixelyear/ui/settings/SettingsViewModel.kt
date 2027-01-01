@@ -1,0 +1,233 @@
+package fr.timothesandt.pixelyear.ui.settings
+
+import android.net.Uri
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.data.AppSettings
+import fr.timothesandt.pixelyear.data.Backup
+import fr.timothesandt.pixelyear.data.BackupArchive
+import fr.timothesandt.pixelyear.data.BackupException
+import fr.timothesandt.pixelyear.data.BackupFile
+import fr.timothesandt.pixelyear.data.CriterionEntity
+import fr.timothesandt.pixelyear.data.DeletionImpact
+import fr.timothesandt.pixelyear.data.SleepSettings
+import fr.timothesandt.pixelyear.domain.MemorableThresholds
+import fr.timothesandt.pixelyear.domain.ReminderSettings
+import fr.timothesandt.pixelyear.photo.PhotoFiles
+import fr.timothesandt.pixelyear.reminder.CategoryReminders
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.time.LocalTime
+
+/** Une suppression à confirmer : rien n'est encore effacé. */
+data class PendingDeletion(val category: CriterionEntity, val impact: DeletionImpact)
+
+/** Où en est un export ou un import. */
+sealed interface BackupStep {
+    data class Exported(val days: Int) : BackupStep
+
+    /** Fichier entièrement vérifié : rien n'est encore remplacé. */
+    data class Confirm(val backup: Backup, val currentDays: Int, val currentPhotos: Int, val staging: File) : BackupStep
+
+    /** Il y a des photos : les mettre dans l'export, ou non ? [size] en octets. */
+    data class ChoosePhotos(val count: Int, val size: Long) : BackupStep
+    data class Imported(val days: Int) : BackupStep
+    data class Failed(val problem: Problem) : BackupStep
+
+    enum class Problem { EXPORT, UNREADABLE, INVALID, TOO_RECENT, NO_SPACE, IMPORT }
+}
+
+class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
+    private val criterionDao = app.database.criterionDao()
+    private val backupDao = app.database.backupDao()
+
+    val settings: StateFlow<AppSettings> = app.settings.settings
+
+    val sleep: StateFlow<SleepSettings> = app.settings.sleep
+
+    /** Nul tant que la base n'a pas répondu. */
+    val criteria: StateFlow<List<CriterionEntity>?> =
+        criterionDao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    var step by mutableStateOf<BackupStep?>(null)
+        private set
+
+    fun setReminder(reminder: ReminderSettings) {
+        app.settings.save(settings.value.copy(reminder = reminder))
+        app.reminders.scheduleNext()
+    }
+
+    fun setThresholds(thresholds: MemorableThresholds) {
+        app.settings.save(settings.value.copy(thresholds = thresholds))
+        app.widgets.refresh()
+    }
+
+    fun addCriterion(name: String) = launch { criterionDao.add(name) }
+
+    fun renameCriterion(id: Long, name: String) = launch {
+        criterionDao.rename(id, name.trim())
+        app.widgets.refresh()
+    }
+
+    fun archiveCriterion(id: Long) = launch {
+        criterionDao.archive(id)
+        app.categoryReminders.sync(CategoryReminders.Sync.MISSING_ONLY)
+    }
+
+    var deletion by mutableStateOf<PendingDeletion?>(null)
+        private set
+
+    /** Compte ce qui serait effacé, puis demande confirmation. */
+    fun askToDelete(category: CriterionEntity) = launch {
+        val records = app.database.journalDao().observeAllRecords().first()
+        deletion = PendingDeletion(category, DeletionImpact.of(records, category.id, app.database.periodDao().all()))
+    }
+
+    fun cancelDeletion() {
+        deletion = null
+    }
+
+    fun confirmDeletion() {
+        val id = deletion?.category?.id ?: return
+        deletion = null
+        launch {
+            criterionDao.deleteForever(id)
+            app.categoryReminders.forget(id)
+            app.sleep.dismiss(app.now().toLocalDate(), listOf(id))
+            app.widgets.refresh()
+        }
+    }
+
+    fun restoreCriterion(id: Long) = launch {
+        criterionDao.restore(id)
+        app.categoryReminders.sync(CategoryReminders.Sync.MISSING_ONLY)
+    }
+
+    /** [time] nul : plus de rappel propre à cette catégorie. */
+    fun setCategoryReminder(id: Long, time: LocalTime?) = launch {
+        criterionDao.setReminder(id, time)
+        app.categoryReminders.sync(CategoryReminders.Sync.NEXT)
+    }
+
+    /** Déplace un critère actif d'un cran vers le haut (-1) ou le bas (+1). */
+    fun moveCriterion(id: Long, by: Int) {
+        val ids = criteria.value.orEmpty().filter { !it.archived }.map { it.id }.toMutableList()
+        val from = ids.indexOf(id)
+        val to = from + by
+        if (from < 0 || to !in ids.indices) return
+        ids.add(to, ids.removeAt(from))
+        launch {
+            criterionDao.reorder(ids)
+            app.widgets.refresh()
+        }
+    }
+
+    /** Demande d'abord s'il faut mettre les photos, s'il y en a. */
+    fun prepareExport(onWithout: () -> Unit) = launch {
+        val count = app.database.photoDao().count()
+        if (count == 0) onWithout() else step = BackupStep.ChoosePhotos(count, app.photos.size())
+    }
+
+    fun export(uri: Uri, withPhotos: Boolean) = launch {
+        step = try {
+            val days = app.photos.export(withPhotos) { backup, fileOf ->
+                // « wt » : sans lui, un ancien fichier plus long garderait sa fin.
+                val stream = app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Pas de flux")
+                if (withPhotos) {
+                    BackupArchive.write(backup, stream, fileOf)
+                } else {
+                    stream.bufferedWriter().use { it.write(BackupFile.write(backup)) }
+                }
+            }
+            BackupStep.Exported(days)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // L'app qui range le fichier peut échouer de toutes les façons.
+            BackupStep.Failed(BackupStep.Problem.EXPORT)
+        }
+    }
+
+    /** Lit et vérifie le fichier, puis demande confirmation. */
+    fun readImport(uri: Uri) = launch {
+        val staging = withContext(Dispatchers.IO) { app.photos.newStaging() }
+        step = try {
+            val backup = withContext(Dispatchers.IO) {
+                val stream = app.contentResolver.openInputStream(uri) ?: throw IOException("Pas de flux")
+                stream.use { BackupArchive.read(it, staging, PhotoFiles::isImage, app.photos::hasRoom) }
+            }
+            BackupStep.Confirm(backup, backupDao.countDays(), app.database.photoDao().count(), staging)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            discard(staging)
+            BackupStep.Failed(
+                when (e) {
+                    is BackupException.TooRecent -> BackupStep.Problem.TOO_RECENT
+                    is BackupException.NoSpace -> BackupStep.Problem.NO_SPACE
+                    is BackupException.Invalid -> BackupStep.Problem.INVALID
+                    else -> BackupStep.Problem.UNREADABLE
+                },
+            )
+        }
+    }
+
+    private suspend fun discard(staging: File) = withContext(Dispatchers.IO) { staging.deleteRecursively() }
+
+    fun confirmImport(confirmed: BackupStep.Confirm) = launch {
+        val backup = confirmed.backup
+        step = null
+        step = try {
+            val sleepCategory = app.sleep.category()?.name
+            app.photos.replaceAll(backup, confirmed.staging)
+            // Un même numéro peut désigner une autre catégorie : on la retrouve par son nom.
+            val same = backup.content.criteria.find { !it.archived && it.name == sleepCategory }?.id
+            app.settings.saveSleep(app.settings.sleep.value.copy(categoryId = same))
+            app.settings.save(backup.settings)
+            app.reminders.scheduleNext()
+            app.categoryReminders.forgetSent()
+            app.categoryReminders.sync(CategoryReminders.Sync.NEXT)
+            app.quickNotes.clear()
+            app.widgets.refresh()
+            backup.content.days.filter { it.globalScore != null }.forEach { app.reminders.dismiss(it.date) }
+            BackupStep.Imported(backup.content.days.size)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            discard(confirmed.staging)
+            BackupStep.Failed(BackupStep.Problem.IMPORT)
+        }
+    }
+
+    fun closeStep() {
+        (step as? BackupStep.Confirm)?.let { launch { discard(it.staging) } }
+        step = null
+    }
+
+    private fun launch(action: suspend () -> Unit) {
+        viewModelScope.launch { action() }
+    }
+}
+
+@Composable
+fun settingsViewModel(): SettingsViewModel {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    return viewModel(factory = viewModelFactory { initializer { SettingsViewModel(app) } })
+}

@@ -1,0 +1,61 @@
+package fr.timothesandt.pixelyear.data
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import fr.timothesandt.pixelyear.R
+
+@Database(
+    entities = [
+        DayEntity::class,
+        CriterionEntity::class,
+        CriterionScoreEntity::class,
+        MomentEntity::class,
+        MomentScoreEntity::class,
+        AutomaticRefusalEntity::class,
+        PeriodEntity::class,
+        PeriodScoreEntity::class,
+        PhotoEntity::class,
+        PeriodPhotoEntity::class,
+    ],
+    version = 9,
+)
+@TypeConverters(Converters::class)
+abstract class PixelYearDatabase : RoomDatabase() {
+    abstract fun journalDao(): JournalDao
+    abstract fun criterionDao(): CriterionDao
+    abstract fun periodDao(): PeriodDao
+    abstract fun photoDao(): PhotoDao
+    abstract fun backupDao(): BackupDao
+
+    companion object {
+        /** Ouvre la base du téléphone. À n'appeler qu'une fois par processus. */
+        fun open(context: Context): PixelYearDatabase =
+            Room.databaseBuilder(context, PixelYearDatabase::class.java, "pixel-year.db")
+                .addCallback(defaultCriteria(context))
+                .addMigrations(*migrations(context))
+                .build()
+
+        internal fun migrations(context: Context): Array<Migration> =
+            arrayOf(
+                Migration1To2(context.getString(R.string.category_sleep)),
+                Migration2To3, Migration3To4, Migration4To5, Migration5To6, Migration6To7, Migration7To8, Migration8To9,
+            )
+
+        /** Crée les critères de départ, seulement à la création de la base. */
+        internal fun defaultCriteria(context: Context) = object : Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                context.resources.getStringArray(R.array.default_criteria).forEachIndexed { position, name ->
+                    db.execSQL(
+                        "INSERT INTO criteria (name, position, archived) VALUES (?, ?, 0)",
+                        arrayOf<Any>(name, position),
+                    )
+                }
+            }
+        }
+    }
+}

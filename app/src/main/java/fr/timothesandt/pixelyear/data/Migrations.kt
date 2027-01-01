@@ -1,0 +1,168 @@
+package fr.timothesandt.pixelyear.data
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+/**
+ * Version 2 : un moment porte une note globale facultative et plusieurs critères.
+ * L'ancien moment visait soit la note globale, soit un seul critère.
+ * Ajoute aussi [sleep] aux critères, sauf si ce nom existe déjà, archivé ou non.
+ */
+internal class Migration1To2(private val sleep: String) : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE `moments_new` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `date` TEXT NOT NULL,
+                `time` TEXT NOT NULL,
+                `global_score` INTEGER,
+                `reason` TEXT,
+                FOREIGN KEY(`date`) REFERENCES `days`(`date`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            INSERT INTO moments_new (id, date, time, global_score, reason)
+            SELECT id, date, time, CASE WHEN criterion_id IS NULL THEN score END, reason FROM moments
+            """.trimIndent(),
+        )
+        // Mises de côté : la nouvelle table ne peut viser « moments » qu'une fois celle-ci remplacée.
+        db.execSQL(
+            "CREATE TEMP TABLE old_scores AS " +
+                "SELECT id, criterion_id, score FROM moments WHERE criterion_id IS NOT NULL",
+        )
+        db.execSQL("DROP TABLE moments")
+        db.execSQL("ALTER TABLE moments_new RENAME TO moments")
+        db.execSQL("CREATE INDEX `index_moments_date_time` ON `moments` (`date`, `time`)")
+        db.execSQL(
+            """
+            CREATE TABLE `moment_scores` (
+                `moment_id` INTEGER NOT NULL,
+                `criterion_id` INTEGER NOT NULL,
+                `score` INTEGER NOT NULL,
+                PRIMARY KEY(`moment_id`, `criterion_id`),
+                FOREIGN KEY(`moment_id`) REFERENCES `moments`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                FOREIGN KEY(`criterion_id`) REFERENCES `criteria`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX `index_moment_scores_criterion_id` ON `moment_scores` (`criterion_id`)")
+        db.execSQL("INSERT INTO moment_scores SELECT id, criterion_id, score FROM old_scores")
+        db.execSQL("DROP TABLE old_scores")
+        db.execSQL(
+            """
+            INSERT INTO criteria (name, position, archived)
+            SELECT ?, (SELECT COALESCE(MAX(position) + 1, 0) FROM criteria), 0
+            WHERE NOT EXISTS (SELECT 1 FROM criteria WHERE LOWER(TRIM(name)) = LOWER(?))
+            """.trimIndent(),
+            arrayOf<Any>(sleep, sleep),
+        )
+    }
+}
+
+/** Version 3 : une catégorie peut avoir l'heure de son propre rappel. */
+internal object Migration2To3 : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE criteria ADD COLUMN reminder_time TEXT")
+    }
+}
+
+/** Version 4 : distingue les notes automatiques, et retient celles que la personne a effacées. */
+internal object Migration3To4 : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE criterion_scores ADD COLUMN automatic INTEGER NOT NULL DEFAULT 0")
+        db.execSQL(
+            """
+            CREATE TABLE `automatic_refusals` (
+                `date` TEXT NOT NULL,
+                `criterion_id` INTEGER NOT NULL,
+                PRIMARY KEY(`date`, `criterion_id`),
+                FOREIGN KEY(`date`) REFERENCES `days`(`date`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                FOREIGN KEY(`criterion_id`) REFERENCES `criteria`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX `index_automatic_refusals_criterion_id` ON `automatic_refusals` (`criterion_id`)")
+    }
+}
+
+/** Version 5 : les périodes de plusieurs jours. */
+internal object Migration4To5 : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE `periods` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `start` TEXT NOT NULL,
+                `last_day` TEXT NOT NULL,
+                `score` INTEGER,
+                `text` TEXT
+            )
+            """.trimIndent(),
+        )
+    }
+}
+
+/** Version 6 : une période peut noter des critères. La version 5 a déjà été installée : elle reste telle quelle. */
+internal object Migration5To6 : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE `period_scores` (
+                `period_id` INTEGER NOT NULL,
+                `criterion_id` INTEGER NOT NULL,
+                `score` INTEGER NOT NULL,
+                PRIMARY KEY(`period_id`, `criterion_id`),
+                FOREIGN KEY(`period_id`) REFERENCES `periods`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                FOREIGN KEY(`criterion_id`) REFERENCES `criteria`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX `index_period_scores_criterion_id` ON `period_scores` (`criterion_id`)")
+    }
+}
+
+/** Version 7 : une période peut être marquée d'une étoile. */
+internal object Migration6To7 : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `periods` ADD COLUMN `manually_memorable` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** Version 8 : les photos d'une journée. */
+internal object Migration7To8 : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE `photos` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `date` TEXT NOT NULL,
+                `file` TEXT NOT NULL,
+                FOREIGN KEY(`date`) REFERENCES `days`(`date`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX `index_photos_date` ON `photos` (`date`)")
+        db.execSQL("CREATE UNIQUE INDEX `index_photos_file` ON `photos` (`file`)")
+    }
+}
+
+/** Version 9 : les photos d'une période. */
+internal object Migration8To9 : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE `period_photos` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `period_id` INTEGER NOT NULL,
+                `file` TEXT NOT NULL,
+                FOREIGN KEY(`period_id`) REFERENCES `periods`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX `index_period_photos_period_id` ON `period_photos` (`period_id`)")
+        db.execSQL("CREATE UNIQUE INDEX `index_period_photos_file` ON `period_photos` (`file`)")
+    }
+}

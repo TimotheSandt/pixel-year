@@ -1,0 +1,188 @@
+package fr.timothesandt.pixelyear.data
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import fr.timothesandt.pixelyear.domain.PeriodRules
+import fr.timothesandt.pixelyear.domain.Score
+import java.time.LocalDate
+import java.time.LocalTime
+
+/** Une journée, identifiée par sa date locale. [globalScore] est nul tant qu'elle n'est pas close. */
+@Entity(tableName = "days")
+data class DayEntity(
+    @PrimaryKey val date: LocalDate,
+    @ColumnInfo(name = "global_score") val globalScore: Int? = null,
+    val reason: String? = null,
+    @ColumnInfo(name = "manually_memorable") val manuallyMemorable: Boolean = false,
+) {
+    init {
+        globalScore?.let(Score::requireValid)
+    }
+}
+
+/** Archivé, un critère garde son historique ; le supprimer efface aussi ses notes. */
+@Entity(tableName = "criteria")
+data class CriterionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val position: Int,
+    val archived: Boolean = false,
+    /** Heure de son propre rappel ; nulle s'il n'en a pas. */
+    @ColumnInfo(name = "reminder_time") val reminderTime: LocalTime? = null,
+)
+
+/** Note d'un critère pour un jour. Sans ligne ici, il n'est pas noté : la note globale ne le remplit jamais. */
+@Entity(
+    tableName = "criterion_scores",
+    primaryKeys = ["date", "criterion_id"],
+    foreignKeys = [
+        ForeignKey(DayEntity::class, ["date"], ["date"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(CriterionEntity::class, ["id"], ["criterion_id"], onDelete = ForeignKey.RESTRICT),
+    ],
+    indices = [Index("criterion_id")],
+)
+data class CriterionScoreEntity(
+    val date: LocalDate,
+    @ColumnInfo(name = "criterion_id") val criterionId: Long,
+    val score: Int,
+    /** Calculée d'après la nuit et pas choisie : elle cède la place à toute note de la personne. */
+    @ColumnInfo(defaultValue = "0") val automatic: Boolean = false,
+) {
+    init {
+        Score.requireValid(score)
+    }
+}
+
+/** Note effacée par la personne : plus aucune note automatique ne doit revenir ce jour-là pour ce critère. */
+@Entity(
+    tableName = "automatic_refusals",
+    primaryKeys = ["date", "criterion_id"],
+    foreignKeys = [
+        ForeignKey(DayEntity::class, ["date"], ["date"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(CriterionEntity::class, ["id"], ["criterion_id"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("criterion_id")],
+)
+data class AutomaticRefusalEntity(
+    val date: LocalDate,
+    @ColumnInfo(name = "criterion_id") val criterionId: Long,
+)
+
+/** Une note prise dans la journée. [globalScore] est facultatif si au moins un critère est noté. */
+@Entity(
+    tableName = "moments",
+    foreignKeys = [ForeignKey(DayEntity::class, ["date"], ["date"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("date", "time")],
+)
+data class MomentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val date: LocalDate,
+    val time: LocalTime,
+    @ColumnInfo(name = "global_score") val globalScore: Int? = null,
+    val reason: String? = null,
+) {
+    init {
+        globalScore?.let(Score::requireValid)
+    }
+}
+
+/** Note d'un critère pour un moment. */
+@Entity(
+    tableName = "moment_scores",
+    primaryKeys = ["moment_id", "criterion_id"],
+    foreignKeys = [
+        ForeignKey(MomentEntity::class, ["id"], ["moment_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(CriterionEntity::class, ["id"], ["criterion_id"], onDelete = ForeignKey.RESTRICT),
+    ],
+    indices = [Index("criterion_id")],
+)
+data class MomentScoreEntity(
+    @ColumnInfo(name = "moment_id") val momentId: Long,
+    @ColumnInfo(name = "criterion_id") val criterionId: Long,
+    val score: Int,
+) {
+    init {
+        Score.requireValid(score)
+    }
+}
+
+/**
+ * Plusieurs jours d'affilée, bornes comprises, avec une note globale, des notes de critères, un texte, ou
+ * plusieurs à la fois. Jamais recopiée dans ses journées : la supprimer les rend à leur état d'avant.
+ */
+@Entity(tableName = "periods")
+data class PeriodEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val start: LocalDate,
+    @ColumnInfo(name = "last_day") val end: LocalDate,
+    val score: Int? = null,
+    val text: String? = null,
+    /** L'étoile. Une note haute ou basse ne rend jamais une période mémorable toute seule. */
+    @ColumnInfo(name = "manually_memorable", defaultValue = "0") val manuallyMemorable: Boolean = false,
+) {
+    init {
+        score?.let(Score::requireValid)
+        require(PeriodRules.length(start, end) >= PeriodRules.SHORTEST) { "Période de moins de deux jours" }
+    }
+}
+
+/** Note d'un critère pour une période. */
+@Entity(
+    tableName = "period_scores",
+    primaryKeys = ["period_id", "criterion_id"],
+    foreignKeys = [
+        ForeignKey(PeriodEntity::class, ["id"], ["period_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(CriterionEntity::class, ["id"], ["criterion_id"], onDelete = ForeignKey.RESTRICT),
+    ],
+    indices = [Index("criterion_id")],
+)
+data class PeriodScoreEntity(
+    @ColumnInfo(name = "period_id") val periodId: Long,
+    @ColumnInfo(name = "criterion_id") val criterionId: Long,
+    val score: Int,
+) {
+    init {
+        Score.requireValid(score)
+    }
+}
+
+/** Une photo ajoutée dans l'app. [file] est le nom de la copie privée, jamais un chemin. */
+interface StoredPhoto {
+    val id: Long
+    val file: String
+}
+
+/** Une photo ajoutée à une journée. */
+@Entity(
+    tableName = "photos",
+    foreignKeys = [ForeignKey(DayEntity::class, ["date"], ["date"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("date"), Index("file", unique = true)],
+)
+data class PhotoEntity(
+    @PrimaryKey(autoGenerate = true) override val id: Long = 0,
+    val date: LocalDate,
+    override val file: String,
+) : StoredPhoto {
+    init {
+        require(BackupArchive.isPhotoName(file)) { "Nom de photo refusé" }
+    }
+}
+
+/** Une photo ajoutée à une période, et non à l'un de ses jours. */
+@Entity(
+    tableName = "period_photos",
+    foreignKeys = [ForeignKey(PeriodEntity::class, ["id"], ["period_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("period_id"), Index("file", unique = true)],
+)
+data class PeriodPhotoEntity(
+    @PrimaryKey(autoGenerate = true) override val id: Long = 0,
+    @ColumnInfo(name = "period_id") val periodId: Long,
+    override val file: String,
+) : StoredPhoto {
+    init {
+        require(BackupArchive.isPhotoName(file)) { "Nom de photo refusé" }
+    }
+}

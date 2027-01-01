@@ -1,0 +1,272 @@
+package fr.timothesandt.pixelyear.data
+
+import fr.timothesandt.pixelyear.domain.MemorableThresholds
+import fr.timothesandt.pixelyear.domain.ReminderSettings
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.time.DateTimeException
+import java.time.LocalDate
+import java.time.LocalTime
+
+data class Backup(val content: JournalContent, val settings: AppSettings)
+
+/** Le fichier ne peut pas être importé. */
+sealed class BackupException(message: String, cause: Throwable? = null) : Exception(message, cause) {
+    class Invalid(message: String, cause: Throwable? = null) : BackupException(message, cause)
+    class NoSpace : BackupException("Plus assez de place")
+    class TooRecent(version: Int) : BackupException("Version $version inconnue")
+}
+
+/**
+ * Le fichier d'export : du JSON versionné, lisible sans l'app.
+ * Version 1 : un moment avait une note et une seule cible. Version 2 : une note globale facultative
+ * et plusieurs critères. Version 3 : l'heure de rappel d'un critère.
+ * Version 4 : notes automatiques, et critères effacés par la personne.
+ * Version 5 : périodes de plusieurs jours. Version 6 : leurs notes de critères, et superpositions permises.
+ * Version 7 : leur étoile. Version 8 : noms des photos, dont les images sont à côté dans une archive
+ * ([BackupArchive]). Version 9 : photos des périodes. Toutes se lisent.
+ */
+object BackupFile {
+    const val VERSION = 9
+    private const val FORMAT = "pixel-year"
+
+    fun write(backup: Backup): String {
+        val (content, settings) = backup
+        val scores = content.criterionScores.groupBy { it.date }
+        val moments = content.moments.groupBy { it.date }
+        val momentScores = content.momentScores.groupBy { it.momentId }
+        val refusals = content.refusals.groupBy { it.date }
+        val periodScores = content.periodScores.groupBy { it.periodId }
+        val periodPhotos = content.periodPhotos.groupBy { it.periodId }
+        val photos = content.photos.groupBy { it.date }
+        return JSONObject()
+            .put("format", FORMAT)
+            .put("version", VERSION)
+            .put(
+                "settings",
+                JSONObject()
+                    .put("reminderTime", settings.reminder.evening.toString())
+                    .put("reminderFollowUp", settings.reminder.followUp)
+                    .put("memorableHigh", settings.thresholds.high)
+                    .put("memorableLow", settings.thresholds.low),
+            )
+            .put(
+                "criteria",
+                content.criteria.toJson {
+                    JSONObject()
+                        .put("id", it.id).put("name", it.name).put("position", it.position).put("archived", it.archived)
+                        .putOpt("reminderTime", it.reminderTime?.toString())
+                },
+            )
+            .put(
+                "days",
+                content.days.toJson { day ->
+                    JSONObject()
+                        .put("date", day.date.toString())
+                        .putOpt("score", day.globalScore)
+                        .putOpt("reason", day.reason)
+                        .put("memorable", day.manuallyMemorable)
+                        .put(
+                            "criteria",
+                            scores[day.date].orEmpty().toJson {
+                                JSONObject().put("criterion", it.criterionId).put("score", it.score)
+                                    .put("automatic", it.automatic)
+                            },
+                        )
+                        .put("photos", JSONArray(photos[day.date].orEmpty().map { it.file }))
+                        .put("erased", refusals[day.date].orEmpty().toJson { JSONObject().put("criterion", it.criterionId) })
+                        .put(
+                            "moments",
+                            moments[day.date].orEmpty().toJson {
+                                JSONObject()
+                                    .put("time", it.time.toString())
+                                    .putOpt("score", it.globalScore)
+                                    .putOpt("reason", it.reason)
+                                    .put(
+                                        "criteria",
+                                        momentScores[it.id].orEmpty().toJson { score ->
+                                            JSONObject().put("criterion", score.criterionId).put("score", score.score)
+                                        },
+                                    )
+                            },
+                        )
+                },
+            )
+            .put(
+                "periods",
+                content.periods.toJson {
+                    JSONObject()
+                        .put("start", it.start.toString()).put("end", it.end.toString())
+                        .putOpt("score", it.score).putOpt("text", it.text)
+                        .put("memorable", it.manuallyMemorable)
+                        .put("photos", JSONArray(periodPhotos[it.id].orEmpty().map { photo -> photo.file }))
+                        .put(
+                            "criteria",
+                            periodScores[it.id].orEmpty().toJson { score ->
+                                JSONObject().put("criterion", score.criterionId).put("score", score.score)
+                            },
+                        )
+                },
+            )
+            .toString(2)
+    }
+
+    /** Lit et vérifie tout le fichier. Rien n'est écrit dans la base ici. */
+    fun read(text: String): Backup = try {
+        parse(JSONObject(text))
+    } catch (e: JSONException) {
+        throw BackupException.Invalid("JSON illisible", e)
+    } catch (e: DateTimeException) {
+        throw BackupException.Invalid("Date ou heure illisible", e)
+    } catch (e: IllegalArgumentException) {
+        // Notes hors limites et seuils incohérents : refusés par les classes elles-mêmes.
+        throw BackupException.Invalid(e.message ?: "Valeur refusée", e)
+    }
+
+    private fun parse(root: JSONObject): Backup {
+        check(root.opt("format") == FORMAT) { "Ce n'est pas un export de Pixel Year" }
+        val version = root.int("version")
+        if (version > VERSION) throw BackupException.TooRecent(version)
+        check(version >= 1) { "Version $version invalide" }
+
+        val criteria = root.getJSONArray("criteria").map {
+            CriterionEntity(
+                id = it.long("id"),
+                name = it.text("name"),
+                position = it.int("position"),
+                archived = it.bool("archived"),
+                reminderTime = it.optional("reminderTime") { key -> LocalTime.parse(text(key)) },
+            )
+        }
+        val ids = criteria.map { it.id }.toSet()
+        check(ids.size == criteria.size) { "Critère en double" }
+        // 0 demanderait à la base d'inventer un identifiant.
+        check(criteria.all { it.id > 0 && it.name.isNotBlank() }) { "Critère sans nom ou sans identifiant" }
+        fun known(id: Long) = id.also { check(it in ids) { "Critère $it inconnu" } }
+
+        val scores = mutableListOf<CriterionScoreEntity>()
+        val moments = mutableListOf<MomentEntity>()
+        val momentScores = mutableListOf<MomentScoreEntity>()
+        val refusals = mutableListOf<AutomaticRefusalEntity>()
+        val photos = mutableListOf<PhotoEntity>()
+        val days = root.getJSONArray("days").map { day ->
+            val date = LocalDate.parse(day.text("date"))
+            scores += day.getJSONArray("criteria").map {
+                CriterionScoreEntity(
+                    date = date,
+                    criterionId = known(it.long("criterion")),
+                    score = it.int("score"),
+                    automatic = it.optional("automatic") { key -> bool(key) } == true,
+                )
+            }
+            photos += day.optional("photos") { key -> getJSONArray(key) }?.let { names ->
+                // Le nom est vérifié par la classe elle-même.
+                List(names.length()) { PhotoEntity(date = date, file = names.get(it) as? String ?: "") }
+            }.orEmpty()
+            refusals += day.optional("erased") { key -> getJSONArray(key) }?.map {
+                AutomaticRefusalEntity(date, known(it.long("criterion")))
+            }.orEmpty()
+            day.getJSONArray("moments").map {
+                // Numérotés ici : les notes de critères doivent retrouver leur moment dans la base.
+                val id = moments.size + 1L
+                val target = if (version == 1) it.optional("criterion") { key -> known(long(key)) } else null
+                val own = when {
+                    target != null -> listOf(MomentScoreEntity(id, target, it.int("score")))
+                    version == 1 -> emptyList()
+                    else -> it.getJSONArray("criteria").map { score ->
+                        MomentScoreEntity(id, known(score.long("criterion")), score.int("score"))
+                    }
+                }
+                val moment = MomentEntity(
+                    id = id,
+                    date = date,
+                    time = LocalTime.parse(it.text("time")),
+                    globalScore = if (target != null) null else it.optional("score") { key -> int(key) },
+                    reason = it.optional("reason") { key -> text(key) },
+                )
+                check(moment.globalScore != null || own.isNotEmpty()) { "Moment sans note" }
+                moments += moment
+                momentScores += own
+            }
+            DayEntity(
+                date = date,
+                globalScore = day.optional("score") { key -> int(key) },
+                reason = day.optional("reason") { key -> text(key) },
+                manuallyMemorable = day.bool("memorable"),
+            )
+        }
+        check(days.distinctBy { it.date }.size == days.size) { "Journée en double" }
+        check(scores.distinctBy { it.date to it.criterionId }.size == scores.size) { "Note de critère en double" }
+        check(refusals.distinct().size == refusals.size) { "Critère effacé deux fois" }
+        check(momentScores.distinctBy { it.momentId to it.criterionId }.size == momentScores.size) {
+            "Note de critère en double dans un moment"
+        }
+
+        val periodScores = mutableListOf<PeriodScoreEntity>()
+        val periodPhotos = mutableListOf<PeriodPhotoEntity>()
+        val periods = root.optional("periods") { key -> getJSONArray(key) }?.map { it }.orEmpty().mapIndexed { index, it ->
+            val id = index + 1L
+            val own = it.optional("criteria") { key -> getJSONArray(key) }?.map { score ->
+                PeriodScoreEntity(id, known(score.long("criterion")), score.int("score"))
+            }.orEmpty()
+            check(own.distinctBy { score -> score.criterionId }.size == own.size) { "Note de critère en double dans une période" }
+            periodScores += own
+            val pictures = it.optional("photos") { key -> getJSONArray(key) }?.let { names ->
+                List(names.length()) { at -> PeriodPhotoEntity(periodId = id, file = names.get(at) as? String ?: "") }
+            }.orEmpty()
+            periodPhotos += pictures
+            val period = PeriodEntity(
+                id = id,
+                start = LocalDate.parse(it.text("start")),
+                end = LocalDate.parse(it.text("end")),
+                score = it.optional("score") { key -> int(key) },
+                text = it.optional("text") { key -> text(key) },
+                manuallyMemorable = it.optional("memorable") { key -> bool(key) } ?: false,
+            )
+            check(period.score != null || own.isNotEmpty() || pictures.isNotEmpty() || !period.text.isNullOrBlank()) {
+                "Période vide"
+            }
+            period
+        }
+
+        val files = photos.map { it.file } + periodPhotos.map { it.file }
+        check(files.toSet().size == files.size) { "Photo en double" }
+
+        val settings = root.getJSONObject("settings")
+        return Backup(
+            JournalContent(criteria, days, scores, moments, momentScores, refusals, periods, periodScores, photos, periodPhotos),
+            AppSettings(
+                ReminderSettings(LocalTime.parse(settings.text("reminderTime")), settings.bool("reminderFollowUp")),
+                MemorableThresholds(settings.int("memorableHigh"), settings.int("memorableLow")),
+            ),
+        )
+    }
+
+    private fun check(valid: Boolean, message: () -> String) {
+        if (!valid) throw BackupException.Invalid(message())
+    }
+
+    // org.json convertit sans prévenir (7,4 devient 7, "74" devient 74) : on exige le type exact.
+    private fun JSONObject.int(key: String): Int =
+        get(key) as? Int ?: throw BackupException.Invalid("« $key » doit être un entier")
+
+    private fun JSONObject.long(key: String): Long = when (val value = get(key)) {
+        is Int -> value.toLong()
+        is Long -> value
+        else -> throw BackupException.Invalid("« $key » doit être un entier")
+    }
+
+    private fun JSONObject.text(key: String): String =
+        get(key) as? String ?: throw BackupException.Invalid("« $key » doit être un texte")
+
+    private fun JSONObject.bool(key: String): Boolean =
+        get(key) as? Boolean ?: throw BackupException.Invalid("« $key » doit être vrai ou faux")
+
+    private fun <T> JSONObject.optional(key: String, read: JSONObject.(String) -> T): T? =
+        if (isNull(key)) null else read(key)
+
+    private fun <T> JSONArray.map(read: (JSONObject) -> T): List<T> = List(length()) { read(getJSONObject(it)) }
+
+    private fun <T> List<T>.toJson(write: (T) -> JSONObject) = JSONArray().also { array -> forEach { array.put(write(it)) } }
+}

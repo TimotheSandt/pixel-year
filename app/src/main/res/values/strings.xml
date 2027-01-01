@@ -1,0 +1,481 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pixel Year</string>
+
+    <string name="tab_today">Aujourd’hui</string>
+    <string name="tab_year">Année</string>
+    <string name="tab_memorable">Mémorables</string>
+    <string name="memorable_title">Mémorables</string>
+
+    <string name="mood_black">Journée noire</string>
+    <string name="mood_hard">Difficile</string>
+    <string name="mood_mixed">Mitigée</string>
+    <string name="mood_fair">Correcte</string>
+    <string name="mood_good">Bonne journée</string>
+    <string name="mood_very_good">Très bonne</string>
+    <string name="mood_exceptional">Exceptionnelle</string>
+    <string name="score_none">—</string>
+    <string name="score_state">%1$s sur 10, %2$s</string>
+    <string name="score_state_estimated">Pas encore noté, estimé à %1$s</string>
+    <string name="score_state_none">Pas encore noté</string>
+
+    <string name="back">Retour</string>
+    <string name="close">Fermer</string>
+    <string name="cancel">Annuler</string>
+    <string name="ok">OK</string>
+    <string name="choose">Choisir</string>
+    <string name="add">Ajouter</string>
+    <string name="turn_off">Désactiver</string>
+    <string name="save">Enregistrer</string>
+    <string name="reason_day">Pourquoi cette note ?</string>
+    <string name="reason_moment">Pourquoi ?</string>
+
+    <string name="day_memorable">Journée mémorable</string>
+    <string name="day_not_rated">Pas encore notée</string>
+    <string name="day_not_saved">Pas encore enregistrée</string>
+    <string name="day_changes_not_saved">Changements non enregistrés</string>
+    <string name="day_add_moment">Noter un moment</string>
+    <string name="day_score">Note globale du jour</string>
+    <string name="day_categories">Par catégorie</string>
+    <string name="category_add_short">Catégorie</string>
+    <string name="clear_score">%1$s : effacer la note</string>
+    <string name="estimated">estimée</string>
+    <string name="photos">Photos</string>
+    <string name="photos_add">Ajouter</string>
+    <string name="photos_add_title">Ajouter des photos</string>
+    <string name="photos_why">Autorise l’accès aux images pour que l’app te propose celles de cette journée et des 7 jours suivants. Elle les lit seulement : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
+    <string name="photos_denied">Accès refusé. Tu peux l’accorder plus tard dans les réglages d’Android, ou choisir tes photos ci-dessous.</string>
+    <string name="photos_allow">Proposer mes photos</string>
+    <string name="photos_partial">Tu ne montres que certaines photos à l’app.</string>
+    <string name="photos_partial_change">Changer</string>
+    <string name="photos_same_day">Ce jour-là</string>
+    <string name="photos_during">Pendant ces jours</string>
+    <string name="photos_none_during">Aucune photo de ces jours.</string>
+    <string name="photos_searching">Recherche des photos…</string>
+    <string name="photos_why_period">Autorise l’accès aux images pour que l’app te propose celles de ces jours et des 7 jours suivants. Elle les lit seulement : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
+    <string name="photo_favorite">favori</string>
+    <string name="photo_remove_period_detail">Elle disparaît de cette période. L’original reste dans ta galerie.</string>
+    <string name="period_photos">Photos de la période</string>
+    <plurals name="period_photo_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="many">%1$d photos</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <plurals name="period_delete_photos">
+        <item quantity="one">%1$d photo ajoutée sera effacée de l’app. L’original reste dans ta galerie.</item>
+        <item quantity="many">%1$d photos ajoutées seront effacées de l’app. Les originaux restent dans ta galerie.</item>
+        <item quantity="other">%1$d photos ajoutées seront effacées de l’app. Les originaux restent dans ta galerie.</item>
+    </plurals>
+    <plurals name="period_photos_lost">
+        <item quantity="one">%1$d photo choisie ne se lit plus et a été retirée. Rien n’est encore enregistré.</item>
+        <item quantity="many">%1$d photos choisies ne se lisent plus et ont été retirées. Rien n’est encore enregistré.</item>
+        <item quantity="other">%1$d photos choisies ne se lisent plus et ont été retirées. Rien n’est encore enregistré.</item>
+    </plurals>
+    <string name="photos_none_same_day">Aucune photo de ce jour.</string>
+    <string name="photos_next_days">Les 7 jours suivants</string>
+    <string name="photos_none_next_days">Aucune photo des jours suivants.</string>
+    <string name="photos_other">Choisir une autre photo</string>
+    <string name="photos_adding">Ajout en cours…</string>
+    <plurals name="photos_add_count">
+        <item quantity="one">Ajouter %1$d photo</item>
+        <item quantity="other">Ajouter %1$d photos</item>
+    </plurals>
+    <plurals name="photos_failed">
+        <item quantity="one">%1$d photo n’a pas pu être ajoutée.</item>
+        <item quantity="other">%1$d photos n’ont pas pu être ajoutées.</item>
+    </plurals>
+    <string name="photo_position">Photo %1$s sur %2$s</string>
+    <string name="photo_from">Photo du %1$s, %2$s</string>
+    <string name="photo_remove">Retirer la photo</string>
+    <string name="photo_remove_question">Retirer cette photo ?</string>
+    <string name="photo_remove_detail">Elle disparaît de cette journée. L’original reste dans ta galerie.</string>
+    <string name="period_word">Période : %1$s</string>
+    <string name="period_short">Période</string>
+    <string name="period_from">note de la période</string>
+    <string name="period_average">Moyenne des périodes</string>
+    <string name="score_from_period">d’après la période</string>
+    <string name="period_without_score">Sans note</string>
+    <string name="period_memorable">Période mémorable</string>
+    <string name="period_see_all">Voir les périodes</string>
+    <string name="period_show">Montrer dans l’année</string>
+    <string name="period_change">Modifier</string>
+    <string name="period_change_days">Changer les jours</string>
+    <string name="period_change_days_grid">Changer les jours sur les pixels</string>
+    <string name="year_select_far">L’autre bout de la période est dans une autre année. Maintiens un jour de %1$s pour y amener le bout le plus proche.</string>
+    <string name="year_keep_days">Garder ces jours</string>
+    <string name="year_start_day_before">Commencer un jour plus tôt</string>
+    <string name="year_start_day_after">Commencer un jour plus tard</string>
+    <string name="year_start_week_before">Commencer une semaine plus tôt</string>
+    <string name="year_start_week_after">Commencer une semaine plus tard</string>
+    <string name="year_end_day_before">Finir un jour plus tôt</string>
+    <string name="year_end_day_after">Finir un jour plus tard</string>
+    <string name="year_end_week_before">Finir une semaine plus tôt</string>
+    <string name="year_end_week_after">Finir une semaine plus tard</string>
+    <string name="year_select_hint">Maintiens un jour et glisse pour en noter plusieurs.</string>
+    <string name="year_select_adjust">Déplace une poignée pour corriger.</string>
+    <string name="year_rate_these_days">Noter ces jours</string>
+    <string name="year_rate_several">Noter plusieurs jours</string>
+    <string name="period_new">Plusieurs jours</string>
+    <string name="period_edit">Modifier la période</string>
+    <string name="period_too_short">Choisis au moins deux jours. Un seul jour se note depuis l’année ou Aujourd’hui.</string>
+    <plurals name="period_days">
+        <item quantity="one">%1$d jour</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
+    <plurals name="period_already_noted">
+        <item quantity="one">%1$s, dont %2$d déjà noté qui garde sa note.</item>
+        <item quantity="other">%1$s, dont %2$d déjà notés qui gardent leur note.</item>
+    </plurals>
+    <string name="period_score">Note de la période</string>
+    <string name="period_no_score">Sans note : l’année ne change pas</string>
+    <string name="period_text">Que s’est-il passé ces jours-là ?</string>
+    <string name="period_save">Enregistrer la période</string>
+    <string name="period_save_too_short">Choisis au moins deux jours</string>
+    <string name="period_save_future">Pas de jours à venir</string>
+    <string name="period_save_empty">Donne une note ou un texte</string>
+    <string name="period_delete">Supprimer la période</string>
+    <string name="period_delete_question">Supprimer cette période ?</string>
+    <string name="period_delete_detail">Ses notes et son texte seront effacés. Les notes et commentaires de chaque jour restent.</string>
+    <string name="period_of_day">Période</string>
+    <string name="period_list">Périodes</string>
+    <string name="estimated_word">Estimée : %1$s</string>
+    <string name="estimated_detail">Estimée, note globale à donner</string>
+    <string name="day_slide_to_rate">Glisse le curseur pour noter</string>
+    <string name="day_save">Enregistrer la journée</string>
+    <string name="day_save_without_global">Enregistrer sans note globale</string>
+    <string name="day_save_changes">Enregistrer les changements</string>
+    <string name="day_saved">Journée enregistrée</string>
+    <string name="day_past_midnight">Minuit est passé : tu notes encore le %1$s.</string>
+    <string name="day_discard">Passer à aujourd’hui sans enregistrer</string>
+    <string name="yesterday_open">Hier n’a pas encore de note globale.</string>
+    <string name="yesterday_close">Noter hier</string>
+    <plurals name="day_moments">
+        <item quantity="one">%1$d moment noté</item>
+        <item quantity="many">%1$d moments notés</item>
+        <item quantity="other">%1$d moments notés</item>
+    </plurals>
+
+    <plurals name="year_days_left">
+        <item quantity="one">%1$d jour restant</item>
+        <item quantity="many">%1$d jours restants</item>
+        <item quantity="other">%1$d jours restants</item>
+    </plurals>
+    <plurals name="year_rated">
+        <item quantity="one">%1$d jour noté</item>
+        <item quantity="many">%1$d jours notés</item>
+        <item quantity="other">%1$d jours notés</item>
+    </plurals>
+    <string name="year_last_day">Dernier jour de l’année</string>
+    <string name="year_average">%1$s, moyenne %2$s</string>
+    <string name="year_no_average">%1$s, pas encore de moyenne</string>
+    <string name="year_weeks">Semaines</string>
+    <string name="year_months">Mois</string>
+    <string name="year_previous">Année précédente</string>
+    <string name="year_next">Année suivante</string>
+    <string name="year_previous_week">Semaine précédente</string>
+    <string name="year_next_week">Semaine suivante</string>
+    <string name="year_open_day">Ouvrir ce jour</string>
+    <string name="year_description">Année %1$d en pixels. %2$s</string>
+    <string name="year_description_category">Année %1$d en pixels, %2$s. %3$s</string>
+    <string name="year_show">Note montrée</string>
+    <string name="year_from_moments">d’après tes moments</string>
+    <string name="year_category_none">%1$s : pas noté ce jour-là</string>
+    <string name="year_pick">Touche un pixel pour voir ce jour.</string>
+    <string name="year_today">Aujourd’hui, %1$s</string>
+    <string name="year_rate">Pas encore notée. Touche pour la noter.</string>
+
+    <string name="detail_edit">Modifier cette journée</string>
+    <string name="detail_highest">%1$s, record de l’année</string>
+    <string name="detail_lowest">%1$s, plus bas de l’année</string>
+    <string name="detail_moments">Moments</string>
+    <string name="detail_auto_high">ajoutée automatiquement, note à partir de %1$s</string>
+    <string name="detail_auto_low">ajoutée automatiquement, note jusqu’à %1$s</string>
+
+    <string name="memorable_filter">Filtrer</string>
+    <string name="memorable_all">Tous</string>
+    <string name="memorable_high">Hauts</string>
+    <string name="memorable_low">Bas</string>
+    <string name="memorable_manual">Ajoutés par moi</string>
+    <string name="memorable_sort">Trier : %1$s</string>
+    <string name="memorable_newest">Plus récents</string>
+    <string name="memorable_oldest">Plus anciens</string>
+    <string name="memorable_best">Meilleures notes</string>
+    <string name="memorable_worst">Moins bonnes notes</string>
+    <string name="memorable_highest">Record de l’année</string>
+    <string name="memorable_lowest">Plus bas de l’année</string>
+    <string name="memorable_extreme">Note extrême</string>
+    <string name="memorable_by_you">ajouté par toi</string>
+    <string name="memorable_empty">Aucun jour mémorable pour l’instant. Les notes extrêmes, et les journées ou périodes marquées d’une étoile apparaîtront ici.</string>
+    <string name="memorable_empty_filter">Rien ne correspond à ce filtre.</string>
+
+    <string name="settings_title">Réglages</string>
+    <string name="settings_reminder">Rappel du soir</string>
+    <string name="settings_notifications_off">Notifications bloquées : aucun rappel ne s’affichera.</string>
+    <string name="settings_notifications_allow">Autoriser</string>
+    <string name="settings_reminder_time">Me demander ma journée</string>
+    <string name="settings_reminder_time_detail">les jours où tu ne l’as pas notée</string>
+    <string name="settings_follow_up">Me relancer si la note globale manque</string>
+    <string name="settings_follow_up_detail">une seule fois, le lendemain vers %1$s</string>
+    <string name="settings_category_reminders">Rappels par catégorie</string>
+    <string name="settings_category_reminders_detail">À son heure, seulement si la catégorie n’est pas déjà notée ce jour-là.</string>
+    <string name="settings_category_reminder_edit">Rappel pour %1$s</string>
+    <string name="settings_no_reminder">Aucun</string>
+    <string name="settings_criteria">Catégories</string>
+    <string name="settings_archived">Catégories archivées</string>
+    <string name="settings_restore">Restaurer</string>
+    <string name="settings_criterion_add">Ajouter une catégorie</string>
+    <string name="settings_criterion_edit">Modifier %1$s</string>
+    <string name="settings_criterion_name">Nom de la catégorie</string>
+    <string name="settings_criterion_taken">Cette catégorie existe déjà, peut-être parmi les archivées.</string>
+    <string name="settings_criterion_position">Position : %1$s sur %2$s</string>
+    <string name="settings_criterion_up">Monter</string>
+    <string name="settings_criterion_down">Descendre</string>
+    <string name="settings_criterion_archive">Archiver</string>
+    <string name="settings_criterion_archive_detail">Une catégorie archivée n’est plus proposée, mais ses notes sont gardées.</string>
+    <string name="delete_category">Supprimer définitivement</string>
+    <string name="delete_category_named">Supprimer définitivement %1$s</string>
+    <string name="delete_question">Supprimer « %1$s » ?</string>
+    <string name="delete_irreversible">C’est irréversible : la catégorie et toutes ses notes seront effacées pour de bon.</string>
+    <string name="delete_nothing">Elle n’est notée nulle part : aucune note ne sera perdue.</string>
+    <string name="delete_scores">Notes effacées : %1$s et %2$s.</string>
+    <string name="delete_reminder">Son rappel de %1$s sera retiré.</string>
+    <string name="delete_kept">Les notes globales, les commentaires et les étoiles de tes journées ne changent pas.</string>
+    <string name="delete_alternatives">Archiver la retire de la saisie mais garde ses notes. Si tu préfères supprimer, exporte d’abord tes données pour en garder une copie.</string>
+    <string name="delete_export_first">Exporte d’abord tes données si tu veux en garder une copie.</string>
+    <string name="delete_archive_instead">Archiver plutôt</string>
+    <plurals name="delete_days">
+        <item quantity="one">%1$d journée</item>
+        <item quantity="many">%1$d journées</item>
+        <item quantity="other">%1$d journées</item>
+    </plurals>
+    <string name="delete_scores_periods">Notes effacées : %1$s, %2$s et %3$s.</string>
+    <plurals name="delete_periods">
+        <item quantity="one">%1$d période</item>
+        <item quantity="many">%1$d périodes</item>
+        <item quantity="other">%1$d périodes</item>
+    </plurals>
+    <plurals name="delete_emptied_periods">
+        <item quantity="one">Dont %1$d période sans autre note ni texte : elle sera supprimée en entier.</item>
+        <item quantity="many">Dont %1$d périodes sans autre note ni texte : elles seront supprimées en entier.</item>
+        <item quantity="other">Dont %1$d périodes sans autre note ni texte : elles seront supprimées en entier.</item>
+    </plurals>
+    <plurals name="delete_moments">
+        <item quantity="one">%1$d moment</item>
+        <item quantity="many">%1$d moments</item>
+        <item quantity="other">%1$d moments</item>
+    </plurals>
+    <plurals name="delete_emptied">
+        <item quantity="one">Dont %1$d moment qui n’a aucune autre note : il sera supprimé en entier, avec son commentaire.</item>
+        <item quantity="many">Dont %1$d moments qui n’ont aucune autre note : ils seront supprimés en entier, avec leur commentaire.</item>
+        <item quantity="other">Dont %1$d moments qui n’ont aucune autre note : ils seront supprimés en entier, avec leur commentaire.</item>
+    </plurals>
+    <plurals name="delete_estimates">
+        <item quantity="one">%1$d journée sans note globale changera de valeur estimée.</item>
+        <item quantity="many">%1$d journées sans note globale changeront de valeur estimée.</item>
+        <item quantity="other">%1$d journées sans note globale changeront de valeur estimée.</item>
+    </plurals>
+    <string name="settings_memorable">Jours mémorables automatiques</string>
+    <string name="settings_high">Note haute à partir de</string>
+    <string name="settings_low">Note basse jusqu’à</string>
+    <string name="settings_data">Tes données</string>
+    <string name="settings_data_detail">Tout reste sur ce téléphone. L’app n’a pas de compte et pas d’accès à Internet. Exporte tes données avant de changer de téléphone.</string>
+    <string name="settings_export">Exporter</string>
+    <string name="settings_import">Importer</string>
+
+    <plurals name="backup_exported">
+        <item quantity="one">Export terminé : %1$d journée.</item>
+        <item quantity="many">Export terminé : %1$d journées.</item>
+        <item quantity="other">Export terminé : %1$d journées.</item>
+    </plurals>
+    <plurals name="backup_imported">
+        <item quantity="one">Import terminé : %1$d journée.</item>
+        <item quantity="many">Import terminé : %1$d journées.</item>
+        <item quantity="other">Import terminé : %1$d journées.</item>
+    </plurals>
+    <plurals name="backup_file_days">
+        <item quantity="one">Le fichier contient %1$d journée</item>
+        <item quantity="many">Le fichier contient %1$d journées</item>
+        <item quantity="other">Le fichier contient %1$d journées</item>
+    </plurals>
+    <plurals name="backup_current_days">
+        <item quantity="one">Ta journée enregistrée sur ce téléphone (%1$d) sera effacée.</item>
+        <item quantity="many">Tes %1$d journées enregistrées sur ce téléphone seront effacées.</item>
+        <item quantity="other">Tes %1$d journées enregistrées sur ce téléphone seront effacées.</item>
+    </plurals>
+    <plurals name="backup_file_photos">
+        <item quantity="one">Il contient aussi %1$d photo.</item>
+        <item quantity="other">Il contient aussi %1$d photos.</item>
+    </plurals>
+    <plurals name="backup_current_photos">
+        <item quantity="one">La photo ajoutée dans l’app (%1$d) sera effacée. L’original reste dans ta galerie.</item>
+        <item quantity="other">Les %1$d photos ajoutées dans l’app seront effacées. Les originaux restent dans ta galerie.</item>
+    </plurals>
+    <string name="export_photos_title">Avec tes photos ?</string>
+    <plurals name="export_photos_detail">
+        <item quantity="one">Tu as ajouté %1$d photo (%2$s). Sans elle, l’export ne permettra pas de la retrouver sur un autre téléphone.</item>
+        <item quantity="other">Tu as ajouté %1$d photos (%2$s). Sans elles, l’export ne permettra pas de les retrouver sur un autre téléphone.</item>
+    </plurals>
+    <string name="export_with_photos">Avec les photos</string>
+    <string name="export_without_photos">Sans</string>
+    <string name="backup_no_space">Pas assez de place sur le téléphone pour les photos de ce fichier. Rien n’a été modifié.</string>
+    <string name="backup_period">(du %1$s au %2$s)</string>
+    <string name="backup_confirm_title">Remplacer tes données ?</string>
+    <string name="backup_replace_detail">Tes catégories et tes réglages seront remplacés aussi. Pour garder les données actuelles, annule et exporte-les d’abord.</string>
+    <string name="backup_replace">Remplacer</string>
+    <string name="backup_export_failed">L’export a échoué. Le fichier créé peut être incomplet : recommence, ou choisis un autre dossier.</string>
+    <string name="backup_unreadable">Impossible de lire ce fichier. Rien n’a été modifié.</string>
+    <string name="backup_invalid">Ce fichier n’est pas un export de Pixel Year valide. Rien n’a été modifié.</string>
+    <string name="backup_too_recent">Ce fichier vient d’une version plus récente de Pixel Year. Mets l’app à jour. Rien n’a été modifié.</string>
+    <string name="backup_import_failed">L’import a échoué. Tes données n’ont pas été modifiées.</string>
+    <string name="backup_no_picker">Aucune app de ce téléphone ne permet de choisir un fichier.</string>
+
+    <string name="moments_title">Moments du jour</string>
+    <string name="moment_new">Nouveau moment</string>
+    <string name="moment_edit">Modifier le moment</string>
+    <string name="moment_edit_action">Modifier</string>
+    <string name="moment_global">Global</string>
+    <string name="moment_score">Note du moment</string>
+    <string name="moment_time">Heure : %1$s</string>
+    <string name="moment_time_change">Changer l’heure</string>
+    <string name="moment_add">Noter ce moment</string>
+    <string name="moment_save">Enregistrer le moment</string>
+    <string name="moment_delete">Supprimer</string>
+    <string name="moment_delete_question">Supprimer ce moment ?</string>
+    <string name="moment_note">Ne remplace pas la note globale du soir</string>
+
+    <string name="close_title">Clore la journée</string>
+    <string name="close_missing">Il manque ta note globale. C’est elle qui colore le pixel du %1$s.</string>
+    <string name="close_validate">Valider la note globale</string>
+    <string name="close_proposal">Proposition : %1$s, estimée d’après tes catégories et tes moments</string>
+    <string name="close_estimate">Estimation d’après tes catégories et tes moments : %1$s</string>
+
+    <string name="reminder_channel">Rappel du soir</string>
+    <string name="reminder_evening_title">Comment était ta journée ?</string>
+    <string name="reminder_evening_text">Il manque sa note globale.</string>
+    <string name="reminder_morning_title">Comment était ta journée d’hier ?</string>
+    <string name="reminder_morning_text">Elle n’a pas encore de note globale.</string>
+    <string name="score_from_night">d’après ta nuit</string>
+    <string name="sleep_channel">Sommeil au réveil</string>
+    <string name="sleep_question">Comment as-tu dormi ?</string>
+    <string name="sleep_question_detail">%1$s de sommeil. Note proposée d’après ta nuit : %2$s.</string>
+    <string name="sleep_keep">Garder %1$s</string>
+    <string name="sleep_title">Sommeil au réveil</string>
+    <string name="sleep_row_detail">Demander comment tu as dormi quand ta nuit arrive</string>
+    <string name="sleep_on">Activé</string>
+    <string name="sleep_off">Désactivé</string>
+    <string name="sleep_intro">Si ta montre envoie tes nuits dans Santé Connect, l’app les lit le matin, te demande comment tu as dormi et propose une note.</string>
+    <string name="sleep_privacy">Lecture seule : l’app n’écrit rien dans Santé Connect. Seule la note est gardée, sur ce téléphone. Tes heures et tes phases de sommeil ne sont ni enregistrées ni exportées.</string>
+    <string name="sleep_privacy_title">Ton sommeil dans Pixel Year</string>
+    <string name="sleep_privacy_stop">Tu peux tout arrêter dans les réglages de Pixel Year ou dans Santé Connect. L’app continue alors comme avant.</string>
+    <string name="sleep_turn_on">Activer</string>
+    <string name="sleep_stop">Tout arrêter</string>
+    <string name="sleep_stop_detail">Rend l’accord à Santé Connect. Les notes déjà posées restent.</string>
+    <string name="sleep_unavailable">Santé Connect n’existe pas sur ce téléphone. Le rappel à heure fixe reste disponible dans les réglages.</string>
+    <string name="sleep_update_needed">Santé Connect doit être installé ou mis à jour.</string>
+    <string name="sleep_install">Installer</string>
+    <string name="sleep_refused">L’accord n’a pas été donné. S’il n’est plus proposé, tu peux le donner dans Santé Connect.</string>
+    <string name="sleep_open_health_connect">Ouvrir</string>
+    <string name="sleep_withdrawn">L’accord a été retiré : l’app ne lit plus ton sommeil.</string>
+    <string name="sleep_background_refused">Sans accord en arrière-plan, ta nuit n’est lue que quand tu ouvres l’app, sans notification.</string>
+    <string name="sleep_background_unsupported">Ce téléphone ne permet pas la lecture en arrière-plan : ta nuit est lue quand tu ouvres l’app, sans notification.</string>
+    <string name="sleep_settings">Au réveil</string>
+    <string name="sleep_category">Catégorie notée</string>
+    <string name="sleep_category_missing">Aucune catégorie choisie : rien ne sera noté.</string>
+    <string name="sleep_from">Chercher ma nuit à partir de</string>
+    <string name="sleep_from_detail">toutes les 15 à 25 minutes, jusqu’à la trouver</string>
+    <string name="sleep_to">Arrêter de chercher à</string>
+    <string name="sleep_score_title">Note proposée</string>
+    <string name="sleep_score_detail">La note proposée est calculée par Pixel Year : 9 pour 7 h 30 à 9 h de sommeil, moins si tu dors moins ou plus, et jusqu’à 3 points de moins si tu restes longtemps éveillé.</string>
+    <string name="sleep_score_yours">Ce n’est pas la note de ta montre : Santé Connect ne la transmet pas. Dès que tu notes ou effaces, c’est ton choix qui compte pour la journée.</string>
+    <string name="sleep_data_title">Ce que Santé Connect donne</string>
+    <string name="sleep_data_detail">Tes dernières nuits, telles que l’app les lit</string>
+    <string name="sleep_data_intro">Les nuits des trois derniers jours, sans rien enregistrer. Si ta montre glisse sa propre note quelque part, elle apparaîtra dans le titre ou les remarques.</string>
+    <string name="sleep_data_failed">Santé Connect n’a pas répondu. Vérifie que l’accord est toujours donné.</string>
+    <string name="sleep_data_empty">Aucune nuit reçue. Vérifie que l’app de ta montre envoie bien le sommeil dans Santé Connect.</string>
+    <string name="sleep_data_none">Rien</string>
+    <string name="sleep_data_used">Nuit d’aujourd’hui : note proposée %1$s</string>
+    <string name="sleep_data_source">Application</string>
+    <string name="sleep_data_device">Appareil</string>
+    <string name="sleep_data_start">Début</string>
+    <string name="sleep_data_end">Fin</string>
+    <string name="sleep_data_duration">Durée</string>
+    <string name="sleep_data_name">Titre</string>
+    <string name="sleep_data_notes">Remarques</string>
+    <string name="sleep_data_modified">Dernière modification</string>
+    <string name="sleep_data_stages">Nombre de phases</string>
+    <string name="sleep_stage_light">Sommeil léger</string>
+    <string name="sleep_stage_deep">Sommeil profond</string>
+    <string name="sleep_stage_rem">Sommeil paradoxal</string>
+    <string name="sleep_stage_sleeping">Endormi, sans détail</string>
+    <string name="sleep_stage_awake">Éveillé</string>
+    <string name="sleep_stage_out_of_bed">Hors du lit</string>
+    <string name="sleep_stage_unknown">Phase inconnue</string>
+    <string name="category_reminder_channel">Rappels par catégorie</string>
+    <string name="category_reminder_title">%1$s : quelle note ?</string>
+    <string name="category_reminder_today">Pas encore noté aujourd’hui.</string>
+    <string name="category_reminder_yesterday">Pas encore noté pour hier.</string>
+    <string name="reminder_offer">Veux-tu un rappel vers %1$s, les soirs où tu n’as pas noté ta journée ?</string>
+    <string name="reminder_accept">Oui, me le rappeler</string>
+    <string name="reminder_decline">Non merci</string>
+
+    <string name="widget_today_name">Aujourd’hui</string>
+    <string name="widget_today_small_name">Aujourd’hui, petit</string>
+    <string name="widget_summary_small_name">Bilan de l’année, petit</string>
+    <string name="widget_rate_bar">Noter la journée</string>
+    <string name="widget_rate">Noter %1$s sur 10</string>
+    <string name="widget_average_short">Moyenne</string>
+    <string name="widget_estimated">Estimée</string>
+    <string name="quick_open_app">Ouvrir l’app</string>
+    <string name="quick_not_closed">Enregistre d’abord, ou ferme avec la croix pour abandonner.</string>
+    <string name="quick_note">Note du widget, à valider</string>
+    <string name="quick_note_validate">Valider</string>
+    <string name="quick_note_before">Avant : %1$s</string>
+    <string name="quick_note_undo">Annuler</string>
+    <string name="widget_undo">Annuler</string>
+    <string name="widget_undo_description">Annuler la note rapide</string>
+    <string name="widget_more_categories">+%1$s</string>
+    <string name="widget_today_about">Voir et noter la journée, la marquer mémorable, ajouter un commentaire</string>
+    <string name="widget_today_empty">À noter</string>
+    <string name="widget_today_no_category">Aucune catégorie notée</string>
+    <string name="widget_today_no_reason">Touche pour commenter</string>
+    <string name="widget_today_mark">Marquer la journée comme mémorable</string>
+    <string name="widget_today_unmark">Ne plus marquer la journée comme mémorable</string>
+    <string name="widget_today_description">%1$s : %2$s. %3$s. %4$s. Toucher pour noter ou modifier.</string>
+    <string name="widget_year_name">Année en pixels</string>
+    <string name="widget_year_about">Toute l’année et les jours restants</string>
+    <string name="widget_summary_name">Bilan de l’année</string>
+    <string name="widget_summary_about">Moyenne, plus haut, plus bas et jours mémorables</string>
+    <string name="widget_days_left_name">Jours restants</string>
+    <string name="widget_days_left_about">Ce qu’il reste de l’année, et la couleur de chaque mois</string>
+    <string name="widget_memorable_name">Dernier jour mémorable</string>
+    <string name="widget_memorable_about">Le jour mémorable le plus récent</string>
+    <plurals name="widget_days_left">
+        <item quantity="one">jour restant</item>
+        <item quantity="many">jours restants</item>
+        <item quantity="other">jours restants</item>
+    </plurals>
+    <plurals name="widget_memorable_days">
+        <item quantity="one">%1$d mémorable</item>
+        <item quantity="many">%1$d mémorables</item>
+        <item quantity="other">%1$d mémorables</item>
+    </plurals>
+    <string name="widget_average">Moyenne %1$s</string>
+    <string name="widget_highest">Le plus haut</string>
+    <string name="widget_lowest">Le plus bas</string>
+    <string name="widget_more_dates">%1$s, +%2$s</string>
+    <string name="widget_no_rating">Aucune journée notée en %1$s. Touche pour commencer.</string>
+    <string name="widget_no_memorable">Pas encore de jour mémorable</string>
+    <string name="widget_year_description">Année %1$s en pixels. %2$s. %3$s.</string>
+    <string name="widget_summary_description">Moyenne %1$s : %2$s sur 10. Le plus haut : %3$s, %4$s. Le plus bas : %5$s, %6$s. %7$s.</string>
+    <string name="widget_memorable_period_description">Dernière période mémorable, %1$s : %2$s. %3$s</string>
+    <string name="widget_memorable_description">Dernier jour mémorable, %1$s : %2$s. %3$s</string>
+
+    <string name="category_sleep">Sommeil</string>
+    <string-array name="default_criteria">
+        <item>Travail</item>
+        <item>Santé</item>
+        <item>Relations</item>
+        <item>Énergie</item>
+        <item>@string/category_sleep</item>
+    </string-array>
+</resources>

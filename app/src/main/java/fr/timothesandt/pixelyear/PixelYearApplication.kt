@@ -1,0 +1,82 @@
+package fr.timothesandt.pixelyear
+
+import android.app.Application
+import fr.timothesandt.pixelyear.data.PeriodEntity
+import fr.timothesandt.pixelyear.data.PixelYearDatabase
+import fr.timothesandt.pixelyear.data.QuickNoteStore
+import fr.timothesandt.pixelyear.data.SettingsStore
+import fr.timothesandt.pixelyear.photo.MediaStoreLibrary
+import fr.timothesandt.pixelyear.photo.PhotoLibrary
+import fr.timothesandt.pixelyear.photo.PhotoStore
+import fr.timothesandt.pixelyear.reminder.CategoryReminders
+import fr.timothesandt.pixelyear.reminder.Reminders
+import fr.timothesandt.pixelyear.sleep.HealthConnectSource
+import fr.timothesandt.pixelyear.sleep.SleepSource
+import fr.timothesandt.pixelyear.sleep.SleepWatch
+import fr.timothesandt.pixelyear.ui.day.HandedDraft
+import fr.timothesandt.pixelyear.widget.Widgets
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+
+class PixelYearApplication : Application() {
+    val database by lazy { PixelYearDatabase.open(this) }
+    val quickNotes by lazy { QuickNoteStore(this) }
+    val settings by lazy { SettingsStore(this) }
+    val reminders by lazy { Reminders(this) }
+    val categoryReminders by lazy { CategoryReminders(this) }
+    val photos by lazy { PhotoStore(this) }
+    val sleep by lazy { SleepWatch(this) }
+    val widgets by lazy { Widgets(this) }
+
+    /** Remplacée dans les tests. */
+    @Volatile
+    var sleepSource: SleepSource = HealthConnectSource(this)
+
+    /** Remplacée dans les tests. */
+    @Volatile
+    var photoLibrary: PhotoLibrary = MediaStoreLibrary(this)
+
+    /**
+     * Saisie que la petite fenêtre passe à l'app. En mémoire seulement : l'app est ouverte aux autres
+     * applications, qui ne doivent pas pouvoir y glisser une note par le lien.
+     */
+    var handedDraft: HandedDraft? = null
+
+    /** À appeler après toute écriture d'une période. */
+    fun onPeriodChanged(period: PeriodEntity) {
+        // La veille est maintenant notée : sa relance n'a plus lieu d'être.
+        val yesterday = now().toLocalDate().minusDays(1)
+        if (period.score != null && yesterday in period.start..period.end) reminders.dismiss(yesterday)
+        widgets.refresh()
+    }
+
+    /** Heure locale du téléphone. Remplacée dans les tests. */
+    @Volatile
+    var now: () -> LocalDateTime = { LocalDateTime.now() }
+
+    /**
+     * L'heure, à la minute. Relue chaque seconde plutôt que programmée pour minuit :
+     * un changement d'heure ou de fuseau est ainsi vu tout de suite.
+     */
+    val minutes: Flow<LocalDateTime> = flow {
+        while (true) {
+            emit(now().truncatedTo(ChronoUnit.MINUTES))
+            delay(1000)
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    /** Jour d'installation : avant lui, une journée sans note n'est pas un oubli. */
+    val firstDay: LocalDate by lazy {
+        val installed = packageManager.getPackageInfo(packageName, 0).firstInstallTime
+        Instant.ofEpochMilli(installed).atZone(ZoneId.systemDefault()).toLocalDate()
+    }
+}

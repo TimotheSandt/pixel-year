@@ -1,0 +1,388 @@
+package fr.timothesandt.pixelyear.ui.settings
+
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.CriterionEntity
+import fr.timothesandt.pixelyear.domain.MemorableThresholds
+import fr.timothesandt.pixelyear.domain.ReminderSettings
+import fr.timothesandt.pixelyear.domain.Score
+import fr.timothesandt.pixelyear.ui.components.AddCategoryDialog
+import fr.timothesandt.pixelyear.ui.components.BackHeader
+import fr.timothesandt.pixelyear.ui.components.BigButton
+import fr.timothesandt.pixelyear.ui.components.ScoreColors
+import fr.timothesandt.pixelyear.ui.components.TimeDialog
+import fr.timothesandt.pixelyear.ui.components.scoreColors
+import fr.timothesandt.pixelyear.ui.label
+import fr.timothesandt.pixelyear.ui.theme.PixelShape
+import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import java.time.LocalTime
+
+@Composable
+fun SettingsScreen(onOpenSleep: () -> Unit, onBack: () -> Unit) {
+    val model = settingsViewModel()
+    val settings by model.settings.collectAsStateWithLifecycle()
+    val criteria by model.criteria.collectAsStateWithLifecycle()
+    val sleep by model.sleep.collectAsStateWithLifecycle()
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        BackHeader(R.string.settings_title, onBack)
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp),
+        ) {
+            ReminderSection(settings.reminder, model::setReminder)
+            val categories = criteria ?: return@Column
+            CategoryReminderSection(categories.filter { !it.archived }, model::setCategoryReminder)
+            SettingRow(
+                stringResource(R.string.sleep_title),
+                Modifier.clickable(onClick = onOpenSleep),
+                stringResource(R.string.sleep_row_detail),
+            ) { Value(stringResource(if (sleep.enabled) R.string.sleep_on else R.string.sleep_off)) }
+            CriteriaSection(categories, model)
+            ThresholdSection(settings.thresholds, model::setThresholds)
+            BackupSection(model)
+            Spacer(Modifier.size(24.dp))
+        }
+    }
+}
+
+@Composable
+internal fun SectionTitle(title: Int) = Text(
+    stringResource(title),
+    Modifier.padding(top = 20.dp, bottom = 2.dp).semantics { heading() },
+    color = PixelYearTheme.colors.mutedText,
+    style = MaterialTheme.typography.bodyMedium,
+    fontWeight = FontWeight.Bold,
+)
+
+@Composable
+internal fun SettingRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+    trailing: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            detail?.let {
+                Text(it, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        trailing()
+    }
+    HorizontalDivider(color = PixelYearTheme.colors.line)
+}
+
+@Composable
+internal fun Value(text: String) =
+    Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+
+@Composable
+private fun ReminderSection(reminder: ReminderSettings, onChange: (ReminderSettings) -> Unit) {
+    val context = LocalContext.current
+    val reminders = (context.applicationContext as PixelYearApplication).reminders
+    var allowed by rememberSaveable { mutableStateOf(reminders.areAllowed()) }
+    // L'accord se change dans les réglages d'Android : relu à chaque retour.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = reminders.areAllowed() }
+    var picking by rememberSaveable { mutableStateOf(false) }
+
+    SectionTitle(R.string.settings_reminder)
+    if (!allowed) {
+        SettingRow(stringResource(R.string.settings_notifications_off)) {
+            TextButton(
+                onClick = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                    )
+                },
+            ) { Text(stringResource(R.string.settings_notifications_allow)) }
+        }
+    }
+    SettingRow(
+        title = stringResource(R.string.settings_reminder_time),
+        detail = stringResource(R.string.settings_reminder_time_detail),
+        modifier = Modifier.clickable { picking = true },
+    ) { Value(reminder.evening.label()) }
+    SettingRow(
+        title = stringResource(R.string.settings_follow_up),
+        detail = stringResource(R.string.settings_follow_up_detail, ReminderSettings.MORNING.label()),
+        modifier = Modifier.toggleable(reminder.followUp, role = Role.Switch) {
+            onChange(reminder.copy(followUp = it))
+        },
+    ) { Switch(reminder.followUp, onCheckedChange = null) }
+
+    if (picking) {
+        TimeDialog(stringResource(R.string.settings_reminder_time), reminder.evening, onDismiss = { picking = false }) {
+            onChange(reminder.copy(evening = it))
+            picking = false
+        }
+    }
+}
+
+/** Une heure facultative par catégorie : le matin pour le sommeil, par exemple. */
+@Composable
+private fun CategoryReminderSection(categories: List<CriterionEntity>, onChange: (Long, LocalTime?) -> Unit) {
+    if (categories.isEmpty()) return
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        app.reminders.markOfferAnswered()
+    }
+
+    SectionTitle(R.string.settings_category_reminders)
+    Text(
+        stringResource(R.string.settings_category_reminders_detail),
+        color = PixelYearTheme.colors.mutedText,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    categories.forEach { category ->
+        val label = stringResource(R.string.settings_category_reminder_edit, category.name)
+        SettingRow(category.name, Modifier.clickable(onClickLabel = label) { editingId = category.id }) {
+            Value(category.reminderTime?.label() ?: stringResource(R.string.settings_no_reminder))
+        }
+    }
+    categories.find { it.id == editingId }?.let { category ->
+        TimeDialog(
+            title = stringResource(R.string.settings_category_reminder_edit, category.name),
+            initial = category.reminderTime ?: DEFAULT_CATEGORY_TIME,
+            onDismiss = { editingId = null },
+            onRemove = category.reminderTime?.let {
+                {
+                    onChange(category.id, null)
+                    editingId = null
+                }
+            },
+        ) {
+            onChange(category.id, it)
+            editingId = null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !app.reminders.areAllowed()) {
+                ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+}
+
+private val DEFAULT_CATEGORY_TIME = LocalTime.of(9, 0)
+
+@Composable
+private fun CriteriaSection(criteria: List<CriterionEntity>, model: SettingsViewModel) {
+    val (archived, active) = criteria.partition { it.archived }
+    var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+
+    SectionTitle(R.string.settings_criteria)
+    active.forEach { criterion ->
+        SettingRow(criterion.name) {
+            IconButton(onClick = { editingId = criterion.id }) {
+                Icon(
+                    painterResource(R.drawable.ic_edit),
+                    stringResource(R.string.settings_criterion_edit, criterion.name),
+                    Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+    TextButton(onClick = { adding = true }) {
+        Icon(painterResource(R.drawable.ic_add), null, Modifier.size(20.dp))
+        Spacer(Modifier.size(8.dp))
+        Text(stringResource(R.string.settings_criterion_add), style = MaterialTheme.typography.bodyMedium)
+    }
+    if (archived.isNotEmpty()) {
+        SectionTitle(R.string.settings_archived)
+        archived.forEach { criterion ->
+            SettingRow(criterion.name) {
+                TextButton(onClick = { model.restoreCriterion(criterion.id) }) {
+                    Text(stringResource(R.string.settings_restore))
+                }
+                IconButton(onClick = { model.askToDelete(criterion) }) {
+                    Icon(
+                        painterResource(R.drawable.ic_delete),
+                        stringResource(R.string.delete_category_named, criterion.name),
+                        Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    model.deletion?.let { pending ->
+        DeleteCategoryDialog(
+            pending = pending,
+            onCancel = model::cancelDeletion,
+            onArchive = {
+                model.cancelDeletion()
+                model.archiveCriterion(pending.category.id)
+            },
+            onDelete = model::confirmDeletion,
+        )
+    }
+    if (adding) {
+        AddCategoryDialog(criteria, onDismiss = { adding = false }) {
+            model.addCriterion(it)
+            adding = false
+        }
+    }
+    active.find { it.id == editingId }?.let { criterion ->
+        EditCriterionDialog(
+            criterion = criterion,
+            all = criteria,
+            position = active.indexOf(criterion),
+            count = active.size,
+            onMove = { model.moveCriterion(criterion.id, it) },
+            onArchive = {
+                model.archiveCriterion(criterion.id)
+                editingId = null
+            },
+            onDelete = {
+                model.askToDelete(criterion)
+                editingId = null
+            },
+            onRename = {
+                model.renameCriterion(criterion.id, it)
+                editingId = null
+            },
+            onDismiss = { editingId = null },
+        )
+    }
+}
+
+@Composable
+private fun ThresholdSection(thresholds: MemorableThresholds, onChange: (MemorableThresholds) -> Unit) {
+    var editingHigh by rememberSaveable { mutableStateOf<Boolean?>(null) }
+
+    SectionTitle(R.string.settings_memorable)
+    ThresholdRow(R.string.settings_high, thresholds.high) { editingHigh = true }
+    ThresholdRow(R.string.settings_low, thresholds.low) { editingHigh = false }
+
+    when (editingHigh) {
+        true -> ThresholdDialog(
+            title = R.string.settings_high,
+            initial = thresholds.high,
+            allowed = thresholds.low + 1..Score.MAX,
+            onDismiss = { editingHigh = null },
+        ) {
+            onChange(thresholds.copy(high = it))
+            editingHigh = null
+        }
+        false -> ThresholdDialog(
+            title = R.string.settings_low,
+            initial = thresholds.low,
+            allowed = Score.MIN..<thresholds.high,
+            onDismiss = { editingHigh = null },
+        ) {
+            onChange(thresholds.copy(low = it))
+            editingHigh = null
+        }
+        null -> Unit
+    }
+}
+
+@Composable
+private fun ThresholdRow(title: Int, score: Int, onEdit: () -> Unit) {
+    SettingRow(stringResource(title), Modifier.clickable(onClick = onEdit)) {
+        Spacer(Modifier.size(22.dp).background(scoreColors(score).background, PixelShape))
+        Value(Score.format(score))
+    }
+}
+
+@Composable
+private fun BackupSection(model: SettingsViewModel) {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+        it?.let { uri -> model.export(uri, withPhotos = false) }
+    }
+    val createArchive = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) {
+        it?.let { uri -> model.export(uri, withPhotos = true) }
+    }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::readImport) }
+    var noPicker by rememberSaveable { mutableStateOf(false) }
+    fun orExplain(launch: () -> Unit) = try {
+        launch()
+    } catch (_: ActivityNotFoundException) {
+        noPicker = true
+    }
+    val quiet = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text)
+
+    val fileName = "pixel-year-${app.now().toLocalDate()}"
+
+    BackupDialogs(model) { withPhotos ->
+        orExplain { if (withPhotos) createArchive.launch("$fileName.zip") else create.launch("$fileName.json") }
+    }
+    SectionTitle(R.string.settings_data)
+    Text(
+        stringResource(R.string.settings_data_detail),
+        Modifier.padding(top = 4.dp, bottom = 10.dp),
+        color = PixelYearTheme.colors.mutedText,
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BigButton(
+            stringResource(R.string.settings_export),
+            onClick = { model.prepareExport { orExplain { create.launch("$fileName.json") } } },
+            modifier = Modifier.weight(1f),
+            colors = quiet,
+        )
+        BigButton(
+            stringResource(R.string.settings_import),
+            // Tous les types : beaucoup d'apps de fichiers ne reconnaissent pas le JSON.
+            onClick = { orExplain { open.launch(arrayOf("*/*")) } },
+            modifier = Modifier.weight(1f),
+            colors = quiet,
+        )
+    }
+    if (noPicker) MessageDialog(stringResource(R.string.backup_no_picker)) { noPicker = false }
+}
