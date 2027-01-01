@@ -151,6 +151,8 @@ IA des tags, mesurée sur PC le 2026-12-31 avec des exemples jamais vus pendant 
 
 L'avance sur le deuxième tag fait mieux qu'un seuil par tag : en validation croisée, à couverture proche, 91 à 94 % contre 85 à 88 %. Limites : peu d'exemples par tag, presque aucun pour cinéma, dessin, musique, fête et forêt ; les photos de COCO ne sont pas celles d'un téléphone ; aucune capture d'écran. La première règle a échoué sur les photos ordinaires, d'où le second réglage et la seconde vérification.
 
+« Créer tous les tags », essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai modèle, 17 textes et 10 photos : lecture interrompue en quittant l'app (mémoire de 438 à 211 Mo), reprise au retour, app arrêtée de force à 62 %, reprise au même endroit sur « Reprendre », fin. 9 propositions de photos, aucune posée seule. Sans le modèle : tags posés, un groupe accepté, puis « Annuler tout » n'a laissé que les 2 tags acceptés et celui mis à la main sur une photo. Thèmes sombre et clair, texte à 180 %.
+
 Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 Mo : choisi dans les téléchargements, copié et vérifié en 63 secondes, puis des idées pour un texte et deux photos. « 200 pages lues sous la couette » donne lecture en premier. Comptées sur un PC chargé : 10 à 20 secondes pour ouvrir le modèle et lire le texte, 20 secondes par photo. Pas vérifié : vitesse, chaleur et batterie sur un vrai téléphone.
 
 ## Choix à connaître
