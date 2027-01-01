@@ -17,6 +17,16 @@ interface PhotoDao {
     @Query("SELECT * FROM photos ORDER BY date, id")
     fun observeAll(): Flow<List<PhotoEntity>>
 
+    @Query("SELECT * FROM photos WHERE moment_id = :moment ORDER BY id")
+    fun observeMoment(moment: Long): Flow<List<PhotoEntity>>
+
+    /** Les range dans [moment], ou seulement dans leur journée s'il est nul. Jamais dans le moment d'une autre journée. */
+    @Query("UPDATE photos SET moment_id = :moment WHERE id IN (:ids) AND (:moment IS NULL OR date = (SELECT date FROM moments WHERE id = :moment))")
+    suspend fun putIn(ids: List<Long>, moment: Long?)
+
+    @Query("SELECT EXISTS (SELECT 1 FROM moments WHERE id = :moment AND date = :date)")
+    suspend fun isMomentOf(date: LocalDate, moment: Long): Boolean
+
     /** Celles des journées de [from] à [to] inclus. */
     @Query("SELECT * FROM photos WHERE date BETWEEN :from AND :to ORDER BY date, id")
     fun observeBetween(from: LocalDate, to: LocalDate): Flow<List<PhotoEntity>>

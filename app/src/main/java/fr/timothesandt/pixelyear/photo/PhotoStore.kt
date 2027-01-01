@@ -94,10 +94,16 @@ class PhotoStore(private val app: PixelYearApplication) {
     private class Copy(val name: String, val duration: Long?, val info: MediaInfo)
     private class Refused(val reason: CopyFailure) : IOException(reason.name)
 
-    /** Copie [addresses] sur la journée [date]. Renvoie celles qui n'ont pas pu l'être. */
-    suspend fun add(date: LocalDate, addresses: List<String>): Map<String, CopyFailure> =
+    /**
+     * Copie [addresses] sur la journée [date], et dans son [moment] s'il existe encore à la fin. Renvoie celles qui n'ont pas
+     * pu l'être.
+     */
+    suspend fun add(date: LocalDate, addresses: List<String>, moment: Long? = null): Map<String, CopyFailure> =
         orRefused(addresses) {
-            copies(addresses) { copies, _ -> dao.add(copies.map { PhotoEntity(date = date, file = it.name, duration = it.duration) }) }
+            copies(addresses) { copies, _ ->
+                val kept = moment?.takeIf { dao.isMomentOf(date, it) }
+                dao.add(copies.map { PhotoEntity(date = date, file = it.name, duration = it.duration, momentId = kept) })
+            }
         }
 
     /** Copie [addresses] sur la période [id], déjà enregistrée. Renvoie celles qui n'ont pas pu l'être. */

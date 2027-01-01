@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 
@@ -66,6 +67,8 @@ fun PhotoGridScreen(model: PhotoViewModel, title: String, first: Int?, onOpen: (
     // Nul tant que [first] n'a pas été choisie.
     var kept by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var removing by rememberSaveable { mutableStateOf(false) }
+    var moving by rememberSaveable { mutableStateOf(false) }
+    val moments by model.moments.collectAsStateWithLifecycle()
     val photos = loaded ?: return
     LaunchedEffect(photos.isEmpty()) { if (photos.isEmpty()) onBack() }
     LaunchedEffect(Unit) { if (kept == null) kept = listOfNotNull(first?.let(photos::getOrNull)?.key) }
@@ -130,6 +133,7 @@ fun PhotoGridScreen(model: PhotoViewModel, title: String, first: Int?, onOpen: (
                 // Pas encore copiées, elles ne prennent pas de place.
                 val freed = size?.takeIf { it > 0 }?.let { stringResource(R.string.media_freed, fileSize(it)) }
                 Text(freed.orEmpty(), Modifier.weight(1f), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
+                if (moments.isNotEmpty()) TextButton(onClick = { moving = true }) { Text(stringResource(R.string.photo_move_action)) }
                 TextButton(onClick = { if (picked.any { it.stored != null }) removing = true else remove() }) {
                     Icon(painterResource(R.drawable.ic_delete), null, Modifier.size(20.dp))
                     Spacer(Modifier.size(8.dp))
@@ -140,6 +144,15 @@ fun PhotoGridScreen(model: PhotoViewModel, title: String, first: Int?, onOpen: (
             Spacer(Modifier.navigationBarsPadding())
         }
     }
+    if (moving) {
+        // -1 n'est l'identifiant d'aucun moment : elles viennent d'endroits différents, rien n'est coché.
+        val current = picked.map { (it.stored as? PhotoEntity)?.momentId }.distinct().let { if (it.size == 1) it.single() else -1 }
+        MomentChoice(moments, current, { moving = false }) {
+            model.putIn(picked, it)
+            moving = false
+            kept = emptyList()
+        }
+    }
     if (removing) {
         val videos = picked.count { it.isVideo }
         val vanishes by produceState(false, picked.size) { value = picked.size == photos.size && model.source.hasOnlyPhotos() }
@@ -148,7 +161,7 @@ fun PhotoGridScreen(model: PhotoViewModel, title: String, first: Int?, onOpen: (
             title = { Text(stringResource(R.string.media_remove_question, mediaCount(picked.size - videos, videos))) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.media_remove_detail))
+                    Text(stringResource(if (model.source is MomentPhotoSource) R.string.photo_remove_moment_detail else R.string.media_remove_detail))
                     if (vanishes) Text(stringResource(if (model.source.isPeriod) R.string.media_remove_period_vanishes else R.string.media_remove_day_vanishes))
                 }
             },

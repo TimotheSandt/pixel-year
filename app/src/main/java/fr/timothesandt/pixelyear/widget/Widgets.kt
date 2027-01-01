@@ -122,6 +122,7 @@ class Widgets(private val app: PixelYearApplication) {
             }
             app.places.onNoted(moment.date, id)
             redraw()
+            id
         }
     }.await()
 

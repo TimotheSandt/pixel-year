@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import fr.timothesandt.pixelyear.ui.components.TimeDialog
 import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.label
+import fr.timothesandt.pixelyear.ui.photo.PhotoPreview
 import fr.timothesandt.pixelyear.ui.place.PlaceSection
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
@@ -54,6 +56,10 @@ import java.time.LocalTime
 fun MomentEditorScreen(
     model: MomentViewModel,
     onPickPlace: (PlaceTarget) -> Unit,
+    /** Celles d'un moment enregistré, et de quoi en ajouter. */
+    photos: @Composable () -> Unit,
+    /** Ajouter des photos à un moment nouveau, qui vient d'être enregistré pour cela. */
+    onAddPhotos: (Long) -> Unit,
     /** Commencé dans la petite fenêtre du widget, à reprendre ici. */
     handed: HandedDraft? = null,
     onHandedTaken: () -> Unit = {},
@@ -104,7 +110,15 @@ fun MomentEditorScreen(
             }
         },
         footer = {
-            if (!isNew) {
+            if (isNew) {
+                TextButton(onClick = { model.save(state, time, afterMidnight, onAddPhotos) }, enabled = state.canSave) { Text(stringResource(R.string.moment_add_photos)) }
+                Text(
+                    stringResource(if (state.canSave) R.string.moment_add_photos_detail else R.string.moment_add_photos_needs),
+                    color = PixelYearTheme.colors.mutedText,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                photos()
                 PlaceTarget(model.date, model.id).let { target -> PlaceSection(target, stored.moment?.place) { onPickPlace(target) } }
                 TextButton(onClick = { confirmingDelete = true }) { Text(stringResource(R.string.moment_delete)) }
             }
@@ -118,7 +132,7 @@ fun MomentEditorScreen(
                         else -> R.string.moment_save
                     },
                 ),
-                onClick = { model.save(state, time, afterMidnight, onBack) },
+                onClick = { model.save(state, time, afterMidnight) { onBack() } },
                 enabled = state.canSave,
                 colors = if (state.canSave) {
                     scoreColors(state.global ?: state.estimate)
@@ -139,6 +153,7 @@ fun MomentEditorScreen(
         AlertDialog(
             onDismissRequest = { confirmingDelete = false },
             title = { Text(stringResource(R.string.moment_delete_question)) },
+            text = { Text(stringResource(R.string.moment_delete_detail)) },
             confirmButton = {
                 TextButton(onClick = { model.delete(onBack) }) { Text(stringResource(R.string.moment_delete)) }
             },
@@ -197,6 +212,9 @@ internal fun MomentRow(record: MomentRecord, categories: List<CriterionEntity>, 
             record.moment.reason?.let {
                 Text(it, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
             }
+            val app = LocalContext.current.applicationContext as PixelYearApplication
+            val photos by remember(record.moment.id) { app.database.photoDao().observeMoment(record.moment.id) }.collectAsStateWithLifecycle(emptyList())
+            if (photos.isNotEmpty()) PhotoPreview(photos, Modifier.padding(top = 6.dp))
         }
     }
 }

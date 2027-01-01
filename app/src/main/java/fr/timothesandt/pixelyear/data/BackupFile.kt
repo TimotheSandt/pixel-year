@@ -33,10 +33,11 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
  * Version 13 : photos et vidéos ajoutées sans les informations de l'original. Ces informations sont à côté, dans l'archive.
  * Version 14 : lieu des journées et des moments, noms d'endroits et adresses trouvées.
  * Version 15 : rapports d'année écrits par une IA.
+ * Version 16 : photos et vidéos rangées dans un moment de leur journée.
  * Toutes se lisent.
  */
 object BackupFile {
-    const val VERSION = 15
+    const val VERSION = 16
     private const val FORMAT = "pixel-year"
 
     fun write(backup: Backup): String {
@@ -117,6 +118,7 @@ object BackupFile {
                                     .putPlace(momentPlaces[it.id])
                                     .putOpt("score", it.globalScore)
                                     .putOpt("reason", it.reason)
+                                    .put("media", JSONArray(photos[day.date].orEmpty().filter { photo -> photo.momentId == it.id }.map { photo -> photo.file }))
                                     .put(
                                         "criteria",
                                         momentScores[it.id].orEmpty().toJson { score ->
@@ -213,13 +215,14 @@ object BackupFile {
                     automatic = it.optional("automatic") { key -> bool(key) } == true,
                 )
             }
-            photos += day.media().map { (name, duration) -> PhotoEntity(date = date, file = name, duration = duration, toComplete = isToComplete(name)) }
+            val pictures = day.media().map { (name, duration) -> PhotoEntity(date = date, file = name, duration = duration, toComplete = isToComplete(name)) }
             day.place()?.let { (latitude, longitude, accuracy, source) -> dayPlaces += DayPlaceEntity(date, latitude, longitude, accuracy, source) }
             dayTags += day.tags().map { DayTagEntity(date, it) }
             dayRefusals += day.refusedTags().map { DayTagRefusalEntity(date, it.key, it.evidence) }
             refusals += day.optional("erased") { key -> getJSONArray(key) }?.map {
                 AutomaticRefusalEntity(date, known(it.long("criterion")))
             }.orEmpty()
+            val inMoments = mutableMapOf<String, Long>()
             day.getJSONArray("moments").map {
                 // Numérotés ici : les notes de critères doivent retrouver leur moment dans la base.
                 val id = moments.size + 1L
@@ -243,7 +246,12 @@ object BackupFile {
                 moments += moment
                 it.place()?.let { (latitude, longitude, accuracy, source) -> momentPlaces += MomentPlaceEntity(id, latitude, longitude, accuracy, source) }
                 momentScores += own
+                it.optional("media") { key -> getJSONArray(key) }?.let { names -> List(names.length(), names::getString) }.orEmpty().forEach { name ->
+                    check(pictures.any { photo -> photo.file == name }) { "Photo d'un moment absente de sa journée" }
+                    check(inMoments.put(name, id) == null) { "Photo dans deux moments" }
+                }
             }
+            photos += pictures.map { it.copy(momentId = inMoments[it.file]) }
             DayEntity(
                 date = date,
                 globalScore = day.optional("score") { key -> int(key) },

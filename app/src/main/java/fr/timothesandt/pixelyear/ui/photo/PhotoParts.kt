@@ -13,14 +13,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,17 +44,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.StoredPhoto
+import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 
 /** Une image chargée hors du fil de l'interface. [failed] : elle ne peut pas être montrée. */
@@ -146,6 +157,7 @@ internal fun Thumbnail(photo: ShownPhoto, size: Dp, modifier: Modifier = Modifie
             isVideo = photo.isVideo,
         )
         if (photo.isVideo) VideoMark(photo.stored?.duration, Modifier.align(Alignment.BottomEnd))
+        photo.moment?.let { MomentMark(it, Modifier.align(Alignment.TopEnd)) }
     }
 }
 
@@ -165,9 +177,51 @@ internal fun VideoMark(duration: Long?, modifier: Modifier = Modifier) {
     }
 }
 
+/** L'heure du moment où la photo est rangée. */
+@Composable
+private fun MomentMark(moment: MomentEntity, modifier: Modifier = Modifier) = Text(
+    moment.time.label(),
+    modifier.padding(4.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 2.dp),
+    color = Color.White,
+    style = MaterialTheme.typography.labelSmall,
+)
+
 @Composable
 internal fun positionLabel(photo: ShownPhoto, index: Int, count: Int): String =
-    stringResource(if (photo.isVideo) R.string.video_of else R.string.photo_position, "${index + 1}", "$count")
+    stringResource(if (photo.isVideo) R.string.video_of else R.string.photo_position, "${index + 1}", "$count") +
+        photo.moment?.let { stringResource(R.string.photo_of_moment, it.time.label()) }.orEmpty()
+
+/** Ranger des photos dans un moment, ou dans la journée seulement. [current] : là où elles sont, si c'est le même endroit. */
+@Composable
+internal fun MomentChoice(moments: List<MomentEntity>, current: Long?, onDismiss: () -> Unit, onChoose: (Long?) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.photo_move)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                (listOf(null) + moments).forEach { moment ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(moment?.id == current, role = Role.RadioButton) { onChoose(moment?.id) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(moment?.id == current, null)
+                        Text(
+                            if (moment == null) {
+                                stringResource(R.string.photo_move_day)
+                            } else {
+                                moment.time.label() + moment.reason?.let { " · $it" }.orEmpty()
+                            },
+                            Modifier.padding(start = 12.dp),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
 
 /** « 2 photos », « 1 vidéo » ou « 2 photos et 1 vidéo ». */
 @Composable
