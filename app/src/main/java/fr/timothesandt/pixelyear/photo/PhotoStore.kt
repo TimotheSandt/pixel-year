@@ -408,6 +408,7 @@ class PhotoStore(private val app: PixelYearApplication) {
         val known = dao.files().toSet()
         folder.listFiles().orEmpty().filter { it.name !in known }.forEach { it.delete() }
         posters.listFiles().orEmpty().filter { it.name.removeSuffix(".jpg") !in known }.forEach { it.delete() }
+        app.localAi.forgetAllBut(known)
         app.filesDir.listFiles().orEmpty().filter { it.name.startsWith(STAGING) }.forEach { it.deleteRecursively() }
     }
 

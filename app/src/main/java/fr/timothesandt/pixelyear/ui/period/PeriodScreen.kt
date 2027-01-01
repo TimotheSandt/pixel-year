@@ -130,7 +130,8 @@ fun PeriodScreen(
                 reasonHint = R.string.period_text,
                 canClearGlobal = form.score != null,
             )
-            TagSection(form.tags, form.refusals, form.text, model.tagActions)
+            val files by model.photoFiles.collectAsStateWithLifecycle()
+            TagSection(form.tags, form.refusals, form.text, model.tagActions, files)
             photos()
             Spacer(Modifier.height(16.dp))
         }

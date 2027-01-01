@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear
 
 import android.app.Application
+import fr.timothesandt.pixelyear.ai.LocalAi
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.PixelYearDatabase
 import fr.timothesandt.pixelyear.data.QuickNoteStore
@@ -48,6 +49,7 @@ class PixelYearApplication : Application() {
     val photoCompleter by lazy { PhotoCompleter(this) }
     val sleep by lazy { SleepWatch(this) }
     val places by lazy { Places(this) }
+    val localAi by lazy { LocalAi(this) }
 
     /** Remplacé dans les tests. */
     @Volatile

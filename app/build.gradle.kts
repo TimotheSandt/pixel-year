@@ -18,6 +18,8 @@ android {
         targetSdk = 37
         versionCode = 2
         versionName = "1.0.0"
+        // Le moteur de l'IA n'existe que pour celles-ci ; sans lui, l'option se dit absente et le reste marche.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
     // Clé de la release, donnée par l'environnement (voir release.yml). Sans elle, l'APK release reste non signé.
@@ -81,6 +83,7 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.health.connect)
     implementation(libs.androidx.exifinterface)
+    implementation(libs.litertlm)
     ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)

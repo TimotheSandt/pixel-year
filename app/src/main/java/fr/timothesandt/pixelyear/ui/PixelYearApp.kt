@@ -51,6 +51,7 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.domain.DaySelection
+import fr.timothesandt.pixelyear.ui.ai.AiScreen
 import fr.timothesandt.pixelyear.ui.day.ClosingScreen
 import fr.timothesandt.pixelyear.ui.day.DayDetailScreen
 import fr.timothesandt.pixelyear.ui.day.DayEditorScreen
@@ -129,6 +130,7 @@ private fun daysRoute(start: LocalDate, end: LocalDate) = "days/$start/$end"
 private const val SETTINGS = "settings"
 private const val SLEEP = "sleep"
 private const val COMPLETE_PHOTOS = "complete-photos"
+private const val AI = "ai"
 private const val FILE = "file"
 private const val SEVERAL = "several"
 private fun originalRoute(file: String, several: Boolean = false) = "original/$file/$several"
@@ -252,6 +254,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             composable(SETTINGS) { entry ->
                 SettingsScreen(
                     onOpenSleep = { navController.navigate(SLEEP) },
+                    onOpenAi = { navController.navigate(AI) },
                     onCompletePhotos = { navController.navigate(COMPLETE_PHOTOS) },
                 ) { navController.closeScreen(entry) }
             }
@@ -262,6 +265,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 val several = entry.arguments?.getString(SEVERAL).toBoolean()
                 PickOriginalScreen(checkNotNull(entry.arguments?.getString(FILE)), several, today) { navController.closeScreen(entry) }
             }
+            composable(AI) { entry -> AiScreen { navController.closeScreen(entry) } }
             composable(SLEEP) { entry ->
                 SleepScreen(onOpenData = { navController.navigate(SLEEP_DATA) }) { navController.closeScreen(entry) }
             }

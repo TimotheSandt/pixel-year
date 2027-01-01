@@ -37,9 +37,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -48,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.ai.LocalAi
 import fr.timothesandt.pixelyear.data.names
 import fr.timothesandt.pixelyear.domain.TagInput
 import fr.timothesandt.pixelyear.domain.TagRefusal
@@ -57,6 +60,7 @@ import fr.timothesandt.pixelyear.domain.visible
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.withContext
 
 private val PillShape = RoundedCornerShape(12.dp)
@@ -69,9 +73,9 @@ class TagActions(
     val onRefuse: (TagSuggestion) -> Unit,
 )
 
-/** Les tags mis, ceux proposés d'après [text], et le bouton pour en choisir. Rien ne s'ajoute sans un toucher. */
+/** Les tags mis, ceux proposés d'après [text] (et [photos], les copies de l'app), et le bouton pour en choisir. Rien ne s'ajoute sans un toucher. */
 @Composable
-fun TagSection(tags: List<String>, refusals: Set<TagRefusal>, text: String, actions: TagActions) {
+fun TagSection(tags: List<String>, refusals: Set<TagRefusal>, text: String, actions: TagActions, photos: List<String> = emptyList()) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val stored by remember { app.database.tagDao().observeAll() }.collectAsStateWithLifecycle(null)
     val known = stored?.names() ?: return
@@ -126,7 +130,7 @@ fun TagSection(tags: List<String>, refusals: Set<TagRefusal>, text: String, acti
             }
         }
     }
-    if (choosing) TagPicker(known, tags, actions, found) { choosing = false }
+    if (choosing) TagPicker(known, tags, actions, found, text, photos) { choosing = false }
 }
 
 private const val TYPING = 300L
@@ -204,7 +208,7 @@ fun TagLinks(tags: List<Pair<Long, String>>, onOpen: (Long) -> Unit) {
 
 /** Choisir parmi les tags existants, ou en écrire un nouveau. Le texte écrit sert aussi à chercher. */
 @Composable
-private fun TagPicker(known: List<String>, tags: List<String>, actions: TagActions, found: List<TagSuggestion>, onClose: () -> Unit) {
+private fun TagPicker(known: List<String>, tags: List<String>, actions: TagActions, found: List<TagSuggestion>, text: String, photos: List<String>, onClose: () -> Unit) {
     var typed by rememberSaveable { mutableStateOf("") }
     val key = TagRules.key(typed)
     val present = tags.map(TagRules::key).toSet()
@@ -217,6 +221,7 @@ private fun TagPicker(known: List<String>, tags: List<String>, actions: TagActio
         title = { Text(stringResource(R.string.tags)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (key.isEmpty()) LikelyTags(text, photos, known, present, actions)
                 TagNameField(typed, if (all.isEmpty()) R.string.tag_new else R.string.tag_search, taken = false) { typed = it }
                 Pills {
                     shown.forEach { name ->
@@ -246,6 +251,42 @@ private fun TagPicker(known: List<String>, tags: List<String>, actions: TagActio
             null
         },
     )
+}
+
+/** Ceux que l'IA juge les plus probables, si la personne l'a installée. Elle se trompe : ils ne s'ajoutent qu'au toucher. */
+@Composable
+private fun LikelyTags(text: String, photos: List<String>, known: List<String>, present: Set<String>, actions: TagActions) {
+    val ai = (LocalContext.current.applicationContext as PixelYearApplication).localAi
+    if (ai.state.collectAsStateWithLifecycle().value !is LocalAi.State.Ready || (text.isBlank() && photos.isEmpty())) return
+    var failed by remember { mutableStateOf(false) }
+    // Ajouter un tag change [known] : la liste ne doit pas se refaire sous le doigt.
+    val start = remember { known }
+    var working by remember { mutableStateOf(true) }
+    val likely by produceState(emptyList<String>(), text, photos) {
+        working = true
+        ai.rank(text, photos, start).catch { failed = true }.collect { value = it }
+        working = false
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            stringResource(
+                when {
+                    failed -> R.string.ai_failed
+                    working -> R.string.ai_working
+                    else -> R.string.ai_likely
+                },
+            ),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            color = PixelYearTheme.colors.mutedText,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Pills {
+            likely.forEach { name ->
+                val on = TagRules.key(name) in present
+                TagToggle(name, on) { if (on) actions.onRemove(name, null) else actions.onAdd(name) }
+            }
+        }
+    }
 }
 
 @Composable
