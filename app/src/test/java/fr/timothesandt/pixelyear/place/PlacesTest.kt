@@ -163,6 +163,17 @@ class PlacesTest {
     }
 
     @Test
+    fun `une journee qui n'a qu'un lieu choisi reste, pas celle qui n'a qu'un lieu mesure`() = runBlocking {
+        val (chosen, measured) = today.minusDays(1) to today.minusDays(2)
+        listOf(chosen to PlaceSource.MANUAL, measured to PlaceSource.AUTOMATIC).forEach { (date, source) ->
+            dao.set(PlaceTarget(date), lyon, source)
+            app.database.photoDao().deleteIfEmpty(date)
+        }
+        assertEquals(lyon, dao.findDay(chosen)?.place)
+        assertNull(dao.findDay(measured))
+    }
+
+    @Test
     fun `la ville vient du telephone`() {
         assertEquals("Lyon", runBlocking { app.places.cityNear(lyon) }?.name)
         assertEquals(emptyList<Place>(), finder.asked)

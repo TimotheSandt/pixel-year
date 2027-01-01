@@ -21,7 +21,7 @@ Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui
 - Aucun écran qui fait semblant : ce qui n'existe pas est annoncé comme tel.
 - Bug : branche `fix/`, test qui échoue d'abord.
 - Santé Connect : lecture du sommeil seulement. Jamais d'écriture, même pour un essai : utiliser une app de test à part. Rien de brut dans la base ni l'export.
-- Jamais de permission `INTERNET` ni de sauvegarde cloud (`PrivacyTest` le vérifie).
+- Jamais de permission `INTERNET` ni de sauvegarde cloud (`PrivacyTest` le vérifie). Seule exception à « rien ne sort du téléphone » : l'option « Adresses des lieux », coupée au départ. `AddressFinder` ne s'appelle que par `Places.findAddress`, qui vérifie l'accord (`PlacesTest`).
 
 ## Architecture
 - `domain/` : règles en Kotlin pur. Aucun import Android, Room ou Compose.
@@ -29,6 +29,7 @@ Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui
 - `reminder/` : alarme et notification du rappel ; ses règles sont dans `domain/ReminderRules.kt`.
 - `sleep/` : lecture de Santé Connect derrière `SleepSource`, et question au réveil. Ses règles sont dans `domain/Sleep.kt`.
 - `photo/` : lecture de la galerie derrière `PhotoLibrary`, copies privées dans `PhotoStore`. Ses règles sont dans `domain/PhotoRules.kt`.
+- `place/` : position mesurée une fois derrière `Locator`, villes et adresses dans `Places`. Ses règles sont dans `domain/PlaceRules.kt` et `domain/CityIndex.kt`.
 - `widget/` : écran d'accueil, en `RemoteViews`. Données dans `WidgetData`, images dans `WidgetImages`.
 - `ui/` : Compose. Textes dans `strings.xml`, couleurs par `PixelYearTheme.colors`, couleurs des notes par `MoodGradient`.
 
@@ -78,6 +79,9 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - `toComplete` n'est vrai que pour les photos d'avant la base version 13, ou venues d'un ancien export. Ne jamais le mettre sur une nouvelle photo.
 - `PhotoFiles.reduce` sert aussi de preuve pour retrouver l'original d'une ancienne copie (`PhotoCompleter`) : changer la taille, la qualité ou la façon de réduire rendrait toutes ces recherches douteuses.
 - Écrans de photos : communs aux journées et aux périodes par `PhotoSource`. Supprimer une période passe par `app.photos.removePeriod`, l'enregistrer avec des photos par `savePeriod`. Une nouvelle table de photos doit entrer dans `PhotoDao.files()`, sinon `sweep()` effacerait ses fichiers.
+- Lieux : seul un enregistrement de la journée en cours en mesure un (`app.places.onNoted`), une fois, sans que rien ne l'attende. Jamais `ACCESS_BACKGROUND_LOCATION` : Android ne donne pas la position à une app fermée, donc une case du widget n'a son lieu qu'à la validation. `PlaceDao.setAutomatic` ne remplace jamais rien, et `PlaceSource.REMOVED` garde la trace d'un lieu retiré.
+- Les coordonnées sont la référence. Un nom (`place_names`) vaut par la distance, une adresse (`addresses`) par `PlaceRules.spot` : ni l'un ni l'autre n'est rangé avec la note. Écrire le lieu d'une photo passe par `MediaInfoDao.save` ou `PhotoStore.readPlace`.
+- `assets/places.bin` : trié par latitude, format décrit dans `CityIndex`. Le refaire demande de garder ce tri.
 - Tags : la base les retrouve par `TagRules.key` (sans accents ni majuscules). Les propositions viennent de `app.tagSource` (`TagSource`) : une autre source se branche là, sans toucher aux écrans. Dans `KeywordTags`, tout mot qui change de sens sans accent (« mère », « mer ») se cherche avec son voisin.
 - Une règle « il ne reste rien » (journée ou période vide) existe en SQL à plusieurs endroits (`DELETE_EMPTY_DAY`, `PeriodDao`, `CriterionDao`, `TagDao`) et dans `PeriodRecord.hasContent` : tout nouveau contenu doit entrer dans chacune.
 - Images : toujours lues hors du fil de l'interface et réduites (`PhotoFiles`), jamais en taille réelle.
