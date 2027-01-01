@@ -56,6 +56,7 @@ import fr.timothesandt.pixelyear.data.MapMedia
 import fr.timothesandt.pixelyear.data.decodeInfo
 import fr.timothesandt.pixelyear.data.mapContent
 import fr.timothesandt.pixelyear.domain.MapRules
+import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.PlaceGroup
 import fr.timothesandt.pixelyear.domain.Town
 import fr.timothesandt.pixelyear.domain.Trace
@@ -200,8 +201,12 @@ private fun MapWithPanel(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val (width, height) = maxWidth.value.toDouble() to maxHeight.value.toDouble()
         val most = maxHeight * PANEL
-        fun fit() = camera.move(MapRules.fit(traces.map { it.place }, width, height))
-        LaunchedEffect(Unit) { if (!camera.placed) fit() }
+        fun fit() {
+            val places = traces.map { it.place }
+            camera.move(MapRules.fit(places, width, height, closest = closest(13.0, places, regions.orEmpty())))
+        }
+        // Les régions d'abord : elles disent jusqu'où zoomer.
+        LaunchedEffect(regions != null) { if (regions != null && !camera.placed) fit() }
         val groups = groups(traces, content, MapRules.levelOf(camera.view.zoom))?.all.orEmpty()
         val markers = markers(groups, shown)
         // Rien avant d'avoir lu les régions et cadré les lieux : la carte ne se dessine qu'une fois.
@@ -235,6 +240,16 @@ private fun MapWithPanel(
         }
     }
 }
+
+/**
+ * Jusqu'où zoomer sur [places] : [wanted] si une carte détaillée y montre des rues. Sans elle, le fond n'a que les côtes
+ * et les villes, et de trop près l'écran serait vide.
+ */
+fun closest(wanted: Double, places: List<Place>, regions: List<Region>): Double =
+    if (places.any { place -> regions.any { place in it.bounds } }) wanted else minOf(wanted, BASE_ZOOM)
+
+/** De quoi voir quelques villes autour. */
+private const val BASE_ZOOM = 8.0
 
 /** Dit ce qu'est la carte au lecteur d'écran, qui ne voit rien de la vue native. */
 @Composable

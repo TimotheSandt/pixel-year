@@ -58,6 +58,7 @@ import fr.timothesandt.pixelyear.ui.place.rememberPlaceLabel
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import java.util.Locale
 
@@ -71,7 +72,9 @@ fun PickPlaceScreen(target: PlaceTarget, onBack: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(Unit) {
         app.regions.load()
-        if (!camera.placed) camera.move(startOf(app, target))
+        // Les régions d'abord : elles disent jusqu'où zoomer.
+        val known = app.regions.all.filterNotNull().first()
+        if (!camera.placed) camera.move(startOf(app, target).let { it.copy(zoom = closest(it.zoom, listOf(it.center), known)) })
         app.places.prepareSearch()
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
@@ -92,7 +95,7 @@ fun PickPlaceScreen(target: PlaceTarget, onBack: () -> Unit) {
         )
         if (query.isNotBlank()) {
             Towns(query, Modifier.weight(1f)) { town ->
-                camera.move(MapView(town.place, TOWN_ZOOM))
+                camera.move(MapView(town.place, closest(TOWN_ZOOM, listOf(town.place), regions.orEmpty())))
                 query = ""
                 focus.clearFocus()
             }

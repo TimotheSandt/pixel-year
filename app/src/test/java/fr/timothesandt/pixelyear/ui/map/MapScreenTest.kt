@@ -26,6 +26,7 @@ import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.data.PlaceSource
 import fr.timothesandt.pixelyear.data.PlaceTarget
+import fr.timothesandt.pixelyear.domain.MapBounds
 import fr.timothesandt.pixelyear.domain.MapView
 import fr.timothesandt.pixelyear.domain.MoodGradient
 import fr.timothesandt.pixelyear.domain.Place
@@ -44,6 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowStatFs
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -153,6 +155,18 @@ class MapScreenTest {
         back()
         waitUntilIdle { !isShown("Moyenne 7,0") }
         assertTrue("le retour ferme d'abord le panneau", isShown("Voir tous mes lieux"))
+    }
+
+    @Test
+    fun `un seul lieu - sans carte detaillee, on reste assez loin pour voir des villes`() {
+        noted(today, 80, lyon)
+        openMap()
+        waitUntilIdle { surface.markers.size == 1 }
+        assertEquals(8.0, surface.camera.view.zoom, 0.0)
+        val around = Region(File("x"), "Rhône", 1, MapBounds(45.0, 4.0, 46.0, 5.0), emptyList())
+        assertEquals(13.0, closest(13.0, listOf(lyon), listOf(around)), 0.0)
+        assertEquals(8.0, closest(13.0, listOf(paris), listOf(around)), 0.0)
+        assertEquals(4.0, closest(4.0, listOf(paris), emptyList()), 0.0)
     }
 
     @Test
