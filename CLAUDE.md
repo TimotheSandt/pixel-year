@@ -30,7 +30,7 @@ Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui
 - `sleep/` : lecture de Santé Connect derrière `SleepSource`, et question au réveil. Ses règles sont dans `domain/Sleep.kt`.
 - `photo/` : lecture de la galerie derrière `PhotoLibrary`, copies privées dans `PhotoStore`. Ses règles sont dans `domain/PhotoRules.kt`.
 - `place/` : position mesurée une fois derrière `Locator`, villes et adresses dans `Places`. Ses règles sont dans `domain/PlaceRules.kt` et `domain/CityIndex.kt`.
-- `ui/map/` : la carte. MapLibre n'est connu que de `MapLibreSurface.kt`, derrière `MapSurface` (`app.mapSurface`, remplacée dans les tests). Les regroupements sont dans `domain/PlaceMap.kt`, les données dans `data/MapContent.kt`, les cartes détaillées dans `place/Regions.kt`.
+- `ui/map/` : la carte. MapLibre n'est connu que de `MapLibreSurface.kt`, derrière `MapSurface` (`app.mapSurface`, remplacée dans les tests). Les regroupements sont dans `domain/PlaceMap.kt`, la recherche dans `domain/PlaceSearch.kt`, les données dans `data/MapContent.kt`, les cartes détaillées dans `place/Regions.kt`.
 - `ai/` : modèle local facultatif derrière `Embedder`. Le classement est dans `domain/TagRanking.kt`.
 - `widget/` : écran d'accueil, en `RemoteViews`. Données dans `WidgetData`, images dans `WidgetImages`.
 - `data/RecapStory.kt` : les phrases du récap, écrites en Kotlin parce qu'elles s'accordent. Seule exception à « textes dans `strings.xml` ».
@@ -90,7 +90,10 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - Carte : pas de code natif sous Robolectric. Un test qui ouvre la carte remplace d'abord `app.mapSurface` (`MapScreenTest`).
 - Carte : la vue native meurt avec l'écran. Tout ce qu'il faut garder est dans `MapCamera` ou en `rememberSaveable`, déclaré avant le chargement.
 - Carte : `MapStyle.kt` ne nomme que des fichiers du téléphone (`MapStyleTest`). Un fichier MBTiles est contrôlé par `RegionRules.boundsOf` avant d'être donné à MapLibre, qui lit ses nombres sans les vérifier.
-- `assets/map/` : Natural Earth, terres au 1:10m et lacs et frontières au 1:50m, simplifiés à 0,022° partout. Un polygone par objet, et non un seul objet pour tout, pour que chaque case de la carte n'ait que les siens à découper. Polices : plages de Noto Sans au format de MapLibre ; une plage absente ne gêne que ses propres lettres.
+- `assets/map/` : Natural Earth 1:10m. `relief.pmtiles` (image, clair seulement : le sombre l'assombrit au dessin) déborde exprès sur la mer, et `fond.pmtiles` (vecteurs, zooms 0 à 6) pose la vraie côte par-dessus. Jamais compressés dans l'APK (`noCompress`), car lus par morceaux. Ils se refont hors du dépôt (`essai-carte-2/scripts/`). Polices : plages de Noto Sans au format de MapLibre ; une plage absente ne gêne que ses propres lettres.
+- Carte : deux points ne se regroupent que si leurs dessins se touchent (`MapRules.groups`). Le rayon vient de `MapRules.radius` et de la taille de texte, et sert à la fois au regroupement et au dessin : changer l'un sans l'autre ferait se chevaucher les points.
+- `assets/recherche.bin` va avec `places.bin`, ligne à ligne : refaire l'un demande de refaire l'autre. Il ne sert qu'à chercher (`PlaceSearch`) et quitte la mémoire avec l'écran (`Places.releaseSearch`).
+- Changer le lieu de plusieurs notes passe par `Places.moveAll`, qui garde de quoi annuler. Le lieu d'une photo ne se change jamais.
 - Le lieu d'une note choisi ou retiré par la personne passe par `Places.choose` et `Places.remove`, jamais par `PlaceDao` seul : une journée vide resterait.
 - IA : `assets/tag_vectors.bin` ne vaut que pour la révision du modèle et les phrases de `LocalAi`. Changer l'un demande de refaire l'autre (`essai-tags-ia/scripts/actif.py`, hors du dépôt) et `tag_ranking.bin` des tests. Le modèle prend 1 Go de mémoire : toujours le fermer.
 - L'APK n'a que les architectures des téléphones (`abiFilters`). Dans l'émulateur d'un PC, construire avec `-Pemulateur`, sinon l'installation est refusée. En 32 bits, ni l'IA ni la carte n'ont leur code natif : passer par `LocalAi.isSupported` et `app.mapSurface`.

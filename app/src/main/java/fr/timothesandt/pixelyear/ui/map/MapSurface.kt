@@ -55,12 +55,15 @@ class MapCamera(initial: MapView, placed: Boolean = false) {
 @Composable
 fun rememberMapCamera(initial: MapView): MapCamera = rememberSaveable(saver = MapCamera.Saver) { MapCamera(initial) }
 
-/** Un rond à dessiner. Couleurs en ARGB. [count] vide : aucune journée connue. */
-data class Marker(val key: String, val place: Place, val count: String, val color: Int, val ink: Int, val edge: Int, val open: Boolean)
+/**
+ * Un point à dessiner. Couleurs en ARGB. [count] : ses journées, vide s'il n'y en a pas plus d'une. [score] : sa note ou
+ * sa moyenne, écrite à côté d'assez près ; vide si rien n'est noté. [radius] en dp, sans le contour.
+ */
+data class Marker(val key: String, val place: Place, val count: String, val score: String, val radius: Double, val color: Int, val ink: Int, val edge: Int, val open: Boolean)
 
 /** La carte elle-même. Tout le reste des écrans ne connaît qu'elle, et marche sans code natif. */
 interface MapSurface {
-    /** [onTap] reçoit la clé du rond touché, ou nul à côté. */
+    /** [onTap] reçoit la clé du point touché, ou nul à côté. [onHold] : le lieu d'un appui long, s'il sert. */
     @Composable
-    fun Show(camera: MapCamera, markers: List<Marker>, towns: List<Town>, regions: List<Region>, onTap: (String?) -> Unit, modifier: Modifier)
+    fun Show(camera: MapCamera, markers: List<Marker>, towns: List<Town>, regions: List<Region>, onTap: (String?) -> Unit, onHold: ((Place) -> Unit)?, modifier: Modifier)
 }

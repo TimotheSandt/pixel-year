@@ -45,10 +45,12 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Nom de l'endroit : le sien, l'adresse sur accord, ou la ville la plus proche hors ligne | `domain/PlaceRules.kt`, `domain/CityIndex.kt`, `place/AddressFinder.kt` | `PlaceRulesTest`, `PlacesTest`, `PlaceScreenTest` |
 | IA facultative : les cinq tags les plus probables en haut du choix | `domain/TagRanking.kt`, `ai/LocalAi.kt`, `ai/Embedder.kt`, `ui/ai/AiScreen.kt`, `ui/tag/TagParts.kt` | `TagRankingTest`, `LocalAiTest`, `AiScreenTest` |
 | Adresse exacte hors ligne, d'après un fichier officiel par département | `domain/AddressIndex.kt`, `place/AddressFiles.kt`, `ui/place/AddressFilesScreen.kt` | `AddressIndexTest`, `AddressFilesTest`, `PlaceScreenTest` |
-| Carte des endroits : ronds de la couleur de la moyenne, regroupés selon le zoom, panneau, filtre par année, liste qui dit la même chose | `domain/PlaceMap.kt`, `data/MapContent.kt`, `ui/map/MapScreen.kt`, `ui/map/PlacePanel.kt` | `PlaceMapTest`, `MapContentTest`, `MapScreenTest` |
-| Fond de carte dans l'app, clair et sombre, sans aucune adresse Internet | `assets/map/`, `ui/map/MapStyle.kt`, `ui/map/MapLibreSurface.kt` | `MapStyleTest`, `PrivacyTest`, captures relues à la main |
+| Carte des endroits : petits points de la couleur de la moyenne, réunis seulement s'ils se touchent, nombre de jours dedans, note écrite à côté d'assez près, panneau, légende, filtre par année, liste qui dit la même chose | `domain/PlaceMap.kt`, `data/MapContent.kt`, `ui/map/MapScreen.kt`, `ui/map/PlacePanel.kt` | `PlaceMapTest`, `MapContentTest`, `MapScreenTest` |
+| Fond de carte en couleurs dans l'app : relief, végétation, profondeurs, rivières, pays et mers nommés, clair et sombre, sans aucune adresse Internet | `assets/map/`, `ui/map/MapStyle.kt`, `ui/map/MapLibreSurface.kt` | `MapStyleTest`, `PrivacyTest`, captures relues à la main |
 | Cartes détaillées ajoutées par la personne : contrôle du fichier, place libre, progression, annulation, suppression | `place/Regions.kt`, `domain/RegionRules.kt`, `ui/map/MapBackgroundScreen.kt` | `RegionsTest`, `RegionRulesTest`, `MapScreenTest` |
-| Choisir ou déplacer le lieu d'une journée ou d'un moment, même passés, sur la carte ou par le nom d'une ville | `ui/map/PickPlaceScreen.kt`, `Places.choose`, `CityIndex.search` | `MapScreenTest`, `PlacesTest`, `PlaceMapTest` |
+| Choisir ou déplacer le lieu d'une journée ou d'un moment, même passés : carte, appui long, recherche, coordonnées ou lien collés, photo du jour, endroit connu | `ui/map/PickPlaceScreen.kt`, `ui/map/PlaceSuggestions.kt`, `domain/Coordinates.kt`, `Places.choose` | `MapScreenTest`, `PlacesTest`, `CoordinatesTest` |
+| Recherche de villes et de quartiers : autres langues, fautes de frappe, région et pays, proches et déjà visités d'abord | `domain/PlaceSearch.kt`, `assets/recherche.bin` | `PlaceSearchTest`, `PlacesTest` |
+| Un lieu pour plusieurs journées, réunir deux endroits, corriger un point, avec annulation | `PlaceDao.moveAll`, `PlaceDao.undo`, `ui/place/ApplyPlaceScreen.kt`, `ui/map/PlacePanel.kt` | `PlacesTest`, `MapScreenTest` |
 | Cœur sur les photos favorites de la galerie | `photo/PhotoLibrary.kt`, `ui/photo/PhotoPickScreen.kt` | `PhotoLibraryTest`, `PhotoPickTest` |
 | Vidéos sur une journée ou une période : durée, lecture dans l'app, copie avec progression et annulation | `photo/`, `ui/photo/VideoPlayer.kt` | `PhotoStoreTest`, `PhotoPickTest`, `MigrationTest` |
 | Lieu gardé dans la copie : vidéo identique à l'original, photo réduite avec son lieu et sa date | `openOriginal` dans `photo/PhotoLibrary.kt`, `photo/PhotoFiles.kt` | `PhotoStoreTest`, `PhotoPickTest` |
@@ -223,15 +225,16 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 M
 - La carte s'ouvre depuis l'écran Année, par son icône ou « Voir la carte ». Pas de quatrième onglet : la barre en a trois, et un texte agrandi y est déjà réduit pour tenir.
 - Carte : une journée compte une fois par endroit. Elle y vaut la moyenne de ses moments d'ici, sinon sa valeur habituelle (note, périodes, estimation). Le nombre dans le rond est celui des jours, notés ou non ; la couleur ne vient que des jours notés, et reste neutre s'il n'y en a aucun.
 - Une photo place sa journée là où elle a été prise, même si la journée a été notée ailleurs. Une photo de période compte pour le jour de sa prise de vue si on le connaît, sinon pour aucun jour.
-- Les ronds se regroupent par cases posées sur le monde : déplacer la carte n'en change aucun, zoomer oui. Un rond large porte le nom du lieu où l'on est allé le plus, et dit jusqu'où il s'étend. Au-delà de 500 m, il ne porte que le nom de la ville, jamais une adresse ni un nom précis.
-- La liste regroupe à environ 200 m, quel que soit le zoom de la carte.
+- Deux points de la carte ne se réunissent que si leurs dessins se toucheraient. Déplacer la carte n'en change aucun, zoomer oui. Un point est toujours posé sur un vrai lieu, le plus fréquent de ceux qu'il réunit. Deux mesures à moins de 25 m sont le même endroit, et un endroit nommé fait un seul point avec ce qui l'entoure, à tous les zooms. Un point qui réunit plusieurs endroits porte le nom du lieu où l'on est allé le plus, et dit jusqu'où il s'étend. Au-delà de 500 m, il ne porte que le nom de la ville.
+- Réunir deux endroits ou corriger un point ne déplace que les notes : les photos restent où elles ont été prises, et le nom y reste aussi. L'annulation vaut jusqu'à la prochaine action groupée ou la fermeture de l'app, et ne touche pas une note changée entre-temps.
+- La liste regroupe à environ 200 m au plus, quel que soit le zoom de la carte.
 - Le lieu d'une photo ne se change pas à la main : l'export ne garde que celui de l'original, et un import effacerait donc le changement. On peut déplacer la journée ou le moment.
 - Retirer le lieu choisi à la main d'une journée qui n'avait que lui efface cette journée.
 - Cartes détaillées : au format MBTiles et au schéma Shortbread, celui de Geofabrik. L'app ne télécharge rien : elle donne l'adresse, et la passe au navigateur si on le demande. Elles ne sont pas dans l'export. Son catalogue du 1er janvier 2027 en propose 356, dans le monde entier ; quelques pays n'en ont pas.
 - La police de la carte dessine les alphabets latin, grec et cyrillique. Sur une carte détaillée, un nom dans un autre alphabet est écrit en anglais si le fichier le donne.
 - L'APK n'a le code natif de la carte et de l'IA que pour les téléphones 64 bits. Un téléphone 32 bits garde tout le reste, la liste des lieux comprise, et l'app lui dit ce qui manque.
 - Le fond inclus a la même précision partout dans le monde. Sans aucun lieu connu, le choix d'un lieu part du monde entier.
-- La recherche de ville ne connaît qu'un nom par ville, en français pour les plus grandes : « Londres » trouve la capitale anglaise, « London » les villes du Canada et des États-Unis.
+- Recherche : un nom exact passe avant un début de nom, puis comptent les habitants, la distance au centre de la carte et les endroits déjà visités. « London » trouve donc Londres, sauf près du London canadien. Une faute est permise à partir de quatre lettres, deux à partir de neuf, et seulement s'il y a peu de réponses exactes. Les quartiers viennent de GeoNames, inégal selon les pays.
 - Une proposition refusée, ou un tag retiré à la main, ne revient pas ce jour-là, sauf si un mot nouveau parle du même tag. Supprimer le tag oublie ses refus. Un refus ne crée pas de journée.
 - Un jour d'une période porte aussi son tag dans l'année ; dans la liste, la période compte une seule fois.
 - Maintenir une photo déjà ajoutée, ou « Tout voir », ouvre la grille pour en retirer plusieurs. Une seule confirmation, qui dit aussi si la journée ou la période disparaîtra avec elles. Dans une période pas encore enregistrée, rien n'est copié : pas de confirmation.
@@ -269,7 +272,7 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 M
 - Android 8 (API 26) et Android 17 (API 37).
 - Rappels en veille profonde, avec l'économie de batterie ou après un vrai redémarrage.
 - Export avec le vrai sélecteur de fichiers, widget Jours restants posé.
-- Lecteur d'écran. La carte a une liste équivalente et une recherche de ville, testées sans lui.
+- Lecteur d'écran. La carte a une liste équivalente et une recherche de lieux, testées sans lui. L'appui long et l'épingle n'ont pas d'équivalent pour lui, sauf chercher un lieu ou coller des coordonnées.
 - Carte sur un vrai téléphone : fluidité, pincement à deux doigts, et temps d'affichage. L'émulateur, sans carte graphique, met plusieurs secondes. Un blocage en tournant l'écran y est aussi à surveiller.
 - Carte avec une grande région (Rhône-Alpes : 495 Mo), ou plusieurs à la fois.
 - Une vraie vidéo de téléphone : les vidéos de test viennent de ffmpeg. La lecture HDR n'a pas pu être essayée, l'émulateur ne sait pas décoder ce format.

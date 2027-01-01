@@ -33,7 +33,7 @@ class MapStyleTest {
         styles.forEach { style ->
             assertFalse(style.contains("http", ignoreCase = true))
             val addresses = texts(JSONObject(style)).filter { "://" in it }
-            assertTrue("$addresses", addresses.isNotEmpty() && addresses.all { it.startsWith("asset://map/") || it.startsWith("mbtiles:///data/regions/") })
+            assertTrue("$addresses", addresses.isNotEmpty() && addresses.all { it.startsWith("asset://map/") || it.startsWith("pmtiles://asset://map/") || it.startsWith("mbtiles:///data/regions/") })
         }
     }
 
@@ -41,7 +41,10 @@ class MapStyleTest {
     fun `chaque fichier nomme existe dans l'app, sans adresse Internet dedans`() {
         val style = JSONObject(styles.first())
         val files = texts(style).filter { it.startsWith("asset://") && '{' !in it }.map { it.removePrefix("asset://") }
-        assertEquals(3, files.size)
+        assertEquals(2, files.size)
+        val archives = texts(style).filter { it.startsWith("pmtiles://asset://") }.map { it.removePrefix("pmtiles://asset://") }
+        assertEquals(setOf("map/relief.pmtiles", "map/fond.pmtiles"), archives.toSet())
+        archives.forEach { name -> assertEquals(name, "PMTiles", assets.open(name).use { String(it.readNBytes(7)) }) }
         files.forEach { name ->
             val text = assets.open(name).reader().readText()
             assertFalse(name, "://" in text)
@@ -59,7 +62,7 @@ class MapStyleTest {
             val layers = style.getJSONArray("layers").let { all -> List(all.length()) { all.getJSONObject(it) } }
             assertEquals(layers.size, layers.map { it.getString("id") }.toSet().size)
             layers.filter { it.getString("type") != "background" }.forEach { assertTrue(style.getJSONObject("sources").has(it.getString("source"))) }
-            assertEquals(listOf(CIRCLES, "counts"), layers.takeLast(2).map { it.getString("id") })
+            assertEquals(listOf("shades", CIRCLES, "scores", "counts"), layers.takeLast(4).map { it.getString("id") })
         }
     }
 

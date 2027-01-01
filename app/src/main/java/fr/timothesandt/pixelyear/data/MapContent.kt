@@ -17,6 +17,8 @@ class MapContent(
     val values: Map<LocalDate, Int>,
     val records: Map<LocalDate, DayRecord>,
     val media: Map<String, MapMedia>,
+    /** Les endroits que la personne a nommés : chacun fait un seul point. */
+    val names: List<Place> = emptyList(),
 ) {
     /** Années où il y a quelque chose, de la plus récente à la plus ancienne. */
     val years: List<Int> = traces.flatMap { it.years }.distinct().sortedDescending()
@@ -37,6 +39,7 @@ fun mapContent(
     dayEnd: DayEnd,
     today: LocalDate,
     zone: ZoneId,
+    names: List<PlaceNameEntity> = emptyList(),
 ): MapContent {
     val known = places.associate { it.file to Place.of(it.latitude, it.longitude) }
     val lived = records.filter { it.day.date <= today }
@@ -65,5 +68,6 @@ fun mapContent(
         values = daySummaries(records, periods, to = today).mapNotNull { day -> day.score?.let { day.date to it } }.toMap(),
         records = lived.associateBy { it.day.date },
         media = media.associateBy { it.photo.file },
+        names = names.map { Place(it.latitude, it.longitude) },
     )
 }

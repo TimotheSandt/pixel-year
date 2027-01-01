@@ -1,33 +1,31 @@
 package fr.timothesandt.pixelyear.ui.map
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,55 +48,82 @@ import fr.timothesandt.pixelyear.data.PlaceTarget
 import fr.timothesandt.pixelyear.domain.MapRules
 import fr.timothesandt.pixelyear.domain.MapView
 import fr.timothesandt.pixelyear.domain.Place
-import fr.timothesandt.pixelyear.domain.Town
 import fr.timothesandt.pixelyear.ui.components.BackHeader
 import fr.timothesandt.pixelyear.ui.components.BigButton
-import fr.timothesandt.pixelyear.ui.place.countryName
 import fr.timothesandt.pixelyear.ui.place.rememberPlaceLabel
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
-import kotlinx.coroutines.delay
+import java.time.LocalDate
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import java.util.Locale
 
-/** Choisir à la main le lieu d'une journée ou d'un moment, même passés : la carte glisse sous une épingle, ou on cherche une ville. */
+/** Choisir à la main le lieu d'une journée ou d'un moment, même passés. */
 @Composable
 fun PickPlaceScreen(target: PlaceTarget, onBack: () -> Unit) {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    PickPlace(R.string.pick_place_title, { startOf(app, target) }, target.date, onBack) {
+        app.places.choose(target, it)
+        onBack()
+    }
+}
+
+/**
+ * La carte glisse sous une épingle. On peut aussi y poser l'épingle d'un appui long, chercher une ville ou un quartier,
+ * coller des coordonnées, ou reprendre un endroit connu. [date] : ses photos donnent aussi des lieux.
+ */
+@Composable
+fun PickPlace(@StringRes title: Int, start: suspend () -> MapView, date: LocalDate?, onBack: () -> Unit, onChoose: (Place) -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val regions by app.regions.all.collectAsStateWithLifecycle()
     val camera = rememberMapCamera(MapRules.WORLD_VIEW)
     val focus = LocalFocusManager.current
+    val typing = remember { MutableInteractionSource() }
+    val focused by typing.collectIsFocusedAsState()
     var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(Unit) {
         app.regions.load()
         // Les régions d'abord : elles disent jusqu'où zoomer.
         val known = app.regions.all.filterNotNull().first()
-        if (!camera.placed) camera.move(startOf(app, target).let { it.copy(zoom = closest(it.zoom, listOf(it.center), known)) })
+        if (!camera.placed) camera.move(start().let { it.copy(zoom = closest(it.zoom, listOf(it.center), known)) })
         app.places.prepareSearch()
     }
+    DisposableEffect(Unit) { onDispose { app.places.releaseSearch() } }
+    fun show(place: Place, zoom: Double) {
+        camera.move(MapView(place, closest(zoom, listOf(place), regions.orEmpty())))
+        query = ""
+        focus.clearFocus()
+    }
+    // Le retour quitte d'abord la recherche.
+    BackHandler(focused || query.isNotEmpty()) {
+        query = ""
+        focus.clearFocus()
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        BackHeader(R.string.pick_place_title, onBack)
+        BackHeader(title, onBack)
         OutlinedTextField(
             value = query,
             onValueChange = { query = it.take(LONGEST_QUERY) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
             label = { Text(stringResource(R.string.pick_place_search)) },
             trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) { Icon(painterResource(R.drawable.ic_clear), stringResource(R.string.pick_place_clear), Modifier.size(18.dp)) }
+                if (query.isNotEmpty() || focused) {
+                    IconButton(onClick = {
+                        if (query.isEmpty()) focus.clearFocus()
+                        query = ""
+                    }) { Icon(painterResource(R.drawable.ic_clear), stringResource(R.string.pick_place_clear), Modifier.size(18.dp)) }
                 }
             },
             singleLine = true,
             shape = ButtonShape,
+            interactionSource = typing,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Search),
         )
         if (query.isNotBlank()) {
-            Towns(query, Modifier.weight(1f)) { town ->
-                camera.move(MapView(town.place, closest(TOWN_ZOOM, listOf(town.place), regions.orEmpty())))
-                query = ""
-                focus.clearFocus()
-            }
+            SearchResults(query, camera.view.center.takeIf { camera.placed && camera.view.zoom > FAR }, Modifier.weight(1f), ::show)
+            return@Column
+        }
+        if (focused) {
+            KnownPlaces(date, Modifier.weight(1f), ::show)
             return@Column
         }
         // Rien tant qu'on ne sait pas d'où partir : la carte sauterait, et le bouton choisirait un lieu au hasard.
@@ -112,6 +137,7 @@ fun PickPlaceScreen(target: PlaceTarget, onBack: () -> Unit) {
                         towns = townsIn(camera, maxWidth.value.toDouble(), maxHeight.value.toDouble(), it),
                         regions = it,
                         onTap = {},
+                        onHold = { camera.move(MapView(it, camera.view.zoom)) },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -121,8 +147,7 @@ fun PickPlaceScreen(target: PlaceTarget, onBack: () -> Unit) {
             Icon(painterResource(R.drawable.ic_pin), null, Modifier.align(Alignment.Center).size(PIN).offset(y = -PIN / 2), tint = PixelYearTheme.colors.text)
         }
         Chosen(camera.view.center, settled = !camera.moving) {
-            app.places.choose(target, camera.view.center)
-            onBack()
+            onChoose(camera.view.center)
         }
     }
 }
@@ -140,44 +165,6 @@ private fun Chosen(place: Place, settled: Boolean, onChoose: () -> Unit) {
     }
 }
 
-/** Les villes trouvées, avec de quoi les distinguer : leur pays et leurs habitants. */
-@Composable
-private fun Towns(query: String, modifier: Modifier, onPick: (Town) -> Unit) {
-    val app = LocalContext.current.applicationContext as PixelYearApplication
-    val found by produceState<List<Town>?>(null, query) {
-        // Le temps de finir un mot.
-        delay(150)
-        value = app.places.findTowns(query)
-    }
-    val towns = found
-    if (towns != null && towns.isEmpty()) {
-        Box(modifier) {
-            Text(
-                stringResource(R.string.pick_place_none),
-                Modifier.padding(horizontal = 20.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                color = PixelYearTheme.colors.mutedText,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        return
-    }
-    LazyColumn(modifier, contentPadding = PaddingValues(horizontal = 20.dp)) {
-        items(towns.orEmpty()) { town ->
-            Column(Modifier.fillMaxWidth().clickable { onPick(town) }.heightIn(min = 56.dp).padding(vertical = 8.dp)) {
-                Text(town.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Text(people(town), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall)
-            }
-            HorizontalDivider(color = PixelYearTheme.colors.line)
-        }
-    }
-}
-
-@Composable
-private fun people(town: Town): String {
-    val country = countryName(town.country)
-    return if (town.people > 0) stringResource(R.string.pick_place_people, country, "%,d".format(Locale.FRENCH, town.people * 100)) else country
-}
-
 /** D'abord le lieu à changer, sinon une photo du jour, sinon le dernier lieu connu, sinon le monde. */
 private suspend fun startOf(app: PixelYearApplication, target: PlaceTarget): MapView {
     val dao = app.database.placeDao()
@@ -190,7 +177,12 @@ private suspend fun startOf(app: PixelYearApplication, target: PlaceTarget): Map
 }
 
 private val PIN = 40.dp
-private const val PRECISE_ZOOM = 14.0
-private const val TOWN_ZOOM = 12.0
+internal const val PRECISE_ZOOM = 14.0
+internal const val TOWN_ZOOM = 12.0
 private const val AREA_ZOOM = 9.0
-private const val LONGEST_QUERY = 60
+
+/** De plus loin, le centre de la carte ne dit rien de là où l'on cherche. */
+private const val FAR = 4.0
+
+/** De quoi coller le lien d'une autre app de cartes. */
+private const val LONGEST_QUERY = 1000

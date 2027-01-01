@@ -41,6 +41,11 @@ android {
         }
     }
 
+    androidResources {
+        // La carte lit ces archives par morceaux : compressées, il faudrait tout dérouler à chaque case.
+        noCompress += "pmtiles"
+    }
+
     packaging {
         jniLibs.excludes += "lib/armeabi-v7a/libmaplibre.so"
     }

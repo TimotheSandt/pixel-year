@@ -205,4 +205,56 @@ class PlacesTest {
         app.places.choose(PlaceTarget(today), lyon).join()
         assertEquals(listOf(lyon), finder.asked)
     }
+
+    private val harbour = Place(-33.8568, 151.2153)
+    private val near = Place(-33.8600, 151.2100)
+    private fun names() = runBlocking { dao.names() }.map { it.name to Place(it.latitude, it.longitude) }
+
+    @Test
+    fun `un lieu mis a plusieurs journees s'annule, sans toucher a ce qui a change depuis`() = runBlocking {
+        val days = (1L..3L).map { today.minusDays(it) }
+        days.forEach { app.database.journalDao().saveDay(it, 50, null) }
+        dao.set(PlaceTarget(days[0]), lyon, PlaceSource.AUTOMATIC, 8.0)
+        dao.remove(PlaceTarget(days[1]))
+        val gone = PlaceTarget(today.minusDays(50))
+        app.places.moveAll(days.map { PlaceTarget(it) } + gone, harbour).join()
+        assertEquals(List(3) { harbour to PlaceSource.MANUAL }, days.map { place(it)?.place to place(it)?.source })
+        assertFalse("une journée disparue ne revient pas", dao.dayExists(gone.date))
+        assertEquals(3, app.places.change.value?.notes?.size)
+        dao.set(PlaceTarget(days[2]), near, PlaceSource.MANUAL)
+        app.places.undoChange().join()
+        assertEquals(lyon to 8.0, place(days[0])?.place to place(days[0])?.accuracy)
+        assertEquals(PlaceSource.REMOVED, place(days[1])?.source)
+        assertEquals("corrigée entre-temps", near, place(days[2])?.place)
+        assertNull(app.places.change.value)
+    }
+
+    @Test
+    fun `reunir deux endroits - le nom suit, et revient avec l'annulation`() = runBlocking {
+        val day = today.minusDays(1)
+        app.database.journalDao().saveDay(day, 50, null)
+        val moment = app.database.journalDao().saveMoment(MomentEntity(date = day, time = LocalTime.NOON, globalScore = 50), emptyMap())
+        val targets = listOf(PlaceTarget(day), PlaceTarget(day, moment))
+        targets.forEach { dao.set(it, near, PlaceSource.AUTOMATIC) }
+        dao.rename(near, null, "Quai")
+        app.places.moveAll(targets, harbour, near).join()
+        assertEquals(listOf("Quai" to harbour), names())
+        assertEquals(harbour, dao.findMoment(moment)?.place)
+        app.places.undoChange().join()
+        assertEquals(listOf("Quai" to near), names())
+        assertEquals(near, dao.findMoment(moment)?.place)
+        dao.rename(harbour, null, "Opéra")
+        app.places.moveAll(targets, harbour, near).join()
+        assertEquals("l'autre avait déjà un nom", listOf("Opéra" to harbour), names())
+        app.places.undoChange().join()
+        app.places.moveAll(targets, harbour, near, keepName = true).join()
+        assertEquals("des photos restent là-bas", setOf("Quai" to near, "Opéra" to harbour), names().toSet())
+    }
+
+    @Test
+    fun `la recherche part d'ici et se relit apres avoir ete rendue`() = runBlocking {
+        assertEquals("GB", app.places.findTowns("london").first().town.country)
+        app.places.releaseSearch()
+        assertEquals("CA", app.places.findTowns("london", Place(43.0, -81.2)).first().town.country)
+    }
 }

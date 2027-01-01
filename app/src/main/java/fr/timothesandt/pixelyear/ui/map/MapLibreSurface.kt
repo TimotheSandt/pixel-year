@@ -23,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.gson.JsonObject
+import fr.timothesandt.pixelyear.domain.MapRules
 import fr.timothesandt.pixelyear.domain.MapView
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.Town
@@ -43,7 +44,7 @@ import org.maplibre.android.maps.MapView as NativeMapView
 /** La vraie carte, dessinée par MapLibre à partir de fichiers du téléphone. */
 object MapLibreSurface : MapSurface {
     @Composable
-    override fun Show(camera: MapCamera, markers: List<Marker>, towns: List<Town>, regions: List<Region>, onTap: (String?) -> Unit, modifier: Modifier) {
+    override fun Show(camera: MapCamera, markers: List<Marker>, towns: List<Town>, regions: List<Region>, onTap: (String?) -> Unit, onHold: ((Place) -> Unit)?, modifier: Modifier) {
         val context = LocalContext.current
         val dark = isSystemInDarkTheme()
         val view = remember { create(context, camera.view, seaColor(dark)) }
@@ -53,6 +54,9 @@ object MapLibreSurface : MapSurface {
         // Tant qu'un déplacement demandé n'est pas parti, la position de la vue est encore l'ancienne.
         val followed = remember { intArrayOf(camera.moves) }
         val tapped by rememberUpdatedState(onTap)
+        val held by rememberUpdatedState(onHold)
+        // Au-delà, les noms se cacheraient les uns les autres.
+        val textScale = LocalDensity.current.fontScale.toDouble().coerceIn(1.0, MapRules.MOST_SIZE)
         val reach = with(LocalDensity.current) { TOUCH.toPx() }
         DisposableEffect(view) {
             var gone = false
@@ -74,6 +78,11 @@ object MapLibreSurface : MapSurface {
                     tapped(nearest?.getStringProperty(KEY))
                     true
                 }
+                ready.addOnMapLongClickListener { at ->
+                    val use = held ?: return@addOnMapLongClickListener false
+                    at.wrap().let { use(Place(it.latitude, it.longitude)) }
+                    true
+                }
                 map = ready
             }
             onDispose {
@@ -81,9 +90,9 @@ object MapLibreSurface : MapSurface {
                 camera.moving = false
             }
         }
-        LaunchedEffect(map, dark, regions) {
+        LaunchedEffect(map, dark, regions, textScale) {
             style = null
-            map?.setStyle(Style.Builder().fromJson(mapStyle(dark, regions))) { style = it }
+            map?.setStyle(Style.Builder().fromJson(mapStyle(dark, regions, textScale))) { style = it }
         }
         LaunchedEffect(style, markers) { style?.source(MARKERS)?.setGeoJson(markers.toFeatures()) }
         LaunchedEffect(style, towns) { style?.source(TOWNS)?.setGeoJson(towns.toTownFeatures()) }
@@ -119,6 +128,8 @@ object MapLibreSurface : MapSurface {
             onCreate(null)
             // Illisible au lecteur d'écran : la liste dit la même chose.
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            // La sienne est en anglais.
+            contentDescription = null
         }
     }
 
@@ -184,7 +195,8 @@ object MapLibreSurface : MapSurface {
                 addProperty("color", marker.color.toCss())
                 addProperty("ink", marker.ink.toCss())
                 addProperty("edge", marker.edge.toCss())
-                addProperty("radius", if (marker.count.length > 2) 22 else 18)
+                addProperty("score", marker.score)
+                addProperty("radius", marker.radius)
                 addProperty("open", marker.open)
             }
             Feature.fromGeometry(Point.fromLngLat(marker.place.longitude, marker.place.latitude), properties)

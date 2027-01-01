@@ -61,14 +61,16 @@ class MapScreenTest {
         var towns = emptyList<Town>()
         var regions = emptyList<Region>()
         var tap: (String?) -> Unit = {}
+        var hold: ((Place) -> Unit)? = null
 
         @Composable
-        override fun Show(camera: MapCamera, markers: List<Marker>, towns: List<Town>, regions: List<Region>, onTap: (String?) -> Unit, modifier: Modifier) {
+        override fun Show(camera: MapCamera, markers: List<Marker>, towns: List<Town>, regions: List<Region>, onTap: (String?) -> Unit, onHold: ((Place) -> Unit)?, modifier: Modifier) {
             this.camera = camera
             this.markers = markers
             this.towns = towns
             this.regions = regions
             tap = onTap
+            hold = onHold
             Box(modifier)
         }
     }
@@ -137,10 +139,11 @@ class MapScreenTest {
         waitUntilIdle { surface.markers.size == 2 }
         val circle = surface.markers.single { it.count == "2" }
         assertEquals(MoodGradient.colorOf(70), circle.color)
-        assertEquals(MoodGradient.colorOf(30), surface.markers.single { it.count == "1" }.color)
+        assertEquals("7,0", circle.score)
+        assertEquals(MoodGradient.colorOf(30), surface.markers.single { it.count == "" }.color)
         val view = MapView(Place(46.0, 4.5), 7.5)
         move(view)
-        waitUntilIdle { surface.markers.any { it.key.startsWith("15/") } }
+        waitUntilIdle { surface.markers.any { it.key.startsWith("30/") } }
         tap(surface.markers.single { it.count == "2" }.key)
         waitFor("Moyenne 7,0, sur 2 jours notés")
         waitFor("Près de Lyon")
@@ -162,10 +165,10 @@ class MapScreenTest {
         noted(today, 80, lyon)
         openMap()
         waitUntilIdle { surface.markers.size == 1 }
-        assertEquals(8.0, surface.camera.view.zoom, 0.0)
+        assertEquals(10.0, surface.camera.view.zoom, 0.0)
         val around = Region(File("x"), "Rhône", 1, MapBounds(45.0, 4.0, 46.0, 5.0), emptyList())
         assertEquals(13.0, closest(13.0, listOf(lyon), listOf(around)), 0.0)
-        assertEquals(8.0, closest(13.0, listOf(paris), listOf(around)), 0.0)
+        assertEquals(10.0, closest(13.0, listOf(paris), listOf(around)), 0.0)
         assertEquals(4.0, closest(4.0, listOf(paris), emptyList()), 0.0)
     }
 
@@ -187,7 +190,7 @@ class MapScreenTest {
         waitUntilIdle { surface.markers.isNotEmpty() }
         val view = MapView(Place(45.9, 4.9), 9.0)
         move(view)
-        waitUntilIdle { surface.markers.any { it.key.startsWith("18/") } }
+        waitUntilIdle { surface.markers.any { it.key.startsWith("36/") } }
         tap(surface.markers.single().key)
         waitFor("Moyenne 8,0")
         val seen = surface.camera.view
@@ -205,7 +208,7 @@ class MapScreenTest {
         tap(surface.markers.single { it.color == MoodGradient.colorOf(80) }.key)
         waitFor("Moyenne 8,0")
         move(MapView(Place(47.0, 3.5), 8.2))
-        waitUntilIdle { surface.markers.size == 2 && surface.markers.all { it.key.startsWith("16/") } }
+        waitUntilIdle { surface.markers.size == 2 && surface.markers.all { it.key.startsWith("32/") } }
         tap(surface.markers.single { it.color == MoodGradient.colorOf(20) }.key)
         waitFor("Moyenne 2,0")
         tap(null)
@@ -223,7 +226,7 @@ class MapScreenTest {
         press("Voir tous mes lieux")
         waitUntilIdle { surface.camera.view.center.latitude > 48.8 }
         press("Toutes")
-        waitUntilIdle { surface.markers.isNotEmpty() && surface.markers.sumOf { it.count.toIntOrNull() ?: 0 } >= 1 && isShown("Toutes") }
+        waitUntilIdle { surface.markers.isNotEmpty() && isShown("Toutes") }
         press("Voir tous mes lieux")
         waitUntilIdle { surface.markers.size == 2 }
     }
@@ -405,5 +408,101 @@ class MapScreenTest {
         assertEquals(Intent.ACTION_VIEW, sent?.action)
         assertEquals("https://download.geofabrik.de/", sent?.dataString)
         assertNull(surface.regions.firstOrNull())
+    }
+
+    private val oslo = Place(59.9139, 10.7522)
+
+    private fun search(text: String) {
+        waitFor("Choisir ce lieu")
+        compose.onNode(hasSetTextAction()).performTextReplacement(text)
+    }
+
+    @Test
+    fun `choisir un lieu - coordonnees collees, mon lieu, appui long`() {
+        noted(today.minusDays(3), 60, oslo)
+        runBlocking { app.database.placeDao().rename(oslo, null, "Chalet") }
+        launch(Destination.Rate(today))
+        press("Choisir un lieu sur la carte")
+        search("48.853, 2.3499")
+        press(hasText("Près de Paris"))
+        waitFor("Choisir ce lieu")
+        assertEquals(paris, surface.camera.view.center)
+        search("chal")
+        press(hasText("Chalet"))
+        waitFor("Choisir ce lieu")
+        assertEquals(oslo, surface.camera.view.center)
+        compose.runOnUiThread { surface.hold!!(lyon) }
+        waitFor("Près de Lyon")
+        press("Choisir ce lieu")
+        waitFor("Choisi par toi")
+        assertEquals(lyon, runBlocking { app.database.placeDao().findDay(today) }?.place)
+    }
+
+    @Test
+    fun `avant toute frappe, les photos du jour, mes lieux puis les recents`() {
+        noted(today.minusDays(3), 60, oslo)
+        noted(today.minusDays(4), 60, lyon)
+        runBlocking {
+            app.database.placeDao().rename(oslo, null, "Chalet")
+            app.database.photoDao().add(PhotoEntity(date = today, file = file))
+            app.database.mediaInfoDao().putPlace(MediaPlaceEntity(file, paris.latitude, paris.longitude))
+        }
+        launch(Destination.Rate(today))
+        press("Choisir un lieu sur la carte")
+        waitFor("Choisir ce lieu")
+        compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.RequestFocus)
+        waitFor("Photos du jour")
+        waitFor("Mes lieux")
+        waitFor("Chalet")
+        waitFor("Récents")
+        press(hasText("Près de Paris"))
+        waitFor("Choisir ce lieu")
+        assertEquals(paris, surface.camera.view.center)
+    }
+
+    @Test
+    fun `appui long sur la carte, mettre des journees ici, puis annuler`() {
+        noted(today, 80, lyon)
+        runBlocking { (1L..3L).forEach { app.database.journalDao().saveDay(today.minusDays(it), 50, "Jour $it") } }
+        openMap()
+        waitUntilIdle { surface.markers.size == 1 }
+        compose.runOnUiThread { surface.hold!!(oslo) }
+        waitFor("Près d’Oslo")
+        assertEquals(2, surface.markers.size)
+        press("Mettre des journées ici")
+        waitFor("Jour 1")
+        assertTrue("déjà un lieu", !isShown("Remplacera"))
+        press("Tout cocher")
+        press("Jour 2")
+        press("Mettre 2 journées ici")
+        waitFor("2 notes ont changé de lieu")
+        val dao = app.database.placeDao()
+        assertEquals(listOf(oslo, null, oslo), runBlocking { (1L..3L).map { dao.findDay(today.minusDays(it))?.place } })
+        press("Annuler")
+        waitUntilIdle { runBlocking { dao.findDay(today.minusDays(1)) } == null }
+        assertEquals(lyon, runBlocking { dao.findDay(today) }?.place)
+    }
+
+    @Test
+    fun `reunir deux endroits, et corriger un point`() {
+        noted(today, 80, lyon)
+        noted(today.minusDays(1), 60, paris)
+        val dao = app.database.placeDao()
+        openMap()
+        press("Voir en liste")
+        press(hasText("Près de Lyon", substring = true))
+        press("Réunir avec…")
+        waitFor("Tu pourras annuler")
+        press(hasText("Près de Paris", substring = true))
+        waitUntilIdle { runBlocking { dao.findDay(today) }?.place == paris }
+        waitFor("1 note a changé de lieu")
+        press(hasText("2 jours", substring = true))
+        press("Corriger le point")
+        waitFor("Corriger cet endroit")
+        move(MapView(oslo, 15.0))
+        waitFor("Près d’Oslo")
+        press("Choisir ce lieu")
+        waitFor("2 notes ont changé de lieu")
+        assertEquals(oslo to oslo, runBlocking { dao.findDay(today)?.place to dao.findDay(today.minusDays(1))?.place })
     }
 }
