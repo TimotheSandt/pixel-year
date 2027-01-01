@@ -113,6 +113,8 @@ Photos introuvables, dans le même émulateur le 2027-01-01, toujours ajoutées 
 
 Lieu des notes, essayé dans l'émulateur Android 15 le 2027-01-01 avec une position simulée : accord donné après une note, lieu de la journée en 3 secondes, lieu d'un moment aussitôt. Une case du widget touchée alors que l'app est fermée n'a pas de position, Android la refuse ; elle arrive en validant la note. 29 lieux d'anciennes photos rangés tout seuls.
 
+APK d'essai de téléphone avec toutes les PR jusqu'à la carte (59 Mo), installé dans l'émulateur Android 15 le 2027-01-01 par-dessus la v1 publiée, puis, à part, par-dessus l'APK d'essai de la PR 24 : 360 journées, 360 notes de catégories, 2 périodes, 5 catégories et 9 photos identiques, fichiers compris. La base passe de 9 ou 14 à 16. Récap, carte, liste, réglages et recherche des originaux s'ouvrent, et une journée s'enregistre.
+
 Carte, essayée dans l'émulateur Android 15 le 2027-01-01, avec 474 journées et 137 photos fictives, dont des lieux de part et d'autre du changement de date :
 - ronds, panneau, journée ouverte puis retour au même endroit et au même panneau, filtre par année, liste, écran tourné, app mise de côté puis reprise, clair et sombre ;
 - carte ouverte et fermée six fois : mémoire native et nombre de fils stables (21 à 24 Mo, 41 fils) ;
@@ -123,7 +125,7 @@ Carte, essayée dans l'émulateur Android 15 le 2027-01-01, avec 474 journées e
 
 Adresse, essayée le même jour dans le même émulateur, qui a les services de Google : sans permission Internet dans l'app, le service du téléphone répond bien. Rien ne part avant « Accepter » ; l'adresse s'affiche ensuite et reste en base. Pas vérifié : un téléphone sans ce service, et la justesse des adresses.
 
-Adresses hors ligne, essayées le même jour dans le même émulateur avec le vrai fichier du Rhône (12,6 Mo) choisi dans les téléchargements : 353 879 adresses lues en 53 secondes sur un PC chargé, 6,9 Mo gardés, puis l'adresse d'un lieu affichée seule. Pas vérifié : la durée et la mémoire sur un vrai téléphone, et le plus gros département (Nord, 36 Mo).
+Adresses hors ligne, essayées le même jour dans le même émulateur avec le vrai fichier du Rhône (12,6 Mo) choisi dans les téléchargements : 353 879 adresses lues en 53 secondes sur un PC chargé, 6,9 Mo gardés, puis l'adresse d'un lieu affichée seule. Le fichier du Nord, le plus gros (36 Mo), passe aussi : 1 011 864 adresses en 119 secondes, 18 Mo gardés, sans manquer de mémoire. Pas vérifié : la durée et la mémoire sur un vrai téléphone.
 
 Ville la plus proche, mesurée sur 7 500 adresses réelles tirées au hasard dans la Base Adresse Nationale (1 500 par département) : la bonne commune dans 87 % des cas dans le Rhône et à Paris, 89 % en Ille-et-Vilaine, 84 % en Lozère, 73 % en Haute-Corse. Sinon, une commune voisine : l'app écrit donc toujours « Près de ».
 

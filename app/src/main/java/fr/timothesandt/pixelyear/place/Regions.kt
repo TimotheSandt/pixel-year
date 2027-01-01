@@ -3,7 +3,6 @@ package fr.timothesandt.pixelyear.place
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteException
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.content.edit
@@ -192,7 +191,8 @@ class Regions(private val app: PixelYearApplication) {
             if (!readable) return null
             Region(file, names.getString(file.name, null) ?: file.nameWithoutExtension.take(8), file.length(), bounds, RegionRules.landOf(tiles))
         }
-    } catch (_: SQLiteException) {
+    } catch (_: RuntimeException) {
+        // Fichier abîmé, ou valeur d'un autre type que prévu : les autres régions et la carte n'en dépendent pas.
         null
     }
 
