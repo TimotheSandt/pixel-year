@@ -99,6 +99,11 @@ class TagPass(private val app: PixelYearApplication) {
     /** Pourquoi il s'est arrêté avant la fin, depuis l'ouverture de l'app. */
     val pause: StateFlow<Pause?> = stopped.asStateFlow()
 
+    private val lost = MutableStateFlow(0)
+
+    /** Images que la dernière lecture n'a pas pu ouvrir, depuis l'ouverture de l'app. */
+    val unreadable: StateFlow<Int> = lost.asStateFlow()
+
     /** Remplacé dans les tests. */
     internal var battery: () -> Battery = { Battery.of(app) }
 
@@ -117,6 +122,7 @@ class TagPass(private val app: PixelYearApplication) {
         stopped.value = null
         return scope.launch {
             val last = runs.last()
+            if (last == null || last.finished) lost.value = 0
             val run = last?.takeUnless { it.finished } ?: TagRunEntity(started = app.now(), withAi = canUseAi).let { it.copy(id = runs.insertRun(it)) }
             read(run)
         }.also { work = it }
@@ -194,7 +200,7 @@ class TagPass(private val app: PixelYearApplication) {
 
     private suspend fun find(item: Item, ai: Boolean): List<TagFound> {
         val known = app.database.tagDao().all().names()
-        if (item.file != null) return app.localAi.judgePhoto(item.file, known)?.let { TagJudge.photo(it, known, app.localAi.baseTags) }.orEmpty()
+        if (item.file != null) return app.localAi.judgePhoto(item.file, known)?.let { TagJudge.photo(it, known, app.localAi.baseTags) } ?: emptyList<TagFound>().also { lost.value++ }
         val text = checkNotNull(item.text)
         val words = app.tagSource.suggest(TagInput(text, known))
         return TagJudge.text(text, words, if (ai) app.localAi.judgeText(text, known) else emptyList(), known)

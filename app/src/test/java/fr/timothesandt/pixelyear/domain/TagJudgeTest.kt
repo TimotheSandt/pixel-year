@@ -46,6 +46,8 @@ class TagJudgeTest {
         assertEquals(TagFound("Plage", sure = true), of(0.9, 0.3).single())
         assertEquals("deux tags au coude à coude", listOf(false, false), of(0.9, 0.899).map { it.sure })
         assertEquals(emptyList<TagFound>(), of(0.3, 0.2))
+        assertEquals("juste au-dessus des deux seuils", listOf(TagFound("Plage", sure = true)), of(0.625, 0.57))
+        assertEquals("sous les deux", emptyList<TagFound>(), of(0.615, 0.5))
     }
 
     @Test

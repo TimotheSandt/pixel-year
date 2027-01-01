@@ -15,8 +15,8 @@ object TagJudge {
      * Une photo reçoit son premier tag s'il a cette note et cette avance sur le deuxième. Une note seule, même réglée tag par
      * tag, se trompait plus : les notes de deux tags ne se comparent pas.
      */
-    private const val PHOTO_SURE = 0.66
-    private const val PHOTO_LEAD = 0.02
+    private const val PHOTO_SURE = 0.62
+    private const val PHOTO_LEAD = 0.05
     private const val PHOTO_MAYBE = 0.64
 
     /** Pour un texte, l'IA seule est juste 89 fois sur 100 : sous les 90 demandés, elle ne fait que proposer. */
@@ -38,8 +38,9 @@ object TagJudge {
     /** [scores] : du plus au moins probable. Le seuil a été mesuré pour les tags de base ; un tag que seule la personne connaît est proposé. */
     fun photo(scores: List<TagScore>, known: List<String>, base: Collection<String>): List<TagFound> {
         val lead = (scores.getOrNull(0)?.score ?: return emptyList()) - (scores.getOrNull(1)?.score ?: 0.0)
-        return scores.take(2).filter { it.score >= PHOTO_MAYBE }.mapIndexed { rank, tag ->
-            TagFound(shown(tag.name, known), sure = rank == 0 && tag.score >= PHOTO_SURE && lead >= PHOTO_LEAD && tag.name in base)
+        return scores.take(2).mapIndexedNotNull { rank, tag ->
+            val sure = rank == 0 && tag.score >= PHOTO_SURE && lead >= PHOTO_LEAD && tag.name in base
+            if (sure || tag.score >= PHOTO_MAYBE) TagFound(shown(tag.name, known), sure) else null
         }.distinctBy { TagRules.key(it.name) }
     }
 

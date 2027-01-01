@@ -651,6 +651,12 @@
     <string name="pass_paused_failed">L’IA n’a pas pu continuer</string>
     <string name="pass_paused_detail">Rien n’est perdu : la lecture reprend là où elle en était.</string>
     <string name="pass_done">Terminé : %1$s</string>
+    <string name="pass_done_none">Terminé : aucun tag de plus</string>
+    <plurals name="pass_unreadable">
+        <item quantity="one">%1$d image n’a pas pu être ouverte.</item>
+        <item quantity="many">%1$d images n’ont pas pu être ouvertes.</item>
+        <item quantity="other">%1$d images n’ont pas pu être ouvertes.</item>
+    </plurals>
     <string name="pass_done_ai">Ces tags portent la marque « IA ». Tu peux retirer ceux qui sont faux : ils ne reviendront pas.</string>
     <string name="pass_done_words">Ces tags portent la marque « auto ». Tu peux retirer ceux qui sont faux : ils ne reviendront pas.</string>
     <string name="pass_added_new">%1$s, avec %2$s</string>

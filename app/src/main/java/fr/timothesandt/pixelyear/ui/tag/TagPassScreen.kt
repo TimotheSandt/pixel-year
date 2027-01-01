@@ -113,10 +113,8 @@ fun TagPassScreen(onOpenAi: () -> Unit, onBack: () -> Unit) {
                     when {
                         progress != null -> Working(checkNotNull(progress), counts, proposals.size, pass) { undoing = true }
                         run != null && !run.finished -> Interrupted(pause, counts, proposals.size, pass) { undoing = true }
-                        else -> Ready(run, counts, pass, onOpenAi)
-                    }
-                    if (run?.finished == true && counts != null) {
-                        TextButton(onClick = { undoing = true }) { Text(stringResource(R.string.pass_undo)) }
+                        run != null -> counts?.let { Finished(run, it) { undoing = true } }
+                        else -> Ready(isFirst = true, pass, onOpenAi)
                     }
                 }
             }
@@ -128,6 +126,10 @@ fun TagPassScreen(onOpenAi: () -> Unit, onBack: () -> Unit) {
                     }
                 }
                 items(groups, key = { it.first().key }) { Group(it) }
+            }
+            // Ce qui attend la personne d'abord ; recommencer vient après.
+            if (progress == null && run?.finished == true) {
+                item(key = "again") { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { Ready(isFirst = false, pass, onOpenAi) } }
             }
         }
     }
@@ -159,27 +161,33 @@ private fun KeepScreenOn() {
 }
 
 @Composable
-private fun Ready(last: TagRunEntity?, counts: TagRunCounts?, pass: TagPass, onOpenAi: () -> Unit) {
+private fun Finished(run: TagRunEntity, counts: TagRunCounts, onUndo: () -> Unit) {
+    Text(
+        if (counts.added == 0) stringResource(R.string.pass_done_none) else stringResource(R.string.pass_done, added(counts)),
+        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        style = MaterialTheme.typography.titleMedium,
+    )
+    if (counts.added > 0) Muted(stringResource(if (run.withAi) R.string.pass_done_ai else R.string.pass_done_words))
+    val pass = (LocalContext.current.applicationContext as PixelYearApplication).tagPass
+    val unreadable by pass.unreadable.collectAsStateWithLifecycle()
+    if (unreadable > 0) Muted(pluralStringResource(R.plurals.pass_unreadable, unreadable, unreadable))
+    TextAction(stringResource(R.string.pass_undo), onClick = onUndo)
+}
+
+/** Avant de commencer, ou de recommencer. */
+@Composable
+private fun Ready(isFirst: Boolean, pass: TagPass, onOpenAi: () -> Unit) {
     val ai = (LocalContext.current.applicationContext as PixelYearApplication).localAi
     val state by ai.model.state.collectAsStateWithLifecycle()
     val hasAi = ai.isSupported && state is ModelFile.State.Ready
-    val plan by produceState<TagPass.Progress?>(null, hasAi, last) { value = pass.plan() }
-    if (last != null && counts != null) {
-        Text(
-            stringResource(R.string.pass_done, added(counts)),
-            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Muted(stringResource(if (last.withAi) R.string.pass_done_ai else R.string.pass_done_words))
-    } else {
-        Text(stringResource(R.string.pass_what), style = MaterialTheme.typography.bodyLarge)
-    }
+    val plan by produceState<TagPass.Progress?>(null, hasAi) { value = pass.plan() }
+    if (isFirst) Text(stringResource(R.string.pass_what), style = MaterialTheme.typography.bodyLarge)
     if (!hasAi) {
-        Surface(shape = ButtonShape, color = PixelYearTheme.colors.surface, border = BorderStroke(1.dp, PixelYearTheme.colors.line)) {
+        Surface(Modifier.fillMaxWidth(), shape = ButtonShape, color = PixelYearTheme.colors.surface, contentColor = PixelYearTheme.colors.text, border = BorderStroke(1.dp, PixelYearTheme.colors.line)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.pass_no_ai), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                 Muted(stringResource(R.string.pass_no_ai_detail))
-                if (ai.isSupported) TextButton(onClick = onOpenAi, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.pass_get_ai)) }
+                if (ai.isSupported) TextAction(stringResource(R.string.pass_get_ai), onClick = onOpenAi)
             }
         }
     }
@@ -192,7 +200,7 @@ private fun Ready(last: TagRunEntity?, counts: TagRunCounts?, pass: TagPass, onO
             Kinds(found, showDone = false)
         }
     }
-    BigButton(stringResource(if (last == null) R.string.pass_start else R.string.pass_again), { pass.start() }, enabled = found.total > 0, colors = if (found.total > 0) mainColors() else quietColors())
+    BigButton(stringResource(if (isFirst) R.string.pass_start else R.string.pass_again), { pass.start() }, enabled = found.total > 0, colors = if (found.total > 0) mainColors() else quietColors())
     Muted(stringResource(R.string.pass_open_only, Battery.LOW))
 }
 
@@ -234,7 +242,7 @@ private fun Interrupted(why: TagPass.Pause?, counts: TagRunCounts?, toReview: In
     left?.let { Kinds(it, showDone = true) }
     BigButton(stringResource(R.string.pass_resume), { pass.start() })
     BigButton(stringResource(R.string.cancel), onCancel, colors = quietColors())
-    TextButton(onClick = { pass.stop() }) { Text(stringResource(R.string.pass_stop)) }
+    TextAction(stringResource(R.string.pass_stop)) { pass.stop() }
 }
 
 /** Le pourcentage en gros pixels, et cent pixels qui se remplissent. Pour un lecteur d'écran, une seule chose : « 42 % ». */
@@ -342,7 +350,7 @@ private fun Group(proposals: List<ShownProposal>) {
             }
             shownTexts.forEach { proposal -> TextChoice(proposal, proposal.id !in excluded) { toggle(proposal.id) } }
             val hidden = proposals.size - shownMedia.size - shownTexts.size
-            if (hidden > 0) TextButton(onClick = { open = true }) { Text(pluralStringResource(R.plurals.pass_show_more, hidden, hidden)) }
+            if (hidden > 0) TextAction(pluralStringResource(R.plurals.pass_show_more, hidden, hidden)) { open = true }
             BigButton(
                 pluralStringResource(R.plurals.pass_accept, kept.size, name, kept.size),
                 { decide(kept) },
@@ -350,7 +358,7 @@ private fun Group(proposals: List<ShownProposal>) {
                 colors = if (kept.isNotEmpty()) mainColors() else quietColors(),
             )
             val refuse = stringResource(R.string.pass_refuse_named, name)
-            TextButton(onClick = { decide(emptyList()) }, Modifier.semantics { contentDescription = refuse }) { Text(stringResource(R.string.pass_refuse)) }
+            TextAction(stringResource(R.string.pass_refuse), refuse) { decide(emptyList()) }
         }
     }
 }
@@ -389,6 +397,14 @@ private fun TextChoice(proposal: ShownProposal, on: Boolean, onToggle: () -> Uni
         }
     }
 }
+
+/** Un bouton sans fond, aligné sur le texte autour. [description] : ce qu'un lecteur d'écran dit à la place. */
+@Composable
+private fun TextAction(text: String, description: String = text, onClick: () -> Unit) = TextButton(
+    onClick,
+    Modifier.heightIn(min = 48.dp).semantics { contentDescription = description },
+    contentPadding = PaddingValues(0.dp),
+) { Text(text) }
 
 @Composable
 private fun mainColors() = ScoreColors(PixelYearTheme.colors.text, PixelYearTheme.colors.background)
