@@ -74,7 +74,7 @@ class MomentViewModel(
     private val savedState: SavedStateHandle,
     private val onDaysChanged: () -> Unit,
     private val onCategoriesNoted: (LocalDate, Collection<Long>) -> Unit,
-    private val onSaveQuickMoment: suspend (MomentEntity, Map<Long, Int>) -> Unit,
+    private val onSaveQuickMoment: suspend (MomentEntity, Map<Long, Int>) -> Long,
     private val onNoted: (LocalDate, Long) -> Unit,
 ) : ViewModel() {
     private val holder = DraftHolder(savedState)
@@ -118,7 +118,7 @@ class MomentViewModel(
         savedState[FROM_WIDGET] = true
     }
 
-    fun save(state: MomentEditorState, time: LocalTime, afterMidnight: Boolean, onSaved: () -> Unit) {
+    fun save(state: MomentEditorState, time: LocalTime, afterMidnight: Boolean, onSaved: (Long) -> Unit) {
         // Un double appui ne doit pas créer deux moments.
         if (saving) return
         saving = true
@@ -126,10 +126,10 @@ class MomentViewModel(
         val moment = state.toMoment(date, time, afterMidnight, if (stored.value?.moment == null) 0 else id)
         val scores = state.scores
         viewModelScope.launch {
-            if (savedState[FROM_WIDGET] ?: false) onSaveQuickMoment(moment, scores) else journal.saveMoment(moment, scores).let { onNoted(date, it) }
+            val saved = if (savedState[FROM_WIDGET] ?: false) onSaveQuickMoment(moment, scores) else journal.saveMoment(moment, scores).also { onNoted(date, it) }
             onCategoriesNoted(date, scores.keys)
             onDaysChanged()
-            onSaved()
+            onSaved(saved)
         }
     }
 

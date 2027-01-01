@@ -272,3 +272,11 @@ internal object Migration16To17 : Migration(16, 17) {
         )
     }
 }
+
+/** Version 18 : une photo peut appartenir à un moment de sa journée. */
+internal object Migration17To18 : Migration(17, 18) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `photos` ADD COLUMN `moment_id` INTEGER REFERENCES `moments`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL")
+        db.execSQL("CREATE INDEX `index_photos_moment_id` ON `photos` (`moment_id`)")
+    }
+}
