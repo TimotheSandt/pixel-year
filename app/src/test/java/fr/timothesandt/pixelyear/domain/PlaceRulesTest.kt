@@ -56,7 +56,13 @@ class PlaceRulesTest {
         assertEquals("Lyon" to "FR", near(45.7578, 4.8320))
         assertEquals("Paris" to "FR", near(48.8530, 2.3499))
         assertEquals("La Terre-Adélie n'est pas à Paris", null, near(-40.0, -120.0))
-        assertEquals("Turin" to "IT", near(45.0703, 7.6869))
+        val world = listOf(
+            Triple(45.0703, 7.6869, "Turin" to "IT"), Triple(51.5007, -0.1246, "Londres" to "GB"), Triple(40.7580, -73.9855, "New York" to "US"),
+            Triple(45.5075, -73.5540, "Montréal" to "CA"), Triple(19.4326, -99.1332, "Mexico" to "MX"), Triple(30.0444, 31.2357, "Le Caire" to "EG"),
+            Triple(14.6928, -17.4467, "Dakar" to "SN"), Triple(-33.8568, 151.2153, "Sydney" to "AU"), Triple(39.9042, 116.4074, "Pékin" to "CN"),
+            Triple(-34.6037, -58.3816, "Buenos Aires" to "AR"), Triple(46.2044, 6.1432, "Genève" to "CH"),
+        )
+        world.forEach { (latitude, longitude, city) -> assertEquals(city, near(latitude, longitude)) }
         assertEquals("FR", cities.nearest(Place(-21.1151, 55.5364))?.country)
         assertNull("au milieu de l'océan", cities.nearest(Place(0.0, -30.0)))
         listOf(Place(90.0, 0.0), Place(-90.0, 0.0), Place(-16.8, 180.0), Place(-16.8, -180.0)).forEach { cities.nearest(it) }
