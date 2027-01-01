@@ -10,10 +10,12 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
@@ -27,6 +29,7 @@ import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.data.PlaceSource
 import fr.timothesandt.pixelyear.data.PlaceTarget
 import fr.timothesandt.pixelyear.domain.MapBounds
+import fr.timothesandt.pixelyear.domain.MapRules
 import fr.timothesandt.pixelyear.domain.MapView
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.Town
@@ -124,6 +127,12 @@ class MapScreenTest {
     }
 
     private fun press(text: String) = press(hasText(text))
+    private fun enlarge() {
+        val actions = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.runOnUiThread { actions.first { it.label == "Agrandir la liste" }.action() }
+        compose.waitForIdle()
+    }
+
     private fun back() = scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     private fun tap(key: String?) = compose.runOnUiThread { surface.touch.onSpot(key) }
     private fun move(to: MapView) = compose.runOnUiThread { surface.camera.onMoved(to) }
@@ -366,9 +375,12 @@ class MapScreenTest {
         }
         openMap()
         waitFor("2 jours")
-        move(MapView(lyon, 12.0))
+        // Au plus haut : la liste entière est à l'écran, et la zone reste celle de mi-hauteur.
+        repeat(2) { enlarge() }
+        // Au-dessus du panneau, qui cache le milieu de l'écran.
+        move(MapRules.shift(MapView(lyon, 12.0), 120.0))
         waitUntilIdle { isShown("Pause au parc") && !isShown("Grève") }
-        waitFor("16 septembre, 12 h 00")
+        waitFor("16 septembre, 12:00")
         press("Moments")
         waitUntilIdle { isShown("Pause au parc") && !isShown("Soirée au bord du Rhône") }
         press("Périodes")
@@ -445,7 +457,7 @@ class MapScreenTest {
     @Test
     fun `un fichier refuse le dit, et le lien passe l'adresse au navigateur`() {
         openMap()
-        press(hasContentDescription("Fond de carte"))
+        press("Fond de carte")
         waitFor("Ajouter un fichier")
         runBlocking { app.regions.add(Uri.fromFile(java.io.File(app.cacheDir, "page.html").apply { writeText("<html>403 Forbidden") })).join() }
         waitFor("n’est pas une carte utilisable")
@@ -498,7 +510,10 @@ class MapScreenTest {
         press("Choisir un lieu sur la carte")
         waitFor("Choisir ce lieu")
         compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.RequestFocus)
-        listOf("Mes lieux", "Chalet", "Récents", "Comme mes photos de ce jour", "Là où je suis", "Placer sur la carte").forEach(::waitFor)
+        waitFor("Mes lieux")
+        listOf("Chalet", "Récents", "Comme mes photos de ce jour", "Là où je suis", "Placer sur la carte", "Près de Paris").forEach {
+            waitUntilIdle { runCatching { compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(it)) }.isSuccess }
+        }
         press(hasText("Près de Paris"))
         waitFor("Choisir ce lieu")
         assertEquals(paris, surface.camera.view.center)

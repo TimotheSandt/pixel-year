@@ -185,12 +185,10 @@ fun MapScreen(today: LocalDate, links: MapLinks, onBack: () -> Unit) {
         val all = places?.all.orEmpty()
         val edit = PlaceEdit({ correcting = true }, all, ::move)
         when {
-            content.traces.isEmpty() -> Text(
-                stringResource(R.string.map_empty),
-                Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                color = PixelYearTheme.colors.mutedText,
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            content.traces.isEmpty() -> Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Text(stringResource(R.string.map_empty), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = links.background) { Text(stringResource(R.string.map_background)) }
+            }
             asList && shown != null -> PlacePanel(shown, content, today, edit, { opened = null }, links.day, links.media, Modifier.fillMaxSize())
             asList -> Column {
                 PlaceList(all, today, Modifier.weight(1f)) { opened = it }
