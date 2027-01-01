@@ -5,12 +5,16 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import fr.timothesandt.pixelyear.domain.TagRefusal
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
+/** Les tags d'une période, par leur nom, et les propositions refusées pour elle. */
+data class PeriodTags(val names: List<String> = emptyList(), val refusals: Set<TagRefusal> = emptySet())
+
 /** Les périodes peuvent se superposer librement. */
 @Dao
-interface PeriodDao {
+interface PeriodDao : TagNames {
     @Transaction
     @Query("SELECT * FROM periods ORDER BY start, id")
     fun observeAll(): Flow<List<PeriodRecord>>
@@ -21,13 +25,19 @@ interface PeriodDao {
 
     /**
      * Ajoute [period], ou la remplace si elle a déjà un identifiant, avec exactement [scores] comme
-     * notes de catégories. Renvoie son identifiant.
+     * notes de catégories. [tags] nul : les siens ne changent pas. [morePhotos] : des photos la suivent dans la même transaction. Renvoie son identifiant.
      */
     @Transaction
-    suspend fun save(period: PeriodEntity, scores: Map<Long, Int> = emptyMap()): Long {
-        val noted = period.score != null || scores.isNotEmpty() || !period.text.isNullOrBlank()
+    suspend fun save(
+        period: PeriodEntity,
+        scores: Map<Long, Int> = emptyMap(),
+        tags: PeriodTags? = null,
+        morePhotos: Boolean = false,
+    ): Long {
+        val noted = period.score != null || scores.isNotEmpty() || !period.text.isNullOrBlank() ||
+            (tags?.names?.isNotEmpty() ?: (countTags(period.id) > 0))
         // Ses photos ne suffisent que si elle existe déjà.
-        require(noted || countPhotos(period.id) > 0) { "Période sans note ni texte" }
+        require(noted || morePhotos || countPhotos(period.id) > 0) { "Période sans note, ni texte, ni tag" }
         val id = if (period.id == 0L) {
             insert(period)
         } else {
@@ -36,14 +46,30 @@ interface PeriodDao {
             period.id
         }
         insertScores(scores.map { (criterionId, score) -> PeriodScoreEntity(id, criterionId, score) })
+        if (tags != null) {
+            deleteTags(id)
+            deleteRefusals(id)
+            insertTags(tags.names.map { tagNamed(it) }.distinct().map { PeriodTagEntity(id, it) })
+            insertRefusals(tags.refusals.map { PeriodTagRefusalEntity(id, it.key, it.evidence) })
+        }
         return id
     }
 
-    /** [save], et ajoute les photos dont les copies s'appellent [files]. À appeler par `PhotoStore`. */
+    /**
+     * [save], et ajoute les copies [photos], dont la période n'est pas encore connue. À appeler par `PhotoStore`.
+     * La copie a pu durer : une période supprimée entre-temps est recréée, une catégorie supprimée est oubliée.
+     */
     @Transaction
-    suspend fun saveWithPhotos(period: PeriodEntity, scores: Map<Long, Int>, files: List<String>): Long {
-        val id = save(period, scores)
-        insertPhotos(files.map { PeriodPhotoEntity(periodId = id, file = it) })
+    suspend fun saveWithPhotos(
+        period: PeriodEntity,
+        scores: Map<Long, Int>,
+        photos: List<PeriodPhotoEntity>,
+        tags: PeriodTags? = null,
+    ): Long {
+        val categories = categoryIds().toSet()
+        val current = if (find(period.id) == null) period.copy(id = 0) else period
+        val id = save(current, scores.filterKeys { it in categories }, tags, morePhotos = photos.isNotEmpty())
+        insertPhotos(photos.map { it.copy(periodId = id) })
         return id
     }
 
@@ -59,6 +85,9 @@ interface PeriodDao {
 
     @Query("SELECT COUNT(*) FROM period_photos WHERE period_id = :id")
     suspend fun countPhotos(id: Long): Int
+
+    @Query("SELECT COUNT(*) FROM period_tags WHERE period_id = :id")
+    suspend fun countTags(id: Long): Int
 
     /** Change seulement ses jours : notes, texte et étoile restent. */
     @Query("UPDATE periods SET start = :start, last_day = :end WHERE id = :id")
@@ -76,6 +105,9 @@ interface PeriodDao {
 
     // Briques de la transaction ci-dessus : ne pas les appeler directement.
 
+    @Query("SELECT id FROM criteria")
+    suspend fun categoryIds(): List<Long>
+
     @Insert
     suspend fun insert(period: PeriodEntity): Long
 
@@ -88,6 +120,18 @@ interface PeriodDao {
     @Insert
     suspend fun insertScores(scores: List<PeriodScoreEntity>)
 
+    @Query("DELETE FROM period_tags WHERE period_id = :id")
+    suspend fun deleteTags(id: Long)
+
+    @Query("DELETE FROM period_tag_refusals WHERE period_id = :id")
+    suspend fun deleteRefusals(id: Long)
+
+    @Insert
+    suspend fun insertTags(tags: List<PeriodTagEntity>)
+
+    @Insert
+    suspend fun insertRefusals(refusals: List<PeriodTagRefusalEntity>)
+
     @Insert
     suspend fun insertPhotos(photos: List<PeriodPhotoEntity>)
 
@@ -99,6 +143,7 @@ interface PeriodDao {
         DELETE FROM periods WHERE id = :id AND score IS NULL AND TRIM(COALESCE(text, '')) = ''
         AND NOT EXISTS (SELECT 1 FROM period_scores WHERE period_id = :id)
         AND NOT EXISTS (SELECT 1 FROM period_photos WHERE period_id = :id)
+        AND NOT EXISTS (SELECT 1 FROM period_tags WHERE period_id = :id)
         """,
     )
     suspend fun deleteIfEmpty(id: Long)

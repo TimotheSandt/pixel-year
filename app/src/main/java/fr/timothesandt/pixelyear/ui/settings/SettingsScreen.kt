@@ -343,10 +343,13 @@ private fun ThresholdRow(title: Int, score: Int, onEdit: () -> Unit) {
 private fun BackupSection(model: SettingsViewModel) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
-        it?.let { uri -> model.export(uri, withPhotos = false) }
+        it?.let { uri -> model.export(uri, photos = false, videos = false) }
     }
+    // Gardé pendant que la personne choisit où ranger le fichier.
+    var withPhotos by rememberSaveable { mutableStateOf(false) }
+    var withVideos by rememberSaveable { mutableStateOf(false) }
     val createArchive = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) {
-        it?.let { uri -> model.export(uri, withPhotos = true) }
+        it?.let { uri -> model.export(uri, withPhotos, withVideos) }
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::readImport) }
     var noPicker by rememberSaveable { mutableStateOf(false) }
@@ -359,8 +362,10 @@ private fun BackupSection(model: SettingsViewModel) {
 
     val fileName = "pixel-year-${app.now().toLocalDate()}"
 
-    BackupDialogs(model) { withPhotos ->
-        orExplain { if (withPhotos) createArchive.launch("$fileName.zip") else create.launch("$fileName.json") }
+    BackupDialogs(model) { photos, videos ->
+        withPhotos = photos
+        withVideos = videos
+        orExplain { if (photos || videos) createArchive.launch("$fileName.zip") else create.launch("$fileName.json") }
     }
     SectionTitle(R.string.settings_data)
     Text(

@@ -43,8 +43,8 @@ object PhotoFiles {
     fun read(file: File, longest: Int): Bitmap = read(longest) { file.inputStream() }
 
     /**
-     * Écrit une copie de [address] dans [target]. Seuls les pixels passent : ni position, ni date, ni appareil.
-     * L'original n'est que lu.
+     * Écrit une copie de [address] dans [target], avec son lieu et sa date de prise de vue si on peut les lire.
+     * Rien d'autre ne passe, pas même l'appareil. L'original n'est que lu.
      */
     fun copy(context: Context, address: Uri, target: File) {
         val image = read(context, address, LONGEST)
@@ -62,7 +62,34 @@ object PhotoFiles {
         target.outputStream().use {
             if (!opaque.compress(Bitmap.CompressFormat.JPEG, QUALITY, it)) throw IOException("Copie impossible")
         }
+        keepPlaceAndDate(context, address, target)
     }
+
+    private fun keepPlaceAndDate(context: Context, address: Uri, target: File) {
+        try {
+            val original = openOriginal(context, address).use { ExifInterface(it) }
+            val kept = (if (original.hasPlace()) PLACE + DATE else DATE).mapNotNull { tag -> original.getAttribute(tag)?.let { tag to it } }
+            if (kept.isEmpty()) return
+            ExifInterface(target).run {
+                kept.forEach { (tag, value) -> setAttribute(tag, value) }
+                saveAttributes()
+            }
+        } catch (_: IOException) {
+            // Format sans ces informations : la photo compte plus qu'elles.
+        }
+    }
+
+    /** Quand Android cache le lieu, il laisse des zéros sans hémisphère : ce n'est pas un endroit. */
+    private fun ExifInterface.hasPlace(): Boolean = latLong != null &&
+        getAttribute(ExifInterface.TAG_GPS_LATITUDE_REF) in setOf("N", "S") &&
+        getAttribute(ExifInterface.TAG_GPS_LONGITUDE_REF) in setOf("E", "W")
+
+    private val PLACE = listOf(
+        ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LATITUDE_REF,
+        ExifInterface.TAG_GPS_LONGITUDE, ExifInterface.TAG_GPS_LONGITUDE_REF,
+        ExifInterface.TAG_GPS_ALTITUDE, ExifInterface.TAG_GPS_ALTITUDE_REF,
+    )
+    private val DATE = listOf(ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
 
     /** Vrai si [file] est une image qu'on saura montrer, sans la charger en entier. */
     fun isImage(file: File): Boolean {

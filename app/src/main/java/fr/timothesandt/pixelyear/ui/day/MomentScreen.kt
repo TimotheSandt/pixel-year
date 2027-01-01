@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,11 +41,24 @@ import fr.timothesandt.pixelyear.ui.components.TimeDialog
 import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 
 /** Noter ou corriger un moment, avec la même saisie que la journée. */
 @Composable
-fun MomentEditorScreen(model: MomentViewModel, onBack: () -> Unit) {
+fun MomentEditorScreen(
+    model: MomentViewModel,
+    /** Commencé dans la petite fenêtre du widget, à reprendre ici. */
+    handed: HandedDraft? = null,
+    onHandedTaken: () -> Unit = {},
+    onBack: () -> Unit,
+) {
+    LaunchedEffect(handed, model) {
+        val moment = handed?.takeIf { it.date == model.date }?.moment ?: return@LaunchedEffect
+        model.take(handed.draft, moment)
+        onHandedTaken()
+    }
     val loaded by model.stored.collectAsStateWithLifecycle()
     val stored = loaded ?: return
     val state = MomentEditorState.of(stored, model.draft)
@@ -53,10 +67,7 @@ fun MomentEditorScreen(model: MomentViewModel, onBack: () -> Unit) {
     var pickingTime by rememberSaveable { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     val isNew = model.id == 0L
-    val time = model.chosenTime
-        ?: stored.moment?.moment?.time
-        // Pour une autre journée qu'aujourd'hui, « maintenant » n'a pas de sens : fin de journée.
-        ?: if (now.toLocalDate() == model.date) now.toLocalTime() else LocalTime.of(23, 59)
+    val time = model.chosenTime ?: stored.moment?.moment?.time ?: momentTime(now, model.date)
 
     EntryEditor(
         entry = Entry(state.global, state.estimate, state.categories, state.reason),
@@ -128,6 +139,10 @@ fun MomentEditorScreen(model: MomentViewModel, onBack: () -> Unit) {
         )
     }
 }
+
+/** L'heure proposée. Pour une autre journée qu'aujourd'hui, « maintenant » n'a pas de sens : fin de journée. */
+internal fun momentTime(now: LocalDateTime, date: LocalDate): LocalTime =
+    if (now.toLocalDate() == date) now.toLocalTime() else LocalTime.of(23, 59)
 
 /** Ce qu'un moment note : « Énergie », ou « Global 6,0 · Travail 8,5 » s'il y a plusieurs notes. */
 @Composable

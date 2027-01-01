@@ -58,6 +58,7 @@ import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.period.PeriodCard
 import fr.timothesandt.pixelyear.ui.photo.PhotoStrip
 import fr.timothesandt.pixelyear.ui.photo.ShownPhoto
+import fr.timothesandt.pixelyear.ui.tag.DayTagSection
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
@@ -179,6 +180,8 @@ fun DayEditorScreen(
             if (state.closed && !state.dirty) ReminderOffer(app.reminders, settings.reminder.evening)
         },
         footer = {
+            // Les moments racontent aussi la journée.
+            DayTagSection(model.date, (listOf(state.reason) + state.moments.mapNotNull { it.moment.reason }).joinToString("\n"))
             photos(model.date)
             DayPeriods(stored.periods, stored.allCriteria, model.date.year, onOpenPeriod, onOpenPeriodPhoto)
             MomentList(state.moments, stored.allCriteria) { onOpenMoment(model.date, it) }
@@ -259,13 +262,19 @@ private fun MomentList(moments: List<MomentRecord>, categories: List<CriterionEn
 }
 
 @Composable
-internal fun SaveButton(state: DayEditorState, onSave: () -> Unit, onClose: () -> Unit) {
+internal fun SaveButton(
+    state: DayEditorState,
+    onSave: () -> Unit,
+    onClose: () -> Unit,
+    /** Ce que dit le bouton quand la journée est déjà close. */
+    @StringRes changes: Int = R.string.day_save_changes,
+) {
     when {
         state.global != null -> BigButton(
             text = stringResource(
                 when {
                     !state.closed -> R.string.day_save
-                    state.dirty -> R.string.day_save_changes
+                    state.dirty -> changes
                     else -> R.string.day_saved
                 },
             ),

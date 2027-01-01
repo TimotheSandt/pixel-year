@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ReminderSettings
+import fr.timothesandt.pixelyear.domain.TagRefusal
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
@@ -46,6 +47,14 @@ class BackupTest {
         periodDao().save(PeriodEntity(start = first.minusDays(400), end = first, text = "Études"))
         periodDao().save(PeriodEntity(start = first.minusDays(9), end = first.minusDays(3), score = 70, text = "Vacances", manuallyMemorable = true), mapOf(work to 20, health to 90))
         periodDao().save(PeriodEntity(start = first.minusDays(5), end = first.minusDays(1)), mapOf(work to 45))
+        tagDao().addToDay(first, "Été")
+        tagDao().addToDay(first, "Sport")
+        tagDao().refuseForDay(first, setOf(TagRefusal("amis", "ami"), TagRefusal("amis", "copain")))
+        tagDao().create("Jamais utilisé")
+        periodDao().save(
+            PeriodEntity(start = first.minusDays(2), end = first),
+            tags = PeriodTags(listOf("Sport", "Voyage"), setOf(TagRefusal("nature", "plage"))),
+        )
         criterionDao().archive(health)
         criterionDao().add("Loisirs")
         criterionDao().setReminder(work, LocalTime.of(9, 0))
@@ -96,6 +105,24 @@ class BackupTest {
                   "criteria":[{"criterion":1,"score":88}],
                   "moments":[{"time":"08:40","criteria":[{"criterion":1,"score":35}]}]}]}
     """.trimIndent()
+
+    @Test
+    fun `tags - absents d'un ancien export, et refuses s'ils sont incoherents`() {
+        assertEquals(emptyList<TagEntity>(), BackupFile.read(valid).content.tags)
+        fun read(tags: String, onDay: String) = BackupFile.read(
+            valid.replaceFirst("\"days\":", "\"tags\":[$tags],\"days\":").replaceFirst("\"memorable\":false", "\"memorable\":false,\"tags\":[$onDay]"),
+        ).content
+        val sport = """{"id":4,"name":"Sport"}"""
+        assertEquals(listOf(4L), read(sport, """{"tag":4}""").dayTags.map { it.tagId })
+        listOf(
+            sport to """{"tag":5}""",
+            sport to """{"tag":4},{"tag":4}""",
+            """$sport,{"id":5,"name":"SPORT"}""" to "",
+            """$sport,{"id":4,"name":"Amis"}""" to "",
+            """{"id":0,"name":"Amis"}""" to "",
+            """{"id":1,"name":"  "}""" to "",
+        ).forEach { (tags, onDay) -> assertThrows("$tags $onDay", BackupException.Invalid::class.java) { read(tags, onDay) } }
+    }
 
     private fun withPeriods(periods: String) = valid.replaceFirst("\"days\":", "\"periods\":[$periods],\"days\":")
 
@@ -152,6 +179,12 @@ class BackupTest {
             "période, critère en double" to
                 withPeriods("""{"start":"2026-01-01","end":"2026-01-02","criteria":[{"criterion":1,"score":5},{"criterion":1,"score":6}]}"""),
             "photo ailleurs" to valid.replace("\"memorable\":false", "\"memorable\":false,\"photos\":[\"../evil.jpg\"]"),
+            "vidéo sans durée" to
+                valid.replace("\"memorable\":false", "\"memorable\":false,\"videos\":[{\"file\":\"00000000-0000-0000-0000-000000000001.mp4\"}]"),
+            "vidéo ailleurs" to
+                valid.replace("\"memorable\":false", "\"memorable\":false,\"videos\":[{\"file\":\"../evil.mp4\",\"duration\":5}]"),
+            "vidéo parmi les photos" to
+                valid.replace("\"memorable\":false", "\"memorable\":false,\"photos\":[\"00000000-0000-0000-0000-000000000001.mp4\"]"),
             "photo sans nom" to valid.replace("\"memorable\":false", "\"memorable\":false,\"photos\":[3]"),
             "champ manquant" to valid.replace("\"memorable\":false,", ""),
             "version nulle" to valid.replace("\"version\":3", "\"version\":0"),
@@ -199,7 +232,7 @@ class BackupTest {
     @Test
     fun `une version plus recente est reconnue comme telle`() {
         assertThrows(BackupException.TooRecent::class.java) {
-            BackupFile.read(valid.replace("\"version\":3", "\"version\":10"))
+            BackupFile.read(valid.replace("\"version\":3", "\"version\":${BackupFile.VERSION + 1}"))
         }
     }
 
