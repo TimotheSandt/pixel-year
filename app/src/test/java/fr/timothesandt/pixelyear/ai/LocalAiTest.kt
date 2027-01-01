@@ -80,6 +80,9 @@ class LocalAiTest {
         assertTrue("les mots des mesures", "title: none | text: J'ai planté des tomates" in embedder.texts)
         assertTrue("task: search result | query: une photo de Jardin" in embedder.texts)
         assertFalse("« sport » est déjà connu du modèle", embedder.texts.any { "SPORT" in it })
+        embedder.texts.clear()
+        assertEquals(ranked, rank("J'ai planté des tomates", known = listOf("SPORT", "Jardin")))
+        assertEquals("le tag n'est calculé qu'une fois", listOf("title: none | text: J'ai planté des tomates"), embedder.texts)
     }
 
     @Test

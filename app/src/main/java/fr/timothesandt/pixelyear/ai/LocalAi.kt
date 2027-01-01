@@ -29,6 +29,19 @@ import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.security.MessageDigest
+import java.util.UUID
+
+private fun File.readVector(): FloatArray {
+    val floats = ByteBuffer.wrap(readBytes()).asFloatBuffer()
+    return FloatArray(floats.remaining()).also(floats::get)
+}
+
+/** À part puis renommé : coupé au milieu, il ne resterait pas un vecteur faux. */
+private fun File.writeVector(vector: FloatArray) {
+    val staged = File(path + ".part")
+    staged.writeBytes(ByteBuffer.allocate(vector.size * Float.SIZE_BYTES).apply { asFloatBuffer().put(vector) }.array())
+    staged.renameTo(this)
+}
 
 /**
  * L'IA facultative qui classe les tags. Elle tourne sur le téléphone, avec un fichier que la personne télécharge
@@ -47,6 +60,7 @@ class LocalAi(private val app: PixelYearApplication) {
     private val folder = File(app.filesDir, "ai")
     private val model = File(folder, "model.litertlm")
     private val vectors = File(folder, "photos")
+    private val tagVectors = File(folder, "tags")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val turn = Mutex()
     private var work: Job? = null
@@ -136,10 +150,11 @@ class LocalAi(private val app: PixelYearApplication) {
         turn.withLock {
             if (!model.isFile) return@withLock
             vectors.mkdirs()
+            tagVectors.mkdirs()
             open(model).use { embedder ->
                 val base = ranking.names.map(TagRules::key).toSet()
                 val own = known.filter { TagRules.key(it) !in base }.take(MOST_OWN)
-                    .map { TagVector(it, embedder.text(ABOUT + it), embedder.text(SHOWN_IN + it)) }
+                    .map { TagVector(it, savedTag(it, "texte") { embedder.text(ABOUT + it) }, savedTag(it, "photo") { embedder.text(SHOWN_IN + it) }) }
                 val names = known.associateBy(TagRules::key)
                 val rankings = mutableListOf<List<String>>()
                 suspend fun show() = emit(TagRanking.merge(rankings).map { names[TagRules.key(it)] ?: it.replaceFirstChar(Char::uppercase) })
@@ -159,18 +174,17 @@ class LocalAi(private val app: PixelYearApplication) {
     /** Calculé une fois par photo, puis relu : c'est le plus long. */
     private suspend fun vectorOf(name: String, embedder: Embedder): FloatArray? {
         val saved = File(vectors, "$name.vec")
-        if (saved.isFile) {
-            val floats = ByteBuffer.wrap(saved.readBytes()).asFloatBuffer()
-            return FloatArray(floats.remaining()).also(floats::get)
-        }
+        if (saved.isFile) return saved.readVector()
         val image = app.photos.load(name, PHOTO_SIDE) ?: return null
         val jpeg = ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
-        return embedder.photo(jpeg).also { vector ->
-            val bytes = ByteBuffer.allocate(vector.size * Float.SIZE_BYTES).apply { asFloatBuffer().put(vector) }.array()
-            val staged = File(vectors, "$name.part")
-            staged.writeBytes(bytes)
-            staged.renameTo(saved)
-        }
+        return embedder.photo(jpeg).also(saved::writeVector)
+    }
+
+    /** Un tag de la personne ne dépend que de son nom : calculé une fois, lui aussi. Le nom devient celui d'un fichier. */
+    private suspend fun savedTag(name: String, kind: String, compute: () -> FloatArray): FloatArray {
+        currentCoroutineContext().ensureActive()
+        val saved = File(tagVectors, "${UUID.nameUUIDFromBytes(name.toByteArray())}-$kind.vec")
+        return if (saved.isFile) saved.readVector() else compute().also(saved::writeVector)
     }
 
     /** Oublie les photos que l'app n'a plus. */
