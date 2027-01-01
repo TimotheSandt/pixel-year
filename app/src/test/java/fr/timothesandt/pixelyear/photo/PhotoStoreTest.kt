@@ -372,6 +372,58 @@ class PhotoStoreTest {
         assertEquals(known(), files())
     }
 
+    private fun moment(hour: Int, date: LocalDate = day) =
+        runBlocking { journal.saveMoment(MomentEntity(date = date, time = LocalTime.of(hour, 0), globalScore = 60, reason = "$hour h")) }
+    private fun addTo(moment: Long, vararg files: File, date: LocalDate = day) =
+        runBlocking { app.photos.add(date, files.map(::address), moment) }
+
+    /** La largeur de chaque photo, et le texte du moment où elle est rangée. */
+    private fun placesByWidth() = runBlocking { app.database.backupDao().readAll() }.run {
+        photos.associate { photo -> photo.file.let { if (photo.duration != null) 0 else PhotoFiles.read(File(folder, it), 5000).width } to moments.find { it.id == photo.momentId }?.reason }
+    }
+
+    @Test
+    fun `aller-retour des photos et videos de moments, chacune dans le sien`() {
+        moment(9, day.minusDays(1))
+        val evening = moment(20)
+        val noon = moment(12)
+        addTo(evening, image("a.jpg", width = 100), video())
+        addTo(noon, image("b.jpg", width = 200))
+        add(image("c.jpg", width = 300))
+        val before = placesByWidth()
+        assertEquals(mapOf(100 to "20 h", 0 to "20 h", 200 to "12 h", 300 to null), before)
+        val (backup, staging) = read(export())
+        runBlocking { app.photos.replaceAll(backup, staging) }
+        assertEquals(before, placesByWidth())
+        assertEquals(known(), files())
+
+        // Sans les vidéos, le moment ne doit pas nommer celle qui manque.
+        var text = ""
+        runBlocking { app.photos.export(photos = true, videos = false) { kept, _, _ -> text = BackupFile.write(kept) } }
+        assertEquals(3, BackupFile.read(text).content.photos.size)
+    }
+
+    @Test
+    fun `un moment supprime pendant la copie laisse ses photos a la journee`() {
+        val moment = moment(12)
+        app.videoReader = object : VideoReader by FakeVideos {
+            override fun duration(file: File): Long? = FakeVideos.duration(file).also { runBlocking { journal.deleteMoment(moment) } }
+        }
+        assertEquals(emptyMap<String, CopyFailure>(), addTo(moment, video(), image("a.jpg")))
+        assertEquals(listOf<Long?>(null, null), photos().map { it.momentId })
+        assertEquals("le moment d'un autre jour", emptyMap<String, CopyFailure>(), addTo(moment(9, day.plusDays(1)), image("b.jpg")))
+        assertEquals(listOf(day to null), photos().drop(2).map { it.date to it.momentId })
+    }
+
+    @Test
+    fun `retirer une photo d'un moment la retire de la journee, pas le moment`() {
+        val moment = moment(12)
+        addTo(moment, image("a.jpg"))
+        runBlocking { app.photos.remove(photos().single()) }
+        assertTrue(photos().isEmpty() && files().isEmpty())
+        assertEquals(1, runBlocking { journal.observeRecord(day).first() }!!.moments.size)
+    }
+
     @Test
     fun `export sans photos - une periode qui n'avait qu'elles n'y est pas, et le fichier se lit`() {
         val work = runBlocking { app.database.criterionDao().add("Voyages") }
