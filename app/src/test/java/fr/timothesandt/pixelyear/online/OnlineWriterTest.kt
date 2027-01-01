@@ -16,7 +16,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.shadows.ShadowLog
 import java.net.SocketTimeoutException
+import java.security.ProviderException
 import javax.crypto.KeyGenerator
+import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
 
 @RunWith(AndroidJUnit4::class)
@@ -60,7 +62,7 @@ class OnlineWriterTest {
         assertEquals("2026-10-21", request.headers["anthropic-version"])
         assertEquals("PixelYear", request.headers["user-agent"])
         assertEquals(OnlineFormat.body(checkNotNull(online.setup.value.target), "Mon texte exact, « é »"), request.body)
-        assertEquals(Triple(2026, "Ton année.", ReportAuthor.API), app.reports.incoming.value?.let { Triple(it.year, it.text, it.author) })
+        assertEquals(Triple(2026, "Ton année.", ReportAuthor.API), app.reports.incoming.value[2026]?.let { Triple(it.year, it.text, it.author) })
     }
 
     @Test
@@ -74,7 +76,7 @@ class OnlineWriterTest {
         send()
         assertEquals(OnlineAnswer.Failed(OnlineFailure.KEY_REFUSED, 401), failure())
         assertEquals(1 to 1, fake.requests.size to refused.requests.size)
-        assertNull(app.reports.incoming.value)
+        assertNull(app.reports.incoming.value[2026])
     }
 
     @Test
@@ -83,6 +85,9 @@ class OnlineWriterTest {
         serve(FakeService()).close()
         send()
         assertEquals(OnlineFailure.NO_NETWORK, failure()?.why)
+        online.gateway.open = { throw SSLException("coupé en lisant la réponse") }
+        send()
+        assertEquals("le texte est peut-être parti", OnlineFailure.INTERRUPTED, failure()?.why)
         online.gateway.open = { throw SocketTimeoutException() }
         send()
         assertEquals(OnlineFailure.TIMEOUT, failure()?.why)
@@ -97,7 +102,7 @@ class OnlineWriterTest {
         saveClaude()
         send()
         assertEquals(OnlineWriter.State.Idle(), online.state.value)
-        assertNull(app.reports.incoming.value)
+        assertNull(app.reports.incoming.value[2026])
     }
 
     @Test
@@ -129,17 +134,34 @@ class OnlineWriterTest {
     }
 
     @Test
+    fun `une panne du coffre se dit, sans effacer la cle ni fermer l'app`() {
+        saveClaude()
+        val works = online.vault.secret
+        online.vault.secret = { throw ProviderException("occupé") }
+        send()
+        assertEquals(OnlineFailure.VAULT, failure()?.why)
+        assertFalse(online.save(OnlineFormat.CLAUDE_ADDRESS, OnlineFormat.CLAUDE_MODEL, "nouvelle"))
+        online.vault.secret = works
+        assertEquals("l'ancienne est toujours là", key, online.vault.read(OnlineService.CLAUDE))
+    }
+
+    @Test
     fun `une cle ne suit pas vers un autre serveur`() {
         online.choose(OnlineService.COMPATIBLE)
         assertNull("rien n'est réglé au départ", online.setup.value.target)
         online.save("https://ia.test/v1", "petit", key)
         online.save("https://ia.test/v2", "grand", "")
         assertEquals("WXYZ", online.setup.value.keyEnding)
+        online.save("https://IA.test:443/v2", "grand", "")
+        assertEquals("la même machine, écrite autrement", "WXYZ", online.setup.value.keyEnding)
+        online.save("https://ia.test:8443/v2", "grand", "")
+        assertNull("une autre porte est un autre service", online.setup.value.keyEnding)
+        online.save("https://ia.test:8443/v2", "grand", key)
         online.save("https://autre.test/v1", "grand", "")
         assertNull(online.setup.value.keyEnding)
         val fake = serve(FakeService(body = """{"choices":[{"finish_reason":"stop","message":{"content":"Oui."}}]}"""))
         send()
         assertFalse("sans clé, aucun en-tête", "authorization" in fake.requests.single().headers)
-        assertEquals("Oui.", app.reports.incoming.value?.text)
+        assertEquals("Oui.", app.reports.incoming.value[2026]?.text)
     }
 }
