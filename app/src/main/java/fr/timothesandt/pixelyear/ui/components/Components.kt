@@ -106,7 +106,8 @@ fun BigButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    colors: ScoreColors = ScoreColors(PixelYearTheme.colors.text, PixelYearTheme.colors.background),
+    // Éteint, il se voit éteint.
+    colors: ScoreColors = PixelYearTheme.colors.let { if (enabled) ScoreColors(it.text, it.background) else ScoreColors(it.surface, it.mutedText) },
 ) {
     Button(
         onClick = onClick,

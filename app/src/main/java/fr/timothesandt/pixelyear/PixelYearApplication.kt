@@ -8,6 +8,7 @@ import fr.timothesandt.pixelyear.data.QuickNoteStore
 import fr.timothesandt.pixelyear.data.SettingsStore
 import fr.timothesandt.pixelyear.domain.KeywordTags
 import fr.timothesandt.pixelyear.domain.TagSource
+import fr.timothesandt.pixelyear.online.OnlineWriter
 import fr.timothesandt.pixelyear.photo.MediaStoreLibrary
 import fr.timothesandt.pixelyear.photo.PhotoCompleter
 import fr.timothesandt.pixelyear.photo.PhotoLibrary
@@ -59,6 +60,7 @@ class PixelYearApplication : Application() {
     val localAi by lazy { LocalAi(this) }
     val reports by lazy { Reports(this) }
     val phoneWriter by lazy { PhoneWriter(this) }
+    val onlineWriter by lazy { OnlineWriter(this) }
     val addressFiles by lazy { AddressFiles(this) }
     val regions by lazy { Regions(this) }
 

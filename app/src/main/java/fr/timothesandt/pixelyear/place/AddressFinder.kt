@@ -22,7 +22,7 @@ interface AddressFinder {
 }
 
 /**
- * Le service d'adresses du téléphone. L'app n'a pas accès à Internet, mais lui si : il envoie les coordonnées à son
+ * Le service d'adresses du téléphone. Ce n'est pas l'app qui envoie, c'est lui : il donne les coordonnées à son
  * fournisseur. Ne l'appeler que par [Places.findAddress], qui vérifie que la personne l'a permis.
  */
 class PhoneAddressFinder(private val context: Context) : AddressFinder {

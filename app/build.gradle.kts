@@ -94,6 +94,8 @@ dependencies {
     implementation(libs.androidx.health.connect)
     implementation(libs.androidx.exifinterface)
     implementation(libs.maplibre)
+    // Déjà dans MapLibre, à cette version : seulement pour lui refuser le réseau.
+    implementation(libs.okhttp)
     implementation(libs.litertlm)
     ksp(libs.androidx.room.compiler)
 

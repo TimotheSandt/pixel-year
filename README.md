@@ -2,7 +2,9 @@
 
 Application Android pour noter chaque journée de 0 à 10, dire pourquoi, et voir l'année entière en pixels, un par jour.
 
-Les données restent sur le téléphone : pas d'accès à Internet, sauvegarde Android désactivée. Une seule exception, coupée au départ et expliquée avant : « Adresses des lieux » envoie les coordonnées d'un lieu, et rien d'autre, au service d'adresses du téléphone.
+Les données restent sur le téléphone, sauvegarde Android désactivée, sauf si la personne en décide autrement. Deux exceptions, coupées au départ et expliquées avant :
+- « Adresses des lieux » envoie les coordonnées d'un lieu, et rien d'autre, au service d'adresses du téléphone ;
+- le rapport d'une année écrit par une IA choisie par la personne. « IA par API » est la seule chose qui se serve d'Internet, et seulement quand on touche « Envoyer », après avoir lu le texte entier. « Mon app d'IA » passe par le partage d'Android. « L'IA du téléphone » n'envoie rien.
 
 Adresses hors ligne, si la personne donne le fichier de son département : [Base Adresse Nationale](https://adresse.data.gouv.fr) (Licence Ouverte 2.0).
 
@@ -10,7 +12,7 @@ Villes hors ligne : communes françaises de [geo.api.gouv.fr](https://geo.api.go
 
 Carte : dessinée sur le téléphone par [MapLibre Native](https://maplibre.org) (BSD 2 clauses). Relief, végétation, mers, rivières, frontières et noms de pays de [Natural Earth](https://www.naturalearthdata.com) (domaine public). Villes, quartiers et leurs autres noms de [GeoNames](https://www.geonames.org) (CC BY 4.0), communes françaises de geo.api.gouv.fr (Licence Ouverte). Cartes détaillées facultatives, à télécharger soi-même chez [Geofabrik](https://download.geofabrik.de) : © les contributeurs d'[OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL).
 
-État actuel : on peut noter sa journée, ses critères et ses moments, avec un rappel le soir. On peut aussi noter ou expliquer plusieurs jours d'un coup, en les choisissant au doigt dans l'année, et ajouter des photos et des vidéos à une journée ou à une période. Des tags, mis à la main ou proposés d'après le texte, permettent de les retrouver. Si on l'active, l'app lit la nuit dans Santé Connect pour proposer une note de sommeil au réveil. On voit l'année en pixels, les jours mémorables, et on peut exporter ses données. Une carte montre les endroits où ces journées ont été vécues, avec leur moyenne, leurs textes et leurs photos. Cinq widgets : noter la journée, l'année, le bilan, les jours restants et le dernier jour mémorable. Voir [STATUS.md](STATUS.md).
+État actuel : on peut noter sa journée, ses critères et ses moments, avec un rappel le soir. On peut aussi noter ou expliquer plusieurs jours d'un coup, en les choisissant au doigt dans l'année, et ajouter des photos et des vidéos à une journée ou à une période. Des tags, mis à la main ou proposés d'après le texte, permettent de les retrouver. Si on l'active, l'app lit la nuit dans Santé Connect pour proposer une note de sommeil au réveil. On voit l'année en pixels, les jours mémorables, et on peut exporter ses données. Une carte montre les endroits où ces journées ont été vécues, avec leur moyenne, leurs textes et leurs photos. Cinq widgets : noter la journée, l'année, le bilan, les jours restants et le dernier jour mémorable. Un récap raconte l'année en quelques pages, sans IA ; un rapport écrit par une IA peut s'y ajouter. Voir [STATUS.md](STATUS.md).
 
 ## Compiler
 
