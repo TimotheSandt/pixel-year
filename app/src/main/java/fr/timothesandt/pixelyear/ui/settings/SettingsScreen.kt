@@ -145,12 +145,16 @@ internal fun Value(text: String) =
 private fun CompletePhotosRow(onOpen: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val remaining by remember { app.photoCompleter.remaining }.collectAsStateWithLifecycle(emptyList())
+    if (remaining.isEmpty()) return
     val count = remaining.count { it.state != SearchState.IGNORED }
-    if (count == 0) return
     SettingRow(
         stringResource(R.string.complete_row),
         Modifier.clickable(onClick = onOpen),
-        pluralStringResource(R.plurals.complete_row_detail, count, count),
+        if (count > 0) {
+            pluralStringResource(R.plurals.complete_row_detail, count, count)
+        } else {
+            pluralStringResource(R.plurals.complete_row_left, remaining.size, remaining.size)
+        },
     ) {}
 }
 

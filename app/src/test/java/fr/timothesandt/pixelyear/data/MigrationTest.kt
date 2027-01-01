@@ -321,6 +321,20 @@ class MigrationTest {
         assertEquals("{}", database.mediaInfoDao().fieldsOf("${name}2.jpg"))
     }
 
+    @Test
+    fun `version 14 - les introuvables le restent, sans raison connue`() = runTest {
+        val name = "00000000-0000-0000-0000-00000000000"
+        createOld(14) {
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO photos VALUES (4, '2026-09-16', '${name}1.jpg', NULL, 1)")
+            execSQL("INSERT INTO photos VALUES (5, '2026-09-16', '${name}2.jpg', NULL, 1)")
+            execSQL("INSERT INTO media_search VALUES ('${name}1.jpg', 'NOT_FOUND', '')")
+            execSQL("INSERT INTO media_search VALUES ('${name}2.jpg', 'IGNORED', '')")
+        }
+        val found = openCurrent().mediaSearchDao().observe().first()
+        assertEquals(listOf(SearchState.NOT_FOUND to null, SearchState.IGNORED to null), found.map { it.state to it.reason })
+    }
+
     private companion object {
         const val NAME = "migration-test.db"
     }

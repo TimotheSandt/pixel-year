@@ -212,6 +212,27 @@ private fun requireMedia(media: StoredPhoto) {
 @Entity(tableName = "media_info")
 data class MediaInfoEntity(@PrimaryKey val file: String, val fields: String)
 
+/** Ce qui explique une recherche sans résultat. */
+enum class SearchReason {
+    /** La galerie visible est vide, ou rien n'y a pu être lu. */
+    NO_PHOTO,
+
+    /** Des photos, mais aucune de la même forme : recadrée, supprimée ou jamais venue de ce téléphone. */
+    NO_SAME_SHAPE,
+
+    /** Des photos de même forme, mais aucune ne montre la même chose. */
+    NO_LOOKALIKE,
+
+    /** L'app ne voit qu'une partie des photos. */
+    PARTIAL_ACCESS,
+
+    /** La copie gardée par l'app ne se lit plus. */
+    UNREADABLE,
+
+    /** La personne a dit qu'aucune des ressemblantes n'était la bonne. */
+    REJECTED,
+}
+
 enum class SearchState {
     /** Des candidats ressemblent, aucun n'est certain. */
     TO_CHOOSE,
@@ -228,4 +249,6 @@ data class MediaSearchEntity(
     val state: SearchState,
     /** Adresses des candidats dans la galerie, une par ligne. */
     val candidates: String = "",
+    /** Pourquoi elle n'a pas été trouvée, si on le sait. */
+    val reason: SearchReason? = null,
 )

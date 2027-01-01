@@ -237,3 +237,10 @@ internal object Migration13To14 : Migration(13, 14) {
         db.execSQL("CREATE TABLE `media_search` (`file` TEXT NOT NULL, `state` TEXT NOT NULL, `candidates` TEXT NOT NULL, PRIMARY KEY(`file`))")
     }
 }
+
+/** Version 15 : pourquoi l'original d'une photo n'a pas été trouvé. */
+internal object Migration14To15 : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `media_search` ADD COLUMN `reason` TEXT")
+    }
+}

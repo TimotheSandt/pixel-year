@@ -195,6 +195,12 @@ class PhotoStore(private val app: PixelYearApplication) {
         }
     }
 
+    /** Une nouvelle copie de l'image à [address], pas encore connue de la base : elle serait effacée au prochain lancement. */
+    suspend fun copyAgain(address: String): String = exclusive { copyPhoto(address).name }
+
+    /** Efface la copie [name], que la base ne connaît plus. */
+    suspend fun discard(name: String) = exclusive { if (name !in dao.files()) erase(name) }
+
     /** D'abord sous un nom provisoire, que [sweep] efface. Le fichier est gardé tel quel, lieu, son et couleurs compris. */
     private suspend fun copyVideo(address: String): Copy {
         folder.mkdirs()

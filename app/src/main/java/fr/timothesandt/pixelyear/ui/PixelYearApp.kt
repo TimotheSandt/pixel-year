@@ -71,6 +71,7 @@ import fr.timothesandt.pixelyear.ui.photo.PhotoPickScreen
 import fr.timothesandt.pixelyear.ui.photo.PhotoScreen
 import fr.timothesandt.pixelyear.ui.photo.PhotoSection
 import fr.timothesandt.pixelyear.ui.photo.PhotoViewModel
+import fr.timothesandt.pixelyear.ui.photo.PickOriginalScreen
 import fr.timothesandt.pixelyear.ui.photo.dayPhotoViewModel
 import fr.timothesandt.pixelyear.ui.photo.photoViewModel
 import fr.timothesandt.pixelyear.ui.recap.RecapScreen
@@ -128,6 +129,9 @@ private fun daysRoute(start: LocalDate, end: LocalDate) = "days/$start/$end"
 private const val SETTINGS = "settings"
 private const val SLEEP = "sleep"
 private const val COMPLETE_PHOTOS = "complete-photos"
+private const val FILE = "file"
+private const val SEVERAL = "several"
+private fun originalRoute(file: String, several: Boolean = false) = "original/$file/$several"
 private const val SLEEP_DATA = "sleep/data"
 
 /** [destination] vient d'une notification ou d'un widget ; [onOpened] confirme qu'elle a été suivie. */
@@ -251,7 +255,13 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onCompletePhotos = { navController.navigate(COMPLETE_PHOTOS) },
                 ) { navController.closeScreen(entry) }
             }
-            composable(COMPLETE_PHOTOS) { entry -> CompletePhotosScreen(today) { navController.closeScreen(entry) } }
+            composable(COMPLETE_PHOTOS) { entry ->
+                CompletePhotosScreen(today, { navController.navigate(originalRoute(it, several = true)) }) { navController.closeScreen(entry) }
+            }
+            composable("original/{$FILE}/{$SEVERAL}") { entry ->
+                val several = entry.arguments?.getString(SEVERAL).toBoolean()
+                PickOriginalScreen(checkNotNull(entry.arguments?.getString(FILE)), several, today) { navController.closeScreen(entry) }
+            }
             composable(SLEEP) { entry ->
                 SleepScreen(onOpenData = { navController.navigate(SLEEP_DATA) }) { navController.closeScreen(entry) }
             }
@@ -313,11 +323,11 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 PhotoPickScreen(dayPhotoViewModel(entry.date()), entry.date().fullLabel()) { navController.closeScreen(entry) }
             }
             composable("photo/{$DATE}/{$PHOTO}") { entry ->
-                PhotoScreen(dayPhotoViewModel(entry.date()), entry.date().fullLabel(), entry.index()) { navController.closeScreen(entry) }
+                PhotoScreen(dayPhotoViewModel(entry.date()), entry.date().fullLabel(), entry.index(), { navController.navigate(originalRoute(it)) }) { navController.closeScreen(entry) }
             }
             composable("period-photo/{$PERIOD}/{$DATE}/{$END}/{$PHOTO}") { entry ->
                 val model = photoViewModel("period") { PeriodPhotoSource(it, entry.period(), entry.date(), entry.end()) }
-                PhotoScreen(model, rangeLabel(entry.date(), entry.end(), today.year), entry.index()) { navController.closeScreen(entry) }
+                PhotoScreen(model, rangeLabel(entry.date(), entry.end(), today.year), entry.index(), { navController.navigate(originalRoute(it)) }) { navController.closeScreen(entry) }
             }
             composable("all-photos/{$DATE}/{$PHOTO}") { entry ->
                 PhotoGridScreen(dayPhotoViewModel(entry.date()), entry.date().fullLabel(), entry.selected(), { navController.navigate(photoRoute(entry.date(), it)) }) {
@@ -338,7 +348,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             }
             composable("form-photo/{$PHOTO}") { entry ->
                 val form = navController.formBelow(entry) ?: return@composable
-                form.WithPhotos(today) { model, title -> PhotoScreen(model, title, entry.index()) { navController.closeScreen(entry) } }
+                form.WithPhotos(today) { model, title -> PhotoScreen(model, title, entry.index(), { navController.navigate(originalRoute(it)) }) { navController.closeScreen(entry) } }
             }
             composable("all-form-photos/{$PHOTO}") { entry ->
                 val form = navController.formBelow(entry) ?: return@composable
