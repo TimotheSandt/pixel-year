@@ -68,6 +68,7 @@ import fr.timothesandt.pixelyear.ui.components.ScoreColors
 import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.fullLabel
 import fr.timothesandt.pixelyear.ui.label
+import fr.timothesandt.pixelyear.ui.shortDayAndMonth
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.ZoneId
 
@@ -275,10 +276,11 @@ private fun Suggestion(photo: LibraryPhoto, chosen: Boolean, dated: Boolean, mod
             rememberImage(photo.address, constraints.maxWidth) { model.thumbnail(photo.address, it) },
             ContentScale.Crop,
             Modifier.fillMaxSize(),
+            isVideo = photo.duration != null,
         )
         if (dated) {
             Text(
-                moment.toLocalDate().dayAndMonth(),
+                moment.toLocalDate().shortDayAndMonth(),
                 Modifier.align(Alignment.BottomStart).padding(4.dp)
                     .background(colors.background.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp),

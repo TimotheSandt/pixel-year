@@ -39,13 +39,13 @@ class MediaStoreLibrary(private val context: Context) : PhotoLibrary {
     /** Peu à la fois : en faisant défiler des milliers de photos, seules les dernières comptent. */
     private val thumbnails = Dispatchers.IO.limitedParallelism(4)
 
-    override fun access(): PhotoAccess = access(Manifest.permission.READ_MEDIA_IMAGES)
-    override fun videoAccess(): PhotoAccess = access(Manifest.permission.READ_MEDIA_VIDEO)
+    override fun access(): PhotoAccess = access(video = false)
+    override fun videoAccess(): PhotoAccess = access(video = true)
 
-    private fun access(permission: String): PhotoAccess = when {
+    private fun access(video: Boolean): PhotoAccess = when {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ->
             if (granted(Manifest.permission.READ_EXTERNAL_STORAGE)) PhotoAccess.FULL else PhotoAccess.DENIED
-        granted(permission) -> PhotoAccess.FULL
+        granted(if (video) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_MEDIA_IMAGES) -> PhotoAccess.FULL
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
             granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> PhotoAccess.PARTIAL
         else -> PhotoAccess.DENIED

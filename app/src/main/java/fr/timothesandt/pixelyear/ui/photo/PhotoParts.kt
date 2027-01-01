@@ -65,11 +65,12 @@ fun rememberImage(key: Any, side: Int, load: suspend (Int) -> Bitmap?): LoadedIm
 
 /** Une photo dans un cadre : grise en attendant, avec une croix si elle ne se lit plus. */
 @Composable
-fun Photo(loaded: LoadedImage, scale: ContentScale, modifier: Modifier = Modifier) {
+fun Photo(loaded: LoadedImage, scale: ContentScale, modifier: Modifier = Modifier, isVideo: Boolean = false) {
     Box(modifier, contentAlignment = Alignment.Center) {
         when {
             loaded.image != null -> Image(loaded.image, null, Modifier.fillMaxSize(), contentScale = scale)
-            loaded.failed -> Icon(
+            // Une vidéo sans image fixe peut se lire quand même : sa durée suffit.
+            loaded.failed && !isVideo -> Icon(
                 painterResource(R.drawable.ic_clear), null, Modifier.size(22.dp), tint = PixelYearTheme.colors.mutedText,
             )
         }
@@ -136,6 +137,7 @@ private fun Thumbnail(photo: ShownPhoto, size: Dp, modifier: Modifier = Modifier
             rememberImage(photo.key, constraints.maxWidth) { store.load(photo, it) },
             ContentScale.Crop,
             Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).background(PixelYearTheme.colors.surface).then(modifier),
+            isVideo = photo.isVideo,
         )
         if (photo.isVideo) VideoMark(photo.stored?.duration, Modifier.align(Alignment.BottomEnd))
     }
