@@ -83,6 +83,8 @@ fun PixelGrid(
     keepSelection: Boolean,
     /** Jours à entourer sans pouvoir les déplacer, quand rien n'est en cours de sélection. */
     highlight: DaySelection?,
+    /** Jours à laisser seuls en couleur, ou nul pour tous. */
+    focus: Set<LocalDate>?,
     /** Ce qui remplace le geste pour un lecteur d'écran, pendant une sélection. */
     selectionActions: List<CustomAccessibilityAction>,
     /** Nouvelle sélection, ou nul pour l'annuler. */
@@ -233,19 +235,24 @@ fun PixelGrid(
                 )
             }
             val shown = selection ?: highlight
+            // D'un seul tenant, espaces compris, pour couvrir aussi les raccords.
+            fun fade(alpha: Float, keep: (LocalDate) -> Boolean) {
+                val reach = layout.spacing / 2
+                val others = Path()
+                days.filterNot(keep).map(layout::boxOf).forEach {
+                    others.addRect(Rect(it.left - reach, it.top - reach, it.right + reach, it.bottom + reach))
+                }
+                drawPath(others, colors.background.copy(alpha = alpha))
+            }
             if (shown == null) {
+                // Plus effacés qu'autour d'une sélection : les jours cherchés sont souvent isolés.
+                focus?.let { kept -> fade(alpha = 0.82f) { it in kept } }
                 selected?.takeIf { it.year == data.year }?.let {
                     outline(layout.boxOf(it), colors.text, inset = -2.dp.toPx(), width = 2.dp.toPx())
                 }
             } else {
                 // Les autres jours s'effacent un peu : les couleurs choisies restent intactes.
-                // D'un seul tenant, espaces compris, pour couvrir aussi les raccords.
-                val reach = layout.spacing / 2
-                val others = Path()
-                days.filter { it !in shown }.map(layout::boxOf).forEach {
-                    others.addRect(Rect(it.left - reach, it.top - reach, it.right + reach, it.bottom + reach))
-                }
-                drawPath(others, colors.background.copy(alpha = 0.55f))
+                fade(alpha = 0.55f) { it in shown }
                 selectionBorder(layout, border(shown, days, layout.grid), colors.text)
             }
             if (selection != null) {

@@ -83,6 +83,8 @@ data class MomentEntity(
     val time: LocalTime,
     @ColumnInfo(name = "global_score") val globalScore: Int? = null,
     val reason: String? = null,
+    /** Dans la nuit qui termine [date] : son heure est celle du lendemain au calendrier, et il vient après le soir. */
+    @ColumnInfo(name = "after_midnight", defaultValue = "0") val afterMidnight: Boolean = false,
 ) {
     init {
         globalScore?.let(Score::requireValid)
@@ -149,10 +151,16 @@ data class PeriodScoreEntity(
     }
 }
 
-/** Une photo ajoutée dans l'app. [file] est le nom de la copie privée, jamais un chemin. */
+/** Une photo ou une vidéo ajoutée dans l'app. [file] est le nom de la copie privée, jamais un chemin. */
 interface StoredPhoto {
     val id: Long
     val file: String
+
+    /** Durée d'une vidéo en millisecondes ; nulle pour une photo. */
+    val duration: Long?
+
+    /** Ajoutée avant que l'app garde les informations de l'original. Jamais vrai pour une nouvelle. */
+    val toComplete: Boolean
 }
 
 /** Une photo ajoutée à une journée. */
@@ -165,9 +173,11 @@ data class PhotoEntity(
     @PrimaryKey(autoGenerate = true) override val id: Long = 0,
     val date: LocalDate,
     override val file: String,
+    @ColumnInfo(name = "duration_ms") override val duration: Long? = null,
+    @ColumnInfo(name = "to_complete", defaultValue = "0") override val toComplete: Boolean = false,
 ) : StoredPhoto {
     init {
-        require(BackupArchive.isPhotoName(file)) { "Nom de photo refusé" }
+        requireMedia(this)
     }
 }
 
@@ -181,8 +191,64 @@ data class PeriodPhotoEntity(
     @PrimaryKey(autoGenerate = true) override val id: Long = 0,
     @ColumnInfo(name = "period_id") val periodId: Long,
     override val file: String,
+    @ColumnInfo(name = "duration_ms") override val duration: Long? = null,
+    @ColumnInfo(name = "to_complete", defaultValue = "0") override val toComplete: Boolean = false,
 ) : StoredPhoto {
     init {
-        require(BackupArchive.isPhotoName(file)) { "Nom de photo refusé" }
+        requireMedia(this)
     }
 }
+
+private fun requireMedia(media: StoredPhoto) {
+    val duration = media.duration
+    val valid = if (duration == null) BackupArchive.isPhotoName(media.file) else BackupArchive.isVideoName(media.file) && duration >= 0
+    require(valid) { "Nom de photo ou de vidéo refusé" }
+}
+
+/**
+ * Ce que l'original de la copie [file] disait de lui, en JSON : voir `MediaInfo`. À part des photos, et lu seulement
+ * pour celle qu'on regarde : il peut y en avoir des milliers.
+ */
+@Entity(tableName = "media_info")
+data class MediaInfoEntity(@PrimaryKey val file: String, val fields: String)
+
+/** Ce qui explique une recherche sans résultat. */
+enum class SearchReason {
+    /** La galerie visible est vide, ou rien n'y a pu être lu. */
+    NO_PHOTO,
+
+    /** Des photos, mais aucune de la même forme : recadrée, supprimée ou jamais venue de ce téléphone. */
+    NO_SAME_SHAPE,
+
+    /** Des photos de même forme, mais aucune ne montre la même chose. */
+    NO_LOOKALIKE,
+
+    /** L'app ne voit qu'une partie des photos. */
+    PARTIAL_ACCESS,
+
+    /** La copie gardée par l'app ne se lit plus. */
+    UNREADABLE,
+
+    /** La personne a dit qu'aucune des ressemblantes n'était la bonne. */
+    REJECTED,
+}
+
+enum class SearchState {
+    /** Des candidats ressemblent, aucun n'est certain. */
+    TO_CHOOSE,
+    NOT_FOUND,
+
+    /** La personne ne veut plus qu'on la cherche. */
+    IGNORED,
+}
+
+/** Où en est la recherche de l'original d'une copie [file] à compléter. Sans ligne, elle n'a pas encore été cherchée. */
+@Entity(tableName = "media_search")
+data class MediaSearchEntity(
+    @PrimaryKey val file: String,
+    val state: SearchState,
+    /** Adresses des candidats dans la galerie, une par ligne. */
+    val candidates: String = "",
+    /** Pourquoi elle n'a pas été trouvée, si on le sait. */
+    val reason: SearchReason? = null,
+)

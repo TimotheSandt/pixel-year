@@ -40,6 +40,17 @@ data class MomentEditorState(
     /** Un moment a besoin d'au moins une note, globale ou de catégorie. */
     val canSave: Boolean get() = global != null || estimate != null
 
+    val scores: Map<Long, Int> get() = categories.mapNotNull { row -> row.score?.let { row.id to it } }.toMap()
+
+    fun toMoment(date: LocalDate, time: LocalTime, afterMidnight: Boolean, id: Long = 0) = MomentEntity(
+        id = id,
+        date = date,
+        time = time.truncatedTo(ChronoUnit.MINUTES),
+        globalScore = global,
+        reason = reason.trim().ifEmpty { null },
+        afterMidnight = afterMidnight,
+    )
+
     companion object {
         fun of(stored: StoredMoment, draft: EntryDraft): MomentEditorState {
             val saved = stored.moment?.scores.orEmpty().associate { it.criterionId to it.score }
@@ -63,6 +74,7 @@ class MomentViewModel(
     private val savedState: SavedStateHandle,
     private val onDaysChanged: () -> Unit,
     private val onCategoriesNoted: (LocalDate, Collection<Long>) -> Unit,
+    private val onSaveQuickMoment: suspend (MomentEntity, Map<Long, Int>) -> Unit,
 ) : ViewModel() {
     private val holder = DraftHolder(savedState)
     val draft: EntryDraft get() = holder.draft
@@ -98,21 +110,22 @@ class MomentViewModel(
         savedState[TIME] = time.toString()
     }
 
-    fun save(state: MomentEditorState, time: LocalTime, onSaved: () -> Unit) {
+    /** Reprend un moment commencé dans la petite fenêtre du widget. */
+    fun take(draft: EntryDraft, moment: HandedMoment) {
+        holder.merge(draft)
+        moment.time?.let(::setTime)
+        savedState[FROM_WIDGET] = true
+    }
+
+    fun save(state: MomentEditorState, time: LocalTime, afterMidnight: Boolean, onSaved: () -> Unit) {
         // Un double appui ne doit pas créer deux moments.
         if (saving) return
         saving = true
-        val moment = MomentEntity(
-            // Supprimé entre-temps, par un import par exemple : la saisie devient un moment nouveau.
-            id = if (stored.value?.moment == null) 0 else id,
-            date = date,
-            time = time.truncatedTo(ChronoUnit.MINUTES),
-            globalScore = state.global,
-            reason = state.reason.trim().ifEmpty { null },
-        )
-        val scores = state.categories.mapNotNull { row -> row.score?.let { row.id to it } }.toMap()
+        // Supprimé entre-temps, par un import par exemple : la saisie devient un moment nouveau.
+        val moment = state.toMoment(date, time, afterMidnight, if (stored.value?.moment == null) 0 else id)
+        val scores = state.scores
         viewModelScope.launch {
-            journal.saveMoment(moment, scores)
+            if (savedState[FROM_WIDGET] ?: false) onSaveQuickMoment(moment, scores) else journal.saveMoment(moment, scores)
             onCategoriesNoted(date, scores.keys)
             onDaysChanged()
             onSaved()
@@ -129,6 +142,7 @@ class MomentViewModel(
 
     private companion object {
         const val TIME = "time"
+        const val FROM_WIDGET = "from_widget"
     }
 }
 
@@ -147,6 +161,7 @@ fun momentViewModel(date: LocalDate, id: Long): MomentViewModel {
                     savedState = createSavedStateHandle(),
                     onDaysChanged = app.widgets::refresh,
                     onCategoriesNoted = app.categoryReminders::dismiss,
+                    onSaveQuickMoment = app.widgets::saveQuickMoment,
                 )
             }
         },
