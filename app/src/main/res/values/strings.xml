@@ -137,6 +137,7 @@
     <string name="period_without_score">Sans note</string>
     <string name="period_memorable">Période mémorable</string>
     <string name="tags">Tags</string>
+    <string name="tag">Tag</string>
     <string name="tag_add">Ajouter un tag</string>
     <string name="tag_remove">Retirer le tag %1$s</string>
     <string name="tag_proposed">Proposés d’après ton texte</string>

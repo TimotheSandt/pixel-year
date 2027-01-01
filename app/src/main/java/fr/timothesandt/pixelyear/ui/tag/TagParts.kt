@@ -95,7 +95,7 @@ fun TagSection(tags: List<String>, refusals: Set<TagRefusal>, text: String, acti
             TextButton(onClick = { choosing = true }, Modifier.semantics { contentDescription = add }) {
                 Icon(painterResource(R.drawable.ic_add), null, Modifier.size(16.dp))
                 Spacer(Modifier.size(6.dp))
-                Text(stringResource(R.string.add), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.tag), style = MaterialTheme.typography.bodyMedium)
             }
         }
         if (tags.isNotEmpty()) {
@@ -252,7 +252,6 @@ private fun TagPicker(known: List<String>, tags: List<String>, actions: TagActio
 internal fun TagNameField(name: String, label: Int, taken: Boolean, onChange: (String) -> Unit) = OutlinedTextField(
     value = name,
     onValueChange = { onChange(it.take(TagRules.MAX_LENGTH)) },
-    modifier = Modifier.fillMaxWidth(),
     label = { Text(stringResource(label)) },
     isError = taken,
     supportingText = if (taken) {

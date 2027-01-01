@@ -1,6 +1,6 @@
 # État du projet
 
-Vérifié le 2026-12-31 sur Linux, JDK 21.
+Vérifié le 2027-01-01 sur Linux, JDK 21.
 
 ## Fait et prouvé
 
@@ -38,6 +38,8 @@ Vérifié le 2026-12-31 sur Linux, JDK 21.
 | Vidéos sur une journée ou une période : durée, lecture dans l'app, copie avec progression et annulation | `photo/`, `ui/photo/VideoPlayer.kt` | `PhotoStoreTest`, `PhotoPickTest`, `MigrationTest` |
 | Copie d'une vidéo sans sa position, sans la réencoder | `photo/Mp4Cleaner.kt` | `Mp4CleanerTest` |
 | Maintenir et glisser pour choisir plusieurs photos et vidéos | `domain/RangeSelection.kt`, `ui/photo/DragSelect.kt` | `RangeSelectionTest`, `PhotoPickTest` |
+| Tags d'une journée ou d'une période : poser, créer, renommer, supprimer, retrouver en liste et dans l'année | `data/Tags.kt`, `data/TagDao.kt`, `ui/tag/` | `TagDataTest`, `TagScreenTest`, `MigrationTest`, `BackupTest` |
+| Tags proposés d'après le texte : mots-clés, accents, pluriels, négations, refus retenu | `domain/KeywordTags.kt`, `domain/Tags.kt` | `KeywordTagsTest`, `TagScreenTest` |
 | Copies privées des photos : réduites, à l'endroit, sans position, sans fichier oublié | `photo/PhotoFiles.kt`, `photo/PhotoStore.kt`, `data/PhotoDao.kt` | `PhotoStoreTest`, `MigrationTest` |
 | Export avec ou sans les photos, avec ou sans les vidéos (archive ZIP), et import | `data/BackupArchive.kt`, `ui/settings/` | `BackupTest`, `PhotoStoreTest`, `PixelYearAppTest` |
 | Export et import JSON | `data/BackupFile.kt`, `data/BackupDao.kt` | `BackupTest`, `PixelYearAppTest` |
@@ -70,6 +72,8 @@ Essayé dans l'émulateur Android 15 le 2026-12-31, base version 8 mise à jour 
 Essayé dans l'émulateur Android 15 le 2026-12-31 : APK release 1.0.0 installé par-dessus l'APK de debug 0.1.0. Base, photos et réglages identiques (sommes de contrôle), widgets toujours posés, accès conservés. App, note depuis le widget puis « Annuler », et rappel essayés ensuite.
 
 Essayé dans l'émulateur Android 15 le 2026-12-31, installée par-dessus la v1 publiée sur GitHub, sans perte, avec des vidéos de test : accès aux vidéos demandé en plus de celui des photos, accès partiel, choix sans accès, glissement d'une section à l'autre, copie de 428 Mo annulée puis coupée par l'arrêt de l'app, lecture d'une vidéo tournée, export de 434 Mo et import. Copies comparées aux originaux : images et son identiques, rotation et couleurs HDR gardées, position absente. Une archive de 4,9 Go a été écrite et relue par Android avec 8 Mo de mémoire.
+
+Essayé dans l'émulateur Android 15 le 2027-01-01, base version 10 mise à jour en version 11 sans perte : tag créé depuis une journée, propositions avec et sans négation, tags dans l'année et en liste, confirmation de suppression, thème sombre et texte à 180 %.
 
 ## Choix à connaître
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
@@ -131,9 +135,15 @@ Essayé dans l'émulateur Android 15 le 2026-12-31, installée par-dessus la v1 
 - La position d'une vidéo MP4, MOV ou 3GP est effacée de la copie, avec toutes ses autres informations et ses pistes de données. Pour un autre format (WebM, MKV), l'app dit qu'elle ne sait pas le faire et laisse choisir.
 - La date de prise de vue reste dans la copie d'une vidéo.
 - Annuler une copie ne garde rien de ce qu'elle ajoutait. Quitter l'écran ne l'arrête pas ; fermer l'app l'arrête, et le reste est effacé au lancement suivant.
+- Un tag de journée est enregistré tout de suite, comme l'étoile, et ne clôt pas la journée. Ceux d'une période attendent son enregistrement. Un tag seul suffit à garder une journée ou une période.
+- « Été » et « ete » sont le même tag. Renommer garde tout ; supprimer retire le tag partout, avec les périodes qui n'avaient que lui, annoncées avant.
+- Les tags proposés viennent de mots-clés écrits dans l'app et du nom des tags existants. Rien ne s'ajoute sans un toucher. Il n'y a pas d'IA.
+- Une négation dans la même phrase bloque la proposition, et dans le doute rien n'est proposé : « plus de sport » peut vouloir dire deux choses contraires.
+- Une proposition refusée, ou un tag retiré à la main, ne revient pas ce jour-là, sauf si un mot nouveau parle du même tag.
+- Un jour d'une période porte aussi son tag dans l'année ; dans la liste, la période compte une seule fois.
 - Les photos d'une période lui appartiennent, pas à ses jours : changer ses jours les garde, la supprimer les efface de l'app. Le détail d'un jour les montre à part.
 - Pour une nouvelle période, les photos choisies ne sont copiées qu'à l'enregistrement. Si l'une ne se lit plus, rien n'est enregistré et l'app le dit.
-- Une période a besoin d'une note ou d'un texte pour être créée. Ensuite, des photos seules suffisent à la garder, par exemple après la suppression d'une catégorie. Elle disparaît quand il ne lui reste rien, et n'est pas dans un export sans photos.
+- Une période a besoin d'une note, d'un texte ou d'un tag pour être créée. Ensuite, des photos seules suffisent à la garder, par exemple après la suppression d'une catégorie. Elle disparaît quand il ne lui reste rien, et n'est pas dans un export sans photos.
 - Le cœur vient du champ « favori » d'Android (`IS_FAVORITE`, Android 11 et après). L'app le lit seulement, et l'ordre des photos n'en dépend pas.
 - « Sommeil au réveil » est désactivé au départ. Désactivé, Santé Connect n'est jamais appelé.
 - La nuit est la période de sommeil la plus longue qui finit ce jour-là, d'au moins 3 heures et finie depuis 15 minutes. Une seule source : deux applications qui décrivent la même nuit ne s'ajoutent pas.

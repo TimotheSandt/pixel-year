@@ -258,7 +258,7 @@ class PhotoPickTest {
     @Test
     fun `les photos d'une nouvelle periode attendent l'enregistrement`() {
         prepare()
-        waitFor("Donne une note ou un texte")
+        waitFor("Donne une note, un texte ou un tag")
         compose.onNodeWithContentDescription("Que s’est-il passé ces jours-là ?").performScrollTo().performTextInput("Voyage")
         scenario.recreate()
         waitForDescription("Photo 1 sur 2")

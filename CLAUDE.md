@@ -56,6 +56,7 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - `app.quickNotes` retient les notes venues de la barre du widget, par jour. Tout code qui écrit une note globale choisie par la personne doit appeler `quickNotes.validate(date)`.
 - Présentation d'un widget : elle dépend de sa taille, pas du modèle choisi dans la liste (`SMALL_WIDTH`). Un texte qui peut manquer de place passe par `TextFit`.
 - Un `PendingIntent` de widget se distingue par son adresse, jamais par ses extras.
+- Test d'écran : un champ de texte dans une fenêtre ne se stabilise jamais avec `w411dp-h891dp` sous Robolectric. Garder la taille par défaut pour ces tests.
 - Mise en page de widget : seulement les vues acceptées par `RemoteViews` (pas de `Space`, `View` ni Compose). Couleurs par ressources `widget_*`, pour suivre le thème sans mise à jour.
 - Alarmes : Android remplace deux `PendingIntent` qui ne diffèrent que par leurs extras. Chaque catégorie a donc sa propre adresse (`pixelyear:category/<id>`). Tout code qui change les catégories ou leurs heures appelle `app.categoryReminders.sync()`.
 - Pas de Glance ni de WorkManager : ils ajoutent des permissions (`PrivacyTest` échouerait).
@@ -71,6 +72,8 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - Vidéos : mêmes tables et mêmes écrans que les photos, `duration` non nul. Toute copie passe par `Mp4Cleaner` ; ce qu'il ne comprend pas n'est jamais annoncé sans position. `VideoReader` se remplace dans les tests (`FakeVideos`), et Robolectric annonce un téléphone plein sans `ShadowStatFs.registerStats`.
 - Pas de Media3 ni ExoPlayer : ils ajoutent `ACCESS_NETWORK_STATE`. Le lecteur est celui d'Android.
 - Écrans de photos : communs aux journées et aux périodes par `PhotoSource`. Supprimer une période passe par `app.photos.removePeriod`, l'enregistrer avec des photos par `savePeriod`. Une nouvelle table de photos doit entrer dans `PhotoDao.files()`, sinon `sweep()` effacerait ses fichiers.
+- Tags : la base les retrouve par `TagRules.key` (sans accents ni majuscules). Les propositions viennent de `app.tagSource` (`TagSource`) : une autre source se branche là, sans toucher aux écrans. Dans `KeywordTags`, tout mot qui change de sens sans accent (« mère », « mer ») se cherche avec son voisin.
+- Une règle « il ne reste rien » (journée ou période vide) existe en SQL à plusieurs endroits (`DELETE_EMPTY_DAY`, `PeriodDao`, `CriterionDao`, `TagDao`) et dans `PeriodRecord.hasContent` : tout nouveau contenu doit entrer dans chacune.
 - Images : toujours lues hors du fil de l'interface et réduites (`PhotoFiles`), jamais en taille réelle.
 - Clé de signature : la release et les APK du PC de Timothe ont la même, sa clé de debug (empreinte dans `.github/scripts/check-apk.sh`), et se remplacent sans perte. L'APK de debug de la CI a une autre clé : passer de l'un à l'autre demande de désinstaller, ce qui efface les données. Perdre ou changer cette clé aurait le même effet.
 - `release.yml` : seul un tag `v*` le lance, et lui seul peut lire la clé, dans l'environnement GitHub `release`. Ne jamais ajouter la clé à `ci.yml`, qui tourne sur des PR de n'importe qui. Actions épinglées par commit, pas de cache Gradle.

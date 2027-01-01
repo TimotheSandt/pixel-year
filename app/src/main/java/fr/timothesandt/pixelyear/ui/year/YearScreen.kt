@@ -210,16 +210,6 @@ fun YearScreen(
             },
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
         )
-        Text(
-            when {
-                selection == null -> stringResource(R.string.year_select_hint)
-                selection.leaves(year) -> stringResource(R.string.year_select_far, "$year")
-                else -> stringResource(R.string.year_select_adjust)
-            },
-            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-            color = PixelYearTheme.colors.mutedText,
-            style = MaterialTheme.typography.bodySmall,
-        )
         if (tag != null && tagged != null && selection == null) {
             FlowRow(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
@@ -234,6 +224,17 @@ fun YearScreen(
                 )
                 TextButton(onClick = { onOpenTag(tag.id) }) { Text(stringResource(R.string.tag_see_list)) }
             }
+        } else {
+            Text(
+                when {
+                    selection == null -> stringResource(R.string.year_select_hint)
+                    selection.leaves(year) -> stringResource(R.string.year_select_far, "$year")
+                    else -> stringResource(R.string.year_select_adjust)
+                },
+                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                color = PixelYearTheme.colors.mutedText,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
         Column(Modifier.bringIntoViewRequester(card)) {
             if (selection == null) {
