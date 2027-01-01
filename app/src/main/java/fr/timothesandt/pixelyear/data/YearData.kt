@@ -70,7 +70,12 @@ data class YearSource(
     val mediaTags: List<MediaTagEntity> = emptyList(),
     /** Jour où a été prise une photo de période, quand on le connaît. */
     val periodPhotoDays: Map<String, LocalDate> = emptyMap(),
+    /** Les tags posés sur les journées elles-mêmes : voir [isTaggedItself]. */
+    val dayTags: List<DayTagEntity> = emptyList(),
 ) {
+    private val own: Set<Pair<LocalDate, Long>> = (
+        dayTags.map { it.date to it.tagId } + records.flatMap { record -> record.moments.flatMap { moment -> moment.tags.map { record.day.date to it.id } } }
+    ).toSet()
     private val files: Map<Long, Set<String>> = mediaTags.groupBy({ it.tagId }, { it.file }).mapValues { it.value.toSet() }
 
     /** Catégories à proposer : les actives, et les archivées notées cette année-là. */
@@ -100,6 +105,9 @@ data class YearSource(
         }
         return records.filter { it.hasTag(tagId) }.map { it.day.date }.toSet() + fromPeriods + periods.flatMap { daysOfPhotos(it, tagId) }
     }
+
+    /** Par elle-même, un de ses moments ou une période, et pas seulement par une photo. */
+    fun isTaggedItself(date: LocalDate, tagId: Long): Boolean = (date to tagId) in own || periods.any { date in it && it.hasTag(tagId) }
 
     /** Une photo de période ne compte que pour le jour où elle a été prise, et pour aucun si on ne le sait pas. */
     private fun daysOfPhotos(period: PeriodRecord, tagId: Long): List<LocalDate> = period.photos.filter { it.file in filesTagged(tagId) }

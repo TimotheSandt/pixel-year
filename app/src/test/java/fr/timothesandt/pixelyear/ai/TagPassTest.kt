@@ -150,10 +150,38 @@ class TagPassTest {
     fun `une image qui arrete l'app d'un coup est sautee a la reprise`() {
         installAi()
         val files = addPhotos(2)
-        app.getSharedPreferences("tag_pass", 0).edit().putString("reading", "media:${files[1]}").commit()
+        app.getSharedPreferences("tag_pass", 0).edit().putString("reading", "media:${files[1]}").putInt("stops", 1).commit()
         run()
         assertEquals(1, embedder.photos)
+        assertEquals("et elle est comptée", 1, pass.unreadable.value)
         assertEquals(true, runBlocking { runs.last() }?.finished)
+    }
+
+    @Test
+    fun `une image en cours quand l'app a ete fermee une fois est relue`() {
+        installAi()
+        val files = addPhotos(2)
+        app.getSharedPreferences("tag_pass", 0).edit().putString("reading", "media:${files[1]}").commit()
+        run()
+        assertEquals(2, embedder.photos)
+        assertEquals(0, pass.unreadable.value)
+    }
+
+    @Test
+    fun `repartir aussitot apres un arret laisse l'ancien finir, et l'arret d'un import ne repart pas seul`() = runBlocking {
+        journal.saveDay(day, 50, "Foot avec des amis")
+        val first = pass.start()
+        pass.onHidden()
+        pass.onShown()
+        pass.start().join()
+        assertEquals(true, first.isCompleted)
+        assertEquals(true, runs.last()?.finished)
+        pass.start()
+        pass.onHidden()
+        pass.halt()
+        pass.onShown()
+        assertEquals(null, pass.progress.value)
+        assertEquals(null, pass.pause.value)
     }
 
     @Test

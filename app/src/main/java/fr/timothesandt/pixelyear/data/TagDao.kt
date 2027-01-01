@@ -242,6 +242,10 @@ interface TagDao : TagPlacing {
     @Query("SELECT * FROM media_tags ORDER BY file, tag_id")
     fun observeMediaTags(): Flow<List<MediaTagEntity>>
 
+    /** Ceux posés sur les journées elles-mêmes, sans ceux de leurs moments ni de leurs photos. */
+    @Query("SELECT * FROM day_tags ORDER BY date, tag_id")
+    fun observeDayTags(): Flow<List<DayTagEntity>>
+
     /** Photos et vidéos de journées qui portent ce tag. */
     @Query("SELECT photos.* FROM photos JOIN media_tags ON media_tags.file = photos.file WHERE tag_id = :tagId ORDER BY date DESC, photos.id")
     fun observePhotos(tagId: Long): Flow<List<PhotoEntity>>

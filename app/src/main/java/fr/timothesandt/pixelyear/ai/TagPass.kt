@@ -120,7 +120,10 @@ class TagPass(private val app: PixelYearApplication) {
     fun start(): Job {
         work?.takeIf { it.isActive }?.let { return it }
         stopped.value = null
+        val previous = work
         return scope.launch {
+            // Celui qu'on vient d'arrêter finit d'abord : sa fin ferme le modèle.
+            previous?.join()
             val last = runs.last()
             if (last == null || last.finished) lost.value = 0
             val run = last?.takeUnless { it.finished } ?: TagRunEntity(started = app.now(), withAi = canUseAi).let { it.copy(id = runs.insertRun(it)) }
@@ -140,6 +143,12 @@ class TagPass(private val app: PixelYearApplication) {
     }
 
     fun onHidden() = pause(Pause.AWAY)
+
+    /** S'arrête pour de bon et rend la main une fois fini, avant un changement de toute la base. Ne reprend pas seul. */
+    suspend fun halt() {
+        synchronized(this) { work }?.cancelAndJoin()
+        stopped.value = null
+    }
 
     /** S'arrête là : ce qui est lu est gardé, ce qui reste ne le sera pas. */
     fun stop(): Job = afterWork { run -> if (!run.finished) runs.settle(run.id) }
@@ -164,8 +173,10 @@ class TagPass(private val app: PixelYearApplication) {
             val done = runs.done(run.id).toMutableSet()
             val rest = all.filter { it.target.code !in done }
             working.value = progressOf(all, done)
-            // La dernière lecture a arrêté l'app d'un coup : la même image recommencerait.
-            val fatal = preferences.getString(READING, null)
+            // L'app s'est arrêtée d'un coup pendant ce texte ou cette image. Une fois, c'est le hasard ; deux, elle recommencerait.
+            val suspect = preferences.getString(READING, null)
+            val stops = if (suspect == null) 0 else preferences.getInt(STOPS, 0) + 1
+            preferences.edit(commit = true) { putInt(STOPS, stops) }
             if (rest.isNotEmpty() && ai) app.localAi.keepOpen()
             rest.forEach { item ->
                 currentCoroutineContext().ensureActive()
@@ -179,7 +190,10 @@ class TagPass(private val app: PixelYearApplication) {
                     return
                 }
                 preferences.edit(commit = true) { putString(READING, item.target.code) }
-                runs.record(run.id, item.target, if (item.target.code == fatal) emptyList() else find(item, ai))
+                val isFatal = item.target.code == suspect && stops >= MOST_STOPS
+                if (isFatal) lost.value++
+                runs.record(run.id, item.target, if (isFatal) emptyList() else find(item, ai))
+                if (item.target.code == suspect) preferences.edit { remove(STOPS) }
                 done += item.target.code
                 working.value = progressOf(all, done)
             }
@@ -218,5 +232,7 @@ class TagPass(private val app: PixelYearApplication) {
 
     private companion object {
         const val READING = "reading"
+        const val STOPS = "stops"
+        const val MOST_STOPS = 2
     }
 }
