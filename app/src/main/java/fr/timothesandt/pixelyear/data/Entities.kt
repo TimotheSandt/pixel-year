@@ -355,4 +355,32 @@ data class AddressEntity(
     }
 }
 
+/** Quelle IA a écrit un rapport. */
+enum class ReportAuthor {
+    /** Un modèle qui tourne sur le téléphone. */
+    PHONE,
+
+    /** Une autre app, à qui la personne a envoyé un texte et dont elle a rapporté la réponse. */
+    APP,
+}
+
+/** Le rapport d'une année écrit par une IA. À part du récap, que l'app calcule : lui peut se tromper. */
+@Entity(tableName = "year_reports")
+data class YearReportEntity(
+    @PrimaryKey val year: Int,
+    val text: String,
+    val author: ReportAuthor,
+    @ColumnInfo(name = "written_on") val writtenOn: LocalDate,
+    /** La personne l'a corrigé depuis. */
+    val edited: Boolean = false,
+) {
+    init {
+        require(text.isNotBlank() && text.length <= LONGEST) { "Rapport vide ou trop long" }
+    }
+
+    companion object {
+        const val LONGEST = 20_000
+    }
+}
+
 private fun requirePlace(noted: NotedPlace) = require((noted.place != null) == (noted.source != PlaceSource.REMOVED)) { "Lieu refusé" }

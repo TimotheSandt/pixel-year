@@ -26,6 +26,7 @@ data class JournalContent(
     val momentPlaces: List<MomentPlaceEntity> = emptyList(),
     val placeNames: List<PlaceNameEntity> = emptyList(),
     val addresses: List<AddressEntity> = emptyList(),
+    val reports: List<YearReportEntity> = emptyList(),
 ) {
     /** Les fichiers de toutes les photos, journées et périodes. */
     val photoFiles: List<String> get() = photos.map { it.file } + periodPhotos.map { it.file }
@@ -46,7 +47,7 @@ interface BackupDao {
         allPeriods(), allPeriodScores(),
         allPhotos(), allPeriodPhotos(),
         allTags(), allDayTags(), allPeriodTags(), allDayTagRefusals(), allPeriodTagRefusals(),
-        allDayPlaces(), allMomentPlaces(), allPlaceNames(), allAddresses(),
+        allDayPlaces(), allMomentPlaces(), allPlaceNames(), allAddresses(), allReports(),
     )
 
     /** Remplace tout, ou rien si une ligne est refusée. */
@@ -66,6 +67,7 @@ interface BackupDao {
         deleteMediaPlaces()
         deletePlaceNames()
         deleteAddresses()
+        deleteReports()
         deleteCriteria()
         insertCriteria(content.criteria)
         insertDays(content.days)
@@ -86,6 +88,7 @@ interface BackupDao {
         insertMomentPlaces(content.momentPlaces)
         insertPlaceNames(content.placeNames)
         insertAddresses(content.addresses)
+        insertReports(content.reports)
     }
 
     @Query("SELECT COUNT(*) FROM days")
@@ -199,6 +202,15 @@ interface BackupDao {
 
     @Insert
     suspend fun insertAddresses(addresses: List<AddressEntity>)
+
+    @Query("SELECT * FROM year_reports ORDER BY year")
+    suspend fun allReports(): List<YearReportEntity>
+
+    @Insert
+    suspend fun insertReports(reports: List<YearReportEntity>)
+
+    @Query("DELETE FROM year_reports")
+    suspend fun deleteReports()
 
     @Query("DELETE FROM place_names")
     suspend fun deletePlaceNames()

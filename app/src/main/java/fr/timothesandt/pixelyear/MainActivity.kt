@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
         }
         // Ni après une rotation, ni en revenant par les apps récentes : le lien a déjà été suivi.
         val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (savedInstanceState == null && !fromHistory) destination = Destination.of(intent)
+        if (savedInstanceState == null && !fromHistory) destination = destinationOf(intent)
         setContent {
             PixelYearTheme { PixelYearApp(destination, onOpened = { destination = null }) }
         }
@@ -44,6 +44,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        destination = Destination.of(intent)
+        destination = destinationOf(intent)
     }
+
+    /** Un texte partagé est la réponse d'une app d'IA, si on en attend une. */
+    private fun destinationOf(intent: Intent): Destination? =
+        if (intent.action == Intent.ACTION_SEND) {
+            (application as PixelYearApplication).reports.receive(intent.getStringExtra(Intent.EXTRA_TEXT))?.let(Destination::Report)
+        } else {
+            Destination.of(intent)
+        }
 }

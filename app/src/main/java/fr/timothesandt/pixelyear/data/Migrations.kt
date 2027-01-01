@@ -262,3 +262,13 @@ internal object Migration15To16 : Migration(15, 16) {
         db.execSQL("CREATE TABLE `addresses` (`spot` TEXT NOT NULL, `text` TEXT NOT NULL, `source` TEXT NOT NULL, `found_on` TEXT NOT NULL, PRIMARY KEY(`spot`))")
     }
 }
+
+/** Version 17 : les rapports d'année écrits par une IA. */
+internal object Migration16To17 : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE `year_reports` (`year` INTEGER NOT NULL, `text` TEXT NOT NULL, `author` TEXT NOT NULL, `written_on` TEXT NOT NULL, " +
+                "`edited` INTEGER NOT NULL, PRIMARY KEY(`year`))",
+        )
+    }
+}

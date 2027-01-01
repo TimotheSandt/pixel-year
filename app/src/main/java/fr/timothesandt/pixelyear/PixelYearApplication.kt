@@ -23,6 +23,7 @@ import fr.timothesandt.pixelyear.place.Regions
 import fr.timothesandt.pixelyear.place.SystemLocator
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.reminder.Reminders
+import fr.timothesandt.pixelyear.report.Reports
 import fr.timothesandt.pixelyear.sleep.HealthConnectSource
 import fr.timothesandt.pixelyear.sleep.SleepSource
 import fr.timothesandt.pixelyear.sleep.SleepWatch
@@ -55,6 +56,7 @@ class PixelYearApplication : Application() {
     val sleep by lazy { SleepWatch(this) }
     val places by lazy { Places(this) }
     val localAi by lazy { LocalAi(this) }
+    val reports by lazy { Reports(this) }
     val addressFiles by lazy { AddressFiles(this) }
     val regions by lazy { Regions(this) }
 

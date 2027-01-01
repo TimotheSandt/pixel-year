@@ -64,6 +64,7 @@ import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ReminderSettings
 import fr.timothesandt.pixelyear.domain.Score
+import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.ui.components.AddCategoryDialog
 import fr.timothesandt.pixelyear.ui.components.BackHeader
 import fr.timothesandt.pixelyear.ui.components.BigButton
@@ -112,6 +113,7 @@ fun SettingsScreen(
             ) {}
             AddressRow()
             AiRow(onOpenAi)
+            ReportRow()
             CriteriaSection(categories, model)
             ThresholdSection(settings.thresholds, model::setThresholds)
             BackupSection(model)
@@ -191,6 +193,46 @@ private fun AddressRow() {
             app.places.setOnline(true)
         }
     }
+}
+
+/** Qui écrit le rapport d'une année. Personne au départ : le récap de l'app n'en a pas besoin. */
+@Composable
+private fun ReportRow() {
+    val reports = (LocalContext.current.applicationContext as PixelYearApplication).reports
+    val writer by reports.writer.collectAsStateWithLifecycle()
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val names = mapOf(ReportWriter.NOBODY to R.string.report_writer_nobody, ReportWriter.APP to R.string.report_writer_app)
+    val details = mapOf(ReportWriter.NOBODY to R.string.report_writer_nobody_detail, ReportWriter.APP to R.string.report_writer_app_detail)
+    SettingRow(
+        stringResource(R.string.report_writer),
+        Modifier.clickable { choosing = true },
+        stringResource(R.string.report_writer_detail),
+    ) { Value(stringResource(names.getValue(writer))) }
+    if (!choosing) return
+    AlertDialog(
+        onDismissRequest = { choosing = false },
+        title = { Text(stringResource(R.string.report_writer)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                ReportWriter.entries.forEach {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(it == writer, role = Role.RadioButton) {
+                            reports.setWriter(it)
+                            choosing = false
+                        }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(it == writer, null)
+                        Column(Modifier.padding(start = 12.dp)) {
+                            Text(stringResource(names.getValue(it)), style = MaterialTheme.typography.bodyLarge)
+                            Text(stringResource(details.getValue(it)), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

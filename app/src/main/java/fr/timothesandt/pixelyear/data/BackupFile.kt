@@ -32,10 +32,11 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
  * Version 12 : fin de la journée, et moments d'après minuit.
  * Version 13 : photos et vidéos ajoutées sans les informations de l'original. Ces informations sont à côté, dans l'archive.
  * Version 14 : lieu des journées et des moments, noms d'endroits et adresses trouvées.
+ * Version 15 : rapports d'année écrits par une IA.
  * Toutes se lisent.
  */
 object BackupFile {
-    const val VERSION = 14
+    const val VERSION = 15
     private const val FORMAT = "pixel-year"
 
     fun write(backup: Backup): String {
@@ -79,6 +80,12 @@ object BackupFile {
                 "addresses",
                 content.addresses.toJson {
                     JSONObject().put("spot", it.spot).put("text", it.text).put("source", it.source.name).put("foundOn", it.foundOn.toString())
+                },
+            )
+            .put(
+                "reports",
+                content.reports.toJson {
+                    JSONObject().put("year", it.year).put("text", it.text).put("author", it.author.name).put("writtenOn", it.writtenOn.toString()).put("edited", it.edited)
                 },
             )
             .put("tags", content.tags.toJson { JSONObject().put("id", it.id).put("name", it.name) })
@@ -291,11 +298,19 @@ object BackupFile {
         }.orEmpty()
         check(addresses.distinctBy { it.spot }.size == addresses.size) { "Adresse en double" }
 
+        val reports = root.optional("reports") { key -> getJSONArray(key) }?.map {
+            val author = it.text("author").let { name -> ReportAuthor.entries.find { author -> author.name == name } }
+            YearReportEntity(
+                it.int("year"), it.text("text"), author ?: throw BackupException.Invalid("Auteur de rapport inconnu"), LocalDate.parse(it.text("writtenOn")), it.bool("edited"),
+            )
+        }.orEmpty()
+        check(reports.distinctBy { it.year }.size == reports.size) { "Rapport en double" }
+
         val settings = root.getJSONObject("settings")
         return Backup(
             JournalContent(
                 criteria, days, scores, moments, momentScores, refusals, periods, periodScores, photos, periodPhotos,
-                tags, dayTags, periodTags, dayRefusals, periodRefusals, dayPlaces, momentPlaces, placeNames, addresses,
+                tags, dayTags, periodTags, dayRefusals, periodRefusals, dayPlaces, momentPlaces, placeNames, addresses, reports,
             ),
             AppSettings(
                 ReminderSettings(LocalTime.parse(settings.text("reminderTime")), settings.bool("reminderFollowUp")),

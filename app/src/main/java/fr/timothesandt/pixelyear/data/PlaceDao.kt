@@ -13,6 +13,8 @@ import java.time.LocalDate
 /** Une note à placer : la journée [date], ou son moment [momentId]. */
 data class PlaceTarget(val date: LocalDate, val momentId: Long? = null)
 
+data class PlacedDay(val date: LocalDate, val latitude: Double, val longitude: Double)
+
 @Dao
 interface PlaceDao {
     /** Pose ou remplace le lieu choisi par la personne. Une journée peut n'avoir que lui. */
@@ -65,6 +67,16 @@ interface PlaceDao {
 
     @Query("SELECT * FROM moment_places WHERE moment_id = :id")
     suspend fun findMoment(id: Long): MomentPlaceEntity?
+
+    /** Où étaient les journées de [from] à [to] : là où elles ont été notées, et là où leurs photos ont été prises. */
+    @Query(
+        """
+        SELECT date, latitude, longitude FROM day_places WHERE latitude IS NOT NULL AND date BETWEEN :from AND :to
+        UNION SELECT date, media_places.latitude, media_places.longitude FROM media_places JOIN photos ON photos.file = media_places.file
+        WHERE date BETWEEN :from AND :to
+        """,
+    )
+    suspend fun between(from: LocalDate, to: LocalDate): List<PlacedDay>
 
     @Query("SELECT * FROM place_names ORDER BY id")
     fun observeNames(): Flow<List<PlaceNameEntity>>

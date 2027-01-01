@@ -65,6 +65,7 @@ class BackupTest {
         placeDao().set(PlaceTarget(first, 1), Place(-33.0, -71.0), PlaceSource.MANUAL)
         placeDao().remove(PlaceTarget(first.plusDays(1)))
         placeDao().rename(Place(45.764, 4.8357), null, "Maison")
+        reportDao().put(YearReportEntity(2026, "Tu as « ri ».\n\nBeaucoup 🎉", ReportAuthor.APP, first, edited = true))
         placeDao().putAddress(AddressEntity("45.7640,4.8357", "1 place Bellecour, 69002 Lyon", AddressSource.PHONE, first))
     }
 
@@ -151,6 +152,16 @@ class BackupTest {
             "" to """"addresses":[$address,$address],""",
             "" to """"addresses":[${address.replace("45.7640,4.8357", "ailleurs")}],""",
         ).forEach { (place, root) -> assertThrows("$place $root", BackupException.Invalid::class.java) { read(place, root) } }
+    }
+
+    @Test
+    fun `rapports - absents d'un ancien export, et refuses s'ils n'ont pas de sens`() {
+        assertEquals(emptyList<YearReportEntity>(), BackupFile.read(valid).content.reports)
+        fun read(reports: String) = BackupFile.read(valid.replaceFirst("\"days\":", "\"reports\":[$reports],\"days\":")).content.reports
+        val good = """{"year":2026,"text":"Une année.","author":"PHONE","writtenOn":"2027-01-01","edited":false}"""
+        assertEquals(ReportAuthor.PHONE, read(good).single().author)
+        listOf("$good,$good", good.replace("PHONE", "MOI"), good.replace("Une année.", "  "), good.replace("2027-01-01", "hier"), good.replace("false", "0"), good.replace("Une année.", "a".repeat(20_001)))
+            .forEach { assertThrows(it.take(120), BackupException.Invalid::class.java) { read(it) } }
     }
 
     @Test

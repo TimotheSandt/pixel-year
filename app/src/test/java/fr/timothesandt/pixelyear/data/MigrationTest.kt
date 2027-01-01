@@ -354,6 +354,17 @@ class MigrationTest {
         assertEquals(1, database.backupDao().readAll().momentPlaces.size)
     }
 
+    @Test
+    fun `version 16 - tout reste, et aucun rapport n'existe`() = runTest {
+        createOld(16) {
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO day_places VALUES ('2026-09-16', 45.0, 4.0, 12.0, 'AUTOMATIC')")
+            execSQL("INSERT INTO place_names VALUES (1, 'Maison', 45.0, 4.0)")
+        }
+        val content = openCurrent().backupDao().readAll()
+        assertEquals(listOf(1, 1, 1, 0), listOf(content.days.size, content.dayPlaces.size, content.placeNames.size, content.reports.size))
+    }
+
     private companion object {
         const val NAME = "migration-test.db"
     }

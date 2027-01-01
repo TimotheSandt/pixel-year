@@ -64,6 +64,20 @@
             </intent-filter>
         </activity>
 
+        <!-- Recevoir la réponse d'une app d'IA. Coupé tant que la personne n'a pas choisi cette façon (voir `Reports`). -->
+        <activity-alias
+            android:name=".ReceiveReport"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/report_receive"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- Explication exigée par Santé Connect : cette adresse jusqu'à Android 13, l'alias ensuite. -->
         <activity
             android:name=".ui.sleep.SleepPrivacyActivity"

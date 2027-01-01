@@ -81,6 +81,7 @@ import fr.timothesandt.pixelyear.ui.photo.dayPhotoViewModel
 import fr.timothesandt.pixelyear.ui.photo.photoViewModel
 import fr.timothesandt.pixelyear.ui.place.AddressFilesScreen
 import fr.timothesandt.pixelyear.ui.recap.RecapScreen
+import fr.timothesandt.pixelyear.ui.report.ReportScreen
 import fr.timothesandt.pixelyear.ui.settings.SettingsScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepDataScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepScreen
@@ -128,6 +129,7 @@ private fun periodPhotoRoute(period: PeriodRecord, index: Int) =
 private const val PERIODS = "periods"
 private const val YEAR = "year"
 private fun recapRoute(year: Int) = "recap/$year"
+private fun reportRoute(year: Int) = "report/$year"
 private const val MAP = "map"
 private const val MAP_BACKGROUND = "map-background"
 private fun pickPlaceRoute(target: PlaceTarget) = "place/${target.date}/${target.momentId ?: NONE}"
@@ -246,8 +248,12 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     today = today,
                     onOpenDay = ::open,
                     onOpenPeriod = { navController.navigate(periodRoute(it.period.id, it.period.start)) },
+                    onReport = { navController.navigate(reportRoute(checkNotNull(entry.arguments?.getString(YEAR)).toInt())) },
                     onBack = { navController.closeScreen(entry) },
                 )
+            }
+            composable("report/{$YEAR}") { entry ->
+                ReportScreen(checkNotNull(entry.arguments?.getString(YEAR)).toInt(), today) { navController.closeScreen(entry) }
             }
             composable(MAP) { entry ->
                 MapScreen(
@@ -436,6 +442,10 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             is Destination.RateCategory -> {
                 focus = destination
                 navController.rate(destination.date, today)
+            }
+            is Destination.Report -> {
+                navController.showTab(Tab.YEAR)
+                navController.navigate(reportRoute(destination.year)) { launchSingleTop = true }
             }
             is Destination.Period -> {
                 shownPeriod = destination.id

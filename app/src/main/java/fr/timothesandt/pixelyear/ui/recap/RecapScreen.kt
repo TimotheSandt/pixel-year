@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,6 +81,7 @@ import fr.timothesandt.pixelyear.domain.RecapRules
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.TagGap
 import fr.timothesandt.pixelyear.domain.Trend
+import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.components.BigScore
 import fr.timothesandt.pixelyear.ui.components.ScoreTile
@@ -114,18 +116,13 @@ fun RecapScreen(
     today: LocalDate,
     onOpenDay: (date: LocalDate, rated: Boolean) -> Unit,
     onOpenPeriod: (PeriodRecord) -> Unit,
+    onReport: () -> Unit,
     onBack: () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
-    val source by yearViewModel(year).source.collectAsStateWithLifecycle()
-    val photos by remember(year) {
-        app.database.photoDao().observeBetween(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31))
-    }.collectAsStateWithLifecycle(null)
-    val recap by produceState<YearRecap?>(null, source, photos, today) {
-        val from = source?.copy(today = today) ?: return@produceState
-        val own = photos ?: return@produceState
-        value = withContext(Dispatchers.Default) { YearRecap.of(from, own) }
-    }
+    val writer by app.reports.writer.collectAsStateWithLifecycle()
+    val report by remember(year) { app.database.reportDao().observe(year) }.collectAsStateWithLifecycle(null)
+    val recap = rememberRecap(year, today)
 
     // Avant le chargement : sinon perdue au retour.
     var current by rememberSaveable { mutableStateOf<String?>(null) }
@@ -138,6 +135,9 @@ fun RecapScreen(
                 Modifier.weight(1f).semantics { heading() },
                 style = MaterialTheme.typography.titleLarge,
             )
+            if (report != null || (writer != ReportWriter.NOBODY && recap?.pages?.isNotEmpty() == true)) {
+                TextButton(onClick = onReport) { Text(stringResource(R.string.report_open)) }
+            }
         }
         // Rien avant le calcul : une année pleine ne doit pas paraître vide.
         val shown = recap ?: return@Column
@@ -157,6 +157,22 @@ fun RecapScreen(
         }
         PagerBar(pager, stringResource(pages[pager.currentPage.coerceAtMost(pages.lastIndex)].title))
     }
+}
+
+/** Nul tant que tout n'est pas lu et calculé. */
+@Composable
+fun rememberRecap(year: Int, today: LocalDate): YearRecap? {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    val source by yearViewModel(year).source.collectAsStateWithLifecycle()
+    val photos by remember(year) {
+        app.database.photoDao().observeBetween(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31))
+    }.collectAsStateWithLifecycle(null)
+    val recap by produceState<YearRecap?>(null, source, photos, today) {
+        val from = source?.copy(today = today) ?: return@produceState
+        val own = photos ?: return@produceState
+        value = withContext(Dispatchers.Default) { YearRecap.of(from, own) }
+    }
+    return recap
 }
 
 private val RecapPage.key: String get() = when (this) {
