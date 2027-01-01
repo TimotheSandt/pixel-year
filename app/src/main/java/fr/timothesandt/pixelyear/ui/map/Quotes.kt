@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.createBitmap
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.MapContent
 import fr.timothesandt.pixelyear.domain.Box
@@ -129,7 +131,7 @@ private class Drawn(val image: ImageBitmap, val width: Double, val height: Doubl
 
 private fun Density.image(width: Float, height: Float, draw: DrawScope.() -> Unit): Drawn {
     val size = Size(ceil(width), ceil(height))
-    val image = ImageBitmap(size.width.toInt(), size.height.toInt())
+    val image = createBitmap(size.width.toInt(), size.height.toInt()).asImageBitmap()
     CanvasDrawScope().draw(this, LayoutDirection.Ltr, Canvas(image), size, draw)
     return Drawn(image, size.width / density.toDouble(), size.height / density.toDouble())
 }

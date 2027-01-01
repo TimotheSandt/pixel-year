@@ -34,7 +34,7 @@ class PaintBrush(private val density: Float) {
     private class Wish(val view: MapView, val width: Double, val height: Double, val fine: Boolean)
 
     /** Ce que la dernière image couvre, en dp du monde à son zoom. */
-    private class Painted(val zoom: Double, val fine: Boolean, val left: Double, val top: Double, val right: Double, val bottom: Double)
+    private class Painted(val zoom: Double, val fine: Boolean, val groups: IntArray, val left: Double, val top: Double, val right: Double, val bottom: Double)
 
     private val wishes = Channel<Wish>(Channel.CONFLATED)
     private var painted: Painted? = null
@@ -85,17 +85,18 @@ class PaintBrush(private val density: Float) {
         val top = floor(max(0.0, screenTop - MARGIN) * scale) / scale
         val bottom = min(world, screenTop + wish.height + MARGIN)
         val (width, height) = max(1, (wide * scale).toInt()) to max(1, ((bottom - top) * scale).toInt())
-        val here = spots.mapNotNull { spot ->
+        val groups = PaintSpots.groups(spots.map { it.place to it.days }, wish.view.zoom)
+        val here = spots.mapIndexedNotNull { i, spot ->
             val (x, y) = MapRules.onScreen(wish.view, spot.place, wish.width, wish.height)
             val (right, down) = x + screenLeft - left to y + screenTop - top
             val radius = PaintSpots.radiusAt(spot.usual, wish.view.zoom)
             val far = radius * PaintSpots.REACH
             if (right < -far || down < -far || right > wide + far || down > bottom - top + far) null
-            else PaintSpot(right, down, spot.usual, radius, spot.score, spot.key.hashCode() or 1)
+            else PaintSpot(right, down, spot.usual, radius, spot.score, spot.key.hashCode() or 1, PaintSpots.weight(spot.days), groups[i])
         }
-        val pixels = PaintSpots.paint(here, width, height, scale, (left * scale).toInt(), (top * scale).toInt())
+        val pixels = PaintSpots.paint(here, width, height, scale, PaintSpots.gapAt(wish.view.zoom), (left * scale).toInt(), (top * scale).toInt())
         return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888) to
-            Painted(wish.view.zoom, wish.fine, left, top, left + width / scale, top + height / scale)
+            Painted(wish.view.zoom, wish.fine, groups, left, top, left + width / scale, top + height / scale)
     }
 
     private fun show(style: Style, image: Bitmap, area: Painted) {
@@ -107,16 +108,25 @@ class PaintBrush(private val density: Float) {
         if (source == null) {
             style.addSource(ImageSource("$PAINT$next", corners, image))
             val layer = RasterLayer("$PAINT$next", "$PAINT$next").withProperties(PropertyFactory.rasterFadeDuration(0f))
-            layer.rasterOpacityTransition = TransitionOptions(0, 0)
-            style.addLayerBelow(layer, FIRST_TEXT)
+            // La seconde toujours au-dessus de la première.
+            val other = style.getLayer("${PAINT}1")
+            style.addLayerBelow(layer, if (next == 0 && other != null) "${PAINT}1" else FIRST_TEXT)
         } else {
             source.setCoordinates(corners)
             source.setImage(image)
         }
-        style.getLayer("$PAINT$next")?.setProperties(PropertyFactory.rasterOpacity(1f))
-        style.getLayer("$PAINT$turn")?.setProperties(PropertyFactory.rasterOpacity(0f))
+        // Des taches qui se séparent ou se fondent : celle du dessus apparaît ou s'efface, l'autre reste pleine dessous.
+        val fade = if (painted?.groups?.contentEquals(area.groups) == false) FADE else 0L
+        show(style, next, 1f, if (next == 1) TransitionOptions(fade, 0) else TransitionOptions(0, 0))
+        show(style, turn, 0f, if (turn == 1) TransitionOptions(fade, 0) else TransitionOptions(0, fade))
         turn = next
         painted = area
+    }
+
+    private fun show(style: Style, image: Int, opacity: Float, transition: TransitionOptions) {
+        val layer = style.getLayer("$PAINT$image") as? RasterLayer ?: return
+        layer.rasterOpacityTransition = transition
+        layer.setProperties(PropertyFactory.rasterOpacity(opacity))
     }
 
     /** La tache sous le doigt, à [point] en pixels de l'écran. */
@@ -137,5 +147,8 @@ class PaintBrush(private val density: Float) {
         const val MARGIN = 160.0
         const val NEAR = 40.0
         const val SAME_ZOOM = 0.01
+
+        /** Le temps qu'un groupe met à se séparer ou à se fondre, en millisecondes. */
+        const val FADE = 180L
     }
 }

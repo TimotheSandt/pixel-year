@@ -1,11 +1,13 @@
 package fr.timothesandt.pixelyear.domain
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cbrt
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.min
@@ -15,10 +17,11 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Une tache à peindre, à [x] et [y] dp du coin de l'image. [usual] : son rayon vu d'une région, qui règle
- * ses détails, et [radius] celui d'ici. [seed] fixe sa forme : toujours la même pour un endroit, à tous les zooms.
+ * Une tache à peindre, à [x] et [y] dp du coin de l'image. [usual] : son rayon vu d'une région, qui règle ses détails, et
+ * [radius] celui d'ici. [seed] fixe sa forme : toujours la même pour un endroit, à tous les zooms. [weight] : ce que sa
+ * couleur pèse dans un mélange. Deux taches ne se mélangent que dans le même [group] ; sinon la carte se voit entre elles.
  */
-class PaintSpot(val x: Double, val y: Double, val usual: Double, val radius: Double, val score: Int?, val seed: Int)
+class PaintSpot(val x: Double, val y: Double, val usual: Double, val radius: Double, val score: Int?, val seed: Int, val weight: Double = 1.0, val group: Int = 0)
 
 /**
  * Les endroits en taches de peinture : plus il y a de jours, plus c'est grand, et deux taches voisines se mélangent. Tout
@@ -42,10 +45,23 @@ object PaintSpots {
     private const val MOST_GROWTH = 1.7
     private const val MOST_NEAR = 56.0
 
-    // De plus loin, tout se rapproche d'une même taille, pour que la plus petite reste visible.
-    private const val FAR_ZOOMS = 2.3
-    private const val FAR_RADIUS = 14.0
-    private const val FAR_SPREAD = 0.42
+    // De plus loin, tout se rapproche d'une même taille, petite : la plus petite reste visible, les autres se tassent.
+    private const val FAR_FROM = 1.74
+    private const val FAR_ZOOMS = 4.04
+    private const val FAR_RADIUS = 10.0
+    private const val FAR_SPREAD = 0.25
+
+    // Qui se mélange : ce qui est vraiment proche, en mètres, ou ce qu'on ne distinguerait pas à l'écran, en dp.
+    private const val SAME_AREA = 28_000.0
+    private const val SAME_SPOT = 9.0
+    private const val WEIGHT_GROWTH = 0.6
+
+    // Le trou entre deux taches qui ne se mélangent pas, en dp de chaque côté, et à partir de quand le voisin compte.
+    private const val GAP = 4.5
+    private const val FAR_GAP = 3.0
+    private const val NEIGHBOUR_FROM = 0.30f
+    private const val NEIGHBOUR_FULL = 0.38f
+    private const val ROUNDED = 3.0f
 
     /** Ce que le doigt touche au moins, même autour d'une petite tache, en dp. */
     const val TOUCH = 48.0
@@ -71,7 +87,11 @@ object PaintSpots {
     private const val COLOR_SPREAD = 1.1
     private const val OPACITY = 0.93f
     private const val EDGE_DARKER = 0.17f
-    private const val EDGE_WIDTH = 0.16f
+    private const val EDGE_WIDTH = 0.2f
+    private const val BLUR = 0.045f
+
+    /** Assez loin, en dp, pour qu'un voisin trop faible ne retire rien. */
+    private const val FREE = 30f
     private const val GRAIN = 0.035f
     private const val NEUTRAL = 0xFF9A93A8.toInt()
 
@@ -81,28 +101,74 @@ object PaintSpots {
     private const val SHADOW = 0.3f
 
     // Éclaboussures.
-    private const val DROPS = 3
-    private const val RADIUS_PER_DROP = 4.5
-    private const val MOST_DROPS = 12
+    private const val DROPS = 1
+    private const val RADIUS_PER_DROP = 5.5
+    private const val MOST_DROPS = 9
     private const val SMALLEST_DROP = 1.1
     private const val LARGEST_DROP = 2.8
 
-    /** Rayon d'une tache au zoom habituel, en dp. */
+    /** Rayon d'une tache vue d'une région, en dp. */
     fun radius(days: Int, memorable: Boolean): Double {
-        val count = max(days, 1).toDouble()
-        return min(MOST_RADIUS, ONE_DAY * count.pow(GROWTH)) * if (memorable) LEAST_BONUS + MORE_BONUS / sqrt(count) else 1.0
+        // Au-delà du plus grand rayon, le bonus ne baisse plus : sinon plus de jours ferait une tache plus petite.
+        val count = min(max(days, 1).toDouble(), (MOST_RADIUS / ONE_DAY).pow(1 / GROWTH))
+        return ONE_DAY * count.pow(GROWTH) * if (memorable) LEAST_BONUS + MORE_BONUS / sqrt(count) else 1.0
     }
+
+    /** Ce que pèse la couleur d'un endroit de [days] jours : un jour isolé ne change pas celle de toute une ville. */
+    fun weight(days: Int): Double = max(days, 1).toDouble().pow(WEIGHT_GROWTH)
+
+    /** À quel point [zoom] est loin : 0 tout près, 1 quand on voit un continent. */
+    private fun far(zoom: Double): Double = ((FAR_FROM - (zoom - USUAL_ZOOM)) / FAR_ZOOMS).coerceIn(0.0, 1.0)
 
     /** Le rayon au [zoom] d'une tache qui en a un de [usual] dp vue d'une région. Sans saut, et sans jamais changer l'ordre des tailles. */
     fun radiusAt(usual: Double, zoom: Double): Double {
-        val nearer = zoom - USUAL_ZOOM
-        if (nearer >= 0) return min(max(MOST_NEAR, usual), usual * min(MOST_GROWTH, 2.0.pow(ZOOM_GROWTH * nearer)))
-        val far = min(1.0, -nearer / FAR_ZOOMS)
-        return usual * (1 - far) + far * (FAR_RADIUS + FAR_SPREAD * (usual - ONE_DAY))
+        val near = min(MOST_NEAR, usual * min(MOST_GROWTH, 2.0.pow(ZOOM_GROWTH * max(0.0, zoom - USUAL_ZOOM))))
+        val far = far(zoom)
+        return near * (1 - far) + far * (FAR_RADIUS + FAR_SPREAD * (usual - ONE_DAY))
     }
 
+    /** Demi-largeur du trou entre deux taches, en dp. */
+    fun gapAt(zoom: Double): Double = GAP + (FAR_GAP - GAP) * far(zoom)
+
     /** Des zooms entre lesquels [radiusAt] est presque une droite : de quoi la redire à la carte. */
-    val zoomSteps: List<Double> = listOf(-FAR_ZOOMS, 0.0, 0.5, 1.0, 1.5, log2(MOST_GROWTH) / ZOOM_GROWTH).map { USUAL_ZOOM + it }
+    val zoomSteps: List<Double> = listOf(FAR_FROM - FAR_ZOOMS, -1.5, -0.75, 0.0, 0.45, 0.9, 1.35, FAR_FROM, log2(MOST_GROWTH) / ZOOM_GROWTH).map { USUAL_ZOOM + it }
+
+    /**
+     * Le groupe de chacun de ces endroits, au [zoom] : deux quelconques d'un même groupe sont vraiment proches, sans chaîne
+     * d'un voisin à l'autre. [places] : chaque endroit et ses jours. Le même partage quel que soit leur ordre.
+     */
+    fun groups(places: List<Pair<Place, Int>>, zoom: Double): IntArray {
+        val onScreen = SAME_SPOT * EQUATOR / MapRules.worldSize(zoom)
+        val members = mutableListOf<MutableList<Place>>()
+        val groups = IntArray(places.size)
+        val order = places.indices.sortedWith(compareBy({ -places[it].second }, { places[it].first.latitude }, { places[it].first.longitude }))
+        for (i in order) {
+            val place = places[i].first
+            val limit = max(SAME_AREA, onScreen * cos(Math.toRadians(place.latitude)))
+            // Un degré de latitude suffit à écarter presque tout sans calculer.
+            val degrees = limit / METRES_PER_DEGREE
+            var best = -1
+            var nearest = Double.MAX_VALUE
+            members.forEachIndexed { group, inside ->
+                if (abs(inside[0].latitude - place.latitude) > degrees) return@forEachIndexed
+                val away = PlaceRules.distance(inside[0], place)
+                if (away < nearest && inside.all { PlaceRules.distance(it, place) <= limit }) {
+                    best = group
+                    nearest = away
+                }
+            }
+            if (best < 0) {
+                best = members.size
+                members += mutableListOf<Place>()
+            }
+            members[best] += place
+            groups[i] = best
+        }
+        return groups
+    }
+
+    private const val EQUATOR = 40_075_017.0
+    private const val METRES_PER_DEGREE = 111_000.0
 
     /** Entre ces parts du rayon, le contour ondule ; il y vient et s'y perd sur [SOFT]. */
     private const val CORE = 0.45
@@ -123,11 +189,31 @@ object PaintSpots {
 
     private val colors = IntArray(101) { MoodGradient.colorOf(it) }
 
-    private class Field(val width: Int, val height: Int) {
+    /** Ce qu'un groupe peint, dans sa partie de l'image. Resservi d'un groupe à l'autre. */
+    private class Field(size: Int) {
+        val cubes = FloatArray(size)
+        val weights = FloatArray(size)
+        val scores = FloatArray(size)
+        val unknown = FloatArray(size)
+
+        /** Rayon des taches d'ici, pondéré comme les couleurs, et le poids qui va avec. */
+        val radii = FloatArray(size)
+        val shares = FloatArray(size)
+    }
+
+    private class Area(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+        val width get() = right - left + 1
+        val isEmpty get() = right < left || bottom < top
+    }
+
+    /** L'image entière : en chaque point le groupe le plus fort, et la force du suivant. */
+    private class Sheet(val width: Int, val height: Int) {
         val cubes = FloatArray(width * height)
-        val weights = FloatArray(width * height)
+        val radii = FloatArray(width * height)
+        val next = FloatArray(width * height)
+        val nextRadii = FloatArray(width * height)
         val scores = FloatArray(width * height)
-        val unknown = FloatArray(width * height)
+        val grey = FloatArray(width * height)
     }
 
     /**
@@ -162,52 +248,105 @@ object PaintSpots {
     }
 
     /**
-     * L'image en ARGB, couleurs non multipliées par leur opacité. [scale] : ses pixels par dp. [originX] et [originY] : sa
-     * place dans le monde en pixels, pour que le grain ne glisse pas quand la carte bouge.
+     * L'image en ARGB, couleurs non multipliées par leur opacité. [scale] : ses pixels par dp. [gap] : demi-largeur du trou
+     * entre deux groupes, en dp. [originX] et [originY] : sa place dans le monde en pixels, pour que le grain ne glisse pas
+     * quand la carte bouge.
      */
-    fun paint(spots: List<PaintSpot>, width: Int, height: Int, scale: Double, originX: Int = 0, originY: Int = 0): IntArray {
-        val field = Field(width, height)
-        spots.forEach { spot ->
-            add(field, spot.x * scale, spot.y * scale, spot.radius * scale, shapeOf(spot.seed, spot.usual), spot.score)
-            val around = spots.filter { it !== spot && hypot(it.x - spot.x, it.y - spot.y) < (it.radius + spot.radius) * 2 }
-            drops(spot) { x, y, small ->
-                // Une goutte tombée dans une autre tache y ferait un rond étranger.
-                if (around.none { hypot(it.x - x, it.y - y) < it.radius * 1.3 + small }) add(field, x * scale, y * scale, small * scale, shapeOf(0, small), spot.score)
+    fun paint(spots: List<PaintSpot>, width: Int, height: Int, scale: Double, gap: Double = GAP, originX: Int = 0, originY: Int = 0): IntArray {
+        val sheet = Sheet(width, height)
+        // Une même image quel que soit l'ordre des lieux.
+        val groups = spots.groupBy { it.group }.values.map { group -> group.sortedWith(compareBy({ it.x }, { it.y }, { it.seed })) }.sortedWith(compareBy({ it.first().x }, { it.first().y }))
+        val areas = groups.map { group -> areaOf(group, width, height, scale) }
+        val field = Field(areas.maxOfOrNull { if (it.isEmpty) 0 else it.width * (it.bottom - it.top + 1) } ?: 0)
+        groups.forEachIndexed { i, group ->
+            val area = areas[i]
+            if (area.isEmpty) return@forEachIndexed
+            group.forEach { spot ->
+                add(field, area, spot.x * scale, spot.y * scale, spot.radius * scale, shapeOf(spot.seed, spot.usual), spot.score, spot.weight.toFloat(), spot.radius.toFloat())
+                val around = spots.filter { it !== spot && hypot(it.x - spot.x, it.y - spot.y) < (it.radius + spot.radius) * 2 }
+                drops(spot) { x, y, small ->
+                    // Une goutte tombée dans une autre tache y ferait un rond étranger.
+                    if (around.none { hypot(it.x - x, it.y - y) < it.radius * 1.3 + small }) add(field, area, x * scale, y * scale, small * scale, shapeOf(0, small), spot.score, spot.weight.toFloat(), small.toFloat())
+                }
+            }
+            lay(field, area, sheet)
+        }
+        return color(sheet, (SHADOW_DOWN * scale).roundToInt(), gap.toFloat(), originX, originY)
+    }
+
+    private fun areaOf(group: List<PaintSpot>, width: Int, height: Int, scale: Double) = Area(
+        max(0, floor(group.minOf { (it.x - it.radius * FAR) * scale }).toInt()), max(0, floor(group.minOf { (it.y - it.radius * FAR) * scale }).toInt()),
+        min(width - 1, group.maxOf { (it.x + it.radius * FAR) * scale }.toInt()), min(height - 1, group.maxOf { (it.y + it.radius * FAR) * scale }.toInt()),
+    )
+
+    /** Pose ce groupe sur l'image, et vide [field] pour le suivant. */
+    private fun lay(field: Field, area: Area, sheet: Sheet) {
+        for (row in area.top..area.bottom) {
+            var from = (row - area.top) * area.width
+            var at = row * sheet.width + area.left
+            repeat(area.width) {
+                val own = field.cubes[from]
+                if (own > 0) {
+                    val radius = field.radii[from] / field.shares[from]
+                    if (own > sheet.cubes[at]) {
+                        sheet.next[at] = sheet.cubes[at]
+                        sheet.nextRadii[at] = sheet.radii[at]
+                        sheet.cubes[at] = own
+                        sheet.radii[at] = radius
+                        val known = field.weights[from]
+                        sheet.scores[at] = if (known > 0) field.scores[from] / known else 0f
+                        sheet.grey[at] = field.unknown[from] / (known + field.unknown[from]).coerceAtLeast(1e-9f)
+                    } else if (own > sheet.next[at]) {
+                        sheet.next[at] = own
+                        sheet.nextRadii[at] = radius
+                    }
+                    field.cubes[from] = 0f
+                    field.weights[from] = 0f
+                    field.scores[from] = 0f
+                    field.unknown[from] = 0f
+                    field.radii[from] = 0f
+                    field.shares[from] = 0f
+                }
+                from++
+                at++
             }
         }
-        return color(field, (SHADOW_DOWN * scale).roundToInt(), originX, originY)
     }
 
     private inline fun drops(spot: PaintSpot, draw: (Double, Double, Double) -> Unit) {
         val size = sqrt(spot.usual / ONE_DAY) * spot.radius / spot.usual
-        for (i in 0 until DROPS + (spot.usual / RADIUS_PER_DROP).toInt().coerceAtMost(MOST_DROPS)) {
+        for (i in 0 until (DROPS + (spot.usual / RADIUS_PER_DROP).toInt()).coerceAtMost(MOST_DROPS)) {
             val angle = 2 * PI * random(spot.seed, i, 1)
-            val away = spot.radius * (1.15 + 0.55 * random(spot.seed, i, 2))
+            val away = spot.radius * (1.3 + 0.42 * random(spot.seed, i, 2))
             val small = size * (SMALLEST_DROP + (LARGEST_DROP - SMALLEST_DROP) * random(spot.seed, i, 3).let { it * it })
             draw(spot.x + away * cos(angle), spot.y + away * sin(angle), small)
         }
     }
 
-    /** Tout en pixels. */
-    private fun add(field: Field, x: Double, y: Double, radius: Double, shape: Shape, score: Int?) {
+    /** Tout en pixels, sauf [size], le rayon en dp. */
+    private fun add(field: Field, area: Area, x: Double, y: Double, radius: Double, shape: Shape, score: Int?, mass: Float, size: Float) {
         val far = radius * FAR
-        val (left, right) = max(0, floor(x - far).toInt()) to min(field.width - 1, (x + far).toInt())
-        val (top, bottom) = max(0, floor(y - far).toInt()) to min(field.height - 1, (y + far).toInt())
+        val (left, right) = max(area.left, floor(x - far).toInt()) to min(area.right, (x + far).toInt())
+        val (top, bottom) = max(area.top, floor(y - far).toInt()) to min(area.bottom, (y + far).toInt())
         val step = (SHAPE / (2 * far)).toFloat()
         val value = (score ?: 0).toFloat()
         for (row in top..bottom) {
             val line = ((row + 0.5 - y + far) * step).toInt()
             if (line !in 0 until SHAPE) continue
             var place = ((left + 0.5 - x + far) * step).toFloat()
-            var at = row * field.width + left
+            var at = (row - area.top) * area.width + left - area.left
             for (column in left..right) {
                 val cell = place.toInt()
                 place += step
                 if (cell in 0 until SHAPE) {
                     val entry = shape.entries[line * SHAPE + cell].toInt()
                     val fall = falls[entry]
-                    val weight = spreads[entry]
-                    field.cubes[at] += fall * fall * fall
+                    val cube = fall * fall * fall
+                    val weight = spreads[entry] * mass
+                    field.cubes[at] += cube
+                    // Le rayon qui compte est celui de la tache la plus forte ici.
+                    field.radii[at] += cube * size
+                    field.shares[at] += cube
                     if (score == null) field.unknown[at] += weight else {
                         field.weights[at] += weight
                         field.scores[at] += weight * value
@@ -218,27 +357,48 @@ object PaintSpots {
         }
     }
 
-    private fun color(field: Field, down: Int, originX: Int, originY: Int): IntArray {
-        val (width, height) = field.width to field.height
+    /** La distance au centre, en part du rayon, que dit un champ. */
+    private fun partOf(cube: Float): Float = if (cube >= 1) 0f else sqrt(-ln(cube) / (3 * FALL.toFloat()))
+
+    private val edgePart = sqrt(-ln((EDGE_OUT + EDGE_IN) / 2) / FALL.toFloat())
+
+    private fun color(sheet: Sheet, down: Int, gap: Float, originX: Int, originY: Int): IntArray {
+        val (width, height) = sheet.width to sheet.height
         val pixels = IntArray(width * height)
         for (row in 0 until height) for (column in 0 until width) {
             val at = row * width + column
-            val above = if (row >= down) field.cubes[at - down * width] else 0f
-            val own = field.cubes[at]
+            val above = if (row >= down) sheet.cubes[at - down * width] else 0f
+            val own = sheet.cubes[at]
             if (own < LEAST && above < LEAST) continue
-            val value = cbrt(own)
-            val paint = step(EDGE_OUT, EDGE_IN, value) * OPACITY
-            val shadow = step(SHADOW_FROM, EDGE_IN, cbrt(above)) * SHADOW * (1 - paint)
+            var inside = -100f
+            var open = 0f
+            val radius = sheet.radii[at]
+            if (own >= LEAST) {
+                val part = partOf(own)
+                inside = (edgePart - part) * radius
+                val other = sheet.next[at]
+                if (other > LEAST) {
+                    val strength = step(NEIGHBOUR_FROM, NEIGHBOUR_FULL, cbrt(other))
+                    if (strength > 0) {
+                        // Ce qui reste jusqu'à la frontière, où les deux champs se valent, moins la moitié du trou.
+                        val border = (partOf(other) - part) / (1 / radius + 1 / sheet.nextRadii[at]) - gap
+                        open = if (border < 0) strength else 0f
+                        inside = soft(inside, border + FREE * (1 - strength))
+                    }
+                }
+            }
+            val blur = BLUR * radius + 0.3f
+            val paint = step(-blur, blur, inside) * OPACITY
+            val shadow = step(SHADOW_FROM, EDGE_IN, cbrt(above)) * SHADOW * (1 - paint) * (1 - open)
             val alpha = paint + shadow
             if (alpha <= 0.004f) continue
             var red = 0f
             var green = 0f
             var blue = 0f
             if (paint > 0) {
-                val known = field.weights[at]
-                val mood = if (known > 0) between(field.scores[at] / known) else NEUTRAL
-                val grey = field.unknown[at] / (known + field.unknown[at])
-                val light = (1 - EDGE_DARKER * (1 - step(EDGE_IN, EDGE_IN + EDGE_WIDTH, value))) * (1 + GRAIN * (2 * random(originX + column, originY + row, 7).toFloat() - 1))
+                val grey = sheet.grey[at]
+                val mood = if (grey < 1) between(sheet.scores[at]) else NEUTRAL
+                val light = (1 - EDGE_DARKER * (1 - step(0f, EDGE_WIDTH * radius, inside))) * (1 + GRAIN * (2 * random(originX + column, originY + row, 7).toFloat() - 1))
                 fun channel(shift: Int) = ((mood shr shift and 0xFF) * (1 - grey) + (NEUTRAL shr shift and 0xFF) * grey) * light * paint / alpha
                 red = channel(16)
                 green = channel(8)
@@ -248,6 +408,12 @@ object PaintSpots {
             pixels[at] = byte(alpha * 255) shl 24 or (byte(red) shl 16) or (byte(green) shl 8) or byte(blue)
         }
         return pixels
+    }
+
+    /** La plus petite des deux distances, arrondie là où elles se valent : c'est ce qui arrondit les coins du trou. */
+    private fun soft(a: Float, b: Float): Float {
+        val mix = max(ROUNDED - abs(a - b), 0f) / ROUNDED
+        return min(a, b) - mix * mix * ROUNDED / 4
     }
 
     /** Une moyenne de notes, et non de couleurs : entre le rouge et le vert il y a du jaune, pas du marron. */

@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.random.Random
 
 class PaintSpotsTest {
     private val zooms = (0..180).map { it / 10.0 }
@@ -14,9 +15,9 @@ class PaintSpotsTest {
 
     @Test
     fun `lisible de tout pres comme de tres loin`() {
-        zooms.forEach { assertTrue("zoom $it", at(1, false, it) >= 10.5 - 1e-9) }
-        assertTrue(at(1, false, 0.0) >= 14 - 1e-9 && at(1, false, 3.3) >= 14 - 1e-9)
-        assertTrue("les très grandes se tassent", at(1000, false, 0.0) < 30)
+        zooms.forEach { assertTrue("zoom $it", at(1, false, it) >= 10 - 1e-9) }
+        assertEquals(10.0, at(1, false, 0.0), 1e-9)
+        assertEquals("les très grandes se tassent", 18.4, at(1000, false, 0.0), 0.1)
         zooms.forEach { assertTrue(at(1000, true, it) <= 56 + 1e-9) }
     }
 
@@ -72,5 +73,65 @@ class PaintSpotsTest {
         assertEquals(0, PaintSpots.touched(spots, 50.0, 73.0))
         assertNull(PaintSpots.touched(spots, 50.0, 75.0))
         assertEquals(1, PaintSpots.touched(spots, 150.0, 92.0))
+    }
+
+    /** Des lieux alignés, en kilomètres vers l'est, à l'équateur. */
+    private fun line(vararg kilometres: Double) = kilometres.map { Place(0.0, it / 111.32) to 3 }
+
+    @Test
+    fun `seuls les endroits vraiment proches se melangent, sans chaine`() {
+        fun same(kilometres: Double, zoom: Double) = PaintSpots.groups(line(0.0, kilometres), zoom).toSet().size == 1
+        assertTrue(same(5.0, 9.0) && same(27.0, 9.0))
+        assertTrue(!same(29.0, 9.0) && !same(50.0, 6.0))
+        assertTrue("trop loin pour les distinguer", same(100.0, 2.0))
+        val chain = PaintSpots.groups(line(0.0, 20.0, 40.0, 60.0), 9.0)
+        assertTrue("$chain", chain[0] != chain[2] && chain[1] != chain[3] && chain[0] != chain[3])
+    }
+
+    @Test
+    fun `le meme partage et la meme image dans un autre ordre`() {
+        val random = Random(4)
+        val places = List(200) { Place(random.nextDouble(44.0, 46.0), random.nextDouble(4.0, 7.0)) to random.nextInt(1, 40) }
+        fun parts(all: List<Pair<Place, Int>>) = PaintSpots.groups(all, 7.0).withIndex().groupBy({ it.value }, { all[it.index].first }).values.map { it.toSet() }.toSet()
+        assertEquals(parts(places), parts(places.shuffled(random)))
+        parts(places).forEach { group -> group.forEach { a -> group.forEach { b -> assertTrue(PlaceRules.distance(a, b) <= 28_000) } } }
+        val spots = List(30) { PaintSpot(random.nextDouble(200.0), random.nextDouble(100.0), 15.0, 15.0, it * 3, it + 1, 1.0 + it, it % 6) }
+        val (one, other) = PaintSpots.paint(spots, 200, 100, 1.0) to PaintSpots.paint(spots.shuffled(random), 200, 100, 1.0)
+        assertTrue("à un arrondi près", one.indices.all { i -> listOf(24, 16, 8, 0).all { abs((one[i] ushr it and 0xFF) - (other[i] ushr it and 0xFF)) <= 1 } })
+    }
+
+    @Test
+    fun `deux taches de groupes differents qui se touchent laissent voir la carte`() {
+        fun pair(group: Int) = PaintSpots.paint(listOf(spot(80.0, 10), PaintSpot(112.0, 50.0, 20.0, 20.0, 75, 9, group = group)), 200, 100, 1.0)
+        assertTrue("à 5 km, mélangées", pair(0).at(96) ushr 24 > 200)
+        val apart = pair(1)
+        assertTrue("à 50 km, un trou", (93..98).all { apart.at(it) ushr 24 < 40 })
+        assertTrue("et deux vraies taches", apart.at(80) ushr 24 > 200 && apart.at(112) ushr 24 > 200)
+        val (r, g, b) = hue(apart.at(88))
+        assertTrue("chacune sa couleur : $r $g $b", r > 180 && g < 110)
+        val close = PaintSpots.paint(listOf(PaintSpot(95.0, 50.0, 10.5, 10.0, 10, 3), PaintSpot(105.0, 50.0, 10.5, 10.0, 75, 4, group = 1)), 200, 100, 1.0, gap = 3.0)
+        assertTrue("même très serrées, aucune ne disparaît", close.at(89) ushr 24 > 200 && close.at(111) ushr 24 > 200 && close.at(100) ushr 24 < 60)
+    }
+
+    @Test
+    fun `un jour isole ne change pas la couleur d'une ville`() {
+        fun image(other: Int) = PaintSpots.paint(listOf(spot(90.0, 80, radius = 30.0), PaintSpot(100.0, 50.0, 30.0, 30.0, 10, 9, PaintSpots.weight(other) / PaintSpots.weight(200))), 200, 100, 1.0)
+        val (r, _, _) = hue(image(1).at(92))
+        val (mixed, _, _) = hue(image(200).at(92))
+        assertTrue("$r puis $mixed", r < 110 && mixed > 200)
+    }
+
+    @Test
+    fun `trois cents endroits, sans faire attendre`() {
+        val random = Random(8)
+        val places = List(300) { Place(random.nextDouble(44.0, 46.0), random.nextDouble(4.0, 7.0)) to random.nextInt(1, 40) }
+        val start = System.nanoTime()
+        repeat(5) {
+            val groups = PaintSpots.groups(places, 7.0)
+            PaintSpots.paint(places.indices.map { PaintSpot(random.nextDouble(600.0), random.nextDouble(1100.0), 15.0, 20.0, 50, it + 1, 1.0, groups[it]) }, 450, 825, 0.75)
+        }
+        val spent = (System.nanoTime() - start) / 5_000_000
+        println("taches : 300 endroits en $spent ms")
+        assertTrue("$spent ms", spent < 1_500)
     }
 }
