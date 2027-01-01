@@ -78,12 +78,12 @@ fun PickPlace(@StringRes title: Int, start: suspend () -> MapView, date: LocalDa
         app.regions.load()
         // Les régions d'abord : elles disent jusqu'où zoomer.
         val known = app.regions.all.filterNotNull().first()
-        if (!camera.placed) camera.move(start().let { it.copy(zoom = closest(it.zoom, listOf(it.center), known)) })
+        if (!camera.placed) camera.move(start().let { it.copy(zoom = closest(it.zoom, listOf(it.center), known, app.onlineMap.state.value.isLive)) })
         app.places.prepareSearch()
     }
     DisposableEffect(Unit) { onDispose { app.places.releaseSearch() } }
     fun show(place: Place, zoom: Double) {
-        camera.move(MapView(place, closest(zoom, listOf(place), regions.orEmpty())))
+        camera.move(MapView(place, closest(zoom, listOf(place), regions.orEmpty(), app.onlineMap.state.value.isLive)))
         query = ""
         focus.clearFocus()
     }
@@ -127,6 +127,7 @@ fun PickPlace(@StringRes title: Int, start: suspend () -> MapView, date: LocalDa
                     )
                 }
                 if (it.isNotEmpty()) Attribution(Modifier.align(Alignment.BottomEnd))
+                OnlineMention(Modifier.align(Alignment.BottomEnd))
             }
             // La pointe de l'épingle est en bas de son dessin : c'est elle qui est au centre.
             Icon(painterResource(R.drawable.ic_pin), null, Modifier.align(Alignment.Center).size(PIN).offset(y = -PIN / 2), tint = PixelYearTheme.colors.text)

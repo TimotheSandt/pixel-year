@@ -24,6 +24,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.domain.MapView
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.Town
@@ -91,9 +92,12 @@ object MapLibreSurface : MapSurface {
                 camera.moving = false
             }
         }
-        LaunchedEffect(map, dark, regions, textScale) {
+        val online = OnlineTiles.state()
+        LaunchedEffect(map, dark, regions, textScale, online) {
             style = null
-            map?.setStyle(Style.Builder().fromJson(mapStyle(dark, regions, textScale))) { style = it }
+            val ready = map ?: return@LaunchedEffect
+            OnlineTiles.connect(ready, (context.applicationContext as PixelYearApplication).onlineMap, online)
+            ready.setStyle(Style.Builder().fromJson(online.dress(mapStyle(dark, online.regions(regions), textScale), dark, textScale))) { style = it }
         }
         LaunchedEffect(style, picture) {
             val ready = style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
@@ -120,7 +124,7 @@ object MapLibreSurface : MapSurface {
         MapLibre.getInstance(context)
         // Sans ceci, la bibliothèque demande l'état du réseau, que l'app n'a pas le droit de lire, et s'arrête net.
         MapLibre.setConnected(false)
-        // Et si un style nommait un jour une adresse, elle ne partirait pas : Internet ne sert qu'au rapport en ligne.
+        // Et si un style nommait un jour une adresse, elle ne partirait pas. Seul `OnlineTiles` ouvre ensuite, avec l'accord de la personne.
         HttpRequestUtil.setOkHttpClient(NO_NETWORK)
         val options = MapLibreMapOptions.createFromAttributes(context)
             .camera(CameraPosition.Builder().target(start.center.toLatLng()).zoom(start.zoom).build())

@@ -140,6 +140,7 @@ internal fun PlaceChoices(query: String, date: LocalDate?, around: Place?, modif
         delay(150)
         value = if (point != null) emptyList() else app.places.findTowns(query, around)
     }
+    val online = rememberOnlineSearch(query, around)
     var more by remember(query) { mutableStateOf(false) }
     LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         if (point != null) {
@@ -164,6 +165,7 @@ internal fun PlaceChoices(query: String, date: LocalDate?, around: Place?, modif
             if (!more && found != null && found.size > FIRST_TOWNS) item { TextButton(onClick = { more = true }) { Text(stringResource(R.string.pick_place_more)) } }
             if (found != null && found.isEmpty() && mine.isEmpty()) item { Hint(R.string.pick_place_none, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         }
+        item { OnlineResults(online, onPick) }
         section(R.string.pick_place_photos, photos) { (photo, place) ->
             Row(
                 Modifier.fillMaxWidth().clickable { onPick(place, PRECISE_ZOOM) }.padding(vertical = 8.dp),
@@ -204,7 +206,7 @@ private fun HereRow(onFound: (Place) -> Unit) {
 }
 
 @Composable
-private fun ActionRow(@DrawableRes icon: Int, text: String, detail: String?, onClick: () -> Unit) = Row(
+internal fun ActionRow(@DrawableRes icon: Int, text: String, detail: String?, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(vertical = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(14.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -255,7 +257,7 @@ private fun describe(found: FoundTown): String {
 }
 
 @Composable
-private fun Line(title: String, detail: String, onClick: () -> Unit) = Column(
+internal fun Line(title: String, detail: String, onClick: () -> Unit) = Column(
     Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(vertical = 8.dp),
     verticalArrangement = Arrangement.Center,
 ) { Names(title, detail) }
@@ -267,11 +269,11 @@ private fun Names(title: String, detail: String) = Column {
 }
 
 @Composable
-private fun Heading(@StringRes text: Int) =
+internal fun Heading(@StringRes text: Int) =
     Text(stringResource(text), Modifier.padding(top = 14.dp, bottom = 4.dp).semantics { heading() }, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.labelLarge)
 
 @Composable
-private fun Hint(@StringRes text: Int, modifier: Modifier = Modifier) =
+internal fun Hint(@StringRes text: Int, modifier: Modifier = Modifier) =
     Text(stringResource(text), modifier.padding(vertical = 14.dp), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
 
 private const val QUARTER_ZOOM = 13.5

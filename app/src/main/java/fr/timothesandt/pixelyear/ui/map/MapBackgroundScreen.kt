@@ -52,7 +52,7 @@ import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.photo.fileSize
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 
-/** Les cartes détaillées : où en trouver, en ajouter, les enlever. L'app ne télécharge rien, c'est la personne. */
+/** La carte en ligne, puis les cartes détaillées : où en trouver, en ajouter, les enlever. L'app ne les télécharge pas, c'est la personne. */
 @Composable
 fun MapBackgroundScreen(onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
@@ -70,6 +70,8 @@ fun MapBackgroundScreen(onBack: () -> Unit) {
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            OnlineMapSection()
+            Title(R.string.region_title)
             Body(R.string.region_intro)
             regions?.forEach { RegionRow(it) { deleting = it.file.name } }
             val now = copying
@@ -82,6 +84,7 @@ fun MapBackgroundScreen(onBack: () -> Unit) {
             HowTo()
             Title(R.string.map_sources)
             Body(R.string.map_sources_detail)
+            Body(R.string.online_map_sources)
             if (!regions.isNullOrEmpty()) Body(R.string.map_osm)
         }
     }
@@ -142,7 +145,7 @@ private fun HowTo() {
     Body(R.string.region_how_page)
     SelectionContainer { Text(address, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold) }
     TextButton(onClick = {
-        // L'app ne va pas sur Internet : elle passe l'adresse au navigateur, si la personne en a un.
+        // L'app ne télécharge rien ici : elle passe l'adresse au navigateur, si la personne en a un.
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, address.toUri()))
         } catch (_: ActivityNotFoundException) {
@@ -155,7 +158,7 @@ private fun HowTo() {
 }
 
 @Composable
-private fun Title(text: Int) = Text(stringResource(text), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+internal fun Title(text: Int) = Text(stringResource(text), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 
 @Composable
-private fun Body(text: Int, modifier: Modifier = Modifier) = Text(stringResource(text), modifier, style = MaterialTheme.typography.bodyMedium)
+internal fun Body(text: Int, modifier: Modifier = Modifier) = Text(stringResource(text), modifier, style = MaterialTheme.typography.bodyMedium)

@@ -8,7 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Un atlas calme : le fond a ses couleurs, plus douces que celles des notes, qui restent ce qu'on voit d'abord. */
-private class MapColors(
+internal class MapColors(
     /** Du bord au plus profond. */
     val seas: List<String>,
     val coast: String,
@@ -52,6 +52,8 @@ private val DARK = MapColors(
     street = "#66697f", road = "#8f7d55", motorway = "#b07f4c", roadEdge = "#1c2336", rail = "#7d7a95",
     text = "#f6f2fa", country = "#ddd2f0", seaText = "#a9bbea", halo = "#17141f", relief = "relief-nuit",
 )
+
+internal fun mapColors(dark: Boolean): MapColors = if (dark) DARK else LIGHT
 
 /** En ARGB. */
 fun seaColor(dark: Boolean): Int = (if (dark) DARK else LIGHT).seas.first().toColorInt()
@@ -192,8 +194,8 @@ private fun quoteLayer(id: String) = layer(id, "symbol", QUOTES).put(
 
 private fun geoJson(data: Any) = JSONObject().put("type", "geojson").put("data", data).put("maxzoom", 12)
 private fun empty() = JSONObject().put("type", "FeatureCollection").put("features", JSONArray())
-private fun layer(id: String, type: String, source: String) = JSONObject().put("id", id).put("type", type).put("source", source)
-private fun JSONObject.paint(vararg values: Pair<String, Any>) = put("paint", JSONObject(values.toMap()))
+internal fun layer(id: String, type: String, source: String) = JSONObject().put("id", id).put("type", type).put("source", source)
+internal fun JSONObject.paint(vararg values: Pair<String, Any>) = put("paint", JSONObject(values.toMap()))
 private fun kinds(names: List<String>) = """["in",["get","kind"],["literal",${JSONArray(names)}]]"""
 
 /** Ce qui ne mérite d'être montré qu'à partir de son propre zoom, `z`, compté pour des cases deux fois plus petites. */
@@ -210,11 +212,11 @@ private fun growing(more: Double, unit: Double): JSONArray {
     return JSONArray("""["interpolate",["linear"],["zoom"],$steps]""")
 }
 
-private fun fade(fromZoom: Double, from: Double, toZoom: Double, to: Double) = JSONArray("""["interpolate",["linear"],["zoom"],$fromZoom,$from,$toZoom,$to]""")
-private fun widths(fromZoom: Int, from: Double, toZoom: Int, to: Double) =
+internal fun fade(fromZoom: Double, from: Double, toZoom: Double, to: Double) = JSONArray("""["interpolate",["linear"],["zoom"],$fromZoom,$from,$toZoom,$to]""")
+internal fun widths(fromZoom: Int, from: Double, toZoom: Int, to: Double) =
     JSONArray("""["interpolate",["exponential",1.5],["zoom"],$fromZoom,$from,$toZoom,$to]""")
 
-private fun JSONObject.text(colors: MapColors, field: String, size: Double, color: String = colors.text) = put(
+internal fun JSONObject.text(colors: MapColors, field: String, size: Double, color: String = colors.text) = put(
     "layout",
     JSONObject().put("text-field", JSONArray(field)).put("text-font", JSONArray(listOf("NotoSansRegular"))).put("text-size", size),
 ).paint("text-color" to color, "text-halo-color" to colors.halo, "text-halo-width" to 1.3)

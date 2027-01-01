@@ -845,7 +845,7 @@
     <string name="settings_high">Note haute à partir de</string>
     <string name="settings_low">Note basse jusqu’à</string>
     <string name="settings_data">Tes données</string>
-    <string name="settings_data_detail">Tout reste sur ce téléphone, sauf si tu actives « Adresses des lieux » (les coordonnées de tes lieux) ou si tu envoies toi-même un texte à une IA. L’app n’a pas de compte et n’utilise Internet que pour cet envoi. L’export contient aussi les lieux de tes notes. Exporte tes données avant de changer de téléphone.</string>
+    <string name="settings_data_detail">Tout reste sur ce téléphone, sauf si tu actives « Adresses des lieux » (les coordonnées de tes lieux) ou « Carte en ligne » (les zones regardées et les mots cherchés), ou si tu envoies toi-même un texte à une IA. L’app n’a pas de compte et n’utilise Internet que pour cette carte et cet envoi, tous deux coupés au départ. L’export contient aussi les lieux de tes notes. Exporte tes données avant de changer de téléphone.</string>
     <string name="settings_export">Exporter</string>
     <string name="settings_import">Importer</string>
 
@@ -1100,6 +1100,41 @@
         <item quantity="other">Moyenne de tes moments ici</item>
     </plurals>
     <string name="map_osm">© les contributeurs d’OpenStreetMap</string>
+    <string name="online_map">Carte en ligne</string>
+    <string name="online_map_off">Coupée : la carte n’utilise pas Internet.</string>
+    <string name="online_map_on">Les zones que tu regardes et les mots que tu cherches en ligne sortent du téléphone.</string>
+    <string name="online_map_question">Activer la carte en ligne ?</string>
+    <string name="online_map_leaves">Elle montre les rues ou une image satellite, et cherche des rues et des commerces. Pour cela, ceci sort de ton téléphone, chiffré pendant le trajet :\n\n• Les zones que tu regardes sur la carte. Les rues viennent d’OpenFreeMap, qui passe par Cloudflare. L’image satellite vient d’EOX.\n\n• Les mots que tu cherches, seulement quand tu touches « Chercher en ligne ». Ils vont à Photon, un service de Komoot, avec le coin de carte que tu regardes, à 28 km près.\n\n• L’adresse IP de ton téléphone. Ces services la voient toujours.\n\nJamais tes notes, tes textes, tes photos ni la liste de tes lieux. Mais la carte s’ouvre autour de tes lieux : les zones demandées peuvent laisser deviner où tu vas.\n\nRien ne part quand la carte est fermée. Si tu coupes cette option, plus rien ne part et ce que la carte avait gardé est effacé.</string>
+    <string name="online_map_none">Carte hors ligne</string>
+    <string name="online_map_none_detail">Aucune zone n’est demandée. La recherche en ligne reste possible.</string>
+    <string name="online_map_streets">Rues</string>
+    <string name="online_map_streets_detail">Rues, bâtiments et commerces, quand tu t’approches. De loin, la carte hors ligne reste là et rien n’est demandé.</string>
+    <string name="online_map_satellite">Image satellite</string>
+    <string name="online_map_satellite_detail">Une image de 2016. Elle montre un quartier, pas une maison : de très près, elle devient floue.</string>
+    <string name="online_map_cache">Zones gardées</string>
+    <string name="online_map_cache_detail">Sur ce téléphone, pour ne pas les redemander : %1$s, et %2$s au plus. Jamais dans l’export.</string>
+    <string name="online_map_erase">Effacer</string>
+    <string name="online_map_erased">C’est effacé.</string>
+    <string name="online_map_not_erased">L’effacement n’a pas marché. L’app recommencera à la prochaine ouverture de la carte.</string>
+    <string name="online_map_streets_mention" translatable="false">OpenFreeMap © OpenMapTiles Data from OpenStreetMap</string>
+    <string name="online_map_satellite_mention" translatable="false">EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 &amp; 2017)</string>
+    <string name="online_map_sources">Carte en ligne, si tu l’actives. Rues : OpenFreeMap, schéma d’OpenMapTiles (CC BY 4.0), données d’OpenStreetMap (ODbL). Image satellite : EOxCloudless 2016, d’EOX (CC BY 4.0). Recherche : Photon, de Komoot, données d’OpenStreetMap (ODbL).</string>
+    <string name="online_map_no_network">Pas de réseau.</string>
+    <string name="online_map_too_many">Le service de carte reçoit trop de demandes.</string>
+    <string name="online_map_down">Le service de carte ne marche pas pour l’instant.</string>
+    <string name="online_map_fallback">La carte hors ligne prend le relais.</string>
+    <string name="online_map_retry">Réessayer</string>
+    <string name="online_search">Chercher « %1$s » en ligne</string>
+    <string name="online_search_detail">Rues et commerces. Ces mots partiront chez Photon.</string>
+    <string name="online_search_waiting">Recherche…</string>
+    <string name="online_search_title">Trouvés en ligne</string>
+    <string name="online_search_none">Rien trouvé en ligne. Ajoute le nom de la ville, ou vérifie l’écriture.</string>
+    <string name="online_search_mention">Photon, de Komoot. Données © les contributeurs d’OpenStreetMap</string>
+    <string name="online_search_no_network">Pas de réseau : la recherche en ligne n’a pas marché.</string>
+    <string name="online_search_too_many">Le service de recherche reçoit trop de demandes. Réessaie plus tard.</string>
+    <string name="online_search_down">Le service de recherche ne marche pas pour l’instant.</string>
+    <string name="online_search_unreadable">La réponse du service de recherche est illisible.</string>
+    <string name="region_title">Cartes détaillées hors ligne</string>
     <string name="map_background">Fond de carte</string>
     <string name="map_sources">Sources</string>
     <string name="map_sources_detail">Relief, végétation, mers, rivières, frontières et noms de pays : Natural Earth (domaine public). Altitudes : ETOPO 2022, NOAA (domaine public). Villes et quartiers : GeoNames (CC BY 4.0) et geo.api.gouv.fr (Licence Ouverte). Dessin : MapLibre. Police : Noto Sans.</string>

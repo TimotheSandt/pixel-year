@@ -171,7 +171,7 @@ fun MapScreen(today: LocalDate, links: MapLinks, onBack: () -> Unit) {
             asList = false
             opened = null
             held = place
-            camera.move(MapView(place, closest(zoom, listOf(place), regions.orEmpty())))
+            camera.move(MapView(place, closest(zoom, listOf(place), regions.orEmpty(), app.onlineMap.state.value.isLive)))
         }
         return
     }
@@ -324,7 +324,7 @@ private fun MapWithPanels(
             val low = stops[0].value.toDouble()
             // Cadré au-dessus du panneau.
             zoneState.stop = ZoneStop.LOW
-            camera.move(MapRules.shift(MapRules.fit(known, width, height - low, closest = closest(13.0, known, regions.orEmpty())), low / 2))
+            camera.move(MapRules.shift(MapRules.fit(known, width, height - low, closest = closest(13.0, known, regions.orEmpty(), app.onlineMap.state.value.isLive)), low / 2))
         }
         // Les régions d'abord : elles disent jusqu'où zoomer.
         LaunchedEffect(regions != null) { if (regions != null && !camera.placed) fit() }
@@ -368,6 +368,7 @@ private fun MapWithPanels(
                 }
             }
             if (regions.isNotEmpty()) Attribution(Modifier.align(Alignment.End))
+            OnlineMention(Modifier.align(Alignment.End))
             if (shown == null && held == null) {
                 ZonePanel(zone, content, zoneState, stops, today, links, onList, ::fit)
             } else {
@@ -420,11 +421,11 @@ private fun SpokenSpots(all: List<PlaceGroup>, names: SpotNames, view: MapView, 
 private const val MOST_SPOKEN = 30
 
 /**
- * Jusqu'où zoomer sur [places] : [wanted] si une carte détaillée y montre des rues. Sans elle, le fond n'a que les côtes
+ * Jusqu'où zoomer sur [places] : [wanted] si une carte détaillée ou [online] y montre des rues. Sans elles, le fond n'a que les côtes
  * et les villes, et de trop près l'écran serait vide.
  */
-fun closest(wanted: Double, places: List<Place>, regions: List<Region>): Double =
-    if (places.any { place -> regions.any { place in it.bounds } }) wanted else minOf(wanted, BASE_ZOOM)
+fun closest(wanted: Double, places: List<Place>, regions: List<Region>, online: Boolean = false): Double =
+    if (online || places.any { place -> regions.any { place in it.bounds } }) wanted else minOf(wanted, BASE_ZOOM)
 
 /** De quoi voir quelques villes autour. */
 private const val BASE_ZOOM = 10.0
