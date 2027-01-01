@@ -1216,6 +1216,8 @@
     <string name="download_no_room">Il n’y a plus assez de place sur le téléphone. Rien n’a été gardé.</string>
     <string name="download_site">Le site n’a pas donné le fichier. Attends un peu et réessaie.</string>
     <string name="download_interrupted">Le téléchargement s’est arrêté. Rien n’a été gardé.</string>
+    <string name="download_not_stored">Le fichier est arrivé, mais n’a pas pu être rangé. Libère de la place, puis réessaie : il n’y a rien à télécharger de nouveau.</string>
+    <string name="download_discard">Effacer ce fichier</string>
     <string name="download_wrong">Le fichier reçu est abîmé ou n’est pas le bon. Il a été effacé.</string>
     <string name="download_unavailable">Le gestionnaire de téléchargements du téléphone est désactivé. Réactive-le dans les réglages d’Android.</string>
     <string name="download_have">J’ai déjà le fichier</string>

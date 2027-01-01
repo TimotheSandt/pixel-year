@@ -138,6 +138,66 @@ class DownloadsTest {
     }
 
     @Test
+    fun `arrive mais pas range, le fichier reste, et reessayer ne telecharge rien`() {
+        val full = object : Installer {
+            var blocked = true
+            var discarded = 0
+            override fun owns(id: String) = true
+            override suspend fun install(id: String, file: File): DownloadFailure? = if (blocked) throw java.io.IOException("plein") else null.also { file.delete() }
+            override suspend fun discard(id: String) { discarded++ }
+        }
+        downloads.installers = { listOf(full) }
+        val received = copy()
+        fetcher.first = { Fetched.Done(received) }
+        downloads.start(tags, mobileData = false)
+        assertEquals(DownloadFailure.NOT_STORED, failure(tags.id))
+        assertTrue(received.exists() && downloads.isArrived(tags.id))
+        // Même sans la place d'un nouveau téléchargement.
+        downloads.free = { 0 }
+        full.blocked = false
+        downloads.start(tags, mobileData = false)
+        done(tags.id)
+        assertEquals(1, fetcher.asked.size)
+
+        full.blocked = true
+        downloads.free = { 10_000_000_000 }
+        val second = copy()
+        fetcher.first = { Fetched.Done(second) }
+        downloads.start(tags, mobileData = false)
+        assertEquals(DownloadFailure.NOT_STORED, failure(tags.id))
+        downloads.cancel(tags.id)
+        done(tags.id)
+        assertEquals(false to 1, second.exists() to full.discarded)
+    }
+
+    @Test
+    fun `arrete juste apres le rangement, c'est fini et non interrompu`() {
+        val mayotte = app.downloadLists.maps.single { it.matches("mayotte") }.asDownload()
+        fetcher.first = { Fetched.Done(copy(mapFile(app))) }
+        downloads.start(mayotte, mobileData = false)
+        done(mayotte.id)
+        fetcher.first = { Fetched.Done(copy()) }
+        downloads.start(tags, mobileData = false)
+        done(tags.id)
+        // Android dit encore « terminé », mais le fichier n'est plus là : il est déjà rangé.
+        listOf(mayotte.id, tags.id).forEachIndexed { index, id ->
+            app.getSharedPreferences("downloads", Context.MODE_PRIVATE).edit().putLong(id, 90L + index).commit()
+            fetcher.finish(90L + index, File(app.cacheDir, "parti"))
+        }
+        val again = ready(Downloads(app))
+        again.resume()
+        listOf(mayotte.id, tags.id).forEach { id -> runBlocking { withTimeout(10_000) { while (id in app.getSharedPreferences("downloads", Context.MODE_PRIVATE).all) kotlinx.coroutines.delay(5) } } }
+        assertEquals(emptyMap<String, Downloads.State>(), again.states.value.filterValues { it is Downloads.State.Failed })
+        assertEquals(1, app.regions.all.value!!.size)
+    }
+
+    @Test
+    fun `deux cartes n'ont jamais le meme nom, car l'une remplacerait l'autre`() {
+        val maps = app.downloadLists.maps
+        assertEquals(emptyList<String>(), maps.groupBy { it.name }.filterValues { it.size > 1 }.values.flatten().map { it.id })
+    }
+
+    @Test
     fun `une carte et un departement se rangent, un mauvais contenu est refuse`() {
         val maps = app.downloadLists.maps
         val mayotte = maps.single { it.matches("mayotte") }.asDownload()

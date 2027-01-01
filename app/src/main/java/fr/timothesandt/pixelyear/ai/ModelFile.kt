@@ -90,7 +90,9 @@ class ModelFile(private val app: PixelYearApplication, private val folder: File,
     /** Un fichier arrivé par [Downloads]. Son empreinte se lit une fois rangé : c'est ce qui sera gardé qui est vérifié. */
     override suspend fun install(id: String, file: File): DownloadFailure? = turn.withLock {
         folder.mkdirs()
-        val staged = File(folder, "telecharge")
+        val staged = File(folder, ARRIVING)
+        // L'app s'est arrêtée juste après l'avoir installé.
+        if (!file.exists() && !staged.exists() && this.file.length() == expected.bytes) return@withLock null
         Mover.move(file, staged, DownloadRules.PIECE)
         if (staged.length() != expected.bytes || sumOf(staged) != expected.sha256 || !staged.renameTo(this.file)) {
             staged.delete()
@@ -98,6 +100,11 @@ class ModelFile(private val app: PixelYearApplication, private val folder: File,
         }
         current.value = State.Ready(this.file.length())
         null
+    }
+
+    override suspend fun discard(id: String) = turn.withLock {
+        File(folder, ARRIVING).delete()
+        Unit
     }
 
     private suspend fun sumOf(file: File): String {
@@ -160,6 +167,7 @@ class ModelFile(private val app: PixelYearApplication, private val folder: File,
     }
 
     private companion object {
+        const val ARRIVING = "telecharge"
         const val BUFFER = 256 * 1024
     }
 }
