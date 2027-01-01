@@ -92,7 +92,8 @@ class RecapScreenTest {
 
     /** Fait défiler la page jusqu'à ce que [matcher] se montre. */
     private fun reach(matcher: SemanticsMatcher) {
-        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(matcher)
+        // La page peut se recalculer juste à ce moment : ses morceaux n'y sont pas encore tous.
+        waitUntilIdle { runCatching { compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(matcher) }.exceptionOrNull().let { if (it != null && it !is AssertionError) throw it else it == null } }
         waitUntilIdle { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
     }
     private fun reach(text: String) = reach(hasText(text, substring = true))
