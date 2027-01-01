@@ -22,12 +22,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
+import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ReminderSettings
 import fr.timothesandt.pixelyear.domain.Score
@@ -78,6 +83,7 @@ fun SettingsScreen(onOpenSleep: () -> Unit, onBack: () -> Unit) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp),
         ) {
+            DayEndSection(settings.dayEnd, model::setDayEnd)
             ReminderSection(settings.reminder, model::setReminder)
             val categories = criteria ?: return@Column
             CategoryReminderSection(categories.filter { !it.archived }, model::setCategoryReminder)
@@ -129,6 +135,50 @@ internal fun SettingRow(
 @Composable
 internal fun Value(text: String) =
     Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+
+/** Jusqu'à quelle heure on est encore la veille. */
+@Composable
+private fun DayEndSection(end: DayEnd, onChange: (DayEnd) -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    SectionTitle(R.string.settings_day)
+    SettingRow(
+        title = stringResource(R.string.settings_day_end),
+        detail = dayEndDetail(end),
+        modifier = Modifier.clickable { choosing = true },
+    ) { Value(hourLabel(end)) }
+    if (!choosing) return
+    AlertDialog(
+        onDismissRequest = { choosing = false },
+        title = { Text(stringResource(R.string.settings_day_end)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                (0..DayEnd.LATEST).map(::DayEnd).forEach {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(it == end, role = Role.RadioButton) {
+                            onChange(it)
+                            choosing = false
+                        },
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(it == end, onClick = null)
+                        Text(hourLabel(it), style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+                Text(stringResource(R.string.settings_day_end_note), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.close)) } },
+    )
+}
+
+@Composable
+private fun hourLabel(end: DayEnd): String =
+    if (end.hour == 0) stringResource(R.string.midnight) else stringResource(R.string.hour, end.hour)
+
+@Composable
+private fun dayEndDetail(end: DayEnd): String =
+    if (end.hour == 0) stringResource(R.string.settings_day_end_midnight) else stringResource(R.string.settings_day_end_late, hourLabel(end))
 
 @Composable
 private fun ReminderSection(reminder: ReminderSettings, onChange: (ReminderSettings) -> Unit) {
@@ -343,10 +393,13 @@ private fun ThresholdRow(title: Int, score: Int, onEdit: () -> Unit) {
 private fun BackupSection(model: SettingsViewModel) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
-        it?.let { uri -> model.export(uri, withPhotos = false) }
+        it?.let { uri -> model.export(uri, photos = false, videos = false) }
     }
+    // Gardé pendant que la personne choisit où ranger le fichier.
+    var withPhotos by rememberSaveable { mutableStateOf(false) }
+    var withVideos by rememberSaveable { mutableStateOf(false) }
     val createArchive = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) {
-        it?.let { uri -> model.export(uri, withPhotos = true) }
+        it?.let { uri -> model.export(uri, withPhotos, withVideos) }
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::readImport) }
     var noPicker by rememberSaveable { mutableStateOf(false) }
@@ -359,8 +412,10 @@ private fun BackupSection(model: SettingsViewModel) {
 
     val fileName = "pixel-year-${app.now().toLocalDate()}"
 
-    BackupDialogs(model) { withPhotos ->
-        orExplain { if (withPhotos) createArchive.launch("$fileName.zip") else create.launch("$fileName.json") }
+    BackupDialogs(model) { photos, videos ->
+        withPhotos = photos
+        withVideos = videos
+        orExplain { if (photos || videos) createArchive.launch("$fileName.zip") else create.launch("$fileName.json") }
     }
     SectionTitle(R.string.settings_data)
     Text(

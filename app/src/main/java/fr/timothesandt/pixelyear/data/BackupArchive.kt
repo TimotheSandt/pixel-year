@@ -11,42 +11,58 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
- * Un export avec photos : une archive ZIP qui contient le même JSON et les copies dans « photos/ ».
- * Sans photos, l'export reste le simple fichier JSON.
+ * Un export avec photos ou vidéos : une archive ZIP qui contient le même JSON, et les copies dans « photos/ »
+ * et « videos/ ». Sans elles, l'export reste le simple fichier JSON.
+ * Tout passe par petits morceaux : une archive peut dépasser 4 Go sans remplir la mémoire.
  */
 object BackupArchive {
     const val EXTENSION = ".jpg"
+
+    /** « vid » : un autre format que le téléphone sait lire. */
+    val VIDEO_EXTENSIONS = setOf("mp4", "webm", "mkv", "vid")
     private const val JSON = "pixel-year.json"
-    private const val FOLDER = "photos/"
+    private const val PHOTOS = "photos/"
+    private const val VIDEOS = "videos/"
     private const val MAX_JSON = 50L * 1024 * 1024
     private const val MAX_PHOTO = 30L * 1024 * 1024
 
     /** Le seul nom de photo accepté : ni dossier, ni « .. », ni lien. */
-    private val NAME = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.jpg")
+    private val NAME = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.([a-z0-9]{3,4})")
 
-    fun isPhotoName(name: String): Boolean = NAME.matches(name)
+    fun isPhotoName(name: String): Boolean = extension(name) == "jpg"
+    fun isVideoName(name: String): Boolean = extension(name) in VIDEO_EXTENSIONS
 
-    fun write(backup: Backup, output: OutputStream, fileOf: (String) -> File) {
+    private fun extension(name: String): String? = NAME.matchEntire(name)?.groupValues?.last()
+    private fun pathOf(name: String) = (if (isVideoName(name)) VIDEOS else PHOTOS) + name
+
+    /** [onBytes] reçoit ce qui vient d'être écrit ; il peut lever une exception pour tout arrêter. */
+    fun write(backup: Backup, output: OutputStream, fileOf: (String) -> File, onBytes: (Int) -> Unit = {}) {
         ZipOutputStream(output.buffered()).use { zip ->
-            // Les photos sont déjà compressées.
-            zip.setLevel(Deflater.BEST_SPEED)
             zip.putNextEntry(ZipEntry(JSON))
             zip.write(BackupFile.write(backup).toByteArray())
             zip.closeEntry()
             backup.content.photoFiles.forEach { name ->
-                zip.putNextEntry(ZipEntry("$FOLDER$name"))
-                fileOf(name).inputStream().use { it.copyTo(zip) }
+                // Déjà compressées : les recompresser ne ferait que perdre du temps.
+                zip.setLevel(if (isVideoName(name)) Deflater.NO_COMPRESSION else Deflater.BEST_SPEED)
+                zip.putNextEntry(ZipEntry(pathOf(name)))
+                fileOf(name).inputStream().use { it.copyTo(zip, onBytes) }
                 zip.closeEntry()
             }
         }
     }
 
     /**
-     * Lit un export, avec ou sans photos, et vérifie tout. Les photos sont préparées dans [staging] ;
-     * rien d'autre n'est écrit. [isImage] dit si un fichier préparé est bien une image, [hasRoom] s'il reste
-     * assez de place pour la suivante.
+     * Lit un export, avec ou sans photos ni vidéos, et vérifie tout. Les fichiers sont préparés dans [staging] ;
+     * rien d'autre n'est écrit. [isMedia] dit si un fichier préparé est bien une image ou une vidéo lisible,
+     * [hasRoom] s'il reste assez de place pour la suite. [onBytes] : comme pour [write].
      */
-    fun read(input: InputStream, staging: File, isImage: (File) -> Boolean, hasRoom: () -> Boolean = { true }): Backup {
+    fun read(
+        input: InputStream,
+        staging: File,
+        isMedia: (File) -> Boolean,
+        hasRoom: () -> Boolean = { true },
+        onBytes: (Int) -> Unit = {},
+    ): Backup {
         val start = BufferedInputStream(input)
         start.mark(2)
         val zipped = start.read() == 'P'.code && start.read() == 'K'.code
@@ -57,31 +73,53 @@ object BackupArchive {
             return backup
         }
         val backup = try {
-            unpack(ZipInputStream(start), staging, hasRoom)
+            unpack(ZipInputStream(start), staging, hasRoom, onBytes)
         } catch (e: IOException) {
-            throw BackupException.Invalid("Archive abîmée", e)
+            // Un téléphone plein ne rend pas le fichier mauvais.
+            throw if (hasRoom()) BackupException.Invalid("Archive abîmée", e) else BackupException.NoSpace()
         }
         backup.content.photoFiles.forEach { name ->
             val file = File(staging, name)
-            if (!file.isFile || !isImage(file)) throw BackupException.Invalid("Photo absente ou illisible")
+            if (!file.isFile || !isMedia(file)) throw BackupException.Invalid("Photo ou vidéo absente ou illisible")
         }
         return backup
     }
 
-    private fun unpack(zip: ZipInputStream, staging: File, hasRoom: () -> Boolean): Backup {
+    private fun unpack(zip: ZipInputStream, staging: File, hasRoom: () -> Boolean, onBytes: (Int) -> Unit): Backup {
         var json: String? = null
         generateSequence { zip.nextEntry }.forEach { entry ->
-            val name = entry.name.removePrefix(FOLDER)
+            val name = entry.name.substringAfter('/')
             when {
                 entry.name == JSON -> json = zip.limitedTo(MAX_JSON).readBytes().decodeToString()
-                entry.name.startsWith(FOLDER) && isPhotoName(name) -> {
-                    if (!hasRoom()) throw BackupException.NoSpace()
-                    File(staging, name).outputStream().use { zip.limitedTo(MAX_PHOTO).copyTo(it) }
+                (isPhotoName(name) || isVideoName(name)) && entry.name == pathOf(name) -> {
+                    val source = if (isVideoName(name)) zip else zip.limitedTo(MAX_PHOTO)
+                    var unchecked = ROOM_EVERY
+                    File(staging, name).outputStream().use { file ->
+                        source.copyTo(file) {
+                            unchecked += it
+                            // Une vidéo peut être énorme : la place se surveille pendant la copie.
+                            if (unchecked >= ROOM_EVERY) {
+                                unchecked = 0
+                                if (!hasRoom()) throw BackupException.NoSpace()
+                            }
+                            onBytes(it)
+                        }
+                    }
                 }
                 // Le reste est ignoré, sans jamais servir de chemin.
             }
         }
         return BackupFile.read(json ?: throw BackupException.Invalid("Archive sans données"))
+    }
+
+    private fun InputStream.copyTo(output: OutputStream, onBytes: (Int) -> Unit) {
+        val buffer = ByteArray(BUFFER)
+        while (true) {
+            val read = read(buffer)
+            if (read < 0) return
+            onBytes(read)
+            output.write(buffer, 0, read)
+        }
     }
 
     /** Refuse un contenu démesuré avant qu'il ne remplisse la mémoire ou le téléphone. */
@@ -98,4 +136,7 @@ object BackupArchive {
             if (left < 0) throw BackupException.Invalid("Fichier trop gros")
         }
     }
+
+    private const val BUFFER = 64 * 1024
+    private const val ROOM_EVERY = 16L * 1024 * 1024
 }

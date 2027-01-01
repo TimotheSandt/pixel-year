@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear.data
 
 import androidx.room.Embedded
+import androidx.room.Junction
 import androidx.room.Relation
 import fr.timothesandt.pixelyear.domain.DayRules
 import java.time.LocalDate
@@ -22,6 +23,12 @@ data class DayRecord(
     val scores: List<CriterionScoreEntity> = emptyList(),
     @Relation(entity = MomentEntity::class, parentColumn = "date", entityColumn = "date")
     val moments: List<MomentRecord> = emptyList(),
+    @Relation(
+        parentColumn = "date",
+        entityColumn = "id",
+        associateBy = Junction(DayTagEntity::class, parentColumn = "date", entityColumn = "tag_id"),
+    )
+    val tags: List<TagEntity> = emptyList(),
 ) {
     /** Notes de la journée qui comptent : une note automatique s'efface devant celle d'un moment. */
     val ownScores: List<CriterionScoreEntity>

@@ -15,17 +15,25 @@ import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.DeletionImpact
 import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.PeriodEntity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowStatFs
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.LocalDate
@@ -40,6 +48,13 @@ class PhotoStoreTest {
     private val day = LocalDate.of(2026, 9, 16)
     private val folder = File(app.filesDir, "photos")
     private val journal get() = app.database.journalDao()
+
+    @Before
+    fun setUp() {
+        app.videoReader = FakeVideos
+        // Robolectric annonce sinon un téléphone plein.
+        ShadowStatFs.registerStats(app.filesDir.path, 1_000_000, 500_000, 500_000)
+    }
 
     @After
     fun close() = app.database.close()
@@ -62,19 +77,26 @@ class PhotoStoreTest {
     private fun leftovers() = app.filesDir.list().orEmpty().filter { it.startsWith("import-") }
 
     @Test
-    fun `la copie est droite, reduite, sans position, et l'original intact`() {
+    fun `la copie est droite, reduite, avec son lieu et sa date, et l'original intact`() {
         val original = image("grande.jpg", width = 3000, height = 1500) {
             it.setAttribute(ExifInterface.TAG_ORIENTATION, "${ExifInterface.ORIENTATION_ROTATE_90}")
             it.setLatLong(48.85, 2.35)
+            it.setAltitude(35.0)
+            it.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2026:09:16 14:30:00")
             it.setAttribute(ExifInterface.TAG_MODEL, "Téléphone")
+            it.setAttribute(ExifInterface.TAG_BODY_SERIAL_NUMBER, "123")
         }
         val before = original.readBytes()
-        assertEquals(0, add(original))
+        assertEquals(emptyMap<String, CopyFailure>(), add(original))
         assertTrue(before.contentEquals(original.readBytes()))
 
         val copy = app.photos.file(photos().single())
         val exif = ExifInterface(copy)
-        assertNull(exif.latLong)
+        assertArrayEquals(doubleArrayOf(48.85, 2.35), exif.latLong, 0.0001)
+        assertEquals(35.0, exif.getAltitude(0.0), 0.1)
+        assertEquals("2026:09:16 14:30:00", exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
+        assertEquals("déjà droite", 0, exif.rotationDegrees)
+        assertNull(exif.getAttribute(ExifInterface.TAG_BODY_SERIAL_NUMBER))
         assertNull(exif.getAttribute(ExifInterface.TAG_MODEL))
         val bitmap = PhotoFiles.read(copy, 10_000)
         assertEquals("debout", 1024 to 2048, bitmap.width to bitmap.height)
@@ -115,7 +137,7 @@ class PhotoStoreTest {
     @Test
     fun `une image illisible est comptee, les autres passent, sans fichier orphelin`() {
         val broken = File(app.cacheDir, "x.jpg").apply { writeText("pas une image") }
-        assertEquals(2, add(image("a.jpg"), broken, File(app.cacheDir, "absente.jpg")))
+        assertEquals(List(2) { CopyFailure.UNREADABLE }, add(image("a.jpg"), broken, File(app.cacheDir, "absente.jpg")).values.toList())
         assertEquals(photos().map { it.file }.toSet(), files())
         assertEquals(1, files().size)
     }
@@ -135,12 +157,12 @@ class PhotoStoreTest {
     }
 
     private fun export(): ByteArray = ByteArrayOutputStream().also { out ->
-        runBlocking { app.photos.export(withPhotos = true) { backup, fileOf -> BackupArchive.write(backup, out, fileOf) } }
+        runBlocking { app.photos.export(photos = true, videos = true) { backup, fileOf, _ -> BackupArchive.write(backup, out, fileOf) } }
     }.toByteArray()
 
     private fun read(bytes: ByteArray): Pair<Backup, File> {
         val staging = app.photos.newStaging()
-        return BackupArchive.read(bytes.inputStream(), staging, PhotoFiles::isImage) to staging
+        return BackupArchive.read(bytes.inputStream(), staging, app.photos::isMedia) to staging
     }
 
     @Test
@@ -165,7 +187,7 @@ class PhotoStoreTest {
     fun `sans photos, l'export est le fichier habituel et l'import retire celles de l'app`() {
         add(image("a.jpg"))
         var text = ""
-        runBlocking { app.photos.export(withPhotos = false) { backup, _ -> text = BackupFile.write(backup) } }
+        runBlocking { app.photos.export(photos = false, videos = false) { backup, _, _ -> text = BackupFile.write(backup) } }
         val (backup, staging) = read(text.toByteArray())
         runBlocking { app.photos.replaceAll(backup, staging) }
         assertTrue(photos().isEmpty() && files().isEmpty())
@@ -244,7 +266,7 @@ class PhotoStoreTest {
         add(image("a.jpg"))
         val archive = export()
         assertThrows(BackupException.NoSpace::class.java) {
-            BackupArchive.read(archive.inputStream(), app.photos.newStaging(), PhotoFiles::isImage, hasRoom = { false })
+            BackupArchive.read(archive.inputStream(), app.photos.newStaging(), app.photos::isMedia, hasRoom = { false })
         }
     }
 
@@ -265,7 +287,7 @@ class PhotoStoreTest {
 
     @Test
     fun `une periode s'enregistre avec ses photos, qui la suivent jusqu'a sa suppression`() {
-        assertEquals(emptySet<String>(), save(period(), image("a.jpg"), image("b.jpg")))
+        assertEquals(emptyMap<String, CopyFailure>(), save(period(), image("a.jpg"), image("b.jpg")))
         val record = records().single()
         assertEquals(2, record.photos.size)
         assertEquals(record.photos.map { it.file }.toSet(), files())
@@ -295,10 +317,11 @@ class PhotoStoreTest {
     @Test
     fun `une photo choisie qui ne se lit plus - rien n'est enregistre, et on sait laquelle`() {
         val gone = File(app.cacheDir, "partie.jpg")
-        assertEquals(setOf(address(gone)), save(period(), image("a.jpg"), gone))
+        assertEquals(mapOf(address(gone) to CopyFailure.UNREADABLE), save(period(), image("a.jpg"), gone))
         assertTrue(records().isEmpty() && files().isEmpty())
         // Refusée par la base : aucune copie ne reste non plus.
-        assertTrue(runCatching { save(period(score = null, text = null), image("b.jpg")) }.isFailure)
+        app.database.openHelper.writableDatabase.execSQL("CREATE TRIGGER refus BEFORE INSERT ON period_photos BEGIN SELECT RAISE(ABORT, 'non'); END")
+        assertTrue(runCatching { save(period(), image("b.jpg")) }.isFailure)
         assertTrue(records().isEmpty() && files().isEmpty())
     }
 
@@ -355,9 +378,210 @@ class PhotoStoreTest {
         runBlocking { app.database.criterionDao().deleteForever(work) }
         assertEquals(2, records().size)
         var text = ""
-        runBlocking { app.photos.export(withPhotos = false) { backup, _ -> text = BackupFile.write(backup) } }
+        runBlocking { app.photos.export(photos = false, videos = false) { backup, _, _ -> text = BackupFile.write(backup) } }
         val content = BackupFile.read(text).content
         assertEquals(listOf("Voyage"), content.periods.map { it.text })
         assertTrue(content.photoFiles.isEmpty())
+    }
+
+    @Test
+    fun `une photo sans lieu n'en gagne pas, et l'export puis l'import gardent celui des autres`() {
+        add(image("sans.jpg"))
+        assertNull(ExifInterface(app.photos.file(photos().single())).latLong)
+        // Ce qu'Android donne quand il cache le lieu.
+        add(
+            image("cache.jpg") {
+                listOf(ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LONGITUDE).forEach { tag -> it.setAttribute(tag, "0/1,0/1,0/1") }
+                listOf(ExifInterface.TAG_GPS_LATITUDE_REF, ExifInterface.TAG_GPS_LONGITUDE_REF).forEach { tag -> it.setAttribute(tag, "") }
+            },
+        )
+        assertNull(ExifInterface(app.photos.file(photos().last())).getAttribute(ExifInterface.TAG_GPS_LATITUDE))
+        add(image("avec.jpg") { it.setLatLong(-33.86, 151.21) }, video())
+        fun contents() = photos().map { app.photos.file(it).readBytes().toList() }
+        val before = contents()
+        val (backup, staging) = read(export())
+        runBlocking { app.photos.replaceAll(backup, staging) }
+        assertEquals(before, contents())
+        val places = photos().filter { it.duration == null }.map { ExifInterface(app.photos.file(it)).latLong?.toList() }
+        assertEquals(listOf(null, null, listOf(-33.86, 151.21)), places.map { place -> place?.map { Math.round(it * 100) / 100.0 } })
+    }
+
+    private fun video(name: String = "v.mp4", bytes: ByteArray = FakeVideos.mp4()) = File(app.cacheDir, name).apply { writeBytes(bytes) }
+    private fun File.text() = readText(Charsets.ISO_8859_1)
+
+    @Test
+    fun `une video est copiee octet pour octet, lieu compris, quel que soit son format`() {
+        val original = video()
+        val webm = video("w.webm", FakeVideos.webm())
+        assertEquals(emptyMap<String, CopyFailure>(), add(original, webm, image("a.jpg")))
+        val stored = photos().filter { it.duration != null }
+        assertEquals(List(2) { FakeVideos.LENGTH }, stored.map { it.duration })
+        assertEquals(listOf(original, webm).map { it.readBytes().toList() }, stored.map { app.photos.file(it).readBytes().toList() })
+        assertTrue(app.photos.file(stored.first()).text().contains(FakeVideos.PLACE))
+        assertEquals("ni fichier provisoire", photos().map { it.file }.toSet(), files())
+        assertEquals(2 to original.length() + webm.length(), runBlocking { app.photos.kept(videos = true) })
+    }
+
+    @Test
+    fun `une fausse video est refusee, sans reste`() {
+        val fake = video("faux.mp4", FakeVideos.mp4().toString(Charsets.ISO_8859_1).replace("IMAGES", "rien!!").toByteArray(Charsets.ISO_8859_1))
+        assertEquals(mapOf(address(fake) to CopyFailure.UNREADABLE), add(fake))
+        assertTrue(photos().isEmpty() && files().isEmpty())
+    }
+
+    @Test
+    fun `annuler une copie ne garde rien de ce qu'elle ajoutait`() {
+        // La première est déjà copiée quand la lecture de la deuxième déclenche l'annulation.
+        var read = 0
+        app.videoReader = object : VideoReader by FakeVideos {
+            override fun duration(file: File): Long? = FakeVideos.duration(file).also { if (++read == 2) app.photos.cancelCopy() }
+        }
+        assertTrue(runCatching { add(video("1.mp4"), video("2.mp4"), video("3.mp4")) }.exceptionOrNull() is CancellationException)
+        assertEquals(2, read)
+        assertTrue(photos().isEmpty() && files().isEmpty())
+        assertNull(app.photos.copying.value)
+        app.videoReader = FakeVideos
+        assertEquals("et la suivante marche", 0, add(video()).size)
+    }
+
+    @Test
+    fun `une periode supprimee pendant la copie - l'echec est rendu, sans reste`() {
+        assertEquals(listOf(CopyFailure.UNREADABLE), runBlocking { app.photos.add(99L, listOf(address(image("a.jpg")))) }.values.toList())
+        assertTrue(files().isEmpty())
+    }
+
+    @Test
+    fun `la seule note d'une periode disparait pendant la copie - ses videos suffisent, sans elles rien n'est enregistre`() {
+        fun saveWhileDeleting(vararg files: File): Map<String, CopyFailure> {
+            val category = runBlocking { app.database.criterionDao().add("Loisirs") }
+            app.videoReader = object : VideoReader by FakeVideos {
+                override fun duration(file: File): Long? = FakeVideos.duration(file).also { runBlocking { app.database.criterionDao().deleteForever(category) } }
+            }
+            if (files.isEmpty()) runBlocking { app.database.criterionDao().deleteForever(category) }
+            return save(period(score = null, text = null), *files, scores = mapOf(category to 40))
+        }
+        assertEquals(0, saveWhileDeleting(video()).size)
+        assertEquals(1, records().single().photos.size)
+        assertTrue(runCatching { saveWhileDeleting() }.exceptionOrNull() is IllegalArgumentException)
+        assertEquals(1, records().size)
+    }
+
+    @Test
+    fun `periode et categorie supprimees pendant une longue copie - la saisie est gardee quand meme`() {
+        val category = runBlocking { app.database.criterionDao().add("Loisirs") }
+        save(period())
+        val old = records().single().period
+        app.videoReader = object : VideoReader by FakeVideos {
+            override fun duration(file: File): Long? = FakeVideos.duration(file).also {
+                runBlocking {
+                    periods.delete(old.id)
+                    app.database.criterionDao().deleteForever(category)
+                }
+            }
+        }
+        assertEquals(0, save(old.copy(text = "Corrigé"), video(), scores = mapOf(category to 40)).size)
+        val saved = records().single()
+        assertEquals("Corrigé", saved.period.text)
+        assertEquals(1, saved.photos.size)
+        assertEquals(0, saved.scores.size)
+    }
+
+    @Test
+    fun `annuler arrete la copie en cours, pas celle qui attend derriere`() {
+        val second = address(image("b.jpg"))
+        var waiting: Deferred<Map<String, CopyFailure>>? = null
+        app.videoReader = object : VideoReader by FakeVideos {
+            override fun duration(file: File): Long? = FakeVideos.duration(file).also {
+                // Demandée pendant la première : elle attend son tour.
+                waiting = CoroutineScope(Dispatchers.Unconfined).async { app.photos.add(day, listOf(second)) }
+                app.photos.cancelCopy()
+            }
+        }
+        assertTrue(runCatching { add(video("1.mp4")) }.exceptionOrNull() is CancellationException)
+        assertEquals(emptyMap<String, CopyFailure>(), runBlocking { checkNotNull(waiting).await() })
+        assertEquals(listOf(null), photos().map { it.duration })
+        assertEquals(1, files().size)
+    }
+
+    @Test
+    fun `retirer plusieurs - toutes ou aucune, et une journee qui n'avait qu'elles disparait`() {
+        add(image("a.jpg"), image("b.jpg"), video())
+        val (a, b, film) = photos()
+        runBlocking {
+            assertTrue(app.database.photoDao().hasOnlyPhotos(day))
+            app.photos.load(film.file, 50)
+            assertEquals(app.photos.file(a).length() + app.photos.file(film).length(), app.photos.sizeOf(listOf(a, film)))
+            app.photos.remove(listOf(a, film))
+        }
+        assertEquals(listOf(b), photos())
+        assertEquals(setOf(b.file), files())
+        assertEquals("l'image fixe aussi", 0, File(app.cacheDir, "posters").list().orEmpty().size)
+        runBlocking { app.photos.remove(listOf(b)) }
+        assertNull(runBlocking { journal.findDay(day) })
+    }
+
+    @Test
+    fun `retirer plusieurs - refuse par la base, rien ne part`() {
+        add(image("a.jpg"), image("b.jpg"))
+        app.database.openHelper.writableDatabase.execSQL("CREATE TRIGGER refus BEFORE DELETE ON photos WHEN OLD.id = 2 BEGIN SELECT RAISE(ABORT, 'non'); END")
+        assertTrue(runCatching { runBlocking { app.photos.remove(photos()) } }.isFailure)
+        assertEquals(2, photos().size)
+        assertEquals(2, files().size)
+        runBlocking { journal.saveDay(day, 50, null) }
+        assertFalse("une journée notée reste", runBlocking { app.database.photoDao().hasOnlyPhotos(day) })
+    }
+
+    @Test
+    fun `trop gros pour la place libre - rien n'est copie`() {
+        ShadowStatFs.registerStats(app.filesDir.path, 1_000_000, 1, 1)
+        try {
+            assertEquals(setOf(CopyFailure.NO_ROOM), add(video(), image("a.jpg")).values.toSet())
+            assertTrue(photos().isEmpty() && files().isEmpty())
+        } finally {
+            ShadowStatFs.reset()
+        }
+    }
+
+    @Test
+    fun `l'image fixe d'une video est refaite si besoin et part avec elle`() {
+        add(video())
+        val stored = photos().single()
+        val posters = File(app.cacheDir, "posters")
+        assertEquals(32, runBlocking { app.photos.load(stored.file, 200) }!!.width)
+        assertEquals(listOf("${stored.file}.jpg"), posters.list()!!.toList())
+        posters.deleteRecursively()
+        assertTrue(runBlocking { app.photos.load(stored.file, 200) } != null)
+        runBlocking { app.photos.remove(stored) }
+        assertTrue(files().isEmpty() && posters.list()!!.isEmpty())
+    }
+
+    @Test
+    fun `export des photos et des videos a part, et retour complet`() {
+        add(image("a.jpg"), video())
+        save(period(1, null, "Voyage"), video("p.mp4", FakeVideos.mp4(5_000)))
+        fun export(photos: Boolean, videos: Boolean): Pair<Backup, File> {
+            val out = ByteArrayOutputStream()
+            runBlocking { app.photos.export(photos, videos) { backup, fileOf, _ -> BackupArchive.write(backup, out, fileOf) } }
+            return read(out.toByteArray())
+        }
+        fun Backup.names() = content.photoFiles.map { it.substringAfterLast('.') }.sorted()
+        assertEquals(listOf("jpg"), export(photos = true, videos = false).first.names())
+        assertEquals(listOf("mp4", "mp4"), export(photos = false, videos = true).first.names())
+        val sizes = known().map { app.photos.file(it).length() }.sorted()
+        val (backup, staging) = export(photos = true, videos = true)
+        runBlocking { app.photos.replaceAll(backup, staging) }
+        assertEquals(sizes, known().map { app.photos.file(it).length() }.sorted())
+        assertEquals(FakeVideos.LENGTH, records().single().photos.single().duration)
+        assertEquals(known(), files())
+    }
+
+    @Test
+    fun `une video abimee dans l'archive refuse tout l'import`() {
+        add(video())
+        val broken = rewrite(export()) { name, bytes -> name to if (name.endsWith(".mp4")) ByteArray(50) else bytes }
+        assertThrows(BackupException.Invalid::class.java) { read(broken) }
+        val misplaced = rewrite(export()) { name, bytes -> name.replace("videos/", "photos/") to bytes }
+        assertThrows(BackupException.Invalid::class.java) { read(misplaced) }
+        assertEquals(1, photos().size)
     }
 }
