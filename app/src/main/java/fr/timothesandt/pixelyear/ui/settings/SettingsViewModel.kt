@@ -246,6 +246,8 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
         step = null
         step = try {
             val sleepCategory = app.sleep.category()?.name
+            // Les moments et les périodes changent de numéro : une lecture en cours poserait ses tags au mauvais endroit.
+            app.tagPass.halt()
             app.photos.replaceAll(backup, confirmed.staging)
             // Un même numéro peut désigner une autre catégorie : on la retrouve par son nom.
             val same = backup.content.criteria.find { !it.archived && it.name == sleepCategory }?.id

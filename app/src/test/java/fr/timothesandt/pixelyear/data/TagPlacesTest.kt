@@ -204,6 +204,22 @@ class TagPlacesTest {
     }
 
     @Test
+    fun `un tag cree par un passage annule, mais encore utile, s'exporte et se relit`() = runTest {
+        val run = run()
+        (0L..2L).forEach { offset ->
+            journal.saveDay(day.plusDays(offset), 50, "Texte")
+            runs.record(run, TagTarget.Day(day.plusDays(offset)), listOf(TagFound("Neige", sure = true)))
+        }
+        runs.settle(run)
+        tags.add(TagTarget.Day(day.plusDays(9)), "Neige")
+        runs.undo(run)
+        assertEquals(listOf<Long?>(null), tags.all().map { it.run })
+        val content = database.backupDao().readAll()
+        val backup = Backup(content, AppSettings())
+        assertEquals(content.tags, BackupFile.read(BackupFile.write(backup)).content.tags)
+    }
+
+    @Test
     fun `un tag nouveau n'est cree que s'il sert assez, sinon il est propose`() = runTest {
         val run = run()
         (0L..3L).forEach { offset ->

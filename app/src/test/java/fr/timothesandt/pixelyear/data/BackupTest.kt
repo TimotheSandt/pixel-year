@@ -288,7 +288,8 @@ class BackupTest {
             "tag d'une photo absente" to
                 valid.replace("\"version\":3", "\"version\":17,\"tags\":[{\"id\":1,\"name\":\"Sport\"}],\"mediaTags\":[{\"file\":\"$PHOTO\",\"tag\":1}]"),
             "tag posé par un passage inconnu" to
-                valid.replace("\"version\":3", "\"version\":17,\"tags\":[{\"id\":1,\"name\":\"Sport\",\"run\":4}]"),
+                valid.replace("\"version\":3", "\"version\":17,\"tags\":[{\"id\":1,\"name\":\"Sport\"}]")
+                    .replace("\"memorable\":false", "\"memorable\":false,\"tags\":[{\"tag\":1,\"run\":4}]"),
             "photo sans nom" to valid.replace("\"memorable\":false", "\"memorable\":false,\"photos\":[3]"),
             "champ manquant" to valid.replace("\"memorable\":false,", ""),
             "version nulle" to valid.replace("\"version\":3", "\"version\":0"),

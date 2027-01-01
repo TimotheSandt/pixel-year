@@ -197,10 +197,10 @@ object BackupFile {
         val incomplete = root.optional("mediaToComplete") { key -> getJSONArray(key) }
             ?.let { names -> List(names.length()) { names.get(it) as? String ?: "" } }.orEmpty().toSet()
         fun isToComplete(file: String) = version < 13 || file in incomplete
-        val tags = root.optional("tags") { key -> getJSONArray(key) }?.map { TagEntity(it.long("id"), it.text("name"), run = it.run()) }.orEmpty()
-        val tagIds = tags.map { it.id }.toSet()
-        check(tagIds.size == tags.size && tags.distinctBy { it.key }.size == tags.size) { "Tag en double" }
-        check(tags.all { it.id > 0 }) { "Tag sans identifiant" }
+        val read = root.optional("tags") { key -> getJSONArray(key) }?.map { TagEntity(it.long("id"), it.text("name"), run = it.run()) }.orEmpty()
+        val tagIds = read.map { it.id }.toSet()
+        check(tagIds.size == read.size && read.distinctBy { it.key }.size == read.size) { "Tag en double" }
+        check(read.all { it.id > 0 }) { "Tag sans identifiant" }
         // Un passage interrompu ne reprend pas ailleurs : ce qu'il avait lu n'est pas dans le fichier.
         val runs = root.optional("tagRuns") { key -> getJSONArray(key) }
             ?.map { TagRunEntity(it.long("id"), LocalDateTime.parse(it.text("started")), it.bool("withAi"), finished = true) }.orEmpty()
@@ -208,7 +208,8 @@ object BackupFile {
         check(runIds.size == runs.size && runIds.all { it > 0 }) { "Passage en double ou sans identifiant" }
         fun knownTag(id: Long) = id.also { check(it in tagIds) { "Tag $it inconnu" } }
         fun knownRun(run: Long?) = run.also { check(it == null || it in runIds) { "Passage $it inconnu" } }
-        tags.forEach { knownRun(it.run) }
+        // Créé par un passage annulé depuis : il est à la personne.
+        val tags = read.map { if (it.run in runIds) it else it.copy(run = null) }
         fun JSONObject.tags(): List<Placed> = optional("tags") { key -> getJSONArray(key) }
             ?.map { Placed(knownTag(it.long("tag")), it.optional("fromText") { key -> bool(key) } == true, knownRun(it.run())) }.orEmpty()
             .also { all -> check(all.distinctBy { it.tag }.size == all.size) { "Tag posé deux fois" } }
