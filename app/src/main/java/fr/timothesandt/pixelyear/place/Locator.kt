@@ -84,7 +84,7 @@ class SystemLocator(private val context: Context) : Locator {
         val PERMISSIONS = arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
         private val RECENT = Duration.ofMinutes(5)
         private val ORDER = listOfNotNull(
-            LocationManager.FUSED_PROVIDER.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S },
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) LocationManager.FUSED_PROVIDER else null,
             LocationManager.NETWORK_PROVIDER,
             LocationManager.GPS_PROVIDER,
         )
