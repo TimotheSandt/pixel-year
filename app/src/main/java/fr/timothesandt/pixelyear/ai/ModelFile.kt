@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import fr.timothesandt.pixelyear.PixelYearApplication
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -53,7 +54,8 @@ class ModelFile(private val app: PixelYearApplication, private val folder: File,
     fun import(address: Uri): Job {
         work?.takeIf { it.isActive }?.let { return it }
         current.value = State.Importing(0)
-        return scope.launch {
+        // Retenu avant de commencer : annuler tout de suite marche aussi.
+        return scope.launch(start = CoroutineStart.LAZY) {
             val staged = File(folder, "arrivant")
             try {
                 current.value = turn.withLock { copy(address, staged) }
@@ -65,7 +67,10 @@ class ModelFile(private val app: PixelYearApplication, private val folder: File,
             } finally {
                 staged.delete()
             }
-        }.also { work = it }
+        }.also {
+            work = it
+            it.start()
+        }
     }
 
     fun cancelImport() {
