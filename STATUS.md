@@ -36,7 +36,8 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Rapport écrit par un service en ligne (Claude, ou format d'OpenAI) : texte, destinataire, coût et conservation montrés avant l'envoi, clé chiffrée, erreurs expliquées | `online/`, `ui/ai/OnlineScreen.kt`, `ui/report/ReportScreen.kt` | `OnlineFormatTest`, `OnlineWriterTest` avec un faux serveur local, `ReportScreenTest` |
 | Une seule porte vers Internet, rien en clair, aucune connexion de la carte | `online/Gateway.kt`, `network_security_config.xml`, `ui/map/MapLibreSurface.kt` | `NetworkRulesTest`, `PrivacyTest` |
 | Relire et corriger un jour, y compris un jour passé jamais noté | `ui/day/DayDetailScreen.kt` | `PixelYearAppTest` |
-| Jours et périodes mémorables, filtres, tri retenu, records de l'année | `data/MemorableDays.kt`, `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
+| Jours, moments et périodes mémorables, filtres par sorte et par raison, tri retenu, records de l'année | `data/MemorableDays.kt`, `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
+| Moment mémorable sans sa journée, et l'inverse : dans son éditeur et dans la petite fenêtre du widget | `MomentEntity.memorable`, `ui/day/MomentScreen.kt`, `ui/quick/QuickEntry.kt` | `PixelYearAppTest`, `QuickEntryTest`, `MigrationTest`, `BackupTest` |
 | Réglages : rappel, relance, catégories, seuils | `ui/settings/`, `data/Settings.kt` | `PixelYearAppTest`, `ReminderRulesTest`, `BackupTest` |
 | Suppression définitive d'une catégorie, avec ce qu'elle efface | `CriterionDao.deleteForever`, `data/DeletionImpact.kt`, `ui/settings/SettingsDialogs.kt` | `DatabaseTest`, `CategoryRemindersTest`, `BackupTest`, `PixelYearAppTest` |
 | Photos d'une journée : celles du jour, puis des 7 jours suivants, ou choix sans accès | `domain/PhotoRules.kt`, `photo/`, `ui/photo/` | `PhotoRulesTest`, `PhotoPickTest`, `PixelYearAppTest` |
@@ -158,6 +159,7 @@ IA des tags, mesurée sur PC le 2026-12-31 avec des exemples jamais vus pendant 
 Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 Mo : choisi dans les téléchargements, copié et vérifié en 63 secondes, puis des idées pour un texte et deux photos. « 200 pages lues sous la couette » donne lecture en premier. Comptées sur un PC chargé : 10 à 20 secondes pour ouvrir le modèle et lire le texte, 20 secondes par photo. Pas vérifié : vitesse, chaleur et batterie sur un vrai téléphone.
 
 ## Choix à connaître
+- Un moment n'est mémorable que par son étoile, jamais par sa seule note : une note extrême ne rend mémorable que la journée. Dans la petite fenêtre du widget, l'étoile est celle de ce qu'on enregistre : tout de suite pour la journée, avec le reste pour un moment.
 - Les phrases du récap ne disent que ce que les chiffres de la page disent déjà : ni cause, ni conseil, ni jugement. Une journée est « bonne » à partir de 7. Les mots de la personne sont cités tels quels, à part, entre guillemets : ceux de la meilleure journée et de la plus dure, et chaque moment marquant.
 - L'IA des tags ne fait que proposer un ordre, seulement quand on ouvre le choix d'un tag. Elle n'ajoute rien et ne tourne jamais en arrière-plan. Six photos au plus par journée.
 - Son fichier (388 Mo) est téléchargé par la personne dans son navigateur, puis vérifié octet pour octet : un autre modèle donnerait des vecteurs sans rapport. Ni lui ni ses calculs n'entrent dans l'export.
