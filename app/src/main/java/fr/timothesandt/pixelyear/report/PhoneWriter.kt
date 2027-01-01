@@ -14,6 +14,7 @@ import fr.timothesandt.pixelyear.data.quotes
 import fr.timothesandt.pixelyear.data.story
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -70,7 +71,8 @@ class PhoneWriter(private val app: PixelYearApplication) {
             return Job().apply { complete() }
         }
         current.value = State.Writing(recap.year, 0, recap.pages.size)
-        return scope.launch {
+        // Retenu avant de commencer : annuler tout de suite marche aussi.
+        return scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val text = model.turn.withLock { compose(recap) }
                 text?.let { app.reports.offer(Reports.Answer(recap.year, it, ReportAuthor.PHONE)) }
@@ -81,7 +83,10 @@ class PhoneWriter(private val app: PixelYearApplication) {
             } catch (_: Exception) {
                 current.value = State.Idle(Failure.BROKEN)
             }
-        }.also { work = it }
+        }.also {
+            work = it
+            it.start()
+        }
     }
 
     /** La page en cours se termine d'abord : le moteur ne se coupe pas au milieu. */
