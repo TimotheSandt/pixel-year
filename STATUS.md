@@ -36,6 +36,7 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Photos d'une journée : celles du jour, puis des 7 jours suivants, ou choix sans accès | `domain/PhotoRules.kt`, `photo/`, `ui/photo/` | `PhotoRulesTest`, `PhotoPickTest`, `PixelYearAppTest` |
 | Photos d'une période, par jour puis les 7 jours suivants, copiées à l'enregistrement | `ui/photo/PhotoSource.kt`, `photo/PhotoStore.kt`, `ui/period/` | `PhotoPickTest`, `PhotoStoreTest`, `MigrationTest` |
 | Retirer plusieurs photos et vidéos d'un coup, depuis une grille | `ui/photo/PhotoGridScreen.kt`, `PhotoStore.remove` | `PhotoStoreTest`, `PhotoPickTest` |
+| Informations de l'original gardées à l'ajout et montrées en glissant vers le haut | `domain/MediaInfo.kt`, `photo/MediaInfoReader.kt`, `data/MediaInfoDao.kt`, `ui/photo/MediaInfoSheet.kt` | `MediaInfoTest`, `PhotoStoreTest`, `PhotoPickTest`, `MigrationTest`, `BackupTest` |
 | Cœur sur les photos favorites de la galerie | `photo/PhotoLibrary.kt`, `ui/photo/PhotoPickScreen.kt` | `PhotoLibraryTest`, `PhotoPickTest` |
 | Vidéos sur une journée ou une période : durée, lecture dans l'app, copie avec progression et annulation | `photo/`, `ui/photo/VideoPlayer.kt` | `PhotoStoreTest`, `PhotoPickTest`, `MigrationTest` |
 | Lieu gardé dans la copie : vidéo identique à l'original, photo réduite avec son lieu et sa date | `openOriginal` dans `photo/PhotoLibrary.kt`, `photo/PhotoFiles.kt` | `PhotoStoreTest`, `PhotoPickTest` |
@@ -83,6 +84,8 @@ Essayé dans l'émulateur Android 15 le 2027-01-01, base version 10 mise à jour
 Essayé dans l'émulateur Android 15 le 2027-01-01 depuis le vrai widget posé sur l'accueil : case touchée, fenêtre ouverte, « Moment » choisi puis enregistré, journée rendue à son état d'avant, widget à jour avec l'estimation, et saisie continuée dans l'app en glissant vers le haut.
 
 Essayé dans l'émulateur Android 15 le 2027-01-01, base version 11 mise à jour en version 12 sans perte, journée réglée à 4 h et horloge avancée à la main : le widget posé reste sur la veille à 3 h 59 et change seul à 4 h 00, le rappel du soir arrive à son heure, et le 1er janvier à 1 h un moment va au 31 décembre, après ceux du soir.
+
+Essayé dans l'émulateur Android 15 le 2027-01-01, base version 12 mise à jour en version 13 sans perte : photo avec les réglages d'un appareil et vidéo avec son lieu, panneau de l'essentiel, liste complète, et photo ajoutée par la v1 annoncée comme non conservée.
 
 ## Choix à connaître
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
@@ -142,7 +145,7 @@ Essayé dans l'émulateur Android 15 le 2027-01-01, base version 11 mise à jour
 - Chaque jour couvert compte dans la moyenne. La plus haute et la plus basse journée sont cherchées parmi les jours notés un par un, sauf s'il n'y en a aucun. Une période ne rend pas ses jours mémorables ; l'étoile, si.
 - Une photo appartient à une journée. Rien n'est ajouté sans la choisir. Sa date est celle de la prise de vue, sinon celle de son arrivée sur le téléphone : une photo reçue plus tard sans date apparaît donc dans les 7 jours suivants.
 - L'accès aux images est demandé au premier ajout, en lecture seule. Refusé, le sélecteur d'Android reste disponible. Partiel, l'app ne propose que les photos accordées.
-- L'app garde sa propre copie, de 2048 pixels au plus, avec son lieu et sa date de prise de vue, sans autre information comme l'appareil. L'original n'est jamais modifié ni supprimé, et le supprimer de la galerie ne change rien dans l'app.
+- L'app garde sa propre copie, de 2048 pixels au plus, avec son lieu et sa date de prise de vue. Ses autres informations sont à part, dans la base. L'original n'est jamais modifié ni supprimé, et le supprimer de la galerie ne change rien dans l'app.
 - Un jour qui n'a que des photos est gardé, sans note. Il disparaît avec sa dernière photo.
 - L'export avec photos ou vidéos est une archive ZIP, sinon un fichier JSON comme avant. Un import remplace tout, photos comprises : importer un export sans photos les efface, et l'app le dit avant de confirmer.
 - Une vidéo est gardée entière, telle quelle : sa taille se dit avant, et la place libre compte toute la sélection. Une photo, elle, est réduite.
@@ -158,6 +161,10 @@ Essayé dans l'émulateur Android 15 le 2027-01-01, base version 11 mise à jour
 - Une proposition refusée, ou un tag retiré à la main, ne revient pas ce jour-là, sauf si un mot nouveau parle du même tag. Supprimer le tag oublie ses refus. Un refus ne crée pas de journée.
 - Un jour d'une période porte aussi son tag dans l'année ; dans la liste, la période compte une seule fois.
 - Maintenir une photo déjà ajoutée, ou « Tout voir », ouvre la grille pour en retirer plusieurs. Une seule confirmation, qui dit aussi si la journée ou la période disparaîtra avec elles. Dans une période pas encore enregistrée, rien n'est copié : pas de confirmation.
+- À l'ajout, l'app garde tous les champs EXIF lisibles de l'original, son nom, sa taille et ses dimensions, et pour une vidéo ses formats, sa cadence et son débit. Les données propres au fabricant sont signalées par leur taille, pas gardées. 24 000 caractères au plus par photo.
+- Une copie réduite n'est jamais présentée comme l'original : les deux résolutions ont chacune leur nom. Une valeur absente ou incompréhensible n'est pas montrée dans l'essentiel.
+- Copies de la v1 : les pixels seulement. Copies des APK d'essai d'avant la version 13 de la base : date et lieu en plus. Toutes sont marquées « à compléter » dans la base, et aucune nouvelle ne l'est jamais. Une vidéo, copiée entière, dit elle-même presque tout.
+- L'export avec photos ou vidéos contient aussi ces informations, et l'app le dit avant.
 - Les photos d'une période lui appartiennent, pas à ses jours : changer ses jours les garde, la supprimer les efface de l'app. Le détail d'un jour les montre à part.
 - Pour une nouvelle période, les photos choisies ne sont copiées qu'à l'enregistrement. Si l'une ne se lit plus, rien n'est enregistré et l'app le dit.
 - Une période a besoin d'une note, d'un texte ou d'un tag pour être créée. Ensuite, des photos seules suffisent à la garder, par exemple après la suppression d'une catégorie. Elle disparaît quand il ne lui reste rien, et n'est pas dans un export sans photos.
