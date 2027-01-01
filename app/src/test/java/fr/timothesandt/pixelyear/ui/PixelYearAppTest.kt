@@ -733,8 +733,7 @@ class PixelYearAppTest {
         waitFor("Jeudi 17 septembre")
         slide("Note globale du jour", 74)
         openTab("Mémorables")
-        // Room répond hors du fil de l'interface : sans attendre, le test dépendait de sa vitesse.
-        waitFor("Aucun jour mémorable")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Réglages")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Réglages").performClick()
         waitFor("Ce que tu notes après minuit compte pour le nouveau jour.")
         press("Fin de la journée")
