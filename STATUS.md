@@ -39,6 +39,7 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Suppression définitive d'une catégorie, avec ce qu'elle efface | `CriterionDao.deleteForever`, `data/DeletionImpact.kt`, `ui/settings/SettingsDialogs.kt` | `DatabaseTest`, `CategoryRemindersTest`, `BackupTest`, `PixelYearAppTest` |
 | Photos d'une journée : celles du jour, puis des 7 jours suivants, ou choix sans accès | `domain/PhotoRules.kt`, `photo/`, `ui/photo/` | `PhotoRulesTest`, `PhotoPickTest`, `PixelYearAppTest` |
 | Photos d'une période, par jour puis les 7 jours suivants, copiées à l'enregistrement | `ui/photo/PhotoSource.kt`, `photo/PhotoStore.kt`, `ui/period/` | `PhotoPickTest`, `PhotoStoreTest`, `MigrationTest` |
+| Photos et vidéos d'un moment, visibles aussi dans sa journée avec l'heure du moment ; les ranger dans un autre moment ou dans la journée seulement | `data/PhotoDao.kt`, `ui/photo/PhotoSource.kt`, `ui/photo/PhotoParts.kt`, `ui/day/MomentScreen.kt` | `MomentPhotosTest`, `PhotoStoreTest`, `DatabaseTest`, `MigrationTest`, `BackupTest` |
 | Retirer plusieurs photos et vidéos d'un coup, depuis une grille | `ui/photo/PhotoGridScreen.kt`, `PhotoStore.remove` | `PhotoStoreTest`, `PhotoPickTest` |
 | Informations de l'original gardées à l'ajout et montrées en glissant vers le haut | `domain/MediaInfo.kt`, `photo/MediaInfoReader.kt`, `data/MediaInfoDao.kt`, `ui/photo/MediaInfoSheet.kt` | `MediaInfoTest`, `PhotoStoreTest`, `PhotoPickTest`, `MigrationTest`, `BackupTest` |
 | Retrouver dans la galerie l'original des photos ajoutées sans leurs informations | `domain/PhotoMatch.kt`, `photo/PhotoCompleter.kt`, `data/MediaSearchDao.kt`, `ui/photo/CompletePhotosScreen.kt` | `PhotoMatchTest`, `PhotoCompleterTest`, `MigrationTest`, `PixelYearAppTest`, mesures ci-dessous |
@@ -138,6 +139,8 @@ IA des tags, mesurée sur PC le 2026-12-31 avec des exemples jamais vus pendant 
 
 Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 Mo : choisi dans les téléchargements, copié et vérifié en 63 secondes, puis des idées pour un texte et deux photos. « 200 pages lues sous la couette » donne lecture en premier. Comptées sur un PC chargé : 10 à 20 secondes pour ouvrir le modèle et lire le texte, 20 secondes par photo. Pas vérifié : vitesse, chaleur et batterie sur un vrai téléphone.
 
+Photos d'un moment, essayées dans l'émulateur Android 15 le 2027-01-01 avec des images et une vidéo fabriquées. Base version 17 mise à jour en version 18 : 3 journées, 3 moments, notes, tags et 3 photos et vidéos identiques, fichiers compris. Puis, en clair ou en sombre : photo et vidéo ajoutées depuis un moment enregistré, ajout depuis un moment nouveau et retour jusqu'à la journée, rangement d'une photo puis de plusieurs, filtre, photo retirée depuis le moment, moment supprimé. Journée, moment et filtre relus aussi avec le texte à 180 %.
+
 ## Choix à connaître
 - Les phrases du récap ne disent que ce que les chiffres de la page disent déjà : ni cause, ni conseil, ni jugement. Une journée est « bonne » à partir de 7. Les mots de la personne sont cités tels quels, à part, entre guillemets : ceux de la meilleure journée et de la plus dure, et chaque moment marquant.
 - L'IA des tags ne fait que proposer un ordre, seulement quand on ouvre le choix d'un tag. Elle n'ajoute rien et ne tourne jamais en arrière-plan. Six photos au plus par journée.
@@ -204,6 +207,10 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 M
 - Une photo appartient à une journée. Rien n'est ajouté sans la choisir. Sa date est celle de la prise de vue, sinon celle de son arrivée sur le téléphone : une photo reçue plus tard sans date apparaît donc dans les 7 jours suivants.
 - L'accès aux images est demandé au premier ajout, en lecture seule. Refusé, le sélecteur d'Android reste disponible. Partiel, l'app ne propose que les photos accordées.
 - L'app garde sa propre copie, de 2048 pixels au plus, avec son lieu et sa date de prise de vue. Ses autres informations sont à part, dans la base. L'original n'est jamais modifié ni supprimé, et le supprimer de la galerie ne change rien dans l'app.
+- Une photo d'un moment reste une photo de sa journée : elle se voit dans les deux, et n'est copiée qu'une fois. Dans la journée, elle porte l'heure du moment et un carré de la couleur de sa note, estimée s'il n'a pas de note globale. « Tout voir » filtre alors par moment ; changer de filtre ne garde choisi que ce qui se voit. Supprimer le moment la laisse à la journée ; la supprimer depuis le moment la retire aussi de la journée, et l'app le dit avant.
+- « Ranger » la met dans un autre moment de la même journée, ou dans la journée seulement. Une photo n'est que dans un moment à la fois, jamais dans celui d'un autre jour.
+- Ajouter des photos à un moment nouveau l'enregistre d'abord : il lui faut donc déjà une note. Revenir en arrière ensuite ne l'annule pas.
+- Sur la carte, une photo de moment reste à l'endroit où elle a été prise, comme avant : elle n'est pas montrée au lieu du moment.
 - Un jour qui n'a que des photos est gardé, sans note. Il disparaît avec sa dernière photo.
 - L'export avec photos ou vidéos est une archive ZIP, sinon un fichier JSON comme avant. Un import remplace tout, photos comprises : importer un export sans photos les efface, et l'app le dit avant de confirmer.
 - Une vidéo est gardée entière, telle quelle : sa taille se dit avant, et la place libre compte toute la sélection. Une photo, elle, est réduite.
