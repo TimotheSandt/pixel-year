@@ -161,7 +161,7 @@ class PlaceScreenTest {
         press("Mémorables")
         press(hasContentDescription("Réglages"))
         press(hasText("Adresses sans rien envoyer", substring = true))
-        waitFor("Aucune coordonnée ne sort du téléphone")
+        waitFor("aucune coordonnée ne sort du téléphone")
         runBlocking { app.addressFiles.import(csv.toUri()).join() }
         waitFor("Département 69")
         scenario?.close()
