@@ -362,6 +362,9 @@ enum class ReportAuthor {
 
     /** Une autre app, à qui la personne a envoyé un texte et dont elle a rapporté la réponse. */
     APP,
+
+    /** Un service en ligne, avec la clé de la personne. Lisible dès l'export 15, même là où l'app ne le propose pas encore. */
+    API,
 }
 
 /** Le rapport d'une année écrit par une IA. À part du récap, que l'app calcule : lui peut se tromper. */

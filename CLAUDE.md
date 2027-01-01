@@ -21,7 +21,9 @@ Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui
 - Aucun écran qui fait semblant : ce qui n'existe pas est annoncé comme tel.
 - Bug : branche `fix/`, test qui échoue d'abord.
 - Santé Connect : lecture du sommeil seulement. Jamais d'écriture, même pour un essai : utiliser une app de test à part. Rien de brut dans la base ni l'export.
-- Jamais de permission `INTERNET` ni de sauvegarde cloud (`PrivacyTest` le vérifie). Seule exception à « rien ne sort du téléphone » : l'option « Adresses des lieux », coupée au départ. `AddressFinder` ne s'appelle que par `Places.findAddress`, qui vérifie l'accord (`PlacesTest`).
+- Internet seulement pour l'IA par API, sur action de la personne (accord de Timothe, 2027-01-01) : ni sauvegarde cloud, ni statistiques, ni téléchargement, ni requête au démarrage ou en arrière-plan. `online/Gateway.kt` est la seule porte, `NetworkRulesTest` le vérifie ; toujours HTTPS. Toute autre permission fait échouer `PrivacyTest`, `ACCESS_NETWORK_STATE` compris.
+- La clé d'API ne se montre, ne s'exporte et ne se journalise jamais (`KeyVault`). Le message d'erreur d'un service non plus : il peut en recopier un bout.
+- Autre exception à « rien ne sort du téléphone » : l'option « Adresses des lieux », coupée au départ. `AddressFinder` ne s'appelle que par `Places.findAddress`, qui vérifie l'accord (`PlacesTest`).
 
 ## Architecture
 - `domain/` : règles en Kotlin pur. Aucun import Android, Room ou Compose.
@@ -31,7 +33,9 @@ Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui
 - `photo/` : lecture de la galerie derrière `PhotoLibrary`, copies privées dans `PhotoStore`. Ses règles sont dans `domain/PhotoRules.kt`.
 - `place/` : position mesurée une fois derrière `Locator`, villes et adresses dans `Places`. Ses règles sont dans `domain/PlaceRules.kt` et `domain/CityIndex.kt`.
 - `ui/map/` : la carte. MapLibre n'est connu que de `MapLibreSurface.kt`, derrière `MapSurface` (`app.mapSurface`, remplacée dans les tests). Les regroupements sont dans `domain/PlaceMap.kt`, les données dans `data/MapContent.kt`, les cartes détaillées dans `place/Regions.kt`.
-- `ai/` : modèle local facultatif derrière `Embedder`. Le classement est dans `domain/TagRanking.kt`.
+- `online/` : le rapport écrit par un service en ligne. `OnlineFormat` ne connaît pas le réseau et `OnlineWriter` n'appelle `Gateway` que depuis un bouton. Un autre service se branche dans `OnlineFormat`.
+- `ai/` : modèles locaux facultatifs, derrière `Embedder` (tags) et `Writer` (rapport). `ModelFile` garde et vérifie le fichier de chacun. Le classement des tags est dans `domain/TagRanking.kt`.
+- `report/` : le rapport d'une année écrit par une IA. `Reports` tient le choix et la réponse à relire, `PhoneWriter` fait écrire l'IA du téléphone. À part du récap, qui marche toujours sans elle.
 - `widget/` : écran d'accueil, en `RemoteViews`. Données dans `WidgetData`, images dans `WidgetImages`.
 - `data/RecapStory.kt` : les phrases du récap, écrites en Kotlin parce qu'elles s'accordent. Seule exception à « textes dans `strings.xml` ».
 - `ui/` : Compose. Textes dans `strings.xml`, couleurs par `PixelYearTheme.colors`, couleurs des notes par `MoodGradient`.
@@ -86,13 +90,17 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - Les coordonnées sont la référence. Un nom (`place_names`) vaut par la distance, une adresse (`addresses`) par `PlaceRules.spot` : ni l'un ni l'autre n'est rangé avec la note. Écrire le lieu d'une photo passe par `MediaInfoDao.save` ou `PhotoStore.readPlace`.
 - `AddressFiles` : un fichier par département dans `filesDir/addresses`, au format d'`AddressIndex`. Changer ce format demande de changer `MARK` : les anciens fichiers seront ignorés, à redonner.
 - `assets/places.bin` : trié par latitude, format décrit dans `CityIndex`. Le refaire demande de garder ce tri.
-- Carte : MapLibre déclare INTERNET et l'état du réseau, retirés dans le manifeste. Sans `MapLibre.setConnected(false)` juste après `getInstance`, elle plante. Une mise à jour peut en ajouter d'autres : `PrivacyTest` le dira.
+- Carte : MapLibre n'a pas à se servir d'Internet. Son client HTTP est remplacé par `NO_NETWORK`, qui refuse tout, et sa permission de lire l'état du réseau est retirée dans le manifeste. Sans `MapLibre.setConnected(false)` juste après `getInstance`, elle plante. Une mise à jour peut en ajouter d'autres : `PrivacyTest` le dira.
 - Carte : pas de code natif sous Robolectric. Un test qui ouvre la carte remplace d'abord `app.mapSurface` (`MapScreenTest`).
 - Carte : la vue native meurt avec l'écran. Tout ce qu'il faut garder est dans `MapCamera` ou en `rememberSaveable`, déclaré avant le chargement.
 - Carte : `MapStyle.kt` ne nomme que des fichiers du téléphone (`MapStyleTest`). Un fichier MBTiles est contrôlé par `RegionRules.boundsOf` avant d'être donné à MapLibre, qui lit ses nombres sans les vérifier.
 - `assets/map/` : Natural Earth, terres au 1:10m et lacs et frontières au 1:50m, simplifiés à 0,022° partout. Un polygone par objet, et non un seul objet pour tout, pour que chaque case de la carte n'ait que les siens à découper. Polices : plages de Noto Sans au format de MapLibre ; une plage absente ne gêne que ses propres lettres.
 - Le lieu d'une note choisi ou retiré par la personne passe par `Places.choose` et `Places.remove`, jamais par `PlaceDao` seul : une journée vide resterait.
 - IA : `assets/tag_vectors.bin` ne vaut que pour la révision du modèle et les phrases de `LocalAi`. Changer l'un demande de refaire l'autre (`essai-tags-ia/scripts/actif.py`, hors du dépôt) et `tag_ranking.bin` des tests. Le modèle prend 1 Go de mémoire : toujours le fermer.
+- Rapport : aucune réponse d'une IA n'entre dans la base sans que la personne l'ait relue. Elle attend dans `Reports.incoming`, une par année et même après une fermeture, jamais dans un écran, qui peut exister deux fois.
+- L'IA du téléphone ne reçoit jamais un texte de la personne : seulement des phrases justes de l'app, dont les nombres, dates et noms sont entre crochets (`PageFacts`). `PageCheck` refuse la page au premier mot imprévu, et l'app garde ses phrases. Elle n'écrit que les pages de `PageKind`, les seules sans erreur pendant la mesure. Ces trois fichiers (`PageFacts`, `PagePrompt`, `PageCheck`) ont été mesurés ensemble, hors du dépôt (`essai-recap-ia/v2`) : en changer un demande de refaire la mesure.
+- `\b` et `\w` ne comptent pas les accents de la même façon sur Android et dans les tests : écrire les classes en toutes lettres (`PageCheck`).
+- L'alias `ReceiveReport` du manifeste fait apparaître Pixel Year dans le partage des autres apps. `Reports.setWriter` l'allume seulement pour « Mon app d'IA ».
 - L'APK n'a que les architectures des téléphones (`abiFilters`). Dans l'émulateur d'un PC, construire avec `-Pemulateur`, sinon l'installation est refusée. En 32 bits, ni l'IA ni la carte n'ont leur code natif : passer par `LocalAi.isSupported` et `app.mapSurface`.
 - Récap : « quels jours et quelles photos pour quel tag » ne se demande qu'à `TagLinks` (`data/TagLinks.kt`), construit sur `YearSource.daysTagged`. Un nouveau porteur de tags se branche là.
 - Récap : tout écart affirmé passe par `Chance` et entre dans la même famille de comparaisons. Une nouvelle sorte de `RecapPage` qui contient un tag ou une ville ne va jamais dans la partie « chiffres » de `ReportRequest` (`YearRecapTest`).

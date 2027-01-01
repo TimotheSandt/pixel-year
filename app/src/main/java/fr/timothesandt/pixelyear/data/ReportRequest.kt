@@ -24,8 +24,11 @@ enum class ReportPart {
 /** Jours passés près d'une ville. */
 data class CityDays(val city: String, val days: Int)
 
-/** Le texte entier à confier à une IA pour qu'elle écrive le rapport : il contient tout ce qui part, et rien d'autre. */
-fun YearRecap.request(parts: Set<ReportPart>, cities: List<CityDays> = emptyList()): String {
+/**
+ * Le texte entier à confier à une IA pour qu'elle écrive le rapport : il contient tout ce qui part, et rien d'autre. Nul si ce
+ * qui est coché est vide : une IA sans rien à raconter écrirait des choses fausses.
+ */
+fun YearRecap.request(parts: Set<ReportPart>, cities: List<CityDays> = emptyList()): String? {
     val sections = ReportPart.entries.filter { it in parts }.mapNotNull { part ->
         when (part) {
             ReportPart.FIGURES -> figures()
@@ -34,6 +37,7 @@ fun YearRecap.request(parts: Set<ReportPart>, cities: List<CityDays> = emptyList
             ReportPart.CITIES -> cities(cities)
         }
     }
+    if (sections.isEmpty()) return null
     val until = if (ongoing) " L’année n’est pas finie : elle est comptée jusqu’au ${French.day(lastDay)}." else ""
     return (listOf(INSTRUCTIONS.format(year) + until) + sections).joinToString("\n\n")
 }

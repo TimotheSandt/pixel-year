@@ -85,6 +85,7 @@ fun SettingsScreen(
     onCompletePhotos: () -> Unit,
     onOpenAi: () -> Unit,
     onOpenWriter: () -> Unit,
+    onOpenOnline: () -> Unit,
     onBack: () -> Unit,
 ) {
     val model = settingsViewModel()
@@ -114,7 +115,7 @@ fun SettingsScreen(
             ) {}
             AddressRow()
             AiRow(onOpenAi)
-            ReportRow(onOpenWriter)
+            ReportRow(onOpenWriter, onOpenOnline)
             CriteriaSection(categories, model)
             ThresholdSection(settings.thresholds, model::setThresholds)
             BackupSection(model)
@@ -198,17 +199,19 @@ private fun AddressRow() {
 
 /** Qui écrit le rapport d'une année. Personne au départ : le récap de l'app n'en a pas besoin. */
 @Composable
-private fun ReportRow(onOpenWriter: () -> Unit) {
+private fun ReportRow(onOpenWriter: () -> Unit, onOpenOnline: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val reports = app.reports
     val model by app.phoneWriter.model.state.collectAsStateWithLifecycle()
+    val online by app.onlineWriter.setup.collectAsStateWithLifecycle()
     val writer by reports.writer.collectAsStateWithLifecycle()
     var choosing by rememberSaveable { mutableStateOf(false) }
-    val names = mapOf(ReportWriter.NOBODY to R.string.report_writer_nobody, ReportWriter.PHONE to R.string.report_writer_phone, ReportWriter.APP to R.string.report_writer_app)
+    val names = mapOf(ReportWriter.NOBODY to R.string.report_writer_nobody, ReportWriter.PHONE to R.string.report_writer_phone, ReportWriter.APP to R.string.report_writer_app, ReportWriter.ONLINE to R.string.report_writer_online)
     val details = mapOf(
         ReportWriter.NOBODY to R.string.report_writer_nobody_detail,
         ReportWriter.PHONE to R.string.report_writer_phone_detail,
         ReportWriter.APP to R.string.report_writer_app_detail,
+        ReportWriter.ONLINE to R.string.report_writer_online_detail,
     )
     SettingRow(
         stringResource(R.string.report_writer),
@@ -222,6 +225,14 @@ private fun ReportRow(onOpenWriter: () -> Unit) {
             Modifier.clickable(onClick = onOpenWriter),
             stringResource(if (model is ModelFile.State.Ready) R.string.writer_row_ready else R.string.writer_row_absent),
         ) { Value(stringResource(if (model is ModelFile.State.Ready) R.string.sleep_on else R.string.sleep_off)) }
+    }
+    // Aussi quand il n'est plus choisi, tant qu'il reste une clé à effacer.
+    if (writer == ReportWriter.ONLINE || online.keyEnding != null) {
+        SettingRow(
+            stringResource(R.string.online_title),
+            Modifier.clickable(onClick = onOpenOnline),
+            stringResource(if (online.keyEnding != null) R.string.online_row_key else R.string.online_row_no_key),
+        ) { Value(stringResource(if (online.target != null) R.string.sleep_on else R.string.sleep_off)) }
     }
     if (!choosing) return
     AlertDialog(

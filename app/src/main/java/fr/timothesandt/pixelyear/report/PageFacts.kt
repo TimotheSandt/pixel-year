@@ -1,47 +1,43 @@
 package fr.timothesandt.pixelyear.report
 
-import fr.timothesandt.pixelyear.data.MemorablePeriod
 import fr.timothesandt.pixelyear.data.RecapPage
 import fr.timothesandt.pixelyear.data.TagEntity
-import fr.timothesandt.pixelyear.data.YearRecap
 import fr.timothesandt.pixelyear.domain.DayRules
 import fr.timothesandt.pixelyear.domain.Extreme
 import fr.timothesandt.pixelyear.domain.French
-import fr.timothesandt.pixelyear.domain.MonthAverage
 import fr.timothesandt.pixelyear.domain.RecapRules
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.TagGap
-import fr.timothesandt.pixelyear.domain.Trend
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-enum class PageKind { OVERVIEW, MONTHS, CATEGORIES, TAGS, MEMORABLES }
+/** Les seules pages confiées à l'IA. Sur les autres, elle s'est trompée ou n'apportait rien pendant la mesure. */
+enum class PageKind { OVERVIEW, TAGS }
 
 /**
  * Ce que l'IA du téléphone reçoit d'une page : des phrases déjà justes, dont tout ce qui peut devenir faux (nombres, dates,
  * noms) est entre crochets. Elle doit recopier ces blocs sans y toucher. Les textes de la personne n'y sont jamais.
  *
- * [meaning] : ce que dit chaque bloc, 1 pour haut ou en hausse, -1 pour bas ou en baisse, 0 sinon.
+ * [meaning] : ce que dit chaque bloc. 1 haut, -1 bas, 2 en hausse, -2 en baisse, 3 et -3 les deux à la fois, 0 stable, nul s'il ne
+ * dit ni l'un ni l'autre.
  * [required] : les blocs sans lesquels la page ne dit plus l'essentiel.
  */
-data class PageFacts(val kind: PageKind, val sentences: List<String>, val meaning: Map<String, Int>, val required: List<String>)
+data class PageFacts(val kind: PageKind, val sentences: List<String>, val meaning: Map<String, Int?>, val required: List<String>)
 
-/** Nul si cette page n'a rien à confier : elle garde alors les phrases de l'app. */
-fun RecapPage.facts(recap: YearRecap): PageFacts? = when (this) {
+/** Nul si cette page garde les phrases de l'app. */
+fun RecapPage.facts(): PageFacts? = when (this) {
     is RecapPage.Overview -> Facts(PageKind.OVERVIEW).overview(this)
-    is RecapPage.Months -> Facts(PageKind.MONTHS).months(this)
-    is RecapPage.Categories -> Facts(PageKind.CATEGORIES).categories(this)
     is RecapPage.Tags -> Facts(PageKind.TAGS).tags(this)
-    is RecapPage.Memorables -> Facts(PageKind.MEMORABLES).memorables(this, recap)
-    is RecapPage.Rhythm, is RecapPage.TagPortraits, is RecapPage.Places, is RecapPage.Photos -> null
+    is RecapPage.Months, is RecapPage.Categories, is RecapPage.Memorables, is RecapPage.Photos,
+    is RecapPage.Rhythm, is RecapPage.TagPortraits, is RecapPage.Places -> null
 }
 
 private class Facts(private val kind: PageKind) {
     private val sentences = mutableListOf<String>()
-    private val meaning = linkedMapOf<String, Int>()
+    private val meaning = linkedMapOf<String, Int?>()
 
-    private fun block(text: String, means: Int = 0): String {
+    private fun block(text: String, means: Int? = null): String {
         meaning[text] = means
         return "[$text]"
     }
@@ -59,8 +55,8 @@ private class Facts(private val kind: PageKind) {
         if (scores.size >= ENOUGH) {
             val before = checkNotNull(DayRules.mean(scores.take(scores.size / 2)))
             val after = checkNotNull(DayRules.mean(scores.drop(scores.size / 2)))
-            if (after - before >= RecapRules.GAP) sentences += "La seconde moitié de tes journées est mieux notée que la première ${block("${Score.format(before)} puis ${Score.format(after)}", 1)}."
-            if (before - after >= RecapRules.GAP) sentences += "La seconde moitié de tes journées est moins bien notée que la première ${block("${Score.format(before)} puis ${Score.format(after)}", -1)}."
+            if (after - before >= RecapRules.GAP) sentences += "La seconde moitié de tes journées est mieux notée que la première ${block("${Score.format(before)} puis ${Score.format(after)}", 3)}."
+            if (before - after >= RecapRules.GAP) sentences += "La seconde moitié de tes journées est moins bien notée que la première ${block("${Score.format(before)} puis ${Score.format(after)}", -3)}."
             val mean = scores.average()
             val spread = sqrt(scores.sumOf { (it - mean).pow(2) } / scores.size)
             if (spread >= 20) {
@@ -79,43 +75,6 @@ private class Facts(private val kind: PageKind) {
         sentences += "${if (extreme.dates.size == 1) one else many} ${block("$days (${Score.format(extreme.score)})", means)}."
     }
 
-    fun months(page: RecapPage.Months): PageFacts {
-        fun told(months: List<MonthAverage>, way: String, means: Int) {
-            val named = block("${French.list(months.map { French.month(it.month) })} (${Score.format(months.first().average)})", means)
-            sentences += if (months.size == 1) "Le mois le $way noté est $named." else "Les mois les $way notés sont $named."
-        }
-        told(page.recap.best, "mieux", 1)
-        told(page.recap.worst, "moins bien", -1)
-        val required = meaning.keys.toList()
-        val jumps = page.recap.months.zipWithNext().filter { (a, b) -> b.month == a.month + 1 && minOf(a.days, b.days) >= RecapRules.MONTH_DAYS }
-        fun jump(pair: Pair<MonthAverage, MonthAverage>?, way: String, means: Int) {
-            val (from, to) = pair ?: return
-            if ((to.average - from.average) * means < RecapRules.GAP) return
-            val between = "${French.of(French.month(from.month))} (${Score.format(from.average)}) à ${French.month(to.month)} (${Score.format(to.average)})"
-            sentences += "La plus forte $way d’un mois à l’autre va ${block(between, means)}."
-        }
-        jump(jumps.maxByOrNull { (a, b) -> b.average - a.average }, "hausse", 1)
-        jump(jumps.minByOrNull { (a, b) -> b.average - a.average }, "baisse", -1)
-        return result(required)
-    }
-
-    fun categories(page: RecapPage.Categories): PageFacts {
-        page.evolutions.forEach { (category, it) ->
-            val means = when (it.trend) {
-                Trend.UP -> 1
-                Trend.DOWN -> -1
-                Trend.STEADY -> 0
-            }
-            val way = when (it.trend) {
-                Trend.UP -> "en hausse"
-                Trend.DOWN -> "en baisse"
-                Trend.STEADY -> "stable"
-            }
-            sentences += "${block("${category.name.safe()} (${Score.format(it.before)} puis ${Score.format(it.after)})", means)} est $way."
-        }
-        return result()
-    }
-
     fun tags(page: RecapPage.Tags): PageFacts {
         fun told(tags: List<Pair<TagEntity, TagGap>>, way: String, means: Int) = tags.take(3).forEach { (tag, gap) ->
             sentences += "Les journées avec ${block("« ${tag.name.safe()} » (${Score.format(gap.with)} contre ${Score.format(gap.without)})", means)} sont $way notées que les autres."
@@ -125,39 +84,10 @@ private class Facts(private val kind: PageKind) {
         return result()
     }
 
-    fun memorables(page: RecapPage.Memorables, recap: YearRecap): PageFacts {
-        val moments = page.items.map { it.memorable }
-        val count = French.count(moments.size, "moment")
-        sentences += "Tu as gardé ${block(count)} de cette année."
-        if (moments.size > 1) {
-            // Une période peut déborder sur les années voisines, et avoir commencé avant la première journée de la liste.
-            val first = moments.minOf { (it as? MemorablePeriod)?.record?.period?.start ?: it.date }.takeIf { it.year == recap.year }?.monthValue ?: 1
-            val last = moments.maxOf { it.date }.takeIf { it.year == recap.year }?.monthValue ?: 12
-            if (first != last) {
-                val between = "${French.month(first)} à ${French.month(last)}"
-                sentences += "Ils vont ${French.of(between).removeSuffix(between)}${block(between)}."
-            }
-            val (periods, days) = moments.partition { it is MemorablePeriod }
-            val good = days.count { (it.score ?: 50) >= GOOD }
-            val hard = days.count { (it.score ?: 50) < HARD }
-            when {
-                good > 0 && hard > 0 -> sentences += "Il y a des journées bien notées et des journées dures."
-                good > 0 -> sentences += "Il y a des journées bien notées."
-                hard * 2 > moments.size -> sentences += "Ce sont surtout des journées dures."
-                hard > 0 -> sentences += "Il y a des journées dures."
-            }
-            if (periods.size == 1) sentences += "Il y a aussi une période de plusieurs jours."
-            if (periods.size > 1) sentences += "Il y a aussi des périodes de plusieurs jours."
-        }
-        return result(listOf(count))
-    }
-
     /** Un nom choisi par la personne ne peut pas fabriquer un bloc. */
     private fun String.safe() = replace('[', '(').replace(']', ')').split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
 
     private companion object {
         const val ENOUGH = 10
-        const val GOOD = 65
-        const val HARD = 45
     }
 }
