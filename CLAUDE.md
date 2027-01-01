@@ -30,6 +30,7 @@ Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui
 - `sleep/` : lecture de Santé Connect derrière `SleepSource`, et question au réveil. Ses règles sont dans `domain/Sleep.kt`.
 - `photo/` : lecture de la galerie derrière `PhotoLibrary`, copies privées dans `PhotoStore`. Ses règles sont dans `domain/PhotoRules.kt`.
 - `place/` : position mesurée une fois derrière `Locator`, villes et adresses dans `Places`. Ses règles sont dans `domain/PlaceRules.kt` et `domain/CityIndex.kt`.
+- `ai/` : modèle local facultatif derrière `Embedder`. Le classement est dans `domain/TagRanking.kt`.
 - `widget/` : écran d'accueil, en `RemoteViews`. Données dans `WidgetData`, images dans `WidgetImages`.
 - `ui/` : Compose. Textes dans `strings.xml`, couleurs par `PixelYearTheme.colors`, couleurs des notes par `MoodGradient`.
 
@@ -82,6 +83,8 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - Lieux : seul un enregistrement de la journée en cours en mesure un (`app.places.onNoted`), une fois, sans que rien ne l'attende. Jamais `ACCESS_BACKGROUND_LOCATION` : Android ne donne pas la position à une app fermée, donc une case du widget n'a son lieu qu'à la validation. `PlaceDao.setAutomatic` ne remplace jamais rien, et `PlaceSource.REMOVED` garde la trace d'un lieu retiré.
 - Les coordonnées sont la référence. Un nom (`place_names`) vaut par la distance, une adresse (`addresses`) par `PlaceRules.spot` : ni l'un ni l'autre n'est rangé avec la note. Écrire le lieu d'une photo passe par `MediaInfoDao.save` ou `PhotoStore.readPlace`.
 - `assets/places.bin` : trié par latitude, format décrit dans `CityIndex`. Le refaire demande de garder ce tri.
+- IA : `assets/tag_vectors.bin` ne vaut que pour la révision du modèle et les phrases de `LocalAi`. Changer l'un demande de refaire l'autre (`essai-tags-ia/scripts/actif.py`, hors du dépôt) et `tag_ranking.bin` des tests. Le modèle prend 1 Go de mémoire : toujours le fermer.
+- L'APK n'a que les architectures 64 bits (`abiFilters`), à cause du moteur de l'IA.
 - Tags : la base les retrouve par `TagRules.key` (sans accents ni majuscules). Les propositions viennent de `app.tagSource` (`TagSource`) : une autre source se branche là, sans toucher aux écrans. Dans `KeywordTags`, tout mot qui change de sens sans accent (« mère », « mer ») se cherche avec son voisin.
 - Une règle « il ne reste rien » (journée ou période vide) existe en SQL à plusieurs endroits (`DELETE_EMPTY_DAY`, `PeriodDao`, `CriterionDao`, `TagDao`) et dans `PeriodRecord.hasContent` : tout nouveau contenu doit entrer dans chacune.
 - Images : toujours lues hors du fil de l'interface et réduites (`PhotoFiles`), jamais en taille réelle.
