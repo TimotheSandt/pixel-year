@@ -5,9 +5,14 @@ import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.PixelYearDatabase
 import fr.timothesandt.pixelyear.data.QuickNoteStore
 import fr.timothesandt.pixelyear.data.SettingsStore
+import fr.timothesandt.pixelyear.domain.KeywordTags
+import fr.timothesandt.pixelyear.domain.TagSource
 import fr.timothesandt.pixelyear.photo.MediaStoreLibrary
+import fr.timothesandt.pixelyear.photo.PhotoCompleter
 import fr.timothesandt.pixelyear.photo.PhotoLibrary
 import fr.timothesandt.pixelyear.photo.PhotoStore
+import fr.timothesandt.pixelyear.photo.SystemVideoReader
+import fr.timothesandt.pixelyear.photo.VideoReader
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.reminder.Reminders
 import fr.timothesandt.pixelyear.sleep.HealthConnectSource
@@ -18,6 +23,7 @@ import fr.timothesandt.pixelyear.widget.Widgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -34,6 +40,7 @@ class PixelYearApplication : Application() {
     val reminders by lazy { Reminders(this) }
     val categoryReminders by lazy { CategoryReminders(this) }
     val photos by lazy { PhotoStore(this) }
+    val photoCompleter by lazy { PhotoCompleter(this) }
     val sleep by lazy { SleepWatch(this) }
     val widgets by lazy { Widgets(this) }
 
@@ -45,6 +52,14 @@ class PixelYearApplication : Application() {
     @Volatile
     var photoLibrary: PhotoLibrary = MediaStoreLibrary(this)
 
+    /** D'où viennent les tags proposés. Une autre source peut prendre cette place sans toucher aux écrans. */
+    @Volatile
+    var tagSource: TagSource = KeywordTags()
+
+    /** Remplacée dans les tests. */
+    @Volatile
+    var videoReader: VideoReader = SystemVideoReader
+
     /**
      * Saisie que la petite fenêtre passe à l'app. En mémoire seulement : l'app est ouverte aux autres
      * applications, qui ne doivent pas pouvoir y glisser une note par le lien.
@@ -54,7 +69,7 @@ class PixelYearApplication : Application() {
     /** À appeler après toute écriture d'une période. */
     fun onPeriodChanged(period: PeriodEntity) {
         // La veille est maintenant notée : sa relance n'a plus lieu d'être.
-        val yesterday = now().toLocalDate().minusDays(1)
+        val yesterday = today().minusDays(1)
         if (period.score != null && yesterday in period.start..period.end) reminders.dismiss(yesterday)
         widgets.refresh()
     }
@@ -62,6 +77,15 @@ class PixelYearApplication : Application() {
     /** Heure locale du téléphone. Remplacée dans les tests. */
     @Volatile
     var now: () -> LocalDateTime = { LocalDateTime.now() }
+
+    /**
+     * La journée en cours, selon l'heure de fin choisie. À utiliser partout où l'on veut dire « aujourd'hui » ;
+     * [now] seul donne la date du calendrier.
+     */
+    fun today(): LocalDate = settings.settings.value.dayEnd.dayOf(now())
+
+    /** [today], qui change tout seul à la fin de la journée, ou quand on la règle autrement. */
+    val days: Flow<LocalDate> get() = combine(minutes, settings.settings) { now, current -> current.dayEnd.dayOf(now) }.distinctUntilChanged()
 
     /**
      * L'heure, à la minute. Relue chaque seconde plutôt que programmée pour minuit :
