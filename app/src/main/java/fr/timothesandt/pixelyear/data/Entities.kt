@@ -149,10 +149,13 @@ data class PeriodScoreEntity(
     }
 }
 
-/** Une photo ajoutée dans l'app. [file] est le nom de la copie privée, jamais un chemin. */
+/** Une photo ou une vidéo ajoutée dans l'app. [file] est le nom de la copie privée, jamais un chemin. */
 interface StoredPhoto {
     val id: Long
     val file: String
+
+    /** Durée d'une vidéo en millisecondes ; nulle pour une photo. */
+    val duration: Long?
 }
 
 /** Une photo ajoutée à une journée. */
@@ -165,9 +168,10 @@ data class PhotoEntity(
     @PrimaryKey(autoGenerate = true) override val id: Long = 0,
     val date: LocalDate,
     override val file: String,
+    @ColumnInfo(name = "duration_ms") override val duration: Long? = null,
 ) : StoredPhoto {
     init {
-        require(BackupArchive.isPhotoName(file)) { "Nom de photo refusé" }
+        requireMedia(this)
     }
 }
 
@@ -181,8 +185,15 @@ data class PeriodPhotoEntity(
     @PrimaryKey(autoGenerate = true) override val id: Long = 0,
     @ColumnInfo(name = "period_id") val periodId: Long,
     override val file: String,
+    @ColumnInfo(name = "duration_ms") override val duration: Long? = null,
 ) : StoredPhoto {
     init {
-        require(BackupArchive.isPhotoName(file)) { "Nom de photo refusé" }
+        requireMedia(this)
     }
+}
+
+private fun requireMedia(media: StoredPhoto) {
+    val duration = media.duration
+    val valid = if (duration == null) BackupArchive.isPhotoName(media.file) else BackupArchive.isVideoName(media.file) && duration >= 0
+    require(valid) { "Nom de photo ou de vidéo refusé" }
 }

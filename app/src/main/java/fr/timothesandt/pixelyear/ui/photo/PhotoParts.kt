@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear.ui.photo
 
 import android.graphics.Bitmap
+import android.text.format.Formatter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,12 +12,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,6 +29,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -60,11 +64,12 @@ fun rememberImage(key: Any, side: Int, load: suspend (Int) -> Bitmap?): LoadedIm
 
 /** Une photo dans un cadre : grise en attendant, avec une croix si elle ne se lit plus. */
 @Composable
-fun Photo(loaded: LoadedImage, scale: ContentScale, modifier: Modifier = Modifier) {
+fun Photo(loaded: LoadedImage, scale: ContentScale, modifier: Modifier = Modifier, isVideo: Boolean = false) {
     Box(modifier, contentAlignment = Alignment.Center) {
         when {
             loaded.image != null -> Image(loaded.image, null, Modifier.fillMaxSize(), contentScale = scale)
-            loaded.failed -> Icon(
+            // Une vidéo sans image fixe peut se lire quand même : sa durée suffit.
+            loaded.failed && !isVideo -> Icon(
                 painterResource(R.drawable.ic_clear), null, Modifier.size(22.dp), tint = PixelYearTheme.colors.mutedText,
             )
         }
@@ -79,7 +84,7 @@ fun PhotoSection(model: PhotoViewModel, onAdd: () -> Unit, onOpen: (Int) -> Unit
     Column {
         Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(R.string.photos),
+                stringResource(R.string.media),
                 Modifier.weight(1f).semantics { heading() },
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
@@ -90,6 +95,7 @@ fun PhotoSection(model: PhotoViewModel, onAdd: () -> Unit, onOpen: (Int) -> Unit
                 Text(stringResource(R.string.photos_add), style = MaterialTheme.typography.bodyMedium)
             }
         }
+        CopyProgress()
         if (photos.isNotEmpty()) PhotoStrip(photos, onOpen)
     }
 }
@@ -99,7 +105,7 @@ fun PhotoSection(model: PhotoViewModel, onAdd: () -> Unit, onOpen: (Int) -> Unit
 fun PhotoStrip(photos: List<ShownPhoto>, onOpen: (Int) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(photos, key = { _, photo -> photo.key }) { index, photo ->
-            val label = stringResource(R.string.photo_position, "${index + 1}", "${photos.size}")
+            val label = positionLabel(photo, index, photos.size)
             Thumbnail(photo, THUMBNAIL, Modifier.clickable { onOpen(index) }.semantics { contentDescription = label })
         }
     }
@@ -108,7 +114,8 @@ fun PhotoStrip(photos: List<ShownPhoto>, onOpen: (Int) -> Unit) {
 /** Les premières photos d'une période, pour la reconnaître, et combien il en reste. */
 @Composable
 fun PhotoPreview(photos: List<StoredPhoto>, modifier: Modifier = Modifier) {
-    val description = pluralStringResource(R.plurals.period_photo_count, photos.size, photos.size)
+    val videos = photos.count { it.duration != null }
+    val description = mediaCount(photos.size - videos, videos)
     Row(
         modifier.clearAndSetSemantics { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -129,9 +136,62 @@ private fun Thumbnail(photo: ShownPhoto, size: Dp, modifier: Modifier = Modifier
             rememberImage(photo.key, constraints.maxWidth) { store.load(photo, it) },
             ContentScale.Crop,
             Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).background(PixelYearTheme.colors.surface).then(modifier),
+            isVideo = photo.isVideo,
         )
+        if (photo.isVideo) VideoMark(photo.stored?.duration, Modifier.align(Alignment.BottomEnd))
     }
 }
 
 private const val PREVIEW = 4
 private val THUMBNAIL = 104.dp
+
+/** Dit qu'une vignette est une vidéo, et sa durée si on la connaît. Lisible sur toutes les images. */
+@Composable
+internal fun VideoMark(duration: Long?, modifier: Modifier = Modifier) {
+    Row(
+        modifier.padding(4.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_play), null, Modifier.size(12.dp), tint = Color.White)
+        duration?.let { Text(it.clock(), color = Color.White, style = MaterialTheme.typography.labelSmall) }
+    }
+}
+
+@Composable
+internal fun positionLabel(photo: ShownPhoto, index: Int, count: Int): String =
+    stringResource(if (photo.isVideo) R.string.video_of else R.string.photo_position, "${index + 1}", "$count")
+
+/** « 2 photos », « 1 vidéo » ou « 2 photos et 1 vidéo ». */
+@Composable
+fun mediaCount(photos: Int, videos: Int): String {
+    val first = pluralStringResource(R.plurals.period_photo_count, photos, photos)
+    val second = pluralStringResource(R.plurals.video_count, videos, videos)
+    return when {
+        videos == 0 -> first
+        photos == 0 -> second
+        else -> stringResource(R.string.media_both, first, second)
+    }
+}
+
+@Composable
+internal fun fileSize(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
+
+/** La copie en cours, s'il y en a une, avec de quoi l'arrêter. */
+@Composable
+fun CopyProgress(modifier: Modifier = Modifier) {
+    val store = (LocalContext.current.applicationContext as PixelYearApplication).photos
+    val copying by store.copying.collectAsStateWithLifecycle()
+    val now = copying ?: return
+    Column(modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.media_copying, "${now.percent}", fileSize(now.total)),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TextButton(onClick = store::cancelCopy) { Text(stringResource(R.string.cancel)) }
+        }
+        LinearProgressIndicator({ now.percent / 100f }, Modifier.fillMaxWidth().padding(bottom = 10.dp))
+    }
+}

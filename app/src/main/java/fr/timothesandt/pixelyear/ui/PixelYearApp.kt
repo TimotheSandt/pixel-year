@@ -74,8 +74,11 @@ import fr.timothesandt.pixelyear.ui.photo.photoViewModel
 import fr.timothesandt.pixelyear.ui.settings.SettingsScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepDataScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepScreen
+import fr.timothesandt.pixelyear.ui.tag.TagListScreen
+import fr.timothesandt.pixelyear.ui.tag.TagScreen
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import fr.timothesandt.pixelyear.ui.year.DaysToChange
+import fr.timothesandt.pixelyear.ui.year.TagInYear
 import fr.timothesandt.pixelyear.ui.year.YearScreen
 import java.time.LocalDate
 
@@ -106,6 +109,9 @@ private fun formPhotoRoute(index: Int) = "form-photo/$index"
 private fun periodPhotoRoute(period: PeriodRecord, index: Int) =
     period.period.let { "period-photo/${it.id}/${it.start}/${it.end}/$index" }
 private const val PERIODS = "periods"
+private const val TAGS = "tags"
+private const val TAG = "tag"
+private fun tagRoute(id: Long) = "tag/$id"
 private fun daysRoute(start: LocalDate, end: LocalDate) = "days/$start/$end"
 private const val SETTINGS = "settings"
 private const val SLEEP = "sleep"
@@ -124,6 +130,8 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
     var focus by remember { mutableStateOf<Destination.RateCategory?>(null) }
     // Période à montrer dans l'année, puis oubliée.
     var shownPeriod by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Tag à montrer dans une année, puis oublié.
+    var shownTag by remember { mutableStateOf<TagInYear?>(null) }
     var handed by remember { mutableStateOf<HandedDraft?>(null) }
     fun focusOn(date: LocalDate) = focus?.takeIf { it.date == date }?.categoryId
 
@@ -167,8 +175,14 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onOpenPeriod = { navController.navigate(periodRoute(it.period.id, it.period.start)) },
                     onNewPeriod = { start, end -> navController.navigate(periodRoute(0, start, end)) },
                     onListPeriods = { navController.navigate(PERIODS) },
+                    onListTags = { navController.navigate(TAGS) },
+                    onOpenTag = { navController.navigate(tagRoute(it)) },
                     show = shownPeriod,
-                    onShown = { shownPeriod = null },
+                    showTag = shownTag,
+                    onShown = {
+                        shownPeriod = null
+                        shownTag = null
+                    },
                 )
             }
             composable(Tab.MEMORABLE.route) {
@@ -193,6 +207,20 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onBack = { navController.closeScreen(entry) },
                 )
             }
+            composable(TAGS) { entry -> TagListScreen({ navController.navigate(tagRoute(it)) }) { navController.closeScreen(entry) } }
+            composable("tag/{$TAG}") { entry ->
+                TagScreen(
+                    id = checkNotNull(entry.arguments?.getString(TAG)).toLong(),
+                    today = today,
+                    onOpenDay = ::open,
+                    onOpenPeriod = { navController.navigate(periodRoute(it.period.id, it.period.start)) },
+                    onShowInYear = {
+                        shownTag = TagInYear(checkNotNull(entry.arguments?.getString(TAG)).toLong(), it)
+                        navController.showTab(Tab.YEAR)
+                    },
+                    onBack = { navController.closeScreen(entry) },
+                )
+            }
             composable(SETTINGS) { entry ->
                 SettingsScreen(onOpenSleep = { navController.navigate(SLEEP) }) { navController.closeScreen(entry) }
             }
@@ -207,6 +235,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onOpenPeriod = { navController.navigate(periodRoute(it, entry.date())) },
                     onOpenPeriodPhoto = { period, index -> navController.navigate(periodPhotoRoute(period, index)) },
                     photos = { DayPhotosOf(entry.date(), navController) },
+                    onOpenTag = { navController.navigate(tagRoute(it)) },
                     onBack = { navController.closeScreen(entry) },
                 )
             }
@@ -275,6 +304,8 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onOpenPeriod = {},
                     onNewPeriod = { _, _ -> },
                     onListPeriods = {},
+                    onListTags = {},
+                    onOpenTag = {},
                     change = DaysToChange(DaySelection(entry.date(), entry.end())) { days ->
                         if (navController.currentBackStackEntry?.id == entry.id) {
                             days?.let { form.setDays(it.start, it.end) }
