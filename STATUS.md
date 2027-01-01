@@ -107,6 +107,8 @@ Photos introuvables, dans le même émulateur le 2027-01-01, toujours ajoutées 
 
 Lieu des notes, essayé dans l'émulateur Android 15 le 2027-01-01 avec une position simulée : accord donné après une note, lieu de la journée en 3 secondes, lieu d'un moment aussitôt. Une case du widget touchée alors que l'app est fermée n'a pas de position, Android la refuse ; elle arrive en validant la note. 29 lieux d'anciennes photos rangés tout seuls.
 
+Adresse, essayée le même jour dans le même émulateur, qui a les services de Google : sans permission Internet dans l'app, le service du téléphone répond bien. Rien ne part avant « Accepter » ; l'adresse s'affiche ensuite et reste en base. Pas vérifié : un téléphone sans ce service, et la justesse des adresses.
+
 Ville la plus proche, mesurée sur 7 500 adresses réelles tirées au hasard dans la Base Adresse Nationale (1 500 par département) : la bonne commune dans 88 % des cas dans le Rhône, 89 % en Ille-et-Vilaine, 84 % en Lozère, 80 % à Paris, 74 % en Haute-Corse. Sinon, une commune voisine : l'app écrit donc toujours « Près de ».
 
 ## Choix à connaître
