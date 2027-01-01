@@ -23,6 +23,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -39,8 +40,8 @@ class PhoneWriter(private val app: PixelYearApplication) {
         /** [failure] : pourquoi le dernier rapport n'existe pas. */
         data class Idle(val failure: Failure? = null) : State
 
-        /** [done] pages sur [total]. */
-        data class Writing(val year: Int, val done: Int, val total: Int) : State
+        /** [done] pages sur [total]. [stopping] : annulé, mais la page en cours se termine d'abord. */
+        data class Writing(val year: Int, val done: Int, val total: Int, val stopping: Boolean = false) : State
     }
 
     enum class Failure {
@@ -95,6 +96,7 @@ class PhoneWriter(private val app: PixelYearApplication) {
     /** La page en cours se termine d'abord : le moteur ne se coupe pas au milieu. */
     fun cancel() {
         work?.cancel()
+        current.update { if (it is State.Writing) it.copy(stopping = true) else it }
     }
 
     fun delete(): Job {
@@ -111,7 +113,8 @@ class PhoneWriter(private val app: PixelYearApplication) {
             val facts = page.facts()?.takeIf { PagePrompt.of(it, 0) != null } ?: return@map page.told()
             val text = attempt(writer, facts)
             if (text != null) written++
-            current.value = State.Writing(recap.year, ++done, toWrite)
+            done++
+            current.update { if (it is State.Writing) it.copy(done = done) else it }
             text ?: page.told()
         }
         if (written == 0) null else assemble(recap, told)
@@ -160,7 +163,7 @@ class PhoneWriter(private val app: PixelYearApplication) {
         /** Gemma 4 E2B (Apache 2.0), celui de la mesure. Révision fixée. */
         val MODEL = KnownModel(
             FILE, PAGE, "$PAGE/resolve/c6a1202a829ddd234650c1adaebfa7215c935c8b/$FILE?download=true",
-            bytes = 2_481_831_936, sha256 = "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415",
+            bytes = 2_481_831_936, sha256 = "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415", working = 900_000_000,
         )
     }
 }

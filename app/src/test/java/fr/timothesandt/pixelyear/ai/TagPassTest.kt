@@ -82,7 +82,7 @@ class TagPassTest {
         val moment = journal.saveMoment(MomentEntity(date = day, time = LocalTime.NOON, globalScore = 60, reason = "Piscine"))
         val period = app.database.periodDao().save(PeriodEntity(start = day, end = day.plusDays(3), text = "Stage de judo"))
         addPhotos(1)
-        assertEquals("la photo ne sera pas lue, et on le dit avant", TagPass.Plan(texts = 4, media = 0), pass.plan())
+        assertEquals("la photo ne sera pas lue, et on le dit avant", mapOf(TagPass.Kind.DAYS to TagPass.Count(0, 2), TagPass.Kind.MOMENTS to TagPass.Count(0, 1), TagPass.Kind.PERIODS to TagPass.Count(0, 1)), pass.plan().kinds)
         pass.start().join()
         assertEquals(listOf("Amis", "Sport"), at(TagTarget.Day(day)))
         assertEquals(emptyList<String>(), at(TagTarget.Day(day.plusDays(1))))
@@ -98,7 +98,7 @@ class TagPassTest {
     fun `avec l'IA, chaque photo est regardee, et la memoire rendue a la fin`() {
         installAi()
         val files = addPhotos(3)
-        assertEquals(TagPass.Plan(texts = 0, media = 3), runBlocking { pass.plan() })
+        assertEquals(mapOf(TagPass.Kind.PHOTOS to TagPass.Count(0, 3)), runBlocking { pass.plan() }.kinds)
         run()
         assertEquals("sûr à trois endroits, le tag est créé", List(3) { listOf("Plage") }, files.map { at(TagTarget.Media(it)) })
         assertEquals(listOf("Plage"), runBlocking { journal.observeRecord(day).first() }?.tags?.names())
@@ -117,6 +117,7 @@ class TagPassTest {
         assertEquals(1, embedder.closed)
         assertEquals(false, runBlocking { runs.last() }?.finished)
         assertEquals("rien n'est perdu", 2, runBlocking { runs.done(checkNotNull(runs.last()).id) }.size)
+        assertEquals(66, runBlocking { pass.left() }?.percent)
         pass.battery = { Battery(20, plugged = true) }
         run()
         assertEquals("la troisième seulement", 3, embedder.photos)
@@ -152,6 +153,17 @@ class TagPassTest {
         app.getSharedPreferences("tag_pass", 0).edit().putString("reading", "media:${files[1]}").commit()
         run()
         assertEquals(1, embedder.photos)
+        assertEquals(true, runBlocking { runs.last() }?.finished)
+    }
+
+    @Test
+    fun `une image disparue est comptee, et ne bloque pas les autres`() {
+        installAi()
+        val files = addPhotos(2)
+        app.photos.file(files[0]).delete()
+        run()
+        assertEquals(1, embedder.photos)
+        assertEquals(1, pass.unreadable.value)
         assertEquals(true, runBlocking { runs.last() }?.finished)
     }
 

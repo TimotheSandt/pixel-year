@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear.ui.tag
 
 import android.os.Looper
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -20,8 +22,10 @@ import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.ai.Battery
 import fr.timothesandt.pixelyear.data.MomentEntity
+import fr.timothesandt.pixelyear.data.TagRunEntity
 import fr.timothesandt.pixelyear.data.TagTarget
 import fr.timothesandt.pixelyear.data.names
+import fr.timothesandt.pixelyear.domain.TagFound
 import fr.timothesandt.pixelyear.ui.Destination
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -85,7 +89,7 @@ class TagPassScreenTest {
     @Test
     fun `tout creer sans l'IA, relire en groupe, puis tout annuler`() {
         open()
-        waitFor("À lire : 4 textes.")
+        waitFor("Textes des journées")
         assertEquals("l'écran dit que les photos ne seront pas lues", true, isShown("Sans l’IA, seuls les mots de tes textes sont lus."))
         scrollTo("Commencer")
         press("Commencer")
@@ -124,11 +128,29 @@ class TagPassScreenTest {
     }
 
     @Test
+    fun `interrompu, l'ecran dit ou il en est d'un seul mot, et sait reprendre ou annuler`() {
+        runBlocking {
+            val run = app.database.tagRunDao().insertRun(TagRunEntity(started = today.atTime(10, 0), withAi = false))
+            app.database.tagRunDao().record(run, TagTarget.Day(today.minusDays(1)), listOf(TagFound("Sport", sure = true), TagFound("Ballon", sure = false)))
+        }
+        open()
+        waitUntilIdle { compose.onAllNodes(hasContentDescription("25 %")).fetchSemanticsNodes().size == 1 }
+        waitFor("1 tag posé et 1 à relire")
+        waitFor("1 sur 4")
+        scrollTo("Reprendre")
+        compose.onNode(hasText("Annuler") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasText("Annuler tout") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        waitUntilIdle { at(TagTarget.Day(today.minusDays(1))).isEmpty() }
+        waitFor("Commencer")
+    }
+
+    @Test
     fun `les tags d'un moment se choisissent dans son editeur, et comptent pour la journee`() {
         val id = runBlocking { journal.saveMoment(MomentEntity(date = today, time = LocalTime.of(12, 0), globalScore = 70, reason = "Piscine")) }
         scenario = ActivityScenario.launch(shadowOf(Destination.Today.pendingIntent(app)).savedIntent)
         waitFor("Piscine")
-        compose.onNode(hasText("Piscine", substring = true) and hasClickAction()).performScrollTo().performClick()
+        // Par son action : la liste bouge encore pendant que ses photos se chargent, et un toucher tomberait à côté.
+        compose.onNode(hasText("Piscine", substring = true) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         waitUntilIdle { compose.onAllNodes(hasContentDescription("Ajouter le tag proposé Sport")).fetchSemanticsNodes().isNotEmpty() && isShown("Modifier le moment") }
         compose.onNode(hasContentDescription("Ajouter le tag proposé Sport")).performScrollTo().performClick()
         waitUntilIdle { at(TagTarget.Moment(id)) == listOf("Sport") }

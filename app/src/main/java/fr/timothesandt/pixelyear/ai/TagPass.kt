@@ -49,12 +49,19 @@ data class Battery(val percent: Int, val plugged: Boolean) {
  * retenu dans la base : il reprend là, même après la fermeture de l'app.
  */
 class TagPass(private val app: PixelYearApplication) {
-    /** Ce qu'il y a à lire. */
-    data class Plan(val texts: Int, val media: Int) {
-        val total: Int get() = texts + media
-    }
+    /** Ce qui se lit, dans l'ordre où c'est lu. */
+    enum class Kind { DAYS, MOMENTS, PERIODS, PHOTOS, VIDEOS }
 
-    data class Progress(val done: Int, val total: Int)
+    data class Count(val done: Int, val total: Int)
+
+    /** Où en est la lecture, sorte par sorte. Une sorte dont il n'y a rien n'y est pas. */
+    data class Progress(val kinds: Map<Kind, Count>) {
+        val done: Int get() = kinds.values.sumOf { it.done }
+        val total: Int get() = kinds.values.sumOf { it.total }
+
+        /** 100 seulement quand tout est lu. */
+        val percent: Int get() = if (total == 0) 0 else done * 100 / total
+    }
 
     enum class Pause {
         ASKED,
@@ -72,7 +79,10 @@ class TagPass(private val app: PixelYearApplication) {
         FAILED,
     }
 
-    private class Item(val target: TagTarget, val text: String?, val file: String?)
+    private class Item(val kind: Kind, val target: TagTarget, val text: String?, val file: String?)
+
+    private fun progressOf(all: List<Item>, done: Set<String>) =
+        Progress(all.groupBy { it.kind }.mapValues { (_, items) -> Count(items.count { it.target.code in done }, items.size) })
 
     private val runs get() = app.database.tagRunDao()
 
@@ -89,13 +99,21 @@ class TagPass(private val app: PixelYearApplication) {
     /** Pourquoi il s'est arrêté avant la fin, depuis l'ouverture de l'app. */
     val pause: StateFlow<Pause?> = stopped.asStateFlow()
 
+    private val lost = MutableStateFlow(0)
+
+    /** Images que la dernière lecture n'a pas pu ouvrir, depuis l'ouverture de l'app. */
+    val unreadable: StateFlow<Int> = lost.asStateFlow()
+
     /** Remplacé dans les tests. */
     internal var battery: () -> Battery = { Battery.of(app) }
 
     private val canUseAi: Boolean get() = app.localAi.isSupported && app.localAi.model.state.value is ModelFile.State.Ready
 
     /** Ce qu'un nouveau passage lirait. Sans l'IA, les images ne peuvent pas l'être. */
-    suspend fun plan(): Plan = items(canUseAi).let { all -> Plan(all.count { it.text != null }, all.count { it.file != null }) }
+    suspend fun plan(): Progress = progressOf(items(canUseAi), emptySet())
+
+    /** Où s'est arrêté le passage en cours ; nul s'il n'y en a pas. */
+    suspend fun left(): Progress? = runs.last()?.takeUnless { it.finished }?.let { run -> progressOf(items(run.withAi && canUseAi), runs.done(run.id).toSet()) }
 
     /** Commence, ou reprend le passage interrompu. */
     @Synchronized
@@ -104,6 +122,7 @@ class TagPass(private val app: PixelYearApplication) {
         stopped.value = null
         return scope.launch {
             val last = runs.last()
+            if (last == null || last.finished) lost.value = 0
             val run = last?.takeUnless { it.finished } ?: TagRunEntity(started = app.now(), withAi = canUseAi).let { it.copy(id = runs.insertRun(it)) }
             read(run)
         }.also { work = it }
@@ -142,13 +161,13 @@ class TagPass(private val app: PixelYearApplication) {
         try {
             val ai = run.withAi && canUseAi
             val all = items(ai)
-            val done = runs.done(run.id).toSet()
+            val done = runs.done(run.id).toMutableSet()
             val rest = all.filter { it.target.code !in done }
-            working.value = Progress(all.size - rest.size, all.size)
+            working.value = progressOf(all, done)
             // La dernière lecture a arrêté l'app d'un coup : la même image recommencerait.
             val fatal = preferences.getString(READING, null)
             if (rest.isNotEmpty() && ai) app.localAi.keepOpen()
-            rest.forEachIndexed { index, item ->
+            rest.forEach { item ->
                 currentCoroutineContext().ensureActive()
                 val obstacle = when {
                     battery().isLow -> Pause.BATTERY
@@ -161,7 +180,8 @@ class TagPass(private val app: PixelYearApplication) {
                 }
                 preferences.edit(commit = true) { putString(READING, item.target.code) }
                 runs.record(run.id, item.target, if (item.target.code == fatal) emptyList() else find(item, ai))
-                working.value = Progress(all.size - rest.size + index + 1, all.size)
+                done += item.target.code
+                working.value = progressOf(all, done)
             }
             runs.settle(run.id)
         } catch (e: CancellationException) {
@@ -180,7 +200,7 @@ class TagPass(private val app: PixelYearApplication) {
 
     private suspend fun find(item: Item, ai: Boolean): List<TagFound> {
         val known = app.database.tagDao().all().names()
-        if (item.file != null) return app.localAi.judgePhoto(item.file, known)?.let { TagJudge.photo(it, known, app.localAi.baseTags) }.orEmpty()
+        if (item.file != null) return app.localAi.judgePhoto(item.file, known)?.let { TagJudge.photo(it, known, app.localAi.baseTags) } ?: emptyList<TagFound>().also { lost.value++ }
         val text = checkNotNull(item.text)
         val words = app.tagSource.suggest(TagInput(text, known))
         return TagJudge.text(text, words, if (ai) app.localAi.judgeText(text, known) else emptyList(), known)
@@ -189,11 +209,11 @@ class TagPass(private val app: PixelYearApplication) {
     /** Les textes d'abord : ils vont vite. Puis les images, des plus récentes aux plus anciennes. */
     private suspend fun items(withImages: Boolean): List<Item> {
         val content = app.database.backupDao()
-        val texts = content.allDays().map { Item(TagTarget.Day(it.date), it.reason, null) } +
-            content.allMoments().map { Item(TagTarget.Moment(it.id), it.reason, null) } +
-            content.allPeriods().map { Item(TagTarget.Period(it.id), it.text, null) }
+        val texts = content.allDays().map { Item(Kind.DAYS, TagTarget.Day(it.date), it.reason, null) } +
+            content.allMoments().map { Item(Kind.MOMENTS, TagTarget.Moment(it.id), it.reason, null) } +
+            content.allPeriods().map { Item(Kind.PERIODS, TagTarget.Period(it.id), it.text, null) }
         val media = if (withImages) content.allPhotos().reversed() + content.allPeriodPhotos().reversed() else emptyList()
-        return texts.filter { !it.text.isNullOrBlank() } + media.map { Item(TagTarget.Media(it.file), null, it.file) }
+        return texts.filter { !it.text.isNullOrBlank() } + media.map { Item(if (it.duration == null) Kind.PHOTOS else Kind.VIDEOS, TagTarget.Media(it.file), null, it.file) }
     }
 
     private companion object {

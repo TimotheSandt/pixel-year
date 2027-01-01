@@ -2,15 +2,21 @@ package fr.timothesandt.pixelyear.online
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
-import java.security.GeneralSecurityException
-import java.security.KeyStore
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import java.security.GeneralSecurityException
+import java.security.KeyStore
+import java.security.ProviderException
+
+/** Le téléphone n'arrive pas à chiffrer ou à relire la clé. */
+class KeyVaultException(cause: Exception) : Exception(cause)
 
 /**
  * Les clés d'API, chiffrées par une clé qui ne quitte jamais l'Android Keystore. Elles ne sont ni dans la base, ni dans
@@ -22,9 +28,16 @@ class KeyVault(context: Context) {
     /** Remplacé dans les tests : Robolectric n'a pas d'Android Keystore. */
     internal var secret: () -> SecretKey = ::androidSecret
 
+    @Throws(KeyVaultException::class)
     fun save(service: OnlineService, key: String) {
-        val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.ENCRYPT_MODE, secret()) }
-        val sealed = cipher.iv.encoded() + ":" + cipher.doFinal(key.toByteArray()).encoded()
+        val sealed = try {
+            val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.ENCRYPT_MODE, secret()) }
+            cipher.iv.encoded() + ":" + cipher.doFinal(key.toByteArray()).encoded()
+        } catch (e: GeneralSecurityException) {
+            throw KeyVaultException(e)
+        } catch (e: ProviderException) {
+            throw KeyVaultException(e)
+        }
         preferences.edit {
             putString(service.name, sealed)
             // Assez pour la reconnaître. Une clé courte n'en montre rien.
@@ -35,19 +48,32 @@ class KeyVault(context: Context) {
     /** La fin de la clé, vide si elle est trop courte pour en montrer un bout, ou nul s'il n'y a pas de clé. */
     fun ending(service: OnlineService): String? = if (preferences.contains(service.name)) preferences.getString(service.name + ENDING, "") else null
 
-    /** Nul s'il n'y en a pas, ou si elle ne se déchiffre plus (données copiées d'un autre téléphone) : elle est alors effacée. */
+    /**
+     * Nul s'il n'y en a pas, ou si elle ne se déchiffrera plus jamais (données copiées d'un autre téléphone) : elle est alors
+     * effacée. Une panne passagère du téléphone n'efface rien.
+     */
+    @Throws(KeyVaultException::class)
     fun read(service: OnlineService): String? {
         val (iv, sealed) = preferences.getString(service.name, null)?.split(':')?.takeIf { it.size == 2 } ?: return null
         return try {
             val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.DECRYPT_MODE, secret(), GCMParameterSpec(TAG_BITS, iv.decoded())) }
             String(cipher.doFinal(sealed.decoded()))
-        } catch (_: GeneralSecurityException) {
-            delete(service)
-            null
+        } catch (_: AEADBadTagException) {
+            forget(service)
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            forget(service)
         } catch (_: IllegalArgumentException) {
-            delete(service)
-            null
+            forget(service)
+        } catch (e: GeneralSecurityException) {
+            throw KeyVaultException(e)
+        } catch (e: ProviderException) {
+            throw KeyVaultException(e)
         }
+    }
+
+    private fun forget(service: OnlineService): String? {
+        delete(service)
+        return null
     }
 
     fun delete(service: OnlineService) = preferences.edit(commit = true) {

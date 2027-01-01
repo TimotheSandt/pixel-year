@@ -28,7 +28,16 @@ class NetworkRulesTest {
         assertEquals(setOf("Gateway.kt"), using(network))
         assertEquals(setOf("Gateway.kt", "OnlineWriter.kt"), using("\\bGateway\\b|gateway\\."))
         assertEquals("OkHttp ne sert qu'à lui refuser le réseau", setOf("MapLibreSurface.kt"), using("okhttp3"))
-        assertEquals("seul l'écran du rapport envoie", setOf("ReportScreen.kt"), using("online\\.send\\("))
+        assertEquals("aucune adresse d'Internet à ouvrir ailleurs", setOf("Gateway.kt", "OnlineFormat.kt"), using("java\\.net\\.(URL|URLConnection|\\*)\\b|java\\.net\\.\\*|toURL\\(|\\bURL\\("))
+        assertEquals(
+            "seuls ces écrans touchent au service, et l'app ne fait que le créer",
+            setOf("PixelYearApplication.kt", "ReportScreen.kt", "OnlineScreen.kt", "SettingsScreen.kt"), using("onlineWriter"),
+        )
+        assertEquals(
+            "un seul envoie, d'un seul endroit",
+            mapOf("ReportScreen.kt" to 1),
+            sources.filter { "onlineWriter" in it.readText() }.associate { it.name to Regex("\\.send\\(").findAll(it.readText()).count() }.filterValues { it > 0 },
+        )
     }
 
     @Test

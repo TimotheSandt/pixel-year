@@ -87,6 +87,8 @@ fun MomentEditorScreen(
     var pickingTime by rememberSaveable { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     val isNew = model.id == 0L
+    // Lues d'avance : la question de la suppression doit les annoncer dès qu'elle s'ouvre.
+    val kept by remember(model.id) { app.database.photoDao().observeMoment(model.id) }.collectAsStateWithLifecycle(emptyList())
     val settings by app.settings.settings.collectAsStateWithLifecycle()
     val saved = stored.moment?.moment
     val time = model.chosenTime ?: saved?.time ?: momentTime(now, model.date, settings.dayEnd)
@@ -161,7 +163,6 @@ fun MomentEditorScreen(
         }
     }
     if (confirmingDelete) {
-        val kept by remember(model.id) { app.database.photoDao().observeMoment(model.id) }.collectAsStateWithLifecycle(emptyList())
         AlertDialog(
             onDismissRequest = { confirmingDelete = false },
             title = { Text(stringResource(R.string.moment_delete_question)) },
