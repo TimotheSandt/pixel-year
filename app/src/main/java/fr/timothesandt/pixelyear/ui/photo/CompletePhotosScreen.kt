@@ -203,7 +203,7 @@ internal fun IncompleteMedia.days(today: LocalDate): String =
 
 /** Juste après un choix, pour y revenir. [only] : seulement s'il concerne cette photo. */
 @Composable
-internal fun UndoChoice(only: String? = null, modifier: Modifier = Modifier, color: Color = PixelYearTheme.colors.text) {
+internal fun UndoChoice(modifier: Modifier = Modifier, only: String? = null, color: Color = PixelYearTheme.colors.text) {
     val completer = (LocalContext.current.applicationContext as PixelYearApplication).photoCompleter
     val choice by completer.lastChoice.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
