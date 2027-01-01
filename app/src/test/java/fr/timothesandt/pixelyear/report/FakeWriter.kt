@@ -8,7 +8,7 @@ class FakeWriter(private val answer: (given: String) -> String) : Writer {
     var closed = 0
     override fun write(rules: String, message: String, seed: Int): String {
         asked += message
-        return answer(message.lineSequence().first().removePrefix("Phrases : "))
+        return answer(message.lineSequence().first { it.startsWith("Phrases : ") || it.startsWith("Faits : ") }.substringAfter(" : "))
     }
     override fun close() {
         closed++

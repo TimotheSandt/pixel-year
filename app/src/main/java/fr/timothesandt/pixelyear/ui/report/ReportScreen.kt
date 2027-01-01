@@ -364,7 +364,13 @@ private fun AskPhone(year: Int, today: LocalDate, onPrepare: () -> Unit) {
             BigButton(stringResource(R.string.report_phone_write), { phone.write(recap) })
             now.failure?.let {
                 Text(
-                    stringResource(if (it == PhoneWriter.Failure.NOTHING_SURE) R.string.report_phone_nothing else R.string.report_phone_broken),
+                    stringResource(
+                        when (it) {
+                            PhoneWriter.Failure.TOO_LITTLE -> R.string.report_phone_little
+                            PhoneWriter.Failure.NOTHING_SURE -> R.string.report_phone_nothing
+                            PhoneWriter.Failure.BROKEN -> R.string.report_phone_broken
+                        },
+                    ),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyMedium,
                 )

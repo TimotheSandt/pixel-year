@@ -65,7 +65,8 @@ class PhoneWriterTest {
         val fake = write(FakeWriter.COPY)
         val answer = checkNotNull(app.reports.incoming.value)
         assertEquals(2026 to ReportAuthor.PHONE, answer.year to answer.author)
-        assertTrue(answer.text, answer.text.startsWith("Tu as noté 4 journées sur 365. Ta moyenne est de "))
+        assertTrue(answer.text, "4 journées sur 365" in answer.text && "5,1 sur 10" in answer.text)
+        assertTrue(answer.text, "Il y a des journées bien notées et des journées dures." in answer.text)
         assertTrue(answer.text, answer.text.endsWith("Le 1er janvier, 9,5 : « Mariage de Lina ! »\n\nLe 4 janvier, 0,5 : « Papi est mort. »"))
         assertFalse("aucun crochet ne reste", '[' in answer.text || ']' in answer.text)
         assertEquals("une fois chacun", 2, Regex("Lina|Papi").findAll(answer.text).count())
@@ -74,7 +75,7 @@ class PhoneWriterTest {
 
     @Test
     fun `une page refusee deux fois garde les phrases de l'app`() {
-        val fake = write({ if ("moment" in it) "Une année de rêve avec Lina." else it })
+        val fake = write({ if ("journées dures" in it) "Une année de rêve avec Lina." else it })
         assertEquals("la page des moments est demandée deux fois", 2, fake.asked.count { "moment" in it })
         val text = checkNotNull(app.reports.incoming.value).text
         assertFalse("rêve" in text)
