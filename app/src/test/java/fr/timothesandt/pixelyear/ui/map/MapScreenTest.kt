@@ -4,6 +4,7 @@ import android.net.Uri
 import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
@@ -128,7 +129,11 @@ class MapScreenTest {
     private fun press(text: String) = press(hasText(text))
     private fun back() = scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     private fun tap(key: String?) = compose.runOnUiThread { surface.tap(key) }
-    private fun move(to: MapView) = compose.runOnUiThread { surface.camera.onMoved(to) }
+    private fun move(to: MapView) = compose.runOnUiThread {
+        surface.camera.onMoved(to)
+        // Hors d'un vrai geste, l'écran pourrait ne pas apprendre le changement.
+        Snapshot.sendApplyNotifications()
+    }
 
     @Test
     fun `les ronds ont la couleur de la moyenne, et le retour rend la carte telle quelle`() {
