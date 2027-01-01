@@ -154,7 +154,7 @@ class LocalAi(private val app: PixelYearApplication) {
             open(model).use { embedder ->
                 val base = ranking.names.map(TagRules::key).toSet()
                 val own = known.filter { TagRules.key(it) !in base }.take(MOST_OWN)
-                    .map { TagVector(it, savedTag(it, "texte") { embedder.text(ABOUT + it) }, savedTag(it, "photo") { embedder.text(SHOWN_IN + it) }) }
+                    .map { TagVector(it, savedText(ABOUT + it, embedder), savedText(SHOWN_IN + it, embedder)) }
                 val names = known.associateBy(TagRules::key)
                 val rankings = mutableListOf<List<String>>()
                 suspend fun show() = emit(TagRanking.merge(rankings).map { names[TagRules.key(it)] ?: it.replaceFirstChar(Char::uppercase) })
@@ -180,11 +180,11 @@ class LocalAi(private val app: PixelYearApplication) {
         return embedder.photo(jpeg).also(saved::writeVector)
     }
 
-    /** Un tag de la personne ne dépend que de son nom : calculé une fois, lui aussi. Le nom devient celui d'un fichier. */
-    private suspend fun savedTag(name: String, kind: String, compute: () -> FloatArray): FloatArray {
+    /** Un tag de la personne ne dépend que de son nom et de la phrase autour : calculé une fois, lui aussi. */
+    private suspend fun savedText(phrase: String, embedder: Embedder): FloatArray {
         currentCoroutineContext().ensureActive()
-        val saved = File(tagVectors, "${UUID.nameUUIDFromBytes(name.toByteArray())}-$kind.vec")
-        return if (saved.isFile) saved.readVector() else compute().also(saved::writeVector)
+        val saved = File(tagVectors, "${UUID.nameUUIDFromBytes(phrase.toByteArray())}.vec")
+        return if (saved.isFile) saved.readVector() else embedder.text(phrase).also(saved::writeVector)
     }
 
     /** Oublie les photos que l'app n'a plus. */
