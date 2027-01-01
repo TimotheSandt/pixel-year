@@ -294,7 +294,7 @@
     <string name="online_address_detail">Ainsi : https://api.openai.com/v1. Seules les adresses chiffrées (https) sont acceptées, même pour un ordinateur chez toi.</string>
     <string name="online_address_wrong">Il faut une adresse qui commence par https://</string>
     <string name="online_model">Modèle</string>
-    <string name="online_model_claude">claude-opus-5-6 est le plus soigné des modèles courants. claude-sonnet-5-6 coûte moitié moins.</string>
+    <string name="online_model_claude">%1$s écrit avec le plus de soin. %2$s coûte moitié moins.</string>
     <string name="online_key">Clé d’API</string>
     <string name="online_key_replace">Remplacer la clé</string>
     <string name="online_key_wrong">Une clé n’a ni espace ni accent.</string>

@@ -31,6 +31,7 @@ object OnlineFormat {
 
     /** Lu dans la documentation d'Anthropic le 1er janvier 2027. */
     const val CLAUDE_MODEL = "claude-opus-5-6"
+    const val CLAUDE_CHEAPER = "claude-sonnet-5-6"
     private const val CLAUDE_VERSION = "2026-10-21"
     private const val OPENAI_HOST = "api.openai.com"
 
