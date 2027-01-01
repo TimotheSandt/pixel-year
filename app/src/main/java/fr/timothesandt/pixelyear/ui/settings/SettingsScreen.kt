@@ -57,7 +57,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
-import fr.timothesandt.pixelyear.ai.LocalAi
+import fr.timothesandt.pixelyear.ai.ModelFile
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.SearchState
 import fr.timothesandt.pixelyear.domain.DayEnd
@@ -238,12 +238,12 @@ private fun ReportRow() {
 @Composable
 private fun AiRow(onOpen: () -> Unit) {
     val ai = (LocalContext.current.applicationContext as PixelYearApplication).localAi
-    val state by ai.state.collectAsStateWithLifecycle()
+    val state by ai.model.state.collectAsStateWithLifecycle()
     SettingRow(
         stringResource(R.string.ai_title),
         Modifier.clickable(onClick = onOpen),
         stringResource(R.string.ai_row_detail),
-    ) { Value(stringResource(if (state is LocalAi.State.Ready) R.string.sleep_on else R.string.sleep_off)) }
+    ) { Value(stringResource(if (state is ModelFile.State.Ready) R.string.sleep_on else R.string.sleep_off)) }
 }
 
 /** Seulement s'il reste d'anciennes photos à compléter ou à reconnaître. */

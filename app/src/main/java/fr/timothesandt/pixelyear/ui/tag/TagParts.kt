@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
-import fr.timothesandt.pixelyear.ai.LocalAi
+import fr.timothesandt.pixelyear.ai.ModelFile
 import fr.timothesandt.pixelyear.data.names
 import fr.timothesandt.pixelyear.domain.TagInput
 import fr.timothesandt.pixelyear.domain.TagRefusal
@@ -257,7 +257,7 @@ private fun TagPicker(known: List<String>, tags: List<String>, actions: TagActio
 @Composable
 private fun LikelyTags(text: String, photos: List<String>, known: List<String>, present: Set<String>, actions: TagActions) {
     val ai = (LocalContext.current.applicationContext as PixelYearApplication).localAi
-    if (ai.state.collectAsStateWithLifecycle().value !is LocalAi.State.Ready || (text.isBlank() && photos.isEmpty())) return
+    if (ai.model.state.collectAsStateWithLifecycle().value !is ModelFile.State.Ready || (text.isBlank() && photos.isEmpty())) return
     var failed by remember { mutableStateOf(false) }
     // Ajouter un tag change [known] : la liste ne doit pas se refaire sous le doigt.
     val start = remember { known }

@@ -31,7 +31,7 @@ class LocalAiTest {
 
     @Before
     fun setUp() {
-        ai.expect(good)
+        ai.model.expect(good)
         ai.open = { embedder }
         ShadowStatFs.registerStats(app.filesDir.path, 1_000_000, 500_000, 500_000)
     }
@@ -39,12 +39,12 @@ class LocalAiTest {
     @After
     fun close() = app.database.close()
 
-    private fun import(file: File) = runBlocking { ai.import(file.toUri()).join() }
+    private fun import(file: File) = runBlocking { ai.model.import(file.toUri()).join() }
     private fun rank(text: String, photos: List<String> = emptyList(), known: List<String> = emptyList()) = runBlocking { ai.rank(text, photos, known).toList() }
 
     @Test
     fun `sans modele, rien n'est demande ni propose`() {
-        assertEquals(LocalAi.State.Absent(), ai.state.value)
+        assertEquals(ModelFile.State.Absent(), ai.model.state.value)
         assertEquals(emptyList<List<String>>(), rank("Foot avec des amis"))
         assertEquals(emptyList<String>(), embedder.texts)
     }
@@ -57,16 +57,16 @@ class LocalAiTest {
         val long = File(app.cacheDir, "long.bin").apply { writeBytes(good.readBytes() + 1) }
         listOf(wrong, cut, long).forEach {
             import(it)
-            assertEquals(it.name, LocalAi.State.Absent(LocalAi.Failure.NOT_THIS_FILE), ai.state.value)
+            assertEquals(it.name, ModelFile.State.Absent(ModelFile.Failure.NOT_THIS_FILE), ai.model.state.value)
         }
         import(File(app.cacheDir, "absent"))
-        assertEquals(LocalAi.State.Absent(LocalAi.Failure.UNREADABLE), ai.state.value)
+        assertEquals(ModelFile.State.Absent(ModelFile.Failure.UNREADABLE), ai.model.state.value)
         assertEquals(emptyList<String>(), folder.list().orEmpty().toList())
         import(good)
-        assertEquals(LocalAi.State.Ready(300_000), ai.state.value)
+        assertEquals(ModelFile.State.Ready(300_000), ai.model.state.value)
         runBlocking { ai.delete().join() }
         assertFalse(folder.exists())
-        assertEquals(LocalAi.State.Absent(), ai.state.value)
+        assertEquals(ModelFile.State.Absent(), ai.model.state.value)
     }
 
     @Test

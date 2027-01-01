@@ -16,7 +16,7 @@ class FakeEmbedder(private val answer: (String) -> FloatArray, private val photo
 }
 
 /** L'app attend [content] à la place du vrai modèle. */
-internal fun LocalAi.expect(content: File) {
+internal fun ModelFile.expect(content: File) {
     val bytes = content.readBytes()
-    expected = LocalAi.Expected(bytes.size.toLong(), MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) })
+    expected = expected.copy(bytes = bytes.size.toLong(), sha256 = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) })
 }

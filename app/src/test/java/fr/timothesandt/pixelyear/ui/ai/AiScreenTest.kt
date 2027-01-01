@@ -17,7 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.ai.FakeEmbedder
-import fr.timothesandt.pixelyear.ai.LocalAi
+import fr.timothesandt.pixelyear.ai.ModelFile
 import fr.timothesandt.pixelyear.ai.expect
 import fr.timothesandt.pixelyear.data.names
 import fr.timothesandt.pixelyear.domain.TagRanking
@@ -48,7 +48,7 @@ class AiScreenTest {
     @Before
     fun setUp() {
         app.now = { today.atTime(20, 0) }
-        app.localAi.expect(model)
+        app.localAi.model.expect(model)
         app.localAi.isSupported = true
         // Répond toujours comme un texte qui parle du premier tag de la liste : la plage.
         val names = app.assets.open("tag_vectors.bin").use(TagRanking::read).names
@@ -91,7 +91,7 @@ class AiScreenTest {
         compose.onAllNodes(matcher and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
     }
 
-    private fun import() = runBlocking { app.localAi.import(model.toUri()).join() }
+    private fun import() = runBlocking { app.localAi.model.import(model.toUri()).join() }
 
     @Test
     fun `les idees arrivent en haut du choix, et ne s'ajoutent qu'au toucher`() {
@@ -143,13 +143,13 @@ class AiScreenTest {
         press(hasText("IA pour les tags", substring = true))
         waitFor("Elle se trompe souvent")
         waitFor("Ouvrir le téléchargement")
-        runBlocking { app.localAi.import(File(app.cacheDir, "faux").apply { writeText("non") }.toUri()).join() }
+        runBlocking { app.localAi.model.import(File(app.cacheDir, "faux").apply { writeText("non") }.toUri()).join() }
         waitFor("Ce n’est pas le bon fichier")
         import()
         waitFor("L’IA est prête.")
         press(hasText("Effacer l’IA", substring = true))
         press(hasText("Effacer"))
         waitFor("Ouvrir le téléchargement")
-        assertEquals(LocalAi.State.Absent(), app.localAi.state.value)
+        assertEquals(ModelFile.State.Absent(), app.localAi.model.state.value)
     }
 }
