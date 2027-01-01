@@ -340,7 +340,8 @@ class PhotoPickTest {
         runBlocking { app.photos.savePeriod(PeriodEntity(start = day(10).minusYears(1), end = day(16), text = "Études"), emptyMap(), emptyList()) }
         scenario = ActivityScenario.launch(MainActivity::class.java)
         waitFor("Études")
-        compose.onNode(hasText("Études") and hasClickAction()).performScrollTo().performClick()
+        // Tags et photos se chargent juste au-dessus et déplacent la carte : un vrai toucher pourrait tomber à côté.
+        compose.onNode(hasText("Études") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         waitForDescription("Supprimer la période")
         pressAdd()
         choose("Photo du 10 septembre, 09:00")
