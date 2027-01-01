@@ -28,7 +28,7 @@ class TagLinks(private val source: YearSource, photos: List<PhotoEntity>, privat
     fun photosOf(tagId: Long): List<DatedPhoto> {
         val files = source.filesTagged(tagId)
         val throughPhotos = ofDays.filter { it.photo.file in files }.map { it.date }.toSet()
-        val dates = days[tagId].orEmpty() - throughPhotos
+        val dates = days[tagId].orEmpty().filter { it !in throughPhotos || source.isTaggedItself(it, tagId) }.toSet()
         val periods = ofPeriods.flatMap { (period, photos) -> if (period.hasTag(tagId)) photos else photos.filter { it.photo.file in files } }
         return (ofDays.filter { it.date in dates || it.photo.file in files } + periods).sortedBy { it.date }
     }

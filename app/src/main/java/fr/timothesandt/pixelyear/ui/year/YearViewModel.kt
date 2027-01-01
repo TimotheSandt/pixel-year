@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.AppSettings
 import fr.timothesandt.pixelyear.data.CriterionDao
+import fr.timothesandt.pixelyear.data.DayTagEntity
 import fr.timothesandt.pixelyear.data.JournalDao
 import fr.timothesandt.pixelyear.data.MediaInfoEntity
 import fr.timothesandt.pixelyear.data.MediaTagEntity
@@ -33,6 +34,7 @@ class YearViewModel(
     private val periods: PeriodDao,
     settings: Flow<AppSettings>,
     mediaTags: Flow<List<MediaTagEntity>>,
+    dayTags: Flow<List<DayTagEntity>>,
     periodPhotos: Flow<List<MediaInfoEntity>>,
     today: () -> LocalDate,
     private val onPeriodChanged: (PeriodEntity) -> Unit,
@@ -58,10 +60,10 @@ class YearViewModel(
     ) { records, first, all, current, allPeriods ->
         YearSource(year, records, current.thresholds, first?.year, all, allPeriods, today())
     }.let { sources ->
-        combine(sources, mediaTags, periodPhotos, settings) { source, tags, infos, current ->
+        combine(sources, mediaTags, dayTags, periodPhotos, settings) { source, tags, own, infos, current ->
             val zone = ZoneId.systemDefault()
             val days = infos.mapNotNull { info -> decodeInfo(info.fields)?.shownDate(zone)?.first?.let { info.file to current.dayEnd.dayOf(it) } }
-            source.copy(mediaTags = tags, periodPhotoDays = days.toMap())
+            source.copy(mediaTags = tags, periodPhotoDays = days.toMap(), dayTags = own)
         }
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -81,6 +83,7 @@ fun yearViewModel(year: Int): YearViewModel {
                     periods = app.database.periodDao(),
                     settings = app.settings.settings,
                     mediaTags = app.database.tagDao().observeMediaTags(),
+                    dayTags = app.database.tagDao().observeDayTags(),
                     periodPhotos = app.database.mediaInfoDao().observeTaggedInPeriods(),
                     today = app::today,
                     onPeriodChanged = app::onPeriodChanged,
