@@ -67,8 +67,8 @@ import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Ce qu'on peut changer d'un endroit entier. [others] : avec quoi le réunir ; [onMerge] reçoit le lieu où tout va. */
-class PlaceEdit(val onCorrect: () -> Unit, val others: @Composable () -> List<PlaceGroup>, val onMerge: (Place) -> Unit)
+/** Ce qu'on peut changer d'un endroit entier. [all] : avec quoi le réunir ; [onMerge] reçoit le lieu où tout va. */
+class PlaceEdit(val onCorrect: () -> Unit, val all: List<PlaceGroup>, val onMerge: (Place) -> Unit)
 
 /** Les notes données ici. Les photos n'en sont pas : elles restent où elles ont été prises. */
 internal val PlaceGroup.notes: List<PlaceTarget>
@@ -114,7 +114,6 @@ private fun PanelTitle(group: PlaceGroup, onClose: () -> Unit) {
         Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
             Text(label.title ?: group.place.format(), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             label.address?.let { Muted(it) }
-            around(group)?.let { Muted(it) }
         }
         IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_clear), stringResource(R.string.map_close), Modifier.size(20.dp)) }
     }
@@ -140,12 +139,7 @@ private fun PanelSummary(group: PlaceGroup, edit: PlaceEdit) {
             }
         }
         if (group.days.size > 1) ScorePixels(group.days)
-        // Un nom ne vaut que tout près : pour un rond plus large, il faut zoomer d'abord.
-        if (group.spread <= PlaceRules.NAME_RADIUS) {
-            PlaceActions(group.place, group.accuracy) { if (group.notes.isNotEmpty()) EditButtons(group, edit) }
-        } else {
-            Muted(stringResource(R.string.map_zoom_to_edit))
-        }
+        PlaceActions(group.place, group.accuracy) { if (group.notes.isNotEmpty()) EditButtons(group, edit) }
     }
 }
 
@@ -164,6 +158,7 @@ private fun ScorePixels(days: List<DayHere>) {
     }
 }
 
+private const val MOST_OTHERS = 30
 private val PIXEL = 12.dp
 private val PIXEL_GAP = 2.dp
 
@@ -176,7 +171,7 @@ private fun EditButtons(group: PlaceGroup, edit: PlaceEdit) {
     TextButton(onClick = edit.onCorrect) { Text(stringResource(R.string.place_correct)) }
     TextButton(onClick = { merging = true }) { Text(stringResource(R.string.place_merge)) }
     if (!merging) return
-    val others = edit.others()
+    val others = remember(edit.all, group) { edit.all.filter { it.key != group.key }.sortedBy { PlaceRules.distance(it.place, group.place) }.take(MOST_OTHERS) }
     AlertDialog(
         onDismissRequest = { merging = false },
         title = { Text(stringResource(R.string.place_merge_title)) },
@@ -225,11 +220,8 @@ fun HeldPanel(place: Place, onApply: () -> Unit, onClose: () -> Unit, modifier: 
     }
 }
 
-/** Au-delà de quelques rues, seule la ville dit encore vrai. */
 @Composable
-private fun groupLabel(group: PlaceGroup) = rememberPlaceLabel(group.place, group.accuracy, cityOnly = group.spread > SAME_SPOT)
-
-private const val SAME_SPOT = 500.0
+private fun groupLabel(group: PlaceGroup) = rememberPlaceLabel(group.place, group.accuracy)
 
 /** « 12 jours · 3 photos ». */
 @Composable
@@ -240,15 +232,6 @@ private fun counts(group: PlaceGroup): String {
         if (days == 0) stringResource(R.string.map_no_day) else pluralStringResource(R.plurals.map_days, days, days),
         if (group.files.isEmpty()) null else mediaCount(group.files.size - videos, videos),
     ).joinToString(" · ")
-}
-
-/** Dit qu'un rond couvre plus qu'un point : son nom n'est alors que celui de son lieu principal. */
-@Composable
-private fun around(group: PlaceGroup): String? = when {
-    group.spread <= PlaceRules.NAME_RADIUS -> null
-    group.spread < 1000 -> stringResource(R.string.map_around_metres, (group.spread / 50).roundToInt() * 50)
-    group.spread < 10_000 -> stringResource(R.string.map_around, "%.1f".format(Locale.FRENCH, group.spread / 1000))
-    else -> stringResource(R.string.map_around, "${(group.spread / 1000).roundToInt()}")
 }
 
 /** Un endroit dans la liste. */

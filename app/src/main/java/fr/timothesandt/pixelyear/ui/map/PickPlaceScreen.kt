@@ -119,11 +119,10 @@ fun PickPlace(@StringRes title: Int, start: suspend () -> MapView, date: LocalDa
                 Described(R.string.pick_place_map) {
                     app.mapSurface.Show(
                         camera = camera,
-                        markers = emptyList(),
+                        picture = remember { MapPicture() },
                         towns = townsIn(camera, maxWidth.value.toDouble(), maxHeight.value.toDouble(), it),
                         regions = it,
-                        onTap = {},
-                        onHold = { camera.move(MapView(it, camera.view.zoom)) },
+                        touch = MapTouch(onHold = { camera.move(MapView(it, camera.view.zoom)) }),
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

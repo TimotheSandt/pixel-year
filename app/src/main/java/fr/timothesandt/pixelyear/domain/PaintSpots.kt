@@ -15,12 +15,10 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Une tache à peindre, à [x] et [y] dp du coin de l'image. [usual] : son rayon au zoom habituel, et [growth] ce qui le
- * multiplie ici. [seed] fixe sa forme : toujours la même pour un endroit, à tous les zooms.
+ * Une tache à peindre, à [x] et [y] dp du coin de l'image. [usual] : son rayon vu d'une région, qui règle
+ * ses détails, et [radius] celui d'ici. [seed] fixe sa forme : toujours la même pour un endroit, à tous les zooms.
  */
-class PaintSpot(val x: Double, val y: Double, val usual: Double, val growth: Double, val score: Int?, val seed: Int) {
-    val radius: Double = usual * growth
-}
+class PaintSpot(val x: Double, val y: Double, val usual: Double, val radius: Double, val score: Int?, val seed: Int)
 
 /**
  * Les endroits en taches de peinture : plus il y a de jours, plus c'est grand, et deux taches voisines se mélangent. Tout
@@ -36,11 +34,18 @@ object PaintSpots {
     private const val LEAST_BONUS = 1.15
     private const val MORE_BONUS = 0.45
 
-    /** De plus près, les taches grandissent, mais moins vite que les distances : elles se séparent donc quand même. */
-    const val ZOOM_GROWTH = 0.42
-    private const val USUAL_ZOOM = 10.0
-    private const val SMALLEST = 0.6
-    private const val LARGEST = 2.2
+    /** Le zoom où l'on voit une région, et où les rayons sont ceux d'ici. */
+    const val USUAL_ZOOM = 5.6
+
+    // De plus près, les taches grandissent, mais moins vite que les distances : elles se séparent donc quand même.
+    private const val ZOOM_GROWTH = 0.42
+    private const val MOST_GROWTH = 1.7
+    private const val MOST_NEAR = 56.0
+
+    // De plus loin, tout se rapproche d'une même taille, pour que la plus petite reste visible.
+    private const val FAR_ZOOMS = 2.3
+    private const val FAR_RADIUS = 14.0
+    private const val FAR_SPREAD = 0.42
 
     /** Ce que le doigt touche au moins, même autour d'une petite tache, en dp. */
     const val TOUCH = 48.0
@@ -48,6 +53,9 @@ object PaintSpots {
     // Champ d'une tache, et où il s'arrête.
     private const val FALL = 0.75
     private const val FAR = 2.1
+
+    /** Jusqu'où une tache peint, en part de son rayon. */
+    const val REACH = FAR
     private const val EDGE_OUT = 0.46f
     private const val EDGE_IN = 0.53f
 
@@ -85,12 +93,16 @@ object PaintSpots {
         return min(MOST_RADIUS, ONE_DAY * count.pow(GROWTH)) * if (memorable) LEAST_BONUS + MORE_BONUS / sqrt(count) else 1.0
     }
 
-    /** Ce qui multiplie tous les rayons au [zoom]. */
-    fun growth(zoom: Double): Double = 2.0.pow(ZOOM_GROWTH * (zoom - USUAL_ZOOM)).coerceIn(SMALLEST, LARGEST)
+    /** Le rayon au [zoom] d'une tache qui en a un de [usual] dp vue d'une région. Sans saut, et sans jamais changer l'ordre des tailles. */
+    fun radiusAt(usual: Double, zoom: Double): Double {
+        val nearer = zoom - USUAL_ZOOM
+        if (nearer >= 0) return min(max(MOST_NEAR, usual), usual * min(MOST_GROWTH, 2.0.pow(ZOOM_GROWTH * nearer)))
+        val far = min(1.0, -nearer / FAR_ZOOMS)
+        return usual * (1 - far) + far * (FAR_RADIUS + FAR_SPREAD * (usual - ONE_DAY))
+    }
 
-    /** Entre ces zooms, [growth] passe du plus petit au plus grand. */
-    val growingZooms: ClosedFloatingPointRange<Double> =
-        (USUAL_ZOOM + log2(SMALLEST) / ZOOM_GROWTH)..(USUAL_ZOOM + log2(LARGEST) / ZOOM_GROWTH)
+    /** Des zooms entre lesquels [radiusAt] est presque une droite : de quoi la redire à la carte. */
+    val zoomSteps: List<Double> = listOf(-FAR_ZOOMS, 0.0, 0.5, 1.0, 1.5, log2(MOST_GROWTH) / ZOOM_GROWTH).map { USUAL_ZOOM + it }
 
     /** Entre ces parts du rayon, le contour ondule ; il y vient et s'y perd sur [SOFT]. */
     private const val CORE = 0.45
@@ -167,7 +179,7 @@ object PaintSpots {
     }
 
     private inline fun drops(spot: PaintSpot, draw: (Double, Double, Double) -> Unit) {
-        val size = sqrt(spot.usual / ONE_DAY) * spot.growth
+        val size = sqrt(spot.usual / ONE_DAY) * spot.radius / spot.usual
         for (i in 0 until DROPS + (spot.usual / RADIUS_PER_DROP).toInt().coerceAtMost(MOST_DROPS)) {
             val angle = 2 * PI * random(spot.seed, i, 1)
             val away = spot.radius * (1.15 + 0.55 * random(spot.seed, i, 2))

@@ -51,7 +51,6 @@ class MapStyleTest {
             assertEquals("FeatureCollection", JSONObject(text).getString("type"))
         }
         assertTrue(JSONObject(styles[1]).getJSONObject("sources").getJSONObject("relief").getString("url").endsWith("map/relief-nuit.pmtiles"))
-        assertEquals(setOf("0-255.pbf"), assets.list("map/fonts/Jersey10").orEmpty().toSet())
         val fonts = texts(style).filter { it == "NotoSansRegular" }.toSet().single()
         val ranges = assets.list("map/fonts/$fonts").orEmpty().toSet()
         assertEquals(setOf("0-255.pbf", "256-511.pbf", "512-767.pbf", "768-1023.pbf", "1024-1279.pbf", "7680-7935.pbf", "8192-8447.pbf"), ranges)
@@ -64,7 +63,9 @@ class MapStyleTest {
             val layers = style.getJSONArray("layers").let { all -> List(all.length()) { all.getJSONObject(it) } }
             assertEquals(layers.size, layers.map { it.getString("id") }.toSet().size)
             layers.filter { it.getString("type") != "background" }.forEach { assertTrue(style.getJSONObject("sources").has(it.getString("source"))) }
-            assertEquals(listOf("scores", "names", POINTS), layers.takeLast(3).map { it.getString("id") })
+            assertEquals("les noms sur les pointes, les étiquettes sur tout", listOf(POINTERS, "names", "open", "held", QUOTES), layers.takeLast(5).map { it.getString("id") })
+            val firstText = layers.indexOfFirst { it.getString("type") == "symbol" }
+            assertEquals("les taches se posent sous tous les textes", FIRST_TEXT, layers[firstText].getString("id"))
         }
     }
 

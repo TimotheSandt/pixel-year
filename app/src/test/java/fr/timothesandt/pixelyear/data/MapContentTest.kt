@@ -30,7 +30,7 @@ class MapContentTest {
         dayEnd: DayEnd = DayEnd(),
     ) = mapContent(records, periods, photos, places, infos, dayEnd, today, ZoneId.of("Europe/Paris"))
 
-    private fun MapContent.averages(year: Int? = null) = MapRules.groups(tracesOf(year), values, 20).associate { it.place to it.average }
+    private fun MapContent.averages(year: Int? = null) = MapRules.places(tracesOf(year), values).associate { it.place to it.average }
     private fun takenOn(text: String) = MediaInfo.of(mapOf("DateTimeOriginal" to text))
 
     @Test
@@ -79,5 +79,23 @@ class MapContentTest {
         assertEquals(setOf(lyon, paris), found.averages(2026).keys)
         assertEquals(listOf(2026, 2025), found.years)
         assertFalse("rien d'inventé pour un jour sans valeur", content(emptyList(), listOf(period), places = places, infos = infos).averages().values.any { it != null })
+    }
+
+    @Test
+    fun `journees, moments, periodes et photos de la carte, et ce qui est memorable`() {
+        val moment = MomentRecord(MomentEntity(7, today, LocalTime.of(0, 30), globalScore = 95, reason = "Étoiles", afterMidnight = true), place = MomentPlaceEntity(7, paris.latitude, paris.longitude, 5.0, PlaceSource.AUTOMATIC))
+        val starred = today.minusDays(5)
+        val records = listOf(DayRecord(DayEntity(today, 50), moments = listOf(moment), place = placed(today, lyon)), DayRecord(DayEntity(starred, 50, "Refuge", manuallyMemorable = true), place = placed(starred, paris)))
+        val periods = listOf(
+            PeriodRecord(PeriodEntity(1, today.minusDays(1), today, text = "Week-end", manuallyMemorable = true)),
+            PeriodRecord(PeriodEntity(2, today.minusDays(40), today.minusDays(30), text = "Sans lieu")),
+        )
+        val found = content(records, periods, photos = listOf(PhotoEntity(1, starred, file(1))), places = listOf(at(1, lyon)))
+        assertEquals(listOf("PERIOD/1", "DAY/$today", "MOMENT/7", "DAY/$starred", "MEDIA/${file(1)}"), found.entries.map { it.key })
+        assertEquals("partout où la personne était ces jours-là", setOf(lyon, paris), found.entries.first().places.toSet())
+        assertEquals(listOf("Week-end", null, "Étoiles", "Refuge", null), found.entries.map { it.text })
+        assertEquals(listOf("PERIOD/1", "DAY/$starred"), found.entries.filter { it.memorable }.map { it.key })
+        assertEquals("la base ne sait pas encore le dire d'un moment, même très bien noté", false, moment.isMemorable())
+        assertEquals(setOf(today, starred), found.traces.filter(found::isMemorable).mapNotNull { it.date }.toSet())
     }
 }

@@ -5,14 +5,11 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.cos
-import kotlin.math.floor
-import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
-import kotlin.math.roundToInt
 import kotlin.math.sinh
 import kotlin.math.tan
 
@@ -36,10 +33,10 @@ data class Trace(
 data class DayHere(val date: LocalDate, val score: Int?, val fromMoments: Boolean, val moments: Set<Long>)
 
 /**
- * Un point de la carte, posé sur [marker] : un vrai lieu, le plus fréquent de ceux qu'il réunit. [key] reste la même tant
- * que le zoom et les lieux ne changent pas. [named] : ce n'est qu'un endroit, auquel la personne a donné un nom.
+ * Un endroit : [place] est un vrai lieu, le plus fréquent de ceux qui s'y confondent. [key] ne dépend que de lui. [named] :
+ * la personne lui a donné un nom, qui vaut pour tout ce qui l'entoure. [memorable] : il s'y est passé quelque chose à retenir.
  */
-class PlaceGroup(val key: String, val marker: Place, val traces: List<Trace>, values: Map<LocalDate, Int>, private val named: Boolean = false) {
+class PlaceGroup(val key: String, val place: Place, val traces: List<Trace>, values: Map<LocalDate, Int>, private val named: Boolean, val memorable: Boolean) {
     /** Chaque journée une seule fois, de la plus récente à la plus ancienne. */
     val days: List<DayHere> = traces.filter { it.date != null }.groupBy { checkNotNull(it.date) }.map { (date, here) ->
         val fromMoments = DayRules.mean(here.mapNotNull { it.score })
@@ -49,27 +46,7 @@ class PlaceGroup(val key: String, val marker: Place, val traces: List<Trace>, va
     /** Moyenne des journées notées, à égalité. */
     val average: Int? = DayRules.mean(days.mapNotNull { it.score })
     val files: Set<String> = traces.mapNotNull { it.file }.toSet()
-
-    private val main: Trace by lazy {
-        // Un point vu de loin couvre plusieurs villes : celle où l'on est allé le plus lui donne son nom, pas celle du milieu.
-        val busiest = traces.groupBy { (it.place.latitude * PER_DEGREE).roundToInt() to (it.place.longitude * PER_DEGREE).roundToInt() }
-            .values.minWith(compareBy({ -it.size }, { PlaceRules.distance(it.first().place, marker) }))
-        val visits = busiest.groupingBy { it.place }.eachCount()
-        val middle = Place(busiest.map { it.place.latitude }.average(), busiest.map { it.place.longitude }.average())
-        busiest.minWith(compareBy({ -visits.getValue(it.place) }, { PlaceRules.distance(it.place, middle) }))
-    }
-
-    /** Un vrai lieu du groupe, pour le nommer : le plus fréquent, là où il y en a le plus. */
-    val place: Place by lazy { if (named) marker else main.place }
-    val accuracy: Double? get() = if (named) null else main.accuracy
-
-    /** Jusqu'où va le groupe autour de [place], en mètres. Nul autour d'un nom : il vaut pour tout ce qui l'entoure. */
-    val spread: Double by lazy { if (named) 0.0 else traces.maxOf { PlaceRules.distance(place, it.place) } }
-
-    private companion object {
-        /** Des carrés d’environ un kilomètre. */
-        const val PER_DEGREE = 100
-    }
+    val accuracy: Double? = if (named) null else traces.firstOrNull { it.place == place }?.accuracy
 }
 
 /** Ce que la carte montre : son centre et son zoom, comme MapLibre les compte (le monde fait 512 dp au zoom 0). */
@@ -81,57 +58,12 @@ data class MapBounds(val south: Double, val west: Double, val north: Double, val
         if (west <= east) place.longitude in west..east else place.longitude >= west || place.longitude <= east
 }
 
-/**
- * Le dessin d'un point : un carré arrondi, comme les pixels de l'année. En dp. À changer ici seulement, la carte et le
- * regroupement suivent.
- */
-object PointSize {
-    private const val FEW = 11.0
-    private const val SOME = 15.0
-    const val MANY = 20.0
-    private const val FEW_DAYS = 3
-    private const val SOME_DAYS = 20
-
-    /** Le bord, qui sépare un point du fond et de ses voisins. */
-    const val EDGE = 2.0
-
-    /** Un nombre de jours qui donne le plus grand point. */
-    const val BIG = SOME_DAYS + 1
-
-    /** Ce que le doigt touche, même autour d'un petit point. */
-    const val TOUCH = 48.0
-
-    /** Côté d'un point, sans son bord. */
-    fun side(days: Int): Double = if (days <= FEW_DAYS) FEW else if (days <= SOME_DAYS) SOME else MANY
-
-    /** De son centre à son bord, compris. */
-    fun reach(days: Int): Double = side(days) / 2 + EDGE
-}
-
-/** Un endroit à grouper : ses traces, et où poser son point. */
-private class Spot(val x: Double, val y: Double, val place: Place, val traces: List<Trace>, val named: Boolean) {
-    val days: Int = traces.mapNotNull { it.date }.distinct().size
-}
-
-/**
- * Ranger des lieux en points, et cadrer la carte. Deux points ne se rejoignent que si leurs dessins se touchent : tout se
- * calcule sur le monde et non sur l'écran, donc déplacer la carte ne change rien, seul le zoom le fait, par paliers.
- */
+/** Ranger des lieux en endroits, et cadrer la carte. */
 object MapRules {
     private const val WORLD = 512.0
 
-    /** Quatre paliers par zoom : d'un palier à l'autre, les écarts ne grandissent que d'un cinquième. */
-    private const val STEPS = 4
-    const val MAX_LEVEL = 18 * STEPS
-
-    /** Pour la liste : des endroits d'environ 100 à 200 m. */
-    const val LIST_LEVEL = 14 * STEPS
-
-    /** Deux mesures plus proches que cela, en mètres, sont le même endroit : un téléphone ne fait pas mieux. */
-    private const val SAME_PLACE = 25.0
-
-    /** Les points et les textes de la carte suivent la taille de texte du téléphone, jusque-là. */
-    const val MOST_SIZE = 1.6
+    /** Deux mesures plus proches que cela, en mètres, sont le même endroit : un téléphone ne fait guère mieux. */
+    private const val SAME_PLACE = 50.0
 
     /** Tour de la Terre, en mètres. */
     private const val EQUATOR = 40_075_017.0
@@ -144,8 +76,6 @@ object MapRules {
 
     /** Tant qu'on ne sait rien de la personne : le monde entier. */
     val WORLD_VIEW = MapView(Place(25.0, 10.0), 0.5)
-
-    fun levelOf(zoom: Double): Int = floor(zoom * STEPS).toInt().coerceIn(0, MAX_LEVEL)
 
     private fun x(longitude: Double): Double = ((longitude + 180) / 360).mod(1.0)
     private fun y(latitude: Double): Double {
@@ -162,62 +92,53 @@ object MapRules {
     private fun turn(from: Double, to: Double): Double = (to - from + 0.5).mod(1.0) - 0.5
 
     /**
-     * Les points à montrer au palier [level]. [values] : la valeur de chaque journée notée. [names] : les endroits que la
-     * personne a nommés, qui font chacun un seul point avec tout ce qui les entoure. [size] : agrandissement des points.
+     * Les endroits de ces [traces], les mêmes à tous les zooms. [values] : la valeur de chaque journée notée. [names] : les
+     * endroits que la personne a nommés, qui prennent chacun tout ce qui les entoure.
      */
-    fun groups(traces: List<Trace>, values: Map<LocalDate, Int>, level: Int, names: List<Place> = emptyList(), size: Double = 1.0): List<PlaceGroup> {
-        val dp = 1 / (WORLD * 2.0.pow(level.toDouble() / STEPS))
-        // Des carrés se touchent quand ils sont proches dans les deux sens à la fois.
-        return join(spots(traces, names), (PointSize.MANY + 2 * PointSize.EDGE) * size * dp, { x, y -> max(abs(x), abs(y)) }) { a, b -> (PointSize.reach(a.days) + PointSize.reach(b.days)) * size * dp }
-            .map { PlaceGroup("$level/${PlaceRules.spot(it.place)}", it.place.run { copy(latitude = latitude.coerceIn(-MOST_LATITUDE, MOST_LATITUDE)) }, it.traces, values, it.named) }
+    fun places(traces: List<Trace>, values: Map<LocalDate, Int>, names: Collection<Place> = emptyList(), isMemorable: (Trace) -> Boolean = { false }): List<PlaceGroup> {
+        val known = names.toList()
+        val (near, free) = traces.groupBy { trace -> PlaceRules.nameAt(known, trace.place, trace.accuracy) { it } }.entries.partition { it.key != null }
+        val named = near.map { (name, here) -> checkNotNull(name) to here }
+        fun group(place: Place, here: List<Trace>, isNamed: Boolean) = PlaceGroup(PlaceRules.spot(place), place, here, values, isNamed, here.any(isMemorable))
+        return named.map { (place, here) -> group(place, here, isNamed = true) } + join(free.flatMap { it.value }).map { (place, here) -> group(place, here, isNamed = false) }
     }
 
-    /** Un même endroit mesuré plusieurs fois n'en fait qu'un, à tous les zooms. */
-    private fun spots(traces: List<Trace>, names: List<Place>): List<Spot> {
+    /** Autour du lieu le plus fréquent d'abord, tout ce qui est à moins de [SAME_PLACE]. Toujours pareil, quel que soit l'ordre. */
+    private fun join(traces: List<Trace>): List<Pair<Place, List<Trace>>> {
         if (traces.isEmpty()) return emptyList()
-        val (near, free) = traces.groupBy { trace -> PlaceRules.nameAt(names, trace.place, trace.accuracy) { it } }.entries.partition { it.key != null }
-        val named = near.map { (name, here) -> checkNotNull(name).let { Spot(x(it.longitude), y(it.latitude), it, here, named = true) } }
-        val exact = free.flatMap { it.value }.groupBy { it.place.latitude to it.place.longitude }.values.map { here ->
-            here.first().place.let { Spot(x(it.longitude), y(it.latitude), it, here, named = false) }
-        }
-        fun metres(latitude: Double) = SAME_PLACE / (EQUATOR * cos(Math.toRadians(min(abs(latitude), MOST_LATITUDE))))
-        val widest = exact.maxOfOrNull { metres(it.place.latitude) } ?: return named
-        return named + join(exact, widest, ::hypot) { a, b -> metres(max(abs(a.place.latitude), abs(b.place.latitude))) }
-    }
-
-    /**
-     * Réunit les voisins plus proches que [reach], autour du plus fréquenté, qui garde sa place. Recommence tant qu'il en
-     * reste : un point grandit avec ses journées, et peut alors en toucher un autre. [most] : la plus grande portée.
-     */
-    private fun join(all: List<Spot>, most: Double, gap: (Double, Double) -> Double, reach: (Spot, Spot) -> Double): List<Spot> {
-        // Un nombre entier de cases : elles se rejoignent au changement de date.
-        val count = floor(1 / most).toInt().coerceIn(1, 1 shl 30)
-        fun column(spot: Spot) = (spot.x * count).toInt().mod(count)
-        fun row(spot: Spot) = (spot.y * count).toInt()
-        var spots = all
-        while (true) {
-            // Toujours dans le même ordre, quel que soit celui des lieux.
-            val sorted = spots.sortedWith(compareBy({ -it.traces.size }, { it.x }, { it.y }))
-            val free = HashMap<Long, MutableList<Spot>>()
-            fun cell(column: Int, row: Int) = column.toLong() shl 32 or (row.toLong() and 0xFFFFFFFF)
-            sorted.forEach { free.getOrPut(cell(column(it), row(it))) { mutableListOf() } += it }
-            val taken = HashSet<Spot>()
-            val next = sorted.mapNotNull { spot ->
-                if (!taken.add(spot)) return@mapNotNull null
-                val columns = (-1..1).map { (column(spot) + it).mod(count) }.distinct()
-                val joined = columns.flatMap { column -> (-1..1).flatMap { free[cell(column, row(spot) + it)].orEmpty() } }
-                    .filter { it !in taken && gap(turn(spot.x, it.x), it.y - spot.y) < reach(spot, it) }
-                if (joined.isEmpty()) return@mapNotNull spot
-                taken += joined
-                Spot(spot.x, spot.y, spot.place, spot.traces + joined.flatMap { it.traces }, named = false)
-            }
-            if (next.size == spots.size) return next
-            spots = next
+        val spots = traces.groupBy { it.place.latitude to it.place.longitude }.values
+            .sortedWith(compareBy({ -it.size }, { it.first().place.latitude }, { it.first().place.longitude }))
+        val widest = spots.maxOf { abs(it.first().place.latitude) }.coerceAtMost(MOST_LATITUDE)
+        // Des cases assez larges pour que tout voisin soit dans une case voisine ; elles se rejoignent au changement de date.
+        val count = (EQUATOR * cos(Math.toRadians(widest)) / SAME_PLACE).toInt().coerceAtLeast(1)
+        fun column(place: Place) = (x(place.longitude) * count).toInt().mod(count)
+        fun row(place: Place) = (y(place.latitude) * count).toInt()
+        val cells = HashMap<Pair<Int, Int>, MutableList<List<Trace>>>()
+        spots.forEach { spot -> spot.first().place.let { cells.getOrPut(column(it) to row(it)) { mutableListOf() } += spot } }
+        val taken = HashSet<Pair<Double, Double>>()
+        fun take(spot: List<Trace>) = spot.first().place.let { taken.add(it.latitude to it.longitude) }
+        return spots.mapNotNull { spot ->
+            if (!take(spot)) return@mapNotNull null
+            val center = spot.first().place
+            val around = (-1..1).map { (column(center) + it).mod(count) }.distinct().flatMap { column -> (-1..1).flatMap { cells[column to row(center) + it].orEmpty() } }
+            center to spot + around.filter { PlaceRules.distance(it.first().place, center) < SAME_PLACE && take(it) }.flatten()
         }
     }
 
-    /** Le palier d'une [PlaceGroup.key]. */
-    fun levelOf(key: String): Int = key.substringBefore('/').toInt()
+    /** Où [view] montre [place], en dp depuis le coin d'un écran de [width] sur [height] dp. Par le plus court, même au changement de date. */
+    fun onScreen(view: MapView, place: Place, width: Double, height: Double): Pair<Double, Double> {
+        val scale = worldSize(view.zoom)
+        return width / 2 + turn(x(view.center.longitude), x(place.longitude)) * scale to height / 2 + (y(place.latitude) - y(view.center.latitude)) * scale
+    }
+
+    /** Côté du monde entier au [zoom], en dp. */
+    fun worldSize(zoom: Double): Double = WORLD * 2.0.pow(zoom)
+
+    /** Le coin nord-ouest d'un écran, en dp depuis celui du monde. */
+    fun corner(view: MapView, width: Double, height: Double): Pair<Double, Double> = worldSize(view.zoom).let { x(view.center.longitude) * it - width / 2 to y(view.center.latitude) * it - height / 2 }
+
+    /** Le lieu à ce point du monde, en dp au [zoom]. */
+    fun placeOn(zoom: Double, right: Double, down: Double): Place = worldSize(zoom).let { placeAt(right / it, down / it) }
 
     /**
      * De quoi voir tous les [places] dans un écran de [width] sur [height] dp, en gardant [margin] dp autour. Cherche le
@@ -239,13 +160,13 @@ object MapRules {
         )
     }
 
-    /** Ce que [view] laisse voir dans un écran de [width] sur [height] dp. */
-    fun bounds(view: MapView, width: Double, height: Double): MapBounds {
+    /** Ce que [view] laisse voir dans un écran de [width] sur [height] dp, dont [hidden] dp du bas sont cachés par un panneau. */
+    fun bounds(view: MapView, width: Double, height: Double, hidden: Double = 0.0): MapBounds {
         val scale = WORLD * 2.0.pow(view.zoom)
         val (x, y) = x(view.center.longitude) to y(view.center.latitude)
         val wide = width / scale
         val north = placeAt(x, y - height / scale / 2).latitude
-        val south = placeAt(x, y + height / scale / 2).latitude
+        val south = placeAt(x, y + (height / 2 - hidden) / scale).latitude
         if (wide >= 1) return MapBounds(south, -180.0, north, 180.0)
         return MapBounds(south, placeAt(x - wide / 2, y).longitude, north, placeAt(x + wide / 2, y).longitude)
     }
@@ -258,6 +179,9 @@ object MapRules {
         if (below + height / 2 <= free - MARGIN) return view
         return view.copy(center = placeAt(x(view.center.longitude), y(view.center.latitude) + (below + height / 2 - free / 2) / scale))
     }
+
+    /** [view], qui montre à la place ce qui était [down] dp plus bas. */
+    fun shift(view: MapView, down: Double): MapView = view.copy(center = placeAt(x(view.center.longitude), y(view.center.latitude) + down / worldSize(view.zoom)))
 
     /** La case de la carte [column], [row] au [zoom], comptée depuis le nord-ouest. */
     fun tile(zoom: Int, column: Int, row: Int, columns: Int = 1): MapBounds {

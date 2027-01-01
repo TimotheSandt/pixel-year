@@ -2,7 +2,7 @@ package fr.timothesandt.pixelyear.ui.map
 
 import androidx.core.graphics.toColorInt
 import fr.timothesandt.pixelyear.domain.MapBounds
-import fr.timothesandt.pixelyear.domain.PointSize
+import fr.timothesandt.pixelyear.domain.PaintSpots
 import fr.timothesandt.pixelyear.place.Region
 import org.json.JSONArray
 import org.json.JSONObject
@@ -57,11 +57,15 @@ private val DARK = MapColors(
 fun seaColor(dark: Boolean): Int = (if (dark) DARK else LIGHT).seas.first().toColorInt()
 
 const val TOWNS = "towns"
-const val MARKERS = "markers"
-const val POINTS = "points"
+const val SPOTS = "spots"
+const val QUOTES = "quotes"
+const val POINTERS = "pointers"
 
-/** Le zoom où la note s'écrit à côté de chaque point, et où les villes cessent de prêter leur nom : d'assez près pour que les endroits d'une ville se séparent. */
-const val SCORE_ZOOM = 9.0
+/** Le premier texte : les taches se posent juste dessous. */
+const val FIRST_TEXT = "sea-names"
+
+/** Le zoom où les lieux précis prennent leur propre nom, et où la ville cesse de prêter le sien : d'assez près pour que les endroits d'une ville se séparent. */
+const val CITY_NAME_ZOOM = 9.0
 
 /**
  * Le style de la carte, pour MapLibre. Tout ce qu'il nomme est sur le téléphone : le fond et les polices dans l'app, les
@@ -140,10 +144,10 @@ fun mapStyle(dark: Boolean, regions: List<Region>, textScale: Double = 1.0): Str
     base("borders", "frontieres", "line", 0.0, "line-color" to colors.border, "line-width" to widths(2, 0.6, 8, 1.8), "line-opacity" to 0.8)
 
     fun size(value: Double) = value * textScale
-    detail("street-names", "symbol", "street_labels", 14.0) { text(colors, READABLE_NAME, size(11.0)).getJSONObject("layout").put("symbol-placement", "line") }
     layers += layer("sea-names", "symbol", "sea-names").put("minzoom", 1.0).text(colors, """["get","n"]""", size(11.5), colors.seaText).put("filter", fromZoom()).apply {
         getJSONObject("layout").put("text-letter-spacing", 0.12).put("text-max-width", 7)
     }
+    detail("street-names", "symbol", "street_labels", 14.0) { text(colors, READABLE_NAME, size(11.0)).getJSONObject("layout").put("symbol-placement", "line") }
     // Les villes de l'app, là où aucune région ne donne les siennes.
     sources.put(TOWNS, geoJson(empty()))
     layers += layer(TOWNS, "symbol", TOWNS).put("minzoom", 2.5).text(colors, """["get","name"]""", size(12.0)).apply {
@@ -157,26 +161,34 @@ fun mapStyle(dark: Boolean, regions: List<Region>, textScale: Double = 1.0): Str
         getJSONObject("layout").put("symbol-sort-key", JSONArray("""["get","r"]""")).put("text-letter-spacing", 0.06).put("text-max-width", 7)
     }
 
-    sources.put(MARKERS, geoJson(empty()))
-    // Le nom et la note cherchent un côté libre, et attendent qu'on approche s'il n'y en a pas. Dessous, mais placés après
-    // les points : ils n'en couvrent donc aucun.
-    val score = """["get","score"],{"text-font":["literal",["Jersey10"]],"font-scale":1.5}"""
-    fun beside(id: String, field: String, named: Boolean) = layer(id, "symbol", MARKERS).text(colors, field, size(12.0)).apply {
-        put("filter", JSONArray(if (named) """["has","name"]""" else """["!",["has","name"]]"""))
-        getJSONObject("layout").put("text-variable-anchor", JSONArray(listOf("left", "right", "top", "bottom"))).put("text-justify", "auto").put("text-padding", 2)
-            .put("text-line-height", 1.1).put("text-max-width", 9).put("symbol-sort-key", JSONArray("""["-",0,["get","days"]]"""))
-            .put("text-radial-offset", JSONArray("""["/",["+",["/",["get","side"],2],${PointSize.EDGE + 3}],${size(12.0)}]"""))
+    sources.put(SPOTS, geoJson(empty()))
+    sources.put(QUOTES, geoJson(empty()))
+    // Les pointes des étiquettes, sous les noms et sans les gêner.
+    layers += quoteLayer(POINTERS).apply { getJSONObject("layout").put("icon-ignore-placement", true) }
+    // Le nom cherche un côté libre hors de sa tache, et attend qu'on approche s'il n'y en a pas.
+    layers += layer("names", "symbol", SPOTS).put("filter", JSONArray("""["has","name"]""")).text(colors, """["get","name"]""", size(13.0)).apply {
+        getJSONObject("layout").put("text-variable-anchor", JSONArray(listOf("left", "right", "top", "bottom"))).put("text-justify", "auto").put("text-padding", 3)
+            .put("text-max-width", 9).put("symbol-sort-key", JSONArray("""["-",0,["get","days"]]""")).put("text-radial-offset", growing(3.0, size(13.0)))
         getJSONObject("paint").put("text-halo-width", 1.8)
     }
-    layers += beside("scores", """["format",$score]""", named = false).put("minzoom", SCORE_ZOOM)
-    layers += beside("names", """["format",["get","name"],{},"\n",{},$score]""", named = true)
-    layers += layer(POINTS, "symbol", MARKERS).put("layout", JSONObject()
-        .put("icon-image", JSONArray("""["get","icon"]""")).put("icon-allow-overlap", true).put("icon-padding", 1).put("symbol-sort-key", JSONArray("""["get","days"]""")))
+    // L'endroit ouvert, puis un lieu désigné du doigt, qui n'a pas de tache.
+    layers += layer("open", "circle", SPOTS).put("filter", JSONArray("""["has","open"]""")).paint("circle-radius" to growing(5.0, 1.0), "circle-opacity" to 0, "circle-stroke-color" to colors.text, "circle-stroke-width" to 2.5)
+    layers += layer("held", "circle", SPOTS).put("filter", JSONArray("""["has","held"]""")).paint("circle-radius" to 8, "circle-color" to colors.halo, "circle-stroke-color" to colors.text, "circle-stroke-width" to 3)
+    layers += quoteLayer(QUOTES)
     return JSONObject().put("version", 8).put("glyphs", "asset://map/fonts/{fontstack}/{range}.pbf").put("sources", sources).put("layers", JSONArray(layers)).toString()
 }
 
 /** À partir d'ici, une région dessine sa propre côte. */
 private const val DETAIL_ZOOM = 8.0
+
+/** Des images déjà dessinées, attachées à un lieu. Placées avant les noms, qui leur laissent donc la place. */
+private fun quoteLayer(id: String) = layer(id, "symbol", QUOTES).put(
+    "filter", JSONArray("""["==",["get","layer"],"$id"]"""),
+).put(
+    "layout",
+    JSONObject().put("icon-image", JSONArray("""["get","icon"]""")).put("icon-offset", JSONArray("""["array","number",2,["get","offset"]]"""))
+        .put("icon-allow-overlap", true).put("icon-padding", 2),
+)
 
 private fun geoJson(data: Any) = JSONObject().put("type", "geojson").put("data", data).put("maxzoom", 12)
 private fun empty() = JSONObject().put("type", "FeatureCollection").put("features", JSONArray())
@@ -186,6 +198,18 @@ private fun kinds(names: List<String>) = """["in",["get","kind"],["literal",${JS
 
 /** Ce qui ne mérite d'être montré qu'à partir de son propre zoom, `z`, compté pour des cases deux fois plus petites. */
 private fun fromZoom() = JSONArray("""["<=",["get","z"],["+",["zoom"],1]]""")
+/** Le rayon d'une tache à tous les zooms, plus [more] dp, divisé par [unit] : ce que dit `PaintSpots.radiusAt`, redit à la carte. */
+private fun growing(more: Double, unit: Double): JSONArray {
+    val usual = """["get","usual"]"""
+    // La courbe est droite en fonction du rayon, sauf tout près, où elle plafonne : deux rayons suffisent à la connaître.
+    val (small, large) = 10.0 to 20.0
+    val steps = PaintSpots.zoomSteps.joinToString(",") { zoom ->
+        val slope = (PaintSpots.radiusAt(large, zoom) - PaintSpots.radiusAt(small, zoom)) / (large - small)
+        """$zoom,["/",["+",["*",$usual,$slope],${PaintSpots.radiusAt(small, zoom) - slope * small + more}],$unit]"""
+    }
+    return JSONArray("""["interpolate",["linear"],["zoom"],$steps]""")
+}
+
 private fun fade(fromZoom: Double, from: Double, toZoom: Double, to: Double) = JSONArray("""["interpolate",["linear"],["zoom"],$fromZoom,$from,$toZoom,$to]""")
 private fun widths(fromZoom: Int, from: Double, toZoom: Int, to: Double) =
     JSONArray("""["interpolate",["exponential",1.5],["zoom"],$fromZoom,$from,$toZoom,$to]""")

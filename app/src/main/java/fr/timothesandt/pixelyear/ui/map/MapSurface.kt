@@ -10,6 +10,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import fr.timothesandt.pixelyear.domain.MapView
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.Town
@@ -56,14 +57,25 @@ class MapCamera(initial: MapView, placed: Boolean = false) {
 fun rememberMapCamera(initial: MapView): MapCamera = rememberSaveable(saver = MapCamera.Saver) { MapCamera(initial) }
 
 /**
- * Un point à dessiner, un carré de [side] dp sans son bord. Couleurs en ARGB. [name] et [score] s'écrivent à côté s'il y a
- * la place, ceux des endroits aux plus nombreux [days] d'abord ; vides, rien ne s'écrit.
+ * Un endroit à peindre : une tache de [usual] dp de rayon au zoom habituel, de la couleur de [score], neutre s'il n'y en a
+ * pas. [name] s'écrit à côté s'il y a la place, celui des endroits aux plus nombreux [days] d'abord ; vide, rien ne s'écrit.
  */
-data class Marker(val key: String, val place: Place, val days: Int, val name: String, val score: String, val side: Double, val color: Int, val edge: Int, val open: Boolean)
+data class MapSpot(val key: String, val place: Place, val days: Int, val name: String, val score: Int?, val usual: Double, val open: Boolean)
+
+/** Une image à [right] et [down] dp d'un lieu, comptés jusqu'à son centre. */
+data class MapImage(val image: ImageBitmap, val right: Double, val down: Double)
+
+/** Une étiquette déjà dessinée et la pointe qui la relie à [place]. Attachées au sol, elles suivent la carte sans glisser. */
+data class MapQuote(val key: String, val place: Place, val label: MapImage, val pointer: MapImage)
+
+/** Ce que la carte montre par-dessus son fond. [held] : un lieu désigné d'un appui long ou par la recherche. */
+data class MapPicture(val spots: List<MapSpot> = emptyList(), val quotes: List<MapQuote> = emptyList(), val held: Place? = null)
+
+/** Ce que la personne fait de la carte. [onSpot] reçoit la clé de la tache touchée, ou nul à côté. [onHold] : un appui long. */
+class MapTouch(val onSpot: (String?) -> Unit = {}, val onQuote: (String) -> Unit = {}, val onHold: (Place) -> Unit = {})
 
 /** La carte elle-même. Tout le reste des écrans ne connaît qu'elle, et marche sans code natif. */
 interface MapSurface {
-    /** [onTap] reçoit la clé du point touché, ou nul à côté. [onHold] : le lieu d'un appui long, s'il sert. */
     @Composable
-    fun Show(camera: MapCamera, markers: List<Marker>, towns: List<Town>, regions: List<Region>, onTap: (String?) -> Unit, onHold: ((Place) -> Unit)?, modifier: Modifier)
+    fun Show(camera: MapCamera, picture: MapPicture, towns: List<Town>, regions: List<Region>, touch: MapTouch, modifier: Modifier)
 }

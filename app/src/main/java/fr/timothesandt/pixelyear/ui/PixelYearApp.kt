@@ -64,6 +64,7 @@ import fr.timothesandt.pixelyear.ui.day.TodayScreen
 import fr.timothesandt.pixelyear.ui.day.dayViewModel
 import fr.timothesandt.pixelyear.ui.day.momentViewModel
 import fr.timothesandt.pixelyear.ui.map.MapBackgroundScreen
+import fr.timothesandt.pixelyear.ui.map.MapLinks
 import fr.timothesandt.pixelyear.ui.map.MapScreen
 import fr.timothesandt.pixelyear.ui.map.PickPlaceScreen
 import fr.timothesandt.pixelyear.ui.memorable.MemorableScreen
@@ -265,17 +266,18 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 ReportScreen(checkNotNull(entry.arguments?.getString(YEAR)).toInt(), today, { navController.navigate(WRITER) }) { navController.closeScreen(entry) }
             }
             composable(MAP) { entry ->
-                MapScreen(
-                    today = today,
-                    onOpenDay = ::open,
-                    onOpenMedia = { media ->
+                val links = MapLinks(
+                    day = ::open,
+                    moment = { date, id -> navController.navigate(momentRoute(date, id)) },
+                    period = { navController.navigate(periodRoute(it.period.id, it.period.start)) },
+                    media = { media ->
                         val (period, date) = media.period to media.date
                         if (period != null) navController.navigate(periodPhotoRoute(period, media.index)) else if (date != null) navController.navigate(photoRoute(date, media.index))
                     },
-                    onApply = ::applyPlace,
-                    onBackground = { navController.navigate(MAP_BACKGROUND) },
-                    onBack = { navController.closeScreen(entry) },
+                    apply = ::applyPlace,
+                    background = { navController.navigate(MAP_BACKGROUND) },
                 )
+                MapScreen(today, links) { navController.closeScreen(entry) }
             }
             composable(MAP_BACKGROUND) { entry -> MapBackgroundScreen { navController.closeScreen(entry) } }
             composable("place/{$DATE}/{$MOMENT}") { entry ->

@@ -5,7 +5,6 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -40,14 +40,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -63,23 +63,24 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.MapContent
 import fr.timothesandt.pixelyear.data.MapMedia
+import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.data.decodeInfo
 import fr.timothesandt.pixelyear.data.mapContent
 import fr.timothesandt.pixelyear.domain.MapRules
 import fr.timothesandt.pixelyear.domain.MapView
-import fr.timothesandt.pixelyear.domain.MoodGradient
+import fr.timothesandt.pixelyear.domain.PaintSpots
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.PlaceGroup
-import fr.timothesandt.pixelyear.domain.PlaceRules
-import fr.timothesandt.pixelyear.domain.PointSize
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.Town
-import fr.timothesandt.pixelyear.domain.Trace
+import fr.timothesandt.pixelyear.domain.Zone
+import fr.timothesandt.pixelyear.domain.ZoneEntry
+import fr.timothesandt.pixelyear.domain.ZoneKind
+import fr.timothesandt.pixelyear.domain.ZoneRules
 import fr.timothesandt.pixelyear.place.Region
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.place.PlaceUndo
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
-import fr.timothesandt.pixelyear.ui.theme.DarkPixelYearColors
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
 import java.time.ZoneId
@@ -109,7 +110,7 @@ class MapViewModel(app: PixelYearApplication) : ViewModel() {
     ) { records, periods, (photos, places, others), settings, today ->
         val (infos, names) = others
         val read = infos.mapNotNull { info -> decodeInfo(info.fields)?.let { info.file to it } }.toMap()
-        mapContent(records, periods, photos, places, read, settings.dayEnd, today, ZoneId.systemDefault(), names)
+        mapContent(records, periods, photos, places, read, settings.dayEnd, today, ZoneId.systemDefault(), names, settings.thresholds)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     init {
@@ -117,39 +118,51 @@ class MapViewModel(app: PixelYearApplication) : ViewModel() {
     }
 }
 
+/** Ce que la carte ouvre ailleurs. [day] reçoit le jour et s'il est déjà noté. */
+class MapLinks(
+    val day: (date: LocalDate, rated: Boolean) -> Unit,
+    val moment: (date: LocalDate, id: Long) -> Unit,
+    val period: (PeriodRecord) -> Unit,
+    val media: (MapMedia) -> Unit,
+    /** Mettre plusieurs journées à ce lieu. */
+    val apply: (Place) -> Unit,
+    val background: () -> Unit,
+)
+
 /**
- * Les endroits où la personne a vécu ses journées, sur une carte ou en liste. [onOpenDay] reçoit le jour et s'il est déjà
- * noté. Le retour depuis une journée rend la carte telle qu'elle était, panneau compris.
+ * Les endroits où la personne a vécu ses journées, en taches de peinture, et dessous ce qui s'est passé dans la partie
+ * visible. Le retour depuis une journée rend la carte telle qu'elle était, panneau compris.
  */
 @Composable
-fun MapScreen(
-    today: LocalDate,
-    onOpenDay: (date: LocalDate, rated: Boolean) -> Unit,
-    onOpenMedia: (MapMedia) -> Unit,
-    onApply: (Place) -> Unit,
-    onBackground: () -> Unit,
-    onBack: () -> Unit,
-) {
+fun MapScreen(today: LocalDate, links: MapLinks, onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val model: MapViewModel = viewModel(factory = viewModelFactory { initializer { MapViewModel(app) } })
     val loaded by model.content.collectAsStateWithLifecycle()
     val regions by app.regions.all.collectAsStateWithLifecycle()
     // Tout ce qui doit survivre à un retour se déclare avant le chargement.
     val camera = rememberMapCamera(MapRules.WORLD_VIEW)
+    val zoneState = rememberZoneState()
     var asList by rememberSaveable { mutableStateOf(false) }
     var chosenYear by rememberSaveable { mutableStateOf<Int?>(null) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
-    // Un lieu montré d'un appui long, et un endroit dont on corrige le point.
+    // Un lieu montré d'un appui long ou par la recherche, et un endroit dont on corrige le point.
     var held by rememberSaveable(stateSaver = HeldSaver) { mutableStateOf<Place?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
-    var correcting by rememberSaveable { mutableStateOf<String?>(null) }
-    val toCorrect = correcting?.let { key -> loaded?.let { content -> groups(remember(content, chosenYear) { content.tracesOf(chosenYear) }, content, MapRules.levelOf(key)) }?.all?.find { it.key == key } }
-    if (toCorrect != null) {
-        PickPlace(R.string.place_correct_title, { MapView(toCorrect.place, PRECISE_ZOOM) }, null, { correcting = null }) {
-            app.places.moveAll(toCorrect.notes, it, toCorrect.place, keepName = toCorrect.files.isNotEmpty())
-            correcting = null
-            opened = null
-        }
+    var correcting by rememberSaveable { mutableStateOf(false) }
+
+    // Une année qui n'a plus rien, après un import par exemple, ramène à toutes.
+    val year = chosenYear?.takeIf { it in loaded?.years.orEmpty() }
+    val places = loaded?.let { places(it, year) }
+    val shown = places?.all?.find { it.key == opened }
+    // Disparu avec l'année choisie, ou retiré entre-temps.
+    LaunchedEffect(places, opened) { if (places != null && places.isCurrent && shown == null) opened = null }
+    fun move(to: Place) {
+        shown?.let { app.places.moveAll(it.notes, to, it.place, keepName = it.files.isNotEmpty()) }
+        opened = null
+        correcting = false
+    }
+    if (correcting && shown != null) {
+        PickPlace(R.string.place_correct_title, { MapView(shown.place, PRECISE_ZOOM) }, null, { correcting = false }, ::move)
         return
     }
     if (searching) {
@@ -164,23 +177,13 @@ fun MapScreen(
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        // Une année qui n'a plus rien, après un import par exemple, ramène à toutes.
-        val year = chosenYear?.takeIf { it in loaded?.years.orEmpty() }
         MapHeader(loaded?.years.orEmpty(), year, onBack, { searching = true }) { chosenYear = it }
         val content = loaded ?: return@Column
-        val traces = remember(content, year) { content.tracesOf(year) }
-        // Le panneau garde le regroupement du moment où il s'est ouvert, même si on zoome ensuite.
-        val around = opened?.let { groups(traces, content, MapRules.levelOf(it)) }
-        val shown = around?.all?.find { it.key == opened }
-        // Disparu avec l'année choisie, ou retiré entre-temps.
-        LaunchedEffect(around, opened) { if (around != null && around.isCurrent && shown == null) opened = null }
         BackHandler(shown != null) { opened = null }
         BackHandler(held != null) { held = null }
         PlaceUndo(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-        val edit = PlaceEdit(onCorrect = { correcting = opened }, others = { rememberOthers(shown, traces, content) }) { to ->
-            shown?.let { app.places.moveAll(it.notes, to, it.place, keepName = it.files.isNotEmpty()) }
-            opened = null
-        }
+        val all = places?.all.orEmpty()
+        val edit = PlaceEdit({ correcting = true }, all, ::move)
         when {
             content.traces.isEmpty() -> Text(
                 stringResource(R.string.map_empty),
@@ -188,18 +191,14 @@ fun MapScreen(
                 color = PixelYearTheme.colors.mutedText,
                 style = MaterialTheme.typography.bodyMedium,
             )
-            asList && shown != null -> PlacePanel(shown, content, today, edit, { opened = null }, onOpenDay, onOpenMedia, Modifier.fillMaxSize())
+            asList && shown != null -> PlacePanel(shown, content, today, edit, { opened = null }, links.day, links.media, Modifier.fillMaxSize())
             asList -> Column {
-                val all = groups(traces, content, MapRules.LIST_LEVEL)?.all.orEmpty()
                 PlaceList(all, today, Modifier.weight(1f)) { opened = it }
-                BottomBar(all, R.string.map_open) { asList = false }
+                BottomBar(all) { asList = false }
             }
-            else -> MapWithPanel(
-                camera, traces, content, regions, shown, held, onBackground,
-                onList = {
-                    asList = true
-                    held = null
-                },
+            else -> MapWithPanels(
+                camera, content, all, year, regions, MapChoice(shown, held), zoneState, today, links,
+                onList = { asList = true },
                 onOpen = {
                     opened = it
                     held = null
@@ -208,10 +207,7 @@ fun MapScreen(
                     held = it
                     opened = null
                 },
-            ) {
-                val place = held
-                if (shown != null) PlacePanel(shown, content, today, edit, { opened = null }, onOpenDay, onOpenMedia, it) else if (place != null) HeldPanel(place, { onApply(place) }, { held = null }, it)
-            }
+            ) { PlacePanel(checkNotNull(shown), content, today, edit, { opened = null }, links.day, links.media, it) }
         }
     }
 }
@@ -221,34 +217,17 @@ private val HeldSaver = listSaver<Place?, Double>(
     restore = { if (it.isEmpty()) null else Place(it[0], it[1]) },
 )
 
-/** Les autres endroits avec lesquels réunir [shown], les plus proches d'abord. */
-@Composable
-private fun rememberOthers(shown: PlaceGroup?, traces: List<Trace>, content: MapContent): List<PlaceGroup> {
-    val all = groups(traces, content, MapRules.LIST_LEVEL)?.all.orEmpty()
-    return remember(shown, all) {
-        if (shown == null) return@remember emptyList()
-        all.filter { it.place !in shown.traces.map { trace -> trace.place } && it.place != shown.place }.sortedBy { PlaceRules.distance(it.place, shown.place) }.take(MOST_OTHERS)
-    }
-}
-
-private const val MOST_OTHERS = 30
-
 /** [isCurrent] faux : ce sont encore ceux d'avant, montrés en attendant les nouveaux. */
-private class Groups(val all: List<PlaceGroup>, val isCurrent: Boolean)
+private class Places(val all: List<PlaceGroup>, val isCurrent: Boolean)
 
-/** Les points grandissent avec le texte du téléphone, puisque leur nombre s'y écrit. */
+/** Les endroits de [year], calculés hors du fil de l'interface. Nul tant qu'ils ne sont pas prêts. */
 @Composable
-private fun markerSize(): Double = LocalDensity.current.fontScale.toDouble().coerceIn(1.0, MapRules.MOST_SIZE)
-
-/** Les points de [level], calculés hors du fil de l'interface. Nul tant qu'ils ne sont pas prêts ; les anciens restent en attendant. */
-@Composable
-private fun groups(traces: List<Trace>, content: MapContent, level: Int): Groups? {
-    val size = markerSize()
-    val asked = listOf(traces, content, level, size)
-    val ready by produceState<Pair<Any, List<PlaceGroup>>?>(null, traces, content, level, size) {
-        value = asked to withContext(Dispatchers.Default) { MapRules.groups(traces, content.values, level, content.names.keys.toList(), size) }
+private fun places(content: MapContent, year: Int?): Places? {
+    val asked = content to year
+    val ready by produceState<Pair<Any, List<PlaceGroup>>?>(null, content, year) {
+        value = asked to withContext(Dispatchers.Default) { MapRules.places(content.tracesOf(year), content.values, content.names.keys, content::isMemorable) }
     }
-    return ready?.let { (of, all) -> remember(ready, asked) { Groups(all, of == asked) } }
+    return ready?.let { (of, all) -> remember(ready, asked) { Places(all, of == asked) } }
 }
 
 /** Retour, recherche et année : tout ce qui choisit quoi montrer. */
@@ -289,9 +268,9 @@ private fun YearMenu(years: List<Int>, year: Int?, onYear: (Int?) -> Unit) {
     }
 }
 
-/** « 19 endroits, 289 jours placés », et de quoi passer de la carte à la liste. */
+/** « 19 endroits, 289 jours placés », et de quoi revenir à la carte. */
 @Composable
-private fun BottomBar(places: List<PlaceGroup>, @StringRes other: Int, onOther: () -> Unit) {
+private fun BottomBar(places: List<PlaceGroup>, onMap: () -> Unit) {
     val days = remember(places) { places.flatMap { group -> group.days.map { it.date } }.distinct().size }
     Surface(color = PixelYearTheme.colors.background) {
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -301,7 +280,7 @@ private fun BottomBar(places: List<PlaceGroup>, @StringRes other: Int, onOther: 
                 color = PixelYearTheme.colors.mutedText,
                 style = MaterialTheme.typography.bodySmall,
             )
-            TextButton(onClick = onOther) { Text(stringResource(other)) }
+            TextButton(onClick = onMap) { Text(stringResource(R.string.map_open)) }
         }
     }
 }
@@ -313,74 +292,132 @@ private fun MapButton(@DrawableRes icon: Int, @StringRes text: Int, onClick: () 
         IconButton(onClick = onClick) { Icon(painterResource(icon), stringResource(text), Modifier.size(22.dp)) }
     }
 
+/** Ce que la personne regarde de près : un endroit, ou un lieu où il n'y a encore rien. */
+private data class MapChoice(val shown: PlaceGroup?, val held: Place?)
+
 @Composable
-private fun MapWithPanel(
+private fun MapWithPanels(
     camera: MapCamera,
-    traces: List<Trace>,
     content: MapContent,
+    all: List<PlaceGroup>,
+    year: Int?,
     regions: List<Region>?,
-    shown: PlaceGroup?,
-    held: Place?,
-    onBackground: () -> Unit,
+    choice: MapChoice,
+    zoneState: ZoneState,
+    today: LocalDate,
+    links: MapLinks,
     onList: () -> Unit,
     onOpen: (String?) -> Unit,
     onHold: (Place) -> Unit,
-    panel: @Composable (Modifier) -> Unit,
+    placePanel: @Composable (Modifier) -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
+    val (shown, held) = choice
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val (width, height) = maxWidth.value.toDouble() to maxHeight.value.toDouble()
         val most = maxHeight * PANEL
+        val stops = ZoneStop.entries.map { maxHeight * it.part }
+        // Tiré jusqu'en haut, le panneau sert à lire : la liste ne se vide pas parce qu'il cache la carte.
+        val hidden = (if (zoneState.stop == ZoneStop.LOW) stops[0] else stops[1]).value.toDouble()
         fun fit() {
-            val places = traces.map { it.place }
-            camera.move(MapRules.fit(places, width, height, closest = closest(13.0, places, regions.orEmpty())))
+            val known = content.tracesOf(year).map { it.place }
+            val low = stops[0].value.toDouble()
+            // Cadré au-dessus du panneau.
+            zoneState.stop = ZoneStop.LOW
+            camera.move(MapRules.shift(MapRules.fit(known, width, height - low, closest = closest(13.0, known, regions.orEmpty())), low / 2))
         }
         // Les régions d'abord : elles disent jusqu'où zoomer.
         LaunchedEffect(regions != null) { if (regions != null && !camera.placed) fit() }
-        val groups = groups(traces, content, MapRules.levelOf(camera.view.zoom))?.all.orEmpty()
-        val labels = labels(groups, content, MapRules.levelOf(camera.view.zoom))
-        val markers = markers(groups, labels, shown) + listOfNotNull(held?.let { heldMarker(it) })
         // Rien avant d'avoir lu les régions et cadré les lieux : la carte ne se dessine qu'une fois.
-        if (regions != null && camera.placed) {
-            Described(R.string.map_description) {
-                app.mapSurface.Show(
-                    camera = camera,
-                    markers = markers,
-                    // Un nom déjà écrit à côté d'un point ne s'écrit pas deux fois.
-                    towns = townsIn(camera, width, height, regions).let { all -> remember(all, labels) { all.filter { it.name !in labels.values } } },
-                    regions = regions,
-                    onTap = { key ->
-                        if (key == HELD) return@Show
-                        onOpen(key)
-                        val touched = groups.find { it.key == key }
-                        if (touched != null) MapRules.reveal(camera.view, touched.marker, height, most.value.toDouble()).let { if (it != camera.view) camera.move(it) }
-                    },
+        if (regions == null || !camera.placed) return@BoxWithConstraints
+        val bounds = remember(camera.view, width, height, hidden) { MapRules.bounds(camera.view, width, height, hidden) }
+        val zone by produceState<Zone?>(null, content, year, bounds) { value = withContext(Dispatchers.Default) { ZoneRules.inside(content.entries, bounds, year) } }
+        val names = names(all, content, camera.view.zoom)
+        val spots = spots(all, names, shown)
+        val quotes = if (shown != null || held != null) emptyList() else quotes(zone, all, content, camera.view, width, height, hidden, today)
+        val picture = remember(spots, quotes, held) { MapPicture(spots, quotes, held) }
+        fun reveal(place: Place) = MapRules.reveal(camera.view, place, height, most.value.toDouble()).let { if (it != camera.view) camera.move(it) }
+        fun openSpot(key: String?) {
+            onOpen(key)
+            all.find { it.key == key }?.let { reveal(it.place) }
+        }
+        Described(R.string.map_description) {
+            app.mapSurface.Show(
+                camera = camera,
+                picture = picture,
+                // Un nom déjà écrit à côté d'une tache ne s'écrit pas deux fois.
+                towns = townsIn(camera, width, height, regions).let { towns -> remember(towns, names) { towns.filter { it.name !in names.written.values } } },
+                regions = regions,
+                touch = MapTouch(
+                    onSpot = ::openSpot,
+                    onQuote = { key -> zone?.entries?.find { it.key == key }?.let { openEntry(it, content, links) } },
                     onHold = {
                         onHold(it)
-                        MapRules.reveal(camera.view, it, height, most.value.toDouble()).let { to -> if (to != camera.view) camera.move(to) }
+                        reveal(it)
                     },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
         }
+        SpokenSpots(all, names, camera.view, width, height, hidden, ::openSpot)
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-            if (shown == null && held == null) {
+            if (shown == null && held == null && zoneState.stop != ZoneStop.HIGH) {
                 Column(Modifier.align(Alignment.End).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MapButton(R.drawable.ic_layers, R.string.map_background, onBackground)
+                    MapButton(R.drawable.ic_layers, R.string.map_background, links.background)
                     MapButton(R.drawable.ic_fit, R.string.map_see_all, ::fit)
                 }
             }
-            if (!regions.isNullOrEmpty()) Attribution(Modifier.align(Alignment.End))
+            if (regions.isNotEmpty()) Attribution(Modifier.align(Alignment.End))
             if (shown == null && held == null) {
-                BottomBar(groups(traces, content, MapRules.LIST_LEVEL)?.all.orEmpty(), R.string.map_as_list, onList)
+                ZonePanel(zone, content, zoneState, stops, today, links, onList, ::fit)
             } else {
                 Surface(Modifier.fillMaxWidth().heightIn(max = most), color = PixelYearTheme.colors.background, border = BorderStroke(1.dp, PixelYearTheme.colors.line)) {
-                    panel(Modifier.fillMaxWidth())
+                    if (held != null) HeldPanel(held, { links.apply(held) }, { onOpen(null) }, Modifier.fillMaxWidth()) else placePanel(Modifier.fillMaxWidth())
                 }
             }
         }
     }
 }
+
+/** Ouvre ce qui s'est passé : la journée, le moment, la période ou la photo elle-même. */
+internal fun openEntry(entry: ZoneEntry, content: MapContent, links: MapLinks) {
+    when (entry.kind) {
+        ZoneKind.DAY -> LocalDate.parse(entry.id).let { links.day(it, content.values[it] != null) }
+        ZoneKind.MOMENT -> links.moment(checkNotNull(entry.date), entry.id.toLong())
+        ZoneKind.PERIOD -> content.periods[entry.id.toLong()]?.let(links.period)
+        ZoneKind.MEDIA -> content.media[entry.id]?.let(links.media)
+    }
+}
+
+/**
+ * Chaque tache de l'écran, pour un lecteur d'écran : la carte native ne lui dit rien. Ne prend aucun toucher, qui va à la
+ * carte dessous.
+ */
+@Composable
+private fun SpokenSpots(all: List<PlaceGroup>, names: SpotNames, view: MapView, width: Double, height: Double, hidden: Double, onOpen: (String) -> Unit) {
+    val near = remember(all, view, width, height, hidden) {
+        all.map { it to MapRules.onScreen(view, it.place, width, height) }
+            .filter { (_, at) -> at.first in 0.0..width && at.second in 0.0..height - hidden }.sortedByDescending { it.first.days.size }.take(MOST_SPOKEN)
+    }
+    val side = PaintSpots.TOUCH.dp
+    near.forEach { (group, at) ->
+        val days = pluralStringResource(R.plurals.map_days, group.days.size, group.days.size)
+        val mean = group.average?.let { stringResource(R.string.map_spoken_average, Score.format(it)) } ?: stringResource(R.string.map_no_score)
+        val description = listOfNotNull(names.spoken[group.key] ?: group.place.format(), mean, days, if (group.memorable) stringResource(R.string.map_memorable) else null).joinToString(", ")
+        Box(
+            Modifier.offset(at.first.dp - side / 2, at.second.dp - side / 2).size(side).semantics {
+                contentDescription = description
+                role = Role.Button
+                onClick {
+                    onOpen(group.key)
+                    true
+                }
+            },
+        )
+    }
+}
+
+private const val MOST_SPOKEN = 30
 
 /**
  * Jusqu'où zoomer sur [places] : [wanted] si une carte détaillée y montre des rues. Sans elle, le fond n'a que les côtes
@@ -410,56 +447,38 @@ fun Attribution(modifier: Modifier = Modifier) = Surface(modifier, color = Pixel
     )
 }
 
-/** Le point d'un appui long : sans couleur de note, puisqu'il n'y a encore rien ici. */
-@Composable
-private fun heldMarker(place: Place): Marker {
-    val colors = PixelYearTheme.colors
-    return Marker(HELD, place, 0, "", "", PointSize.side(PointSize.BIG), colors.background.toArgb(), colors.text.toArgb(), open = true)
-}
-
-private const val HELD = "held"
+/** [written] : à côté des taches, par leur clé. [spoken] : pour toutes, au lecteur d'écran. */
+private class SpotNames(val written: Map<String, String> = emptyMap(), val spoken: Map<String, String> = emptyMap())
 
 /**
- * Les noms à écrire à côté des points, par leur clé : celui que la personne a donné, sinon, vu de loin, la ville, une
- * seule fois et pour l'endroit le plus fréquenté. De près, dix points d'une même ville n'en portent pas dix fois le nom.
+ * De loin, la ville, une seule fois et pour l'endroit le plus fréquenté. De près, le nom que la personne a donné : dix
+ * taches d'une même ville n'en portent pas dix fois le nom.
  */
 @Composable
-private fun labels(groups: List<PlaceGroup>, content: MapContent, level: Int): Map<String, String> {
+private fun names(all: List<PlaceGroup>, content: MapContent, zoom: Double): SpotNames {
     val app = LocalContext.current.applicationContext as PixelYearApplication
-    val labels by produceState(emptyMap<String, String>(), groups, content) {
+    val cities by produceState(emptyMap<String, String>(), all) { value = all.mapNotNull { group -> app.places.cityNear(group.place)?.let { group.key to it.name } }.toMap() }
+    val far = zoom < CITY_NAME_ZOOM
+    return remember(all, content, cities, far) {
+        val own = all.mapNotNull { group -> content.names[group.place]?.let { group.key to it } }.toMap()
         val used = HashSet<String>()
-        value = buildMap {
-            groups.sortedByDescending { it.days.size }.forEach { group ->
-                val own = content.names[group.place]
-                val name = own ?: if (level < MapRules.levelOf(SCORE_ZOOM)) app.places.cityNear(group.place)?.name else null
-                if (name != null && isWritable(name) && (used.add(name) || own != null)) put(group.key, name)
-            }
-        }
+        val cityOnce = all.sortedByDescending { it.days.size }.mapNotNull { group -> cities[group.key]?.takeIf(used::add)?.let { group.key to it } }.toMap()
+        SpotNames((if (far) cityOnce else own).filterValues(::isWritable), cities + own)
     }
-    return labels
 }
 
 @Composable
-private fun markers(groups: List<PlaceGroup>, labels: Map<String, String>, shown: PlaceGroup?): List<Marker> {
-    val colors = PixelYearTheme.colors
-    // Le contraire du fond : blanc la nuit, presque noir le jour.
-    val edge = if (isSystemInDarkTheme()) Color.White.toArgb() else DarkPixelYearColors.background.toArgb()
-    val neutral = colors.mutedText.toArgb()
-    val size = markerSize()
-    return remember(groups, labels, shown?.key, edge, size) {
-        groups.map { group ->
-            Marker(
-                key = group.key,
-                place = group.marker,
-                days = group.days.size,
-                name = labels[group.key].orEmpty(),
-                score = group.average?.let(Score::format).orEmpty(),
-                side = PointSize.side(group.days.size) * size,
-                color = group.average?.let(MoodGradient::colorOf) ?: neutral,
-                edge = edge,
-                open = group.key == shown?.key,
-            )
-        }
+private fun spots(all: List<PlaceGroup>, names: SpotNames, shown: PlaceGroup?): List<MapSpot> = remember(all, names.written, shown?.key) {
+    all.map { group ->
+        MapSpot(
+            key = group.key,
+            place = group.place,
+            days = group.days.size,
+            name = names.written[group.key].orEmpty(),
+            score = group.average,
+            usual = PaintSpots.radius(group.days.size, group.memorable),
+            open = group.key == shown?.key,
+        )
     }
 }
 

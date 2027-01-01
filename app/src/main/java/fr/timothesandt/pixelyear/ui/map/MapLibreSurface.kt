@@ -4,9 +4,6 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.Paint
-import android.graphics.RectF
-import android.util.DisplayMetrics
 import android.view.View
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
@@ -18,24 +15,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.graphics.applyCanvas
-import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
-import fr.timothesandt.pixelyear.domain.MapRules
 import fr.timothesandt.pixelyear.domain.MapView
 import fr.timothesandt.pixelyear.domain.Place
-import fr.timothesandt.pixelyear.domain.PointSize
 import fr.timothesandt.pixelyear.domain.Town
 import fr.timothesandt.pixelyear.place.Region
-import java.util.Locale
-import kotlin.math.roundToInt
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -52,7 +44,7 @@ import org.maplibre.geojson.Point
 /** La vraie carte, dessinée par MapLibre à partir de fichiers du téléphone. */
 object MapLibreSurface : MapSurface {
     @Composable
-    override fun Show(camera: MapCamera, markers: List<Marker>, towns: List<Town>, regions: List<Region>, onTap: (String?) -> Unit, onHold: ((Place) -> Unit)?, modifier: Modifier) {
+    override fun Show(camera: MapCamera, picture: MapPicture, towns: List<Town>, regions: List<Region>, touch: MapTouch, modifier: Modifier) {
         val context = LocalContext.current
         val dark = isSystemInDarkTheme()
         val view = remember { create(context, camera.view, seaColor(dark)) }
@@ -61,34 +53,30 @@ object MapLibreSurface : MapSurface {
         var style by remember { mutableStateOf<Style?>(null) }
         // Tant qu'un déplacement demandé n'est pas parti, la position de la vue est encore l'ancienne.
         val followed = remember { intArrayOf(camera.moves) }
-        val tapped by rememberUpdatedState(onTap)
-        val held by rememberUpdatedState(onHold)
+        val told by rememberUpdatedState(touch)
+        val shown by rememberUpdatedState(picture)
+        val brush = remember { PaintBrush(context.resources.displayMetrics.density) }
         // Au-delà, les noms se cacheraient les uns les autres.
-        val textScale = LocalDensity.current.fontScale.toDouble().coerceIn(1.0, MapRules.MOST_SIZE)
-        val reach = with(LocalDensity.current) { PointSize.TOUCH.dp.toPx() / 2 }
+        val textScale = LocalDensity.current.fontScale.toDouble().coerceIn(1.0, MOST_TEXT)
         DisposableEffect(view) {
             var gone = false
             view.getMapAsync { ready ->
                 if (gone) return@getMapAsync
                 ready.addOnCameraMoveStartedListener { camera.moving = true }
+                ready.addOnCameraMoveListener { brush.onMove(ready) }
                 ready.addOnCameraIdleListener {
+                    brush.onRest(ready)
                     camera.moving = false
                     if (followed[0] == camera.moves) ready.cameraPosition.toView()?.let(camera::onMoved)
                 }
                 ready.addOnMapClickListener { at ->
                     val point = ready.projection.toScreenLocation(at)
-                    val around = RectF(point.x - reach, point.y - reach, point.x + reach, point.y + reach)
-                    val nearest = ready.queryRenderedFeatures(around, POINTS).minByOrNull { feature ->
-                        val center = feature.geometry() as Point
-                        val drawn = ready.projection.toScreenLocation(LatLng(center.latitude(), center.longitude()))
-                        (drawn.x - point.x) * (drawn.x - point.x) + (drawn.y - point.y) * (drawn.y - point.y)
-                    }
-                    tapped(nearest?.getStringProperty(KEY))
+                    val quote = ready.queryRenderedFeatures(point, QUOTES).firstOrNull()?.getStringProperty(KEY)
+                    if (quote != null) told.onQuote(quote) else told.onSpot(brush.touched(ready, shown.spots, point))
                     true
                 }
                 ready.addOnMapLongClickListener { at ->
-                    val use = held ?: return@addOnMapLongClickListener false
-                    at.wrap().let { use(Place(it.latitude, it.longitude)) }
+                    at.wrap().let { told.onHold(Place(it.latitude, it.longitude)) }
                     true
                 }
                 map = ready
@@ -102,11 +90,15 @@ object MapLibreSurface : MapSurface {
             style = null
             map?.setStyle(Style.Builder().fromJson(mapStyle(dark, regions, textScale))) { style = it }
         }
-        LaunchedEffect(style, markers) {
+        LaunchedEffect(style, picture) {
             val ready = style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
-            markers.distinctBy { it.icon }.forEach { if (ready.getImage(it.icon) == null) ready.addImage(it.icon, draw(it, context.resources.displayMetrics)) }
-            ready.source(MARKERS)?.setGeoJson(markers.toFeatures())
+            ready.source(SPOTS)?.setGeoJson(picture.toFeatures())
+            val images = picture.quotes.flatMap { listOf(it.label, it.pointer) }
+            images.forEach { if (ready.getImage(it.icon) == null) ready.addImage(it.icon, it.image.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false).apply { density = context.resources.displayMetrics.densityDpi }) }
+            ready.source(QUOTES)?.setGeoJson(picture.quotes.toQuoteFeatures())
         }
+        // Peindre prend du temps : hors du fil de l'interface, et seulement la dernière demande.
+        LaunchedEffect(map, style, picture.spots) { brush.paintAll(map ?: return@LaunchedEffect, style ?: return@LaunchedEffect, picture.spots) }
         LaunchedEffect(style, towns) { style?.source(TOWNS)?.setGeoJson(towns.toTownFeatures()) }
         LaunchedEffect(map, camera.moves) {
             val ready = map
@@ -197,21 +189,41 @@ object MapLibreSurface : MapSurface {
 
     private fun Style.source(id: String): GeoJsonSource? = if (isFullyLoaded) getSourceAs(id) else null
     private fun Place.toLatLng() = LatLng(latitude, longitude)
-    private fun CameraPosition.toView(): MapView? = target?.wrap()?.let { MapView(Place(it.latitude, it.longitude), zoom) }
+    internal fun CameraPosition.toView(): MapView? = target?.wrap()?.let { MapView(Place(it.latitude, it.longitude), zoom) }
 
-    private fun List<Marker>.toFeatures() = FeatureCollection.fromFeatures(
-        map { marker ->
+    private fun MapPicture.toFeatures() = FeatureCollection.fromFeatures(
+        spots.map { spot ->
             val properties = JsonObject().apply {
-                addProperty(KEY, marker.key)
-                addProperty("days", marker.days)
-                addProperty("icon", marker.icon)
-                if (marker.name.isNotEmpty()) addProperty("name", marker.name)
-                addProperty("score", marker.score)
-                addProperty("side", marker.side)
+                addProperty("days", spot.days)
+                addProperty("usual", spot.usual)
+                if (spot.name.isNotEmpty()) addProperty("name", spot.name)
+                if (spot.open) addProperty("open", true)
             }
-            Feature.fromGeometry(Point.fromLngLat(marker.place.longitude, marker.place.latitude), properties)
+            Feature.fromGeometry(spot.place.toPoint(), properties)
+        } + listOfNotNull(held?.let { place -> Feature.fromGeometry(place.toPoint(), JsonObject().apply { addProperty("held", true) }) }),
+    )
+
+    /** La même image pour les mêmes mots : elle ne clignote pas quand la carte bouge. */
+    private val MapImage.icon: String get() = "quote/${System.identityHashCode(image)}"
+
+    private fun List<MapQuote>.toQuoteFeatures() = FeatureCollection.fromFeatures(
+        flatMap { quote ->
+            listOf(POINTERS to quote.pointer, QUOTES to quote.label).map { (layer, drawn) ->
+                val properties = JsonObject().apply {
+                    addProperty(KEY, quote.key)
+                    addProperty("layer", layer)
+                    addProperty("icon", drawn.icon)
+                    add("offset", JsonArray().apply {
+                        add(drawn.right)
+                        add(drawn.down)
+                    })
+                }
+                Feature.fromGeometry(quote.place.toPoint(), properties)
+            }
         },
     )
+
+    private fun Place.toPoint(): Point = Point.fromLngLat(longitude, latitude)
 
     private fun List<Town>.toTownFeatures() = FeatureCollection.fromFeatures(
         map { town ->
@@ -223,26 +235,8 @@ object MapLibreSurface : MapSurface {
         },
     )
 
-    private val Marker.icon: String get() = "%08x-%08x-%.1f-%b".format(Locale.ROOT, color, edge, side, open)
-
-    /** Un pixel de l'année, avec son bord, plus épais si l'endroit est ouvert. */
-    private fun draw(marker: Marker, screen: DisplayMetrics): Bitmap {
-        val edge = (if (marker.open) PointSize.EDGE * 2 else PointSize.EDGE) * screen.density
-        val side = marker.side * screen.density
-        val whole = (side + 2 * edge).roundToInt()
-        return createBitmap(whole, whole).applyCanvas {
-            val corner = (side * CORNER).toFloat()
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-            paint.color = marker.edge
-            drawRoundRect(0f, 0f, whole.toFloat(), whole.toFloat(), corner + edge.toFloat(), corner + edge.toFloat(), paint)
-            paint.color = marker.color
-            drawRoundRect(edge.toFloat(), edge.toFloat(), (edge + side).toFloat(), (edge + side).toFloat(), corner, corner, paint)
-        }.apply { density = screen.densityDpi }
-    }
-
-    /** Arrondi des coins, en part du côté : celui des pixels de l'année. */
-    private const val CORNER = 0.25
     private const val KEY = "key"
     private const val MOVE = 500
+    private const val MOST_TEXT = 1.6
     private const val MOST_ZOOM = 18.0
 }
