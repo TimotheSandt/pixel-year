@@ -4,12 +4,16 @@ import fr.timothesandt.pixelyear.domain.Evolution
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.MonthsRecap
 import fr.timothesandt.pixelyear.domain.ScoredDay
+import fr.timothesandt.pixelyear.domain.Slice
+import fr.timothesandt.pixelyear.domain.SlicesRecap
 import fr.timothesandt.pixelyear.domain.Streak
 import fr.timothesandt.pixelyear.domain.TagGap
+import fr.timothesandt.pixelyear.domain.TagShift
 import fr.timothesandt.pixelyear.domain.biggestChange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.LocalDate
 
 class RecapStoryTest {
@@ -100,6 +104,40 @@ class RecapStoryTest {
         fun told(vararg items: MemorableItem) = RecapPage.Memorables(items.toList()).story().sentences.single()
         assertEquals("1 période sort du lot, dans l’ordre de l’année.", told(period))
         assertEquals("2 journées et 1 période sortent du lot, dans l’ordre de l’année.", told(one, one, period))
+    }
+
+    private fun portrait(id: Long, name: String, days: Int, shift: TagShift? = null) =
+        TagPortrait(TagEntity(id, name), List(days) { first.plusDays(it.toLong()) }, List(12) { 0 }, shift)
+
+    @Test
+    fun `portraits - le plus present, celui qui change, et ceux qui vont ensemble`() {
+        val (sport, rain) = portrait(1, "Sport", 46, TagShift(1, 12, 34, 160)) to portrait(2, "Pluie", 20, TagShift(2, 15, 5, 160))
+        assertEquals(
+            listOf(
+                "Ton tag le plus présent est « Sport », avec 46 jours.",
+                "« Sport » est celui qui a le plus changé : 12 jours dans la première moitié de tes journées notées, puis 34 dans la seconde.",
+                "« Sport » et « Pluie » vont souvent ensemble : 9 jours.",
+            ),
+            RecapPage.TagPortraits(listOf(sport, rain), listOf(NamedPair(sport.tag, rain.tag, List(9) { first.plusDays(it.toLong()) }))).story().sentences,
+        )
+        assertEquals(
+            listOf("Tes tags les plus présents sont « Mer » et « Ski », avec 4 jours chacun."),
+            RecapPage.TagPortraits(listOf(portrait(1, "Mer", 4), portrait(2, "Ski", 4))).story().sentences,
+        )
+    }
+
+    @Test
+    fun `rythme et villes - rien n'est dit d'un jour qui ne se detache pas`() {
+        fun week(high: Slice<DayOfWeek>?, low: Slice<DayOfWeek>?) = RecapPage.Rhythm(SlicesRecap(55, emptyList(), high, low)).story().sentences.single()
+        val (sunday, monday) = Slice(DayOfWeek.SUNDAY, 71, emptyList()) to Slice(DayOfWeek.MONDAY, 42, emptyList())
+        assertEquals("Aucun jour de la semaine ne se détache nettement des autres.", week(null, null))
+        assertEquals("Le dimanche est nettement mieux noté que le reste, avec 7,1.", week(sunday, null))
+        assertEquals("Le dimanche est nettement mieux noté que le reste (7,1), et le lundi nettement moins bien (4,2).", week(sunday, monday))
+        fun city(name: String, days: Int) = Slice(name, 60, List(days) { first.plusDays(it.toLong()) })
+        assertEquals(
+            listOf("Tes journées notées se sont surtout passées près de Lisbonne (30 jours), puis près du Caire (8). 1 autre ville revient sur au moins 5 jours."),
+            RecapPage.Places(listOf(city("Lisbonne", 30), city("Le Caire", 8), city("Tokyo", 5))).story().sentences,
+        )
     }
 
     @Test

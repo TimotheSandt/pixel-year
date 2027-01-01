@@ -34,7 +34,7 @@ fun RecapPage.facts(recap: YearRecap): PageFacts? = when (this) {
     is RecapPage.Categories -> Facts(PageKind.CATEGORIES).categories(this)
     is RecapPage.Tags -> Facts(PageKind.TAGS).tags(this)
     is RecapPage.Memorables -> Facts(PageKind.MEMORABLES).memorables(this, recap)
-    is RecapPage.Photos -> null
+    is RecapPage.Rhythm, is RecapPage.TagPortraits, is RecapPage.Places, is RecapPage.Photos -> null
 }
 
 private class Facts(private val kind: PageKind) {

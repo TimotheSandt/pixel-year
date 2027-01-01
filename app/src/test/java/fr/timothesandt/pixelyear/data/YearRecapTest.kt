@@ -1,11 +1,15 @@
 package fr.timothesandt.pixelyear.data
 
+import fr.timothesandt.pixelyear.domain.DayPart
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.LocalTime
+import kotlin.random.Random
+import kotlin.time.measureTime
 
 class YearRecapTest {
     private val today = LocalDate.of(2026, 9, 16)
@@ -110,5 +114,94 @@ class YearRecapTest {
         val before = YearRecap.of(source(periods = listOf(stage)).copy(year = 2025), emptyList())
         assertEquals(2, before.page<RecapPage.Overview>().counted)
         assertFalse(before.ongoing)
+    }
+
+    private val rain = TagEntity(2, "Pluie")
+
+    /** 120 jours ; « Sport » un jour sur quatre, « Pluie » un sur douze, toujours avec lui. */
+    private fun tagged(photos: Int = 0) = recap(
+        source(
+            List(120) { i ->
+                val sporty = i % 4 == 0
+                day(start.plusDays(i.toLong()), 45 + i * 7 % 11 + if (sporty) 20 else 0, 50 + i * 5 % 9, *listOfNotNull(sport.takeIf { sporty }, rain.takeIf { i % 12 == 0 }).toTypedArray())
+            },
+            listOf(period(4, start.plusDays(200), start.plusDays(202), null, sport, photos = 2)),
+        ),
+        List(photos) { PhotoEntity(it + 1L, start.plusDays(it * 4L), name(it + 1L)) },
+    )
+    private val start = LocalDate.of(2026, 1, 1)
+
+    @Test
+    fun `portrait d'un tag - jours, mois, ecarts, compagnons et photos, periodes comprises`() {
+        val page = tagged(photos = 5).page<RecapPage.TagPortraits>()
+        assertEquals(listOf("Sport" to 33, "Pluie" to 10), page.portraits.map { it.tag.name to it.days })
+        val first = page.portraits.first()
+        assertEquals(3, first.months[6])
+        assertEquals("les trois jours de la période n'ont pas de note", 30, first.effects.first().gap.days)
+        assertTrue(first.effects.first().run { category == null && solid && gap.gap > 0 })
+        assertEquals("« Travail » ne change pas avec lui", listOf(false), first.effects.drop(1).map { it.solid })
+        assertEquals(listOf("Pluie" to 10), first.with.map { (tag, dates) -> tag.name to dates.size })
+        assertEquals(7, first.photos.size)
+        assertEquals("Sport", page.pairs.single().first.name)
+    }
+
+    @Test
+    fun `seuls les ecarts solides entrent dans la page des notes`() {
+        // Cinq jours d'affilée un peu meilleurs parmi des notes très variables : rien de sûr.
+        val days = List(100) { i -> day(start.plusDays(i.toLong()), 20 + i * 37 % 61 + if (i in 40..44) 9 else 0, null, *if (i in 40..44) arrayOf(sport) else emptyArray()) }
+        val recap = recap(source(days))
+        assertEquals(emptyList<RecapPage>(), recap.pages.filterIsInstance<RecapPage.Tags>())
+        assertEquals(1, recap.page<RecapPage.TagPortraits>().portraits.size)
+    }
+
+    @Test
+    fun `villes - au moins deux, avec cinq jours notes chacune`() {
+        val source = source(List(20) { day(start.plusDays(it.toLong()), 50 + it) })
+        fun cities(vararg sizes: Pair<String, IntRange>) = YearRecap.of(source, emptyList(), sizes.associate { (name, days) -> name to days.map { start.plusDays(it.toLong()) }.toSet() }).pages.filterIsInstance<RecapPage.Places>()
+        assertEquals(emptyList<RecapPage>(), cities("Lisbonne" to 0..14, "Tokyo" to 15..18))
+        assertEquals(listOf("Lisbonne" to 15, "Tokyo" to 5), cities("Tokyo" to 15..19, "Lisbonne" to 0..14).single().cities.map { it.key to it.days })
+        assertEquals("aucune ville sans la demander", 0, recap(source).pages.filterIsInstance<RecapPage.Places>().size)
+    }
+
+    @Test
+    fun `rythme - moments par partie de la journee, et suites de jours notes`() {
+        val days = List(10) { i ->
+            val date = start.plusDays(i.toLong())
+            fun moment(id: Long, hour: Int, score: Int) = MomentRecord(MomentEntity(id, date, LocalTime.of(hour, 0), score))
+            day(date, 50).copy(moments = listOf(moment(1, 8, 40), moment(2, 9, 60), moment(3, 20, 70)))
+        }
+        val rhythm = recap(source(days)).page<RecapPage.Rhythm>()
+        assertEquals(listOf(DayPart.MORNING to 50, DayPart.EVENING to 70), rhythm.parts?.slices?.map { it.key to it.average })
+        assertEquals("une valeur par jour, pas par moment", listOf(10, 10), rhythm.parts?.slices?.map { it.days })
+        assertEquals(10, rhythm.rated?.days)
+        assertEquals(null, rhythm.good)
+    }
+
+    @Test
+    fun `une annee de 366 jours, 60 tags, 10 categories et 800 photos - rapide`() {
+        val random = Random(3)
+        val leap = LocalDate.of(2028, 1, 1)
+        val tags = List(60) { TagEntity(it + 1L, "Tag $it") }
+        val records = List(366) { i ->
+            val date = leap.plusDays(i.toLong())
+            DayRecord(DayEntity(date, random.nextInt(101)), List(10) { CriterionScoreEntity(date, it + 1L, random.nextInt(101)) }, tags = tags.filter { random.nextInt(10) == 0 })
+        }
+        val source = YearSource(2028, records, MemorableThresholds(), 2028, List(10) { CriterionEntity(it + 1L, "C$it", it) }, emptyList(), leap.plusYears(1))
+        val photos = List(800) { PhotoEntity(it + 1L, leap.plusDays(it % 366L), name(it + 1L)) }.sortedBy { it.date }
+        YearRecap.of(source, photos)
+        val time = measureTime { YearRecap.of(source, photos) }
+        println("Récap d'une année pleine : $time")
+        assertTrue("$time", time.inWholeMilliseconds < 3_000)
+    }
+
+    @Test
+    fun `des tags et des villes ne partent jamais avec les chiffres`() {
+        val recap = YearRecap.of(
+            source(List(60) { i -> day(start.plusDays(i.toLong()), if (i % 3 == 0) 80 else 40 + i % 5, 50, *if (i % 3 == 0) arrayOf(sport) else emptyArray()) }),
+            emptyList(), mapOf("Lisbonne" to (0L..30L).map(start::plusDays).toSet(), "Tokyo" to (31L..50L).map(start::plusDays).toSet()),
+        )
+        assertTrue(recap.pages.any { it is RecapPage.Places } && recap.pages.any { it is RecapPage.Tags })
+        val sent = recap.request(setOf(ReportPart.FIGURES))
+        listOf("Sport", "Lisbonne", "Tokyo").forEach { assertFalse(it, it in sent) }
     }
 }
