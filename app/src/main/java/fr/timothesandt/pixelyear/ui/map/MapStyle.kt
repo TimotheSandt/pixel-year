@@ -87,7 +87,7 @@ fun mapStyle(dark: Boolean, regions: List<Region>, textScale: Double = 1.0): Str
         .put("countries", geoJson("asset://map/pays.json"))
         .put("sea-names", geoJson("asset://map/noms-mers.json"))
     val layers = mutableListOf(
-        JSONObject().put("id", "back").put("type", "background").put("paint", JSONObject().put("background-color", colors.land)),
+        JSONObject().put("id", "back").put("type", "background").put("paint", JSONObject().put("background-color", colors.sea)),
         layer("relief", "raster", "relief").paint("raster-fade-duration" to 0),
     )
     fun base(id: String, from: String, type: String, minZoom: Double, vararg paint: Pair<String, Any>): JSONObject =

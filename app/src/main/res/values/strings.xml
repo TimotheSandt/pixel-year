@@ -1074,6 +1074,7 @@
     <string name="pick_place_mine">Mes lieux</string>
     <string name="pick_place_recent">Récents</string>
     <string name="pick_place_towns">Villes et quartiers</string>
+    <string name="pick_place_searching">Recherche…</string>
     <string name="pick_place_more">Plus de résultats</string>
     <string name="pick_place_here">Là où je suis</string>
     <string name="pick_place_here_searching">Une seule mesure, en cours…</string>

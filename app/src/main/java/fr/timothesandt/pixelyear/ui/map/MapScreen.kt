@@ -354,7 +354,7 @@ private fun MapWithPanels(
             app.mapSurface.Show(
                 camera = camera,
                 picture = picture,
-                towns = freeTowns(townsIn(camera, width, height, regions), names, sides, quotes, camera.view, width, height),
+                towns = freeTowns(townsIn(camera, width, height, regions), names, sides, quotes, held, camera.view, width, height),
                 regions = regions,
                 touch = MapTouch(
                     onSpot = ::openSpot,
@@ -504,6 +504,8 @@ private fun nameSize(name: String, size: Double): Pair<Double, Double> {
     return min(long, widest) to size * LINE * ceil(long / widest)
 }
 
+/** Le rayon du repère d'un lieu désigné, en dp. */
+private const val HELD_ROOM = 11.0
 private const val LETTER = 0.58
 private const val LINE = 1.3
 
@@ -523,10 +525,11 @@ private fun sides(all: List<PlaceGroup>, names: SpotNames, quotes: Quotes, view:
 
 /** Les villes du fond, sans celles qu'une tache nomme déjà, ni celles qui toucheraient une étiquette, une pointe ou un nom. */
 @Composable
-private fun freeTowns(towns: List<Town>, names: SpotNames, sides: Map<String, Pair<Side, ScreenBox>>, quotes: Quotes, view: MapView, width: Double, height: Double): List<Town> {
+private fun freeTowns(towns: List<Town>, names: SpotNames, sides: Map<String, Pair<Side, ScreenBox>>, quotes: Quotes, held: Place?, view: MapView, width: Double, height: Double): List<Town> {
     val scale = LocalDensity.current.fontScale.toDouble().coerceIn(1.0, MOST_TEXT)
-    return remember(towns, names, sides, quotes, view, width, height, scale) {
-        val obstacles = Obstacles(quotes.placed.map { it.box } + sides.values.map { it.second }, quotes.placed)
+    return remember(towns, names, sides, quotes, held, view, width, height, scale) {
+        val pin = held?.let { MapRules.onScreen(view, it, width, height) }?.let { (x, y) -> ScreenBox(x, y, x, y).grown(HELD_ROOM) }
+        val obstacles = Obstacles(quotes.placed.map { it.box } + sides.values.map { it.second } + listOfNotNull(pin), quotes.placed)
         towns.filter { town ->
             val (x, y) = MapRules.onScreen(view, town.place, width, height)
             val (wide, high) = nameSize(town.name, TOWN_SIZE * scale)

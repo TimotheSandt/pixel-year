@@ -162,6 +162,8 @@ internal fun PlaceChoices(query: String, date: LocalDate?, around: Place?, modif
                 }
             }
             if (!more && found != null && found.size > FIRST_TOWNS) item { TextButton(onClick = { more = true }) { Text(stringResource(R.string.pick_place_more)) } }
+            // La première recherche lit d'abord son fichier.
+            if (found == null) item { Hint(R.string.pick_place_searching, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             if (found != null && found.isEmpty() && mine.isEmpty()) item { Hint(R.string.pick_place_none, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         }
         section(R.string.pick_place_photos, photos) { (photo, place) ->
