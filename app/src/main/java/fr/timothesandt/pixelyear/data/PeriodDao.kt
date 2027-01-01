@@ -50,7 +50,10 @@ interface PeriodDao : TagNames {
         return id
     }
 
-    /** [save], et ajoute les copies [photos], dont la période n'est pas encore connue. À appeler par `PhotoStore`. */
+    /**
+     * [save], et ajoute les copies [photos], dont la période n'est pas encore connue. À appeler par `PhotoStore`.
+     * La copie a pu durer : une période supprimée entre-temps est recréée, une catégorie supprimée est oubliée.
+     */
     @Transaction
     suspend fun saveWithPhotos(
         period: PeriodEntity,
@@ -58,7 +61,9 @@ interface PeriodDao : TagNames {
         photos: List<PeriodPhotoEntity>,
         tags: PeriodTags? = null,
     ): Long {
-        val id = save(period, scores, tags)
+        val categories = categoryIds().toSet()
+        val current = if (find(period.id) == null) period.copy(id = 0) else period
+        val id = save(current, scores.filterKeys { it in categories }, tags)
         insertPhotos(photos.map { it.copy(periodId = id) })
         return id
     }
@@ -94,6 +99,9 @@ interface PeriodDao : TagNames {
     suspend fun delete(id: Long)
 
     // Briques de la transaction ci-dessus : ne pas les appeler directement.
+
+    @Query("SELECT id FROM criteria")
+    suspend fun categoryIds(): List<Long>
 
     @Insert
     suspend fun insert(period: PeriodEntity): Long
