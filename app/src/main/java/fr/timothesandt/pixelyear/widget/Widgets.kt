@@ -10,10 +10,12 @@ import android.os.Bundle
 import android.util.SizeF
 import android.widget.RemoteViews
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.data.MomentEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -51,8 +53,8 @@ class Widgets(private val app: PixelYearApplication) {
         val placed = views.keys.associateWith { manager.getAppWidgetIds(ComponentName(app, it)) }
             .filterValues { it.isNotEmpty() }
         if (placed.isEmpty()) return
-        scheduleMidnight()
-        val today = app.now().toLocalDate()
+        scheduleNextDay()
+        val today = app.today()
         val records = app.database.journalDao().observeAllRecords().first()
         val global = records.find { it.day.date == today }?.day?.globalScore
         val data = WidgetData.of(
@@ -90,13 +92,39 @@ class Widgets(private val app: PixelYearApplication) {
         }
     }
 
-    /** La note du widget convient telle quelle : elle devient normale. */
+    /**
+     * La note du widget convient telle quelle : elle devient normale. C'est ici qu'on prend son lieu : Android ne donne
+     * pas la position à une app fermée, ce qui est le cas quand une case est touchée (essayé sur Android 15).
+     */
     fun validateQuickRate(date: LocalDate): Job = scope.launch {
         turn.withLock {
             app.quickNotes.validate(date)
+            app.places.onNoted(date)
             redraw()
         }
     }
+
+    /**
+     * Enregistre [moment]. Une note des cases pas encore validée était pour lui : la journée retrouve celle d'avant.
+     * Le travail est à l'app : fermer la fenêtre ne l'arrête pas.
+     */
+    suspend fun saveQuickMoment(moment: MomentEntity, scores: Map<Long, Int>) = scope.async {
+        turn.withLock {
+            val journal = app.database.journalDao()
+            val note = app.quickNotes.of(moment.date, journal.findDay(moment.date)?.globalScore)
+            val id = if (note == null) {
+                journal.saveMoment(moment, scores)
+            } else {
+                journal.saveMomentInsteadOf(note, moment, scores).also {
+                    app.quickNotes.validate(moment.date)
+                    app.quickNotes.countGesture(moment.date)
+                }
+            }
+            app.places.onNoted(moment.date, id)
+            redraw()
+            id
+        }
+    }.await()
 
     /** L'étoile du widget : inverse le marquage de [date], puis redessine. */
     fun toggleMemorable(date: LocalDate): Job = scope.launch {
@@ -140,12 +168,12 @@ class Widgets(private val app: PixelYearApplication) {
     }
 
     /** Réveille les widgets au changement de jour, sans allumer le téléphone pour cela. */
-    private fun scheduleMidnight() {
+    private fun scheduleNextDay() {
         val pending = PendingIntent.getBroadcast(
-            app, 0, Intent(app, MidnightReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
+            app, 0, Intent(app, NextDayReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
-        val midnight = app.now().toLocalDate().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        app.getSystemService(AlarmManager::class.java).set(AlarmManager.RTC, midnight, pending)
+        val end = app.settings.settings.value.dayEnd.startOf(app.today().plusDays(1), ZoneId.systemDefault()).toInstant().toEpochMilli()
+        app.getSystemService(AlarmManager::class.java).set(AlarmManager.RTC, end, pending)
     }
 
     private companion object {
