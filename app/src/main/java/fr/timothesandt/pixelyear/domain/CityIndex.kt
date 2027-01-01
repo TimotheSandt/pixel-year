@@ -12,7 +12,8 @@ data class City(val name: String, val country: String, val distance: Double)
 
 /**
  * Les villes du monde, pour dire près de laquelle on est sans rien demander à personne. Communes françaises
- * (geo.api.gouv.fr, Licence Ouverte) et villes des autres pays (GeoNames, CC BY 4.0).
+ * (geo.api.gouv.fr, Licence Ouverte) et villes de tous les autres pays (GeoNames, CC BY 4.0), sous leur nom français
+ * pour les plus connues.
  * Une ligne par ville, par latitude croissante : latitude et longitude en millièmes de degré, centaines d'habitants,
  * pays et nom, séparés par des tabulations.
  */
@@ -63,8 +64,11 @@ class CityIndex private constructor(
         private const val HALF_TURN = 180_000
         private const val REACH = 50.0
 
-        /** Mesuré sur 7 500 adresses réelles : 74 à 90 % de communes justes, contre 32 à 88 % à la seule distance. */
-        private const val WEIGHT = 0.25
+        /**
+         * Mesuré sur 7 500 adresses réelles : 73 à 89 % de communes justes, contre 32 à 88 % à la seule distance. Et sur
+         * 50 endroits connus du reste du monde : 44 justes, les autres dans un quartier ou une ville voisine.
+         */
+        private const val WEIGHT = 0.3
         private const val FEWEST = 5
 
         fun read(input: InputStream): CityIndex {

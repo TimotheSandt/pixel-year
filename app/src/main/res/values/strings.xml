@@ -256,8 +256,8 @@
     <string name="ai_likely">Idées de l’IA</string>
     <string name="ai_failed">L’IA n’a pas pu répondre.</string>
     <string name="address_files_title">Adresses sans rien envoyer</string>
-    <string name="address_files_row">Un fichier par département, gardé sur ton téléphone.</string>
-    <string name="address_files_what">Avec le fichier de ton département, l’app trouve l’adresse exacte de tes lieux toute seule. Aucune coordonnée ne sort du téléphone. En France seulement.</string>
+    <string name="address_files_row">Pour la France seulement : un fichier par département, gardé sur ton téléphone.</string>
+    <string name="address_files_what">Pour tes lieux en France seulement. Avec le fichier du département, l’app trouve l’adresse exacte toute seule, et aucune coordonnée ne sort du téléphone. Ailleurs, elle donne la ville la plus proche.</string>
     <string name="address_files_here">Déjà là</string>
     <string name="address_files_department">Département %1$s</string>
     <plurals name="address_files_count">
@@ -267,7 +267,7 @@
     </plurals>
     <string name="address_files_delete">Effacer le département %1$s</string>
     <string name="address_files_reading">Lecture du fichier… Quelques dizaines de secondes.</string>
-    <string name="address_files_download">1. Ouvre la page officielle et télécharge le fichier de ton département : « adresses-69.csv.gz » pour le Rhône. Entre 1 et 36 Mo, sans compte.</string>
+    <string name="address_files_download">1. Ouvre la page officielle et télécharge le fichier du département : « adresses-69.csv.gz » pour le Rhône. Entre 1 et 36 Mo, sans compte.</string>
     <string name="address_files_open">Ouvrir la page</string>
     <string name="address_files_then">2. Choisis ce fichier ici. L’app en garde l’essentiel : tu pourras effacer celui des téléchargements.</string>
     <string name="address_files_choose">Choisir le fichier</string>
