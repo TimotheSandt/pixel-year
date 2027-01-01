@@ -95,7 +95,7 @@ fun OnlineScreen(onBack: () -> Unit) {
                 model = it
                 saved = false
             }
-            if (setup.service == OnlineService.CLAUDE) Muted(R.string.online_model_claude)
+            if (setup.service == OnlineService.CLAUDE) Muted(stringResource(R.string.online_model_claude, OnlineFormat.CLAUDE_MODEL, OnlineFormat.CLAUDE_CHEAPER))
             setup.keyEnding?.let { ending ->
                 Text(
                     if (ending.isEmpty()) stringResource(R.string.online_key_kept) else stringResource(R.string.online_key_kept_ending, ending),
@@ -143,4 +143,7 @@ private fun Field(value: String, label: Int, keyboard: KeyboardType, error: Int?
 )
 
 @Composable
-private fun Muted(text: Int) = Text(stringResource(text), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
+private fun Muted(text: Int) = Muted(stringResource(text))
+
+@Composable
+private fun Muted(text: String) = Text(text, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)

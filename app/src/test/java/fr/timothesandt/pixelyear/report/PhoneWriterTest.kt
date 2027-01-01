@@ -8,11 +8,14 @@ import fr.timothesandt.pixelyear.ai.expect
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.DayRecord
+import fr.timothesandt.pixelyear.data.RecapPage
 import fr.timothesandt.pixelyear.data.ReportAuthor
+import fr.timothesandt.pixelyear.data.TagEntity
 import fr.timothesandt.pixelyear.data.YearRecap
 import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.data.YearSource
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
+import fr.timothesandt.pixelyear.domain.TagGap
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -65,7 +68,8 @@ class PhoneWriterTest {
         val fake = write(FakeWriter.COPY)
         val answer = checkNotNull(app.reports.incoming.value)
         assertEquals(2026 to ReportAuthor.PHONE, answer.year to answer.author)
-        assertTrue(answer.text, answer.text.startsWith("Tu as noté 4 journées sur 365. Ta moyenne est de "))
+        assertTrue(answer.text, "4 journées sur 365" in answer.text && "5,1 sur 10" in answer.text)
+        assertTrue("une page non confiée garde les phrases de l'app", "2 journées sortent du lot, dans l’ordre de l’année." in answer.text)
         assertTrue(answer.text, answer.text.endsWith("Le 1er janvier, 9,5 : « Mariage de Lina ! »\n\nLe 4 janvier, 0,5 : « Papi est mort. »"))
         assertFalse("aucun crochet ne reste", '[' in answer.text || ']' in answer.text)
         assertEquals("une fois chacun", 2, Regex("Lina|Papi").findAll(answer.text).count())
@@ -74,11 +78,13 @@ class PhoneWriterTest {
 
     @Test
     fun `une page refusee deux fois garde les phrases de l'app`() {
-        val fake = write({ if ("moment" in it) "Une année de rêve avec Lina." else it })
-        assertEquals("la page des moments est demandée deux fois", 2, fake.asked.count { "moment" in it })
+        fun tag(id: Long, name: String, with: Int) = TagEntity(id, name) to TagGap(id, 9, with, 60)
+        val tagged = year.copy(pages = year.pages + RecapPage.Tags(listOf(tag(1, "Plage", 80), tag(2, "Foot", 75)), emptyList()))
+        val fake = write({ if ("« Plage »" in it) "Une année de rêve avec Lina." else it }, tagged)
+        assertEquals("la page des tags est demandée deux fois", 2, fake.asked.count { "« Plage »" in it })
         val text = checkNotNull(app.reports.incoming.value).text
         assertFalse("rêve" in text)
-        assertTrue(text, "2 journées sortent du lot, dans l’ordre de l’année." in text)
+        assertTrue(text, text.endsWith("Les journées avec « Plage » ont en moyenne 2,0 points de plus que les autres."))
     }
 
     @Test

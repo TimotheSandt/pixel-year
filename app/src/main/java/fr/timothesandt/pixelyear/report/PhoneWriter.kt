@@ -14,6 +14,7 @@ import fr.timothesandt.pixelyear.data.quotes
 import fr.timothesandt.pixelyear.data.story
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -28,7 +29,8 @@ import java.io.File
 import kotlin.random.Random
 
 /**
- * Le rapport écrit par une petite IA sur le téléphone, avec un fichier que la personne télécharge elle-même. Une page à la
+ * Le rapport écrit par une petite IA sur le téléphone, avec un fichier que la personne télécharge elle-même. Elle n'écrit que
+ * les pages où elle ne s'est pas trompée pendant la mesure ([PageKind]) ; les autres gardent les phrases de l'app. Une page à la
  * fois : l'IA ne fait que relier des phrases déjà justes ([PageFacts]), [PageCheck] la relit, et une page refusée garde les
  * phrases de l'app. Les textes de la personne sont cités par l'app, sans jamais passer par l'IA.
  */
@@ -42,6 +44,9 @@ class PhoneWriter(private val app: PixelYearApplication) {
     }
 
     enum class Failure {
+        /** Trop peu de journées : aucune page n'a deux phrases à relier. */
+        TOO_LITTLE,
+
         /** Aucune page n'a passé la relecture. */
         NOTHING_SURE,
         BROKEN,
@@ -62,11 +67,17 @@ class PhoneWriter(private val app: PixelYearApplication) {
 
     /** Continue si la personne quitte l'écran : le rapport l'attend ensuite dans [Reports.incoming]. */
     fun write(recap: YearRecap): Job {
-        work?.takeIf { it.isActive }?.let { return it }
-        current.value = State.Writing(recap.year, 0, recap.pages.size)
-        return scope.launch {
+        work?.takeIf { !it.isCompleted }?.let { return it }
+        val toWrite = recap.pages.count { page -> page.facts()?.let { PagePrompt.of(it, 0) } != null }
+        if (toWrite == 0) {
+            current.value = State.Idle(Failure.TOO_LITTLE)
+            return Job().apply { complete() }
+        }
+        current.value = State.Writing(recap.year, 0, toWrite)
+        // Retenu avant de commencer : annuler tout de suite marche aussi.
+        return scope.launch(start = CoroutineStart.LAZY) {
             try {
-                val text = model.turn.withLock { compose(recap) }
+                val text = model.turn.withLock { compose(recap, toWrite) }
                 text?.let { app.reports.offer(Reports.Answer(recap.year, it, ReportAuthor.PHONE)) }
                 current.value = State.Idle(if (text == null) Failure.NOTHING_SURE else null)
             } catch (e: CancellationException) {
@@ -75,7 +86,10 @@ class PhoneWriter(private val app: PixelYearApplication) {
             } catch (_: Exception) {
                 current.value = State.Idle(Failure.BROKEN)
             }
-        }.also { work = it }
+        }.also {
+            work = it
+            it.start()
+        }
     }
 
     /** La page en cours se termine d'abord : le moteur ne se coupe pas au milieu. */
@@ -89,24 +103,30 @@ class PhoneWriter(private val app: PixelYearApplication) {
     }
 
     /** Nul si l'IA n'a rien écrit de sûr : ce serait le récap de l'app sous un autre nom. */
-    private suspend fun compose(recap: YearRecap): String? = open(model.file).use { writer ->
+    private suspend fun compose(recap: YearRecap, toWrite: Int): String? = open(model.file).use { writer ->
+        var done = 0
         var written = 0
-        val told = recap.pages.mapIndexed { index, page ->
-            val facts = page.facts(recap)
+        val told = recap.pages.map { page ->
             currentCoroutineContext().ensureActive()
-            val text = facts?.let { attempt(writer, it) }
+            val facts = page.facts()?.takeIf { PagePrompt.of(it, 0) != null } ?: return@map page.told()
+            val text = attempt(writer, facts)
             if (text != null) written++
-            current.value = State.Writing(recap.year, index + 1, recap.pages.size)
-            text ?: page.story().sentences.joinToString(" ")
+            current.value = State.Writing(recap.year, ++done, toWrite)
+            text ?: page.told()
         }
         if (written == 0) null else assemble(recap, told)
     }
 
+    private fun RecapPage.told() = story().sentences.joinToString(" ")
+
     private suspend fun attempt(writer: Writer, facts: PageFacts): String? {
+        // « Refaire » ne redonne pas toujours les mêmes débuts.
+        val first = Random.nextInt(0, 3)
         repeat(ATTEMPTS) { attempt ->
             currentCoroutineContext().ensureActive()
-            val text = writer.write(PagePrompt.rules(facts), PagePrompt.message(facts, attempt), seed = Random.nextInt(1, Int.MAX_VALUE))
-            if (PageCheck.accepts(text, facts)) return text.replace("[", "").replace("]", "")
+            val prompt = PagePrompt.of(facts, first + attempt) ?: return null
+            val text = prompt.complete(writer.write(prompt.rules, prompt.message, seed = Random.nextInt(1, Int.MAX_VALUE)))
+            if (PageCheck.accepts(text, facts)) return text.replace(TREND, "($1)").replace("[", "").replace("]", "")
         }
         return null
     }
@@ -131,6 +151,8 @@ class PhoneWriter(private val app: PixelYearApplication) {
     private fun Quote.written() = "$from : « ${text.trim()} »"
 
     companion object {
+        /** « [6,3 puis 7,1] » se lit mieux entre parenthèses ; les autres blocs les ont déjà. */
+        private val TREND = Regex("""\[([\d,]+ puis [\d,]+)]""")
         private const val ATTEMPTS = 2
         private const val FILE = "gemma-4-E2B-it.litertlm"
         private const val PAGE = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm"
