@@ -149,6 +149,13 @@ Carte, essayée dans l'émulateur Android 15 le 2027-01-01, avec 474 journées e
 - carte détaillée supprimée, puis carte rouverte ;
 - une fois, sur un PC très chargé, l'écran tourné a bloqué l'app plus de 5 secondes (« ne répond pas ») : Android attendait que MapLibre finisse de dessiner une image. Huit rotations de suite ensuite, sans blocage.
 
+Carte en ligne, essayée dans l'émulateur Android 15 le 2027-01-01 avec les vrais services, sur des lieux fictifs à Paris, en comptant les paquets de l'app dans le pare-feu et en notant les noms demandés au réseau :
+- coupée, carte ouverte : 0 paquet. Acceptée mais carte fermée : toujours 0 ;
+- rues en clair et en sombre, de loin et de près, avec les taches et les mots par-dessus ; image satellite nette au quartier, floue à la rue ;
+- seuls noms demandés : `tiles.openfreemap.org`, puis `tiles.maps.eox.at` une fois l'image choisie, puis `photon.komoot.io` au toucher de « Chercher en ligne », jamais à la frappe ;
+- mode avion : message, carte dessous, 0 paquet ensuite, et rien ne repart tout seul quand le réseau revient. « Réessayer » ramène les rues ;
+- quelques minutes de carte gardent 4 Mo ; couper vide le fichier, et plus aucun paquet ne part, compté pendant 40 secondes carte rouverte. Le journal d'Android ne nomme aucune zone.
+
 Adresse, essayée le même jour dans le même émulateur, qui a les services de Google : sans permission Internet dans l'app, le service du téléphone répond bien. Rien ne part avant « Accepter » ; l'adresse s'affiche ensuite et reste en base. Pas vérifié : un téléphone sans ce service, et la justesse des adresses.
 
 Adresses hors ligne, essayées le même jour dans le même émulateur avec le vrai fichier du Rhône (12,6 Mo) choisi dans les téléchargements : 353 879 adresses lues en 53 secondes sur un PC chargé, 6,9 Mo gardés, puis l'adresse d'un lieu affichée seule. Le fichier du Nord, le plus gros (36 Mo), passe aussi : 1 011 864 adresses en 119 secondes, 18 Mo gardés, sans manquer de mémoire. Pas vérifié : la durée et la mémoire sur un vrai téléphone.
@@ -297,6 +304,7 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 M
 - IA par API : un modèle sur un ordinateur de la maison demande du HTTPS. Le HTTP en clair est interdit, et la permission d'accès au réseau local d'Android 17 n'est pas demandée : sans elle, l'appel finit en délai dépassé. Pas de réponse au fil de l'eau : on attend le texte entier.
 
 ## Non vérifié
+- Carte en ligne : un vrai téléphone, un réseau mobile lent, un vrai refus « trop de demandes » (essayé seulement avec un faux service), et un pays écrit dans un autre alphabet.
 - Le workflow de release : il ne peut tourner qu'avec un vrai tag. Les contrôles du tag et de l'APK ont été essayés en local, avec un mauvais tag, une mauvaise version et un commit hors de `main`.
 - Un vrai téléphone.
 - Fluidité : l'émulateur, sans carte graphique, était trop lent pour en juger.
