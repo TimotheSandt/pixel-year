@@ -63,7 +63,7 @@ class PageFactsTest {
         val none = recap(listOf(Triple(0, 50, null)))
         val category = RecapPage.Categories(listOf(CriterionEntity(1, "Travail] bravo [", 0) to Evolution(50, 20, emptyList(), 40, 60))).facts(none)
         assertEquals(listOf("[Travail) bravo ( (4,0 puis 6,0)] est en hausse."), category?.sentences)
-        val tags = RecapPage.Tags(listOf(TagEntity(1, "Plage [x]", "plage") to TagGap(1, 9, 80, 60)), emptyList()).facts(none)
+        val tags = RecapPage.Tags(listOf(TagEntity(1, "Plage [x]") to TagGap(1, 9, 80, 60)), emptyList()).facts(none)
         assertEquals(listOf("Les journées avec [« Plage (x) » (8,0 contre 6,0)] sont mieux notées que les autres."), tags?.sentences)
     }
 
