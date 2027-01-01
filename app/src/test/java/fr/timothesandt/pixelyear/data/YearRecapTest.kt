@@ -201,7 +201,7 @@ class YearRecapTest {
             emptyList(), mapOf("Lisbonne" to (0L..30L).map(start::plusDays).toSet(), "Tokyo" to (31L..50L).map(start::plusDays).toSet()),
         )
         assertTrue(recap.pages.any { it is RecapPage.Places } && recap.pages.any { it is RecapPage.Tags })
-        val sent = recap.request(setOf(ReportPart.FIGURES))
+        val sent = checkNotNull(recap.request(setOf(ReportPart.FIGURES)))
         listOf("Sport", "Lisbonne", "Tokyo").forEach { assertFalse(it, it in sent) }
     }
 }
