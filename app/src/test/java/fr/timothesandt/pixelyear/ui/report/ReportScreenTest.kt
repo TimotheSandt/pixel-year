@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.YearReportEntity
@@ -163,6 +164,18 @@ class ReportScreenTest {
     }
 
     @Test
+    fun `une reponse arrivee alors que le rapport est deja ouvert n'est pas perdue`() {
+        app.reports.setWriter(ReportWriter.APP)
+        open(Destination.Report(2026))
+        press("Copier le texte")
+        scenario!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, shared("Réponse tardive")) }
+        waitFor("Réponse tardive")
+        press("Garder ce rapport")
+        waitUntilIdle { report()?.text == "Réponse tardive" }
+        assertNull(app.reports.incoming.value)
+    }
+
+    @Test
     fun `un texte non attendu ou demesure est sans effet`() {
         launch(shared("Spam"))
         waitFor("Mercredi 16 septembre")
@@ -170,6 +183,6 @@ class ReportScreenTest {
         app.reports.setWriter(ReportWriter.APP)
         assertNull(app.reports.receive("  "))
         app.reports.receive("a".repeat(90_000))
-        assertEquals(YearReportEntity.LONGEST, app.reports.incoming.value?.length)
+        assertEquals(YearReportEntity.LONGEST, app.reports.incoming.value?.text?.length)
     }
 }

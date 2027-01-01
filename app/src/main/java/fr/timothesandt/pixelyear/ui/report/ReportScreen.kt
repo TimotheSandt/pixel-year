@@ -28,7 +28,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -78,13 +77,6 @@ fun ReportScreen(year: Int, today: LocalDate, onBack: () -> Unit) {
     var draft by rememberSaveable { mutableStateOf<String?>(null) }
     var correcting by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(incoming) {
-        incoming?.let {
-            draft = it
-            correcting = false
-            app.reports.forgetIncoming()
-        }
-    }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             BackButton(onBack)
@@ -95,19 +87,26 @@ fun ReportScreen(year: Int, today: LocalDate, onBack: () -> Unit) {
             Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            val writing = draft
+            // Une réponse arrivée passe après la correction en cours, sans la perdre.
+            val writing = draft ?: incoming?.takeIf { it.year == year }?.text
+            fun finish() {
+                // La réponse arrivée n'attend plus, sauf si c'était une correction qui la cachait.
+                if (!correcting) app.reports.forgetIncoming()
+                draft = null
+                correcting = false
+            }
             when {
                 writing != null -> Draft(
                     writing, correcting, replaces = report != null && !correcting,
                     onChange = { draft = it.take(YearReportEntity.LONGEST) },
-                    onCancel = { draft = null },
+                    onCancel = ::finish,
                 ) {
                     val saved = if (correcting && report != null) {
                         report.copy(text = writing.trim(), edited = true)
                     } else {
                         YearReportEntity(year, writing.trim(), ReportAuthor.APP, today)
                     }
-                    draft = null
+                    finish()
                     asking = false
                     scope.launch { dao.put(saved) }
                 }

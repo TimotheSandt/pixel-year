@@ -246,7 +246,7 @@
     <string name="report_by_app">Écrit par ton app d’IA, le %1$s</string>
     <string name="report_by_phone">Écrit par l’IA du téléphone, le %1$s</string>
     <string name="report_edited">, corrigé par toi</string>
-    <string name="report_may_be_wrong">Une IA peut se tromper ou inventer. Les chiffres justes sont dans le récap.</string>
+    <string name="report_may_be_wrong">Une IA peut se tromper, ou écrire des choses fausses. Les chiffres justes sont dans le récap.</string>
     <string name="report_correct">Corriger</string>
     <string name="report_redo">Refaire</string>
     <string name="report_delete">Effacer</string>

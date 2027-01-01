@@ -41,16 +41,23 @@ class Reports(private val app: PixelYearApplication) {
     /** L'année du dernier texte confié : c'est d'elle que parle la réponse. */
     fun markAsked(year: Int) = preferences.edit { putInt(ASKED, year) }
 
-    private val arrived = MutableStateFlow<String?>(null)
+    /** Une réponse arrivée pour [year]. */
+    data class Answer(val year: Int, val text: String)
 
-    /** Réponse partagée par une autre app, à relire : rien n'est enregistré sans la personne. */
-    val incoming: StateFlow<String?> = arrived.asStateFlow()
+    private val arrived = MutableStateFlow<Answer?>(null)
+
+    /**
+     * Réponse partagée par une autre app, à relire : rien n'est enregistré sans la personne. Gardée ici jusqu'à sa décision,
+     * et non par l'écran : il peut en exister deux à la fois, le temps d'une ouverture.
+     */
+    val incoming: StateFlow<Answer?> = arrived.asStateFlow()
 
     /** L'année à ouvrir, ou nul si ce texte n'était pas attendu : n'importe quelle app peut en envoyer un. */
     fun receive(text: String?): Int? {
         if (writer.value != ReportWriter.APP || text.isNullOrBlank()) return null
-        arrived.value = text.trim().take(YearReportEntity.LONGEST)
-        return preferences.getInt(ASKED, app.today().year)
+        val year = preferences.getInt(ASKED, app.today().year)
+        arrived.value = Answer(year, text.trim().take(YearReportEntity.LONGEST))
+        return year
     }
 
     fun forgetIncoming() {

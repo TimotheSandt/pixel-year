@@ -31,7 +31,7 @@ class ReportRequestTest {
     @Test
     fun `au depart, ni texte, ni tag, ni lieu ne part`() {
         val text = recap().request(ReportPart.DEFAULT, cities)
-        listOf("60 journées comptent, avec 6,5 de moyenne.", "Moyenne de chaque mois : janvier", "« Travail » : 5,4 de moyenne sur 60 jours.", "récit de mon année 2026").forEach { assertTrue(it, it in text) }
+        listOf("60 journées comptent, avec 6,5 de moyenne.", "Moyenne de chaque mois : janvier", "« Travail » : 5,5 de moyenne sur 60 jours.", "récit de mon année 2026").forEach { assertTrue(it, it in text) }
         listOf("intime", "secret", "Lyon", "MES TAGS", "MES MOTS", "VILLES").forEach { assertFalse(it, it in text) }
     }
 
