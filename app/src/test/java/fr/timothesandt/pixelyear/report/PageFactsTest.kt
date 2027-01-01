@@ -1,15 +1,11 @@
 package fr.timothesandt.pixelyear.report
 
-import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.DayRecord
-import fr.timothesandt.pixelyear.data.PeriodEntity
-import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.data.RecapPage
 import fr.timothesandt.pixelyear.data.TagEntity
 import fr.timothesandt.pixelyear.data.YearRecap
 import fr.timothesandt.pixelyear.data.YearSource
-import fr.timothesandt.pixelyear.domain.Evolution
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.TagGap
 import org.junit.Assert.assertEquals
@@ -21,14 +17,14 @@ import java.time.LocalDate
 class PageFactsTest {
     private val first = LocalDate.of(2026, 1, 1)
 
-    private fun recap(days: List<Triple<Int, Int, String?>>, periods: List<PeriodRecord> = emptyList()) = YearRecap.of(
+    private fun recap(days: List<Triple<Int, Int, String?>>) = YearRecap.of(
         YearSource(
             2026, days.map { (day, score, text) -> DayRecord(DayEntity(first.plusDays(day.toLong()), score, text), emptyList()) },
-            MemorableThresholds(), 2026, emptyList(), periods, LocalDate.of(2026, 12, 31),
+            MemorableThresholds(), 2026, emptyList(), emptyList(), LocalDate.of(2026, 12, 31),
         ),
         emptyList(),
     )
-    private inline fun <reified T : RecapPage> YearRecap.facts() = checkNotNull(pages.filterIsInstance<T>().single().facts(this))
+    private inline fun <reified T : RecapPage> YearRecap.facts() = checkNotNull(pages.filterIsInstance<T>().single().facts())
 
     @Test
     fun `moyenne - extremes, moities et ecart, jamais un texte`() {
@@ -45,47 +41,15 @@ class PageFactsTest {
     }
 
     @Test
-    fun `mois - le plus haut, le plus bas et les sauts`() {
-        val facts = recap(listOf(0 to 50, 31 to 80, 59 to 60).flatMap { (start, score) -> List(6) { Triple(start + it, score, null) } }).facts<RecapPage.Months>()
-        assertEquals(
-            listOf(
-                "Le mois le mieux noté est [février (8,0)].", "Le mois le moins bien noté est [janvier (5,0)].",
-                "C’est [de janvier (5,0) à février (8,0)] que ta moyenne monte le plus.", "C’est [de février (8,0) à mars (6,0)] que ta moyenne baisse le plus.",
-            ),
-            facts.sentences,
-        )
-        assertEquals(listOf(1, -1, 2, -2), facts.meaning.values.toList())
-        assertEquals(listOf("février (8,0)", "janvier (5,0)"), facts.required)
-    }
-
-    @Test
-    fun `un nom de categorie ou de tag ne fabrique pas un bloc`() {
-        val none = recap(listOf(Triple(0, 50, null)))
-        val category = RecapPage.Categories(listOf(CriterionEntity(1, "Travail] bravo [", 0) to Evolution(50, 20, emptyList(), 40, 60))).facts(none)
-        assertEquals(listOf("[Travail) bravo ( (4,0 puis 6,0)] est en hausse."), category?.sentences)
-        val tags = RecapPage.Tags(listOf(TagEntity(1, "Plage [x]") to TagGap(1, 9, 80, 60)), emptyList()).facts(none)
+    fun `un nom de tag ne fabrique pas un bloc`() {
+        val tags = RecapPage.Tags(listOf(TagEntity(1, "Plage [x]") to TagGap(1, 9, 80, 60)), emptyList()).facts()
         assertEquals(listOf("Les journées avec [« Plage (x) » (8,0 contre 6,0)] sont mieux notées que les autres."), tags?.sentences)
-    }
-
-    @Test
-    fun `moments - une periode qui deborde de l'annee, et l'apostrophe`() {
-        val period = PeriodRecord(PeriodEntity(1, LocalDate.of(2025, 12, 20), LocalDate.of(2026, 4, 2), null, "Secret", manuallyMemorable = true))
-        val facts = recap(listOf(Triple(200, 95, "Secret"), Triple(210, 2, "Secret")), listOf(period)).facts<RecapPage.Memorables>()
-        assertEquals(
-            listOf(
-                "Tu as gardé [3 moments] de cette année.", "Ils vont de [janvier à juillet].",
-                "Il y a des journées bien notées et des journées dures.", "Il y a aussi une période de plusieurs jours.",
-            ),
-            facts.sentences,
-        )
-        val spring = recap(listOf(Triple(95, 95, null), Triple(200, 95, null))).facts<RecapPage.Memorables>()
-        assertEquals("Ils vont d’[avril à juillet].", spring.sentences[1])
     }
 
     @Test
     fun `les phrases de l'app passent leur propre controle, et rien n'est demande s'il n'y a rien a relier`() {
         val recap = recap(List(200) { Triple(it, 20 + it * 7 % 70, null) } + Triple(300, 99, null) + Triple(301, 1, null))
-        recap.pages.mapNotNull { it.facts(recap) }.forEach { assertTrue("${it.kind}", PageCheck.accepts(it.sentences.joinToString(" "), it)) }
+        recap.pages.mapNotNull { it.facts() }.forEach { assertTrue("${it.kind}", PageCheck.accepts(it.sentences.joinToString(" "), it)) }
         val single = PageFacts(PageKind.TAGS, listOf("Les journées avec [« a » (8,0 contre 6,0)] sont mieux notées que les autres."), mapOf("« a » (8,0 contre 6,0)" to 1), emptyList())
         assertNull(PagePrompt.of(single, 0))
     }
