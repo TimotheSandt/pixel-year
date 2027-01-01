@@ -279,7 +279,7 @@ internal fun Categories(page: RecapPage.Categories, onOpen: (DayGroup) -> Unit) 
         }
     }
     MonthLetters()
-    Muted(stringResource(R.string.recap_categories_note, "${RecapRules.CATEGORY_DAYS}"))
+    Muted(stringResource(R.string.recap_categories_note, "${RecapRules.CATEGORY_DAYS}"), Modifier.padding(top = 12.dp))
 }
 
 @Composable
@@ -292,7 +292,7 @@ internal fun Places(page: RecapPage.Places, onOpen: (DayGroup) -> Unit) {
             }
         }
     }
-    Muted(stringResource(R.string.recap_places_rule, "${RecapRules.SLICE_DAYS}"))
+    Muted(stringResource(R.string.recap_places_rule, "${RecapRules.SLICE_DAYS}"), Modifier.padding(top = 12.dp))
 }
 
 internal fun keyOf(memorable: Memorable): String = when (memorable) {

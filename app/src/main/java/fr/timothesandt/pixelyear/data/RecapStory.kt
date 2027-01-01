@@ -112,7 +112,6 @@ private fun portraits(page: RecapPage.TagPortraits): List<String> = buildList {
     page.portraits.mapNotNull { portrait -> portrait.shift?.let { portrait to it } }.maxByOrNull { (_, it) -> abs(it.after - it.before) }?.let { (portrait, _) ->
         add("« ${portrait.tag.name} » est celui qui a le plus changé : ${portrait.shiftText()}.")
     }
-    page.pairs.firstOrNull()?.let { add("« ${it.first.name} » et « ${it.second.name} » vont souvent ensemble : ${it.dates.size} jours.") }
 }
 
 /** Nul si ce tag est resté à peu près aussi fréquent. */

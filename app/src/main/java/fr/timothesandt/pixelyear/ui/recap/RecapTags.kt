@@ -32,7 +32,6 @@ import fr.timothesandt.pixelyear.domain.TagGap
 import fr.timothesandt.pixelyear.domain.TagPeak
 import fr.timothesandt.pixelyear.ui.photo.PhotoStrip
 import fr.timothesandt.pixelyear.ui.photo.ShownPhoto
-import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 
 /** Combien d'éléments d'une longue liste avant « Voir les autres ». */
 internal const val SHOWN = 5
@@ -129,7 +128,7 @@ internal fun PeakTags(title: Int, peak: TagPeak, recap: YearRecap, onOpenDays: (
         peak.tags.forEach { share ->
             val tag = recap.pageOf<RecapPage.TagPortraits>()?.of(share.tag)?.tag ?: return@forEach
             val (here, everywhere) = stringResource(R.string.recap_peak_share, share.days, size) to stringResource(R.string.recap_peak_all, share.all, rated)
-            BarRow(tag.name, here, everywhere, share.days.toFloat() / size, PixelYearTheme.colors.mutedText, "${tag.name}, $here, $everywhere") { onOpen(DayGroup.WithTag(tag.id)) }
+            ShareRow(tag.name, here, everywhere, share.days.toFloat() / size) { onOpen(DayGroup.WithTag(tag.id)) }
         }
     }
 }

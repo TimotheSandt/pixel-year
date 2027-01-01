@@ -524,7 +524,7 @@
     <string name="recap_peak_best">Tes %1$d journées à %2$s ou plus</string>
     <string name="recap_peak_worst">Tes %1$d journées à %2$s ou moins</string>
     <string name="recap_peak_share">%1$d sur %2$d</string>
-    <string name="recap_peak_all">%1$d sur %2$d dans l’année</string>
+    <string name="recap_peak_all">Sur toute l’année : %1$d jours sur %2$d</string>
     <string name="recap_more">Voir les %1$d autres</string>
     <string name="recap_less">En voir moins</string>
     <string name="recap_tag_year">Dans ton année</string>

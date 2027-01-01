@@ -86,16 +86,11 @@ private fun Modifier.opens(description: String, label: Int, onOpen: () -> Unit):
 /** Un nom, un dessin et un chiffre. Le dessin passe dessous quand le texte est grand. */
 @Composable
 private fun ChartRow(name: String, value: String, days: String, modifier: Modifier, chart: @Composable () -> Unit) {
-    @Composable
-    fun Figures(modifier: Modifier) = Column(modifier) {
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-        Text(days, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall)
-    }
     if (isLargeText) {
         Column(modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Figures(Modifier.weight(1f))
+                Text("$value · $days", style = MaterialTheme.typography.bodyMedium)
             }
             chart()
         }
@@ -107,7 +102,10 @@ private fun ChartRow(name: String, value: String, days: String, modifier: Modifi
                 autoSize = TextAutoSize.StepBased(11.sp, MaterialTheme.typography.bodyMedium.fontSize, 0.5.sp),
             )
             Box(Modifier.weight(0.45f)) { chart() }
-            Figures(Modifier.weight(0.24f))
+            Column(Modifier.weight(0.24f)) {
+                Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(days, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }
@@ -116,10 +114,7 @@ private fun ChartRow(name: String, value: String, days: String, modifier: Modifi
 @Composable
 internal fun BarRow(name: String, value: String, days: String, share: Float, color: Color, description: String, onOpen: () -> Unit) =
     ChartRow(name, value, days, Modifier.opens(description, R.string.recap_see_days, onOpen)) {
-        Box(Modifier.fillMaxWidth().height(20.dp).background(PixelYearTheme.colors.surface, PixelShape)) {
-            // Un zéro garde un trait visible.
-            Spacer(Modifier.fillMaxWidth(share.coerceIn(0.03f, 1f)).fillMaxHeight().background(color, PixelShape))
-        }
+        Bar(share, color)
     }
 
 /** Une barre depuis la moyenne, au milieu : des écarts de quelques dixièmes se voient. [reach] : l'écart qui atteint le bord. */
@@ -135,14 +130,30 @@ internal fun GapRow(name: String, gap: TagGap, reach: Int, sure: Boolean = true,
     val (points, detail) = signed(gap).takeIf { sure } to gapDetail(gap)
     val description = listOfNotNull(name, points).joinToString() + ". $detail"
     val modifier = if (onOpen != null) Modifier.opens(description, R.string.recap_see_tag, onOpen) else Modifier.fillMaxWidth().spoken(description)
+    Stacked(name, points, detail, modifier) { AxisBar(gap.gap, reach, if (sure) scoreColor(gap.with) else PixelYearTheme.colors.mutedText) }
+}
+
+/** Un nom et son chiffre, un dessin sur toute la largeur, puis d'où vient le chiffre. */
+@Composable
+private fun Stacked(name: String, value: String?, detail: String, modifier: Modifier, chart: @Composable () -> Unit) =
     Column(modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            if (points != null) Text(points, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            if (value != null) Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
         }
-        AxisBar(gap.gap, reach, if (sure) scoreColor(gap.with) else PixelYearTheme.colors.mutedText)
+        chart()
         Muted(detail)
     }
+
+/** La part des jours d'un groupe qui portent un tag. Couleur neutre : c'est un nombre de jours, pas une note. */
+@Composable
+internal fun ShareRow(name: String, value: String, detail: String, share: Float, onOpen: () -> Unit) =
+    Stacked(name, value, detail, Modifier.opens("$name, $value. $detail", R.string.recap_see_tag, onOpen)) { Bar(share, PixelYearTheme.colors.mutedText) }
+
+@Composable
+private fun Bar(share: Float, color: Color) = Box(Modifier.fillMaxWidth().height(20.dp).background(PixelYearTheme.colors.surface, PixelShape)) {
+    // Un zéro garde un trait visible.
+    Spacer(Modifier.fillMaxWidth(share.coerceIn(0.03f, 1f)).fillMaxHeight().background(color, PixelShape))
 }
 
 /** [value] à droite ou à gauche d'un axe au milieu. */

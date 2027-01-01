@@ -110,13 +110,12 @@ class RecapStoryTest {
         TagPortrait(TagEntity(id, name), List(days) { first.plusDays(it.toLong()) }, List(12) { 0 }, shift)
 
     @Test
-    fun `portraits - le plus present, celui qui change, et ceux qui vont ensemble`() {
+    fun `portraits - le plus present, et celui qui change`() {
         val (sport, rain) = portrait(1, "Sport", 46, TagShift(1, 12, 34, 160)) to portrait(2, "Pluie", 20, TagShift(2, 15, 5, 160))
         assertEquals(
             listOf(
                 "Ton tag le plus présent est « Sport », avec 46 jours.",
                 "« Sport » est celui qui a le plus changé : 12 jours dans la première moitié de tes journées notées, puis 34 dans la seconde.",
-                "« Sport » et « Pluie » vont souvent ensemble : 9 jours.",
             ),
             RecapPage.TagPortraits(listOf(sport, rain), listOf(NamedPair(sport.tag, rain.tag, List(9) { first.plusDays(it.toLong()) }))).story().sentences,
         )
