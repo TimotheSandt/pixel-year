@@ -231,6 +231,27 @@
     <string name="settings_address">Adresses des lieux</string>
     <string name="settings_address_off">Coupé : l’app donne la ville la plus proche, trouvée sur ton téléphone.</string>
     <string name="settings_address_on">Les coordonnées des nouveaux lieux sont envoyées au service d’adresses du téléphone.</string>
+    <string name="address_files_title">Adresses sans rien envoyer</string>
+    <string name="address_files_row">Un fichier par département, gardé sur ton téléphone.</string>
+    <string name="address_files_what">Avec le fichier de ton département, l’app trouve l’adresse exacte de tes lieux toute seule. Aucune coordonnée ne sort du téléphone. En France seulement.</string>
+    <string name="address_files_here">Déjà là</string>
+    <string name="address_files_department">Département %1$s</string>
+    <plurals name="address_files_count">
+        <item quantity="one">%1$d adresse</item>
+        <item quantity="many">%1$d adresses</item>
+        <item quantity="other">%1$d adresses</item>
+    </plurals>
+    <string name="address_files_delete">Effacer le département %1$s</string>
+    <string name="address_files_reading">Lecture du fichier… Quelques dizaines de secondes.</string>
+    <string name="address_files_download">1. Ouvre la page officielle et télécharge le fichier de ton département : « adresses-69.csv.gz » pour le Rhône. Entre 1 et 36 Mo, sans compte.</string>
+    <string name="address_files_open">Ouvrir la page</string>
+    <string name="address_files_then">2. Choisis ce fichier ici. L’app en garde l’essentiel : tu pourras effacer celui des téléchargements.</string>
+    <string name="address_files_choose">Choisir le fichier</string>
+    <string name="address_files_wrong">Ce n’est pas un fichier d’adresses. Prends celui qui s’appelle « adresses-… .csv.gz ».</string>
+    <string name="address_files_too_many">Ce fichier est trop gros. Prends celui d’un seul département, pas de toute la France.</string>
+    <string name="address_files_no_room">Il n’y a pas assez de place sur le téléphone.</string>
+    <string name="address_files_unreadable">Ce fichier n’a pas pu être lu. Il est peut-être incomplet.</string>
+    <string name="address_files_source">Base Adresse Nationale, Licence Ouverte 2.0. Ces fichiers n’entrent pas dans l’export.</string>
     <string name="settings_place">Lieu des notes</string>
     <string name="settings_place_detail">Une mesure quand tu notes la journée en cours, jamais de suivi.</string>
     <string name="settings_place_denied">Android refuse la position à l’app. Touche pour l’autoriser.</string>

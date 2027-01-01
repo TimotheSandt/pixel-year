@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -123,6 +124,10 @@ fun rememberPlaceLabel(place: Place, accuracy: Double?): PlaceLabel {
     val spot = PlaceRules.spot(place)
     val address by remember(spot) { dao.observeAddress(spot) }.collectAsStateWithLifecycle(null)
     val city by produceState<City?>(null, spot) { value = app.places.cityNear(place) }
+    val files by app.addressFiles.state.collectAsStateWithLifecycle()
+    LaunchedEffect(spot, files.departments) {
+        if (files.departments.isNotEmpty() && dao.findAddress(spot) == null) app.places.findOnPhone(place)
+    }
     // Rien avant la réponse de la base : un titre ne doit pas changer sous les yeux.
     val known = names ?: return PlaceLabel()
     val named = PlaceRules.nameAt(known, place, accuracy) { Place(it.latitude, it.longitude) }?.name
