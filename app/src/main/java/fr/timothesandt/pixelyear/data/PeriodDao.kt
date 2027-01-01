@@ -73,11 +73,11 @@ interface PeriodDao : TagNames {
         return id
     }
 
-    /** Retire une photo. Une période où il ne reste vraiment rien disparaît avec elle. */
+    /** Retire des photos, toutes ou aucune. Une période où il ne reste vraiment rien disparaît avec elles. */
     @Transaction
-    suspend fun removePhoto(photo: PeriodPhotoEntity) {
-        deletePhoto(photo.id)
-        deleteIfEmpty(photo.periodId)
+    suspend fun removePhotos(photos: List<PeriodPhotoEntity>) {
+        photos.forEach { deletePhoto(it.id) }
+        photos.map { it.periodId }.distinct().forEach { deleteIfEmpty(it) }
     }
 
     @Query("SELECT * FROM period_photos WHERE period_id = :id ORDER BY id")

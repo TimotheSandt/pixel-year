@@ -25,7 +25,10 @@ interface PhotoSource {
 
     /** Ajoute les photos et vidéos à ces [addresses]. Renvoie celles qui n'ont pas pu l'être. */
     suspend fun add(addresses: List<String>): Map<String, CopyFailure>
-    suspend fun remove(photo: ShownPhoto)
+    suspend fun remove(photos: List<ShownPhoto>)
+
+    /** La journée ou la période disparaîtrait-elle en perdant toutes ses photos ? */
+    suspend fun hasOnlyPhotos(): Boolean
 }
 
 class DayPhotoSource(private val app: PixelYearApplication, date: LocalDate) : PhotoSource {
@@ -34,9 +37,8 @@ class DayPhotoSource(private val app: PixelYearApplication, date: LocalDate) : P
     override val isPeriod = false
     override val photos = app.database.photoDao().observe(date).map { all -> all.map { photo: PhotoEntity -> ShownPhoto(photo) } }
     override suspend fun add(addresses: List<String>) = app.photos.add(first, addresses)
-    override suspend fun remove(photo: ShownPhoto) {
-        photo.stored?.let { app.photos.remove(it) }
-    }
+    override suspend fun remove(photos: List<ShownPhoto>) = app.photos.remove(photos.mapNotNull { it.stored })
+    override suspend fun hasOnlyPhotos() = app.database.photoDao().hasOnlyPhotos(first)
 }
 
 /** [first] et [last] ne servent qu'à proposer des photos. */
@@ -49,7 +51,7 @@ class PeriodPhotoSource(
     override val isPeriod = true
     override val photos = app.database.periodDao().observePhotos(id).map { all -> all.map { photo: PeriodPhotoEntity -> ShownPhoto(photo) } }
     override suspend fun add(addresses: List<String>) = app.photos.add(id, addresses)
-    override suspend fun remove(photo: ShownPhoto) {
-        photo.stored?.let { app.photos.remove(it) }
-    }
+    override suspend fun remove(photos: List<ShownPhoto>) = app.photos.remove(photos.mapNotNull { it.stored })
+    override suspend fun hasOnlyPhotos() =
+        app.database.periodDao().all().find { it.period.id == id }?.copy(photos = emptyList())?.hasContent == false
 }

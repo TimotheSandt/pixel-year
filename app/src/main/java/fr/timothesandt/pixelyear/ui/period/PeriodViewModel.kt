@@ -109,7 +109,8 @@ class PeriodViewModel(
             change { it.copy(photos = (it.photos + addresses).distinct()) }
             return emptyMap()
         }
-        override suspend fun remove(photo: ShownPhoto) = change { it.copy(photos = it.photos - photo.key) }
+        override suspend fun remove(photos: List<ShownPhoto>) = change { it.copy(photos = it.photos - photos.map { photo -> photo.key }.toSet()) }
+        override suspend fun hasOnlyPhotos() = false
     }
 
     /** Nul tant que la base n'a pas répondu, ou si la période n'existe plus. */

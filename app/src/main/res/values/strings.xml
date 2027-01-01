@@ -93,7 +93,7 @@
     <string name="photos_searching">Recherche en cours…</string>
     <string name="photos_why_period">Autorise l’accès à tes photos et vidéos pour que l’app te propose celles de ces jours et des 7 jours suivants. Elle les lit seulement, avec le lieu de la prise de vue pour le garder dans sa copie : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
     <string name="photo_favorite">favori</string>
-    <string name="photo_remove_period_detail">Elle disparaît de cette période. L’original reste dans ta galerie.</string>
+    <string name="photo_remove_period_detail">Elle disparaît de cette période. Ta galerie n’est pas touchée. Si l’original n’y est plus, cette copie sera perdue.</string>
     <string name="period_photos">Photos et vidéos de la période</string>
     <plurals name="period_photo_count">
         <item quantity="one">%1$d photo</item>
@@ -122,9 +122,19 @@
     </plurals>
     <string name="photo_position">Photo %1$s sur %2$s</string>
     <string name="photo_from">Photo du %1$s, %2$s</string>
+    <string name="media_all">Tout voir</string>
+    <string name="media_select">Sélectionner</string>
+    <string name="media_unselect">Quitter la sélection</string>
+    <string name="media_select_all">Tout sélectionner</string>
+    <string name="media_remove">Retirer</string>
+    <string name="media_freed">%1$s à libérer</string>
+    <string name="media_remove_question">Retirer %1$s ?</string>
+    <string name="media_remove_detail">Seules les copies gardées par l’app sont retirées. Ta galerie n’est pas touchée. Si un original n’y est plus, sa copie sera perdue.</string>
+    <string name="media_remove_day_vanishes">Cette journée n’a rien d’autre : elle disparaîtra aussi.</string>
+    <string name="media_remove_period_vanishes">Cette période n’a rien d’autre : elle disparaîtra aussi.</string>
     <string name="photo_remove">Retirer la photo</string>
     <string name="photo_remove_question">Retirer cette photo ?</string>
-    <string name="photo_remove_detail">Elle disparaît de cette journée. L’original reste dans ta galerie.</string>
+    <string name="photo_remove_detail">Elle disparaît de cette journée. Ta galerie n’est pas touchée. Si l’original n’y est plus, cette copie sera perdue.</string>
     <string name="period_word">Période : %1$s</string>
     <string name="period_short">Période</string>
     <string name="period_from">note de la période</string>

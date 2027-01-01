@@ -182,12 +182,14 @@ class PhotoViewModel(val source: PhotoSource, private val app: PixelYearApplicat
         }
     }
 
-    fun remove(photo: ShownPhoto, onRemoved: () -> Unit) {
+    fun remove(photos: List<ShownPhoto>, onRemoved: () -> Unit) {
         viewModelScope.launch {
-            source.remove(photo)
+            source.remove(photos)
             onRemoved()
         }
     }
+
+    suspend fun sizeOf(photos: List<ShownPhoto>): Long = app.photos.sizeOf(photos.mapNotNull { it.stored })
 
     suspend fun load(photo: ShownPhoto, side: Int): Bitmap? = app.photos.load(photo, side)
 

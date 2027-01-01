@@ -60,6 +60,7 @@ fun DayDetailScreen(
     onEdit: () -> Unit,
     onOpenPeriod: (Long) -> Unit,
     onOpenPeriodPhoto: (PeriodRecord, Int) -> Unit,
+    onSelectPeriodPhoto: (PeriodRecord, Int) -> Unit,
     photos: @Composable () -> Unit,
     onOpenTag: (Long) -> Unit,
     onBack: () -> Unit,
@@ -78,7 +79,7 @@ fun DayDetailScreen(
             if (state.reason.isNotEmpty()) Text(state.reason, style = MaterialTheme.typography.bodyLarge)
             TagLinks(day.record?.tags.orEmpty().sortedBy { it.key }.map { it.id to it.name }, onOpenTag)
             photos()
-            DayPeriods(day.periods, day.allCriteria, model.date.year, onOpenPeriod, onOpenPeriodPhoto)
+            DayPeriods(day.periods, day.allCriteria, model.date.year, onOpenPeriod, onOpenPeriodPhoto, onSelectPeriodPhoto)
             CategoryList(state.categories.filter { it.score != null || it.fromPeriods != null })
             if (state.moments.isNotEmpty()) {
                 Column {

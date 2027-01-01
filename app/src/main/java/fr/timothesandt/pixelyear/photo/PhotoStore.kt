@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.os.StatFs
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
+import androidx.room.withTransaction
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.Backup
 import fr.timothesandt.pixelyear.data.BackupArchive
@@ -238,14 +239,22 @@ class PhotoStore(private val app: PixelYearApplication) {
         0
     }
 
-    /** Retire [photo] de sa journée ou de sa période, et efface la copie. L'original n'est pas concerné. */
-    suspend fun remove(photo: StoredPhoto) = exclusive {
-        when (photo) {
-            is PhotoEntity -> dao.remove(photo)
-            is PeriodPhotoEntity -> app.database.periodDao().removePhoto(photo)
+    /**
+     * Retire [photos] de leur journée ou de leur période, puis efface les copies. Les originaux ne sont pas concernés.
+     * La base d'abord : coupé au milieu, il ne reste que des fichiers inconnus d'elle, effacés par [sweep].
+     */
+    suspend fun remove(photos: List<StoredPhoto>) = exclusive {
+        app.database.withTransaction {
+            dao.remove(photos.filterIsInstance<PhotoEntity>())
+            app.database.periodDao().removePhotos(photos.filterIsInstance<PeriodPhotoEntity>())
         }
-        erase(photo.file)
+        photos.forEach { erase(it.file) }
     }
+
+    suspend fun remove(photo: StoredPhoto) = remove(listOf(photo))
+
+    /** Place que prennent ces copies, en octets. */
+    suspend fun sizeOf(photos: List<StoredPhoto>): Long = withContext(Dispatchers.IO) { photos.sumOf { file(it).length() } }
 
     /** Supprime la période [id] avec les copies de ses photos et vidéos. */
     suspend fun removePeriod(id: Long) = exclusive {

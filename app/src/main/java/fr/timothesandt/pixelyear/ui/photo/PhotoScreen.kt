@@ -85,7 +85,7 @@ fun PhotoScreen(model: PhotoViewModel, title: String, first: Int, onBack: () -> 
             title = { Text(stringResource(if (photos[index].isVideo) R.string.video_remove_question else R.string.photo_remove_question)) },
             text = { Text(stringResource(if (model.source.isPeriod) R.string.photo_remove_period_detail else R.string.photo_remove_detail)) },
             confirmButton = {
-                TextButton(onClick = { model.remove(photos[index]) { removing = false } }) {
+                TextButton(onClick = { model.remove(listOf(photos[index])) { removing = false } }) {
                     Text(stringResource(if (photos[index].isVideo) R.string.video_remove else R.string.photo_remove))
                 }
             },

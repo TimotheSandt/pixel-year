@@ -504,6 +504,34 @@ class PhotoStoreTest {
     }
 
     @Test
+    fun `retirer plusieurs - toutes ou aucune, et une journee qui n'avait qu'elles disparait`() {
+        add(image("a.jpg"), image("b.jpg"), video())
+        val (a, b, film) = photos()
+        runBlocking {
+            assertTrue(app.database.photoDao().hasOnlyPhotos(day))
+            app.photos.load(film.file, 50)
+            assertEquals(app.photos.file(a).length() + app.photos.file(film).length(), app.photos.sizeOf(listOf(a, film)))
+            app.photos.remove(listOf(a, film))
+        }
+        assertEquals(listOf(b), photos())
+        assertEquals(setOf(b.file), files())
+        assertEquals("l'image fixe aussi", 0, File(app.cacheDir, "posters").list().orEmpty().size)
+        runBlocking { app.photos.remove(listOf(b)) }
+        assertNull(runBlocking { journal.findDay(day) })
+    }
+
+    @Test
+    fun `retirer plusieurs - refuse par la base, rien ne part`() {
+        add(image("a.jpg"), image("b.jpg"))
+        app.database.openHelper.writableDatabase.execSQL("CREATE TRIGGER refus BEFORE DELETE ON photos WHEN OLD.id = 2 BEGIN SELECT RAISE(ABORT, 'non'); END")
+        assertTrue(runCatching { runBlocking { app.photos.remove(photos()) } }.isFailure)
+        assertEquals(2, photos().size)
+        assertEquals(2, files().size)
+        runBlocking { journal.saveDay(day, 50, null) }
+        assertFalse("une journée notée reste", runBlocking { app.database.photoDao().hasOnlyPhotos(day) })
+    }
+
+    @Test
     fun `trop gros pour la place libre - rien n'est copie`() {
         ShadowStatFs.registerStats(app.filesDir.path, 1_000_000, 1, 1)
         try {

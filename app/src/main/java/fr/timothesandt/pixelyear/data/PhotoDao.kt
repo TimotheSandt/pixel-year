@@ -34,12 +34,18 @@ interface PhotoDao {
 
     suspend fun add(photo: PhotoEntity) = add(listOf(photo))
 
-    /** Une journée qui n'avait que cette photo disparaît avec elle. */
+    /** Une journée qui n'avait que ces photos disparaît avec elles. Toutes, ou aucune. */
     @Transaction
-    suspend fun remove(photo: PhotoEntity) {
-        delete(photo.id)
-        deleteIfEmpty(photo.date)
+    suspend fun remove(photos: List<PhotoEntity>) {
+        photos.forEach { delete(it.id) }
+        photos.map { it.date }.distinct().forEach { deleteIfEmpty(it) }
     }
+
+    suspend fun remove(photo: PhotoEntity) = remove(listOf(photo))
+
+    /** La journée n'a-t-elle que des photos ? */
+    @Query("SELECT EXISTS (SELECT 1 FROM days WHERE $ONLY_PHOTOS)")
+    suspend fun hasOnlyPhotos(date: LocalDate): Boolean
 
     // Briques des transactions ci-dessus : ne pas les appeler directement.
 
@@ -56,12 +62,15 @@ interface PhotoDao {
     suspend fun deleteIfEmpty(date: LocalDate)
 }
 
-/** Une journée où il ne reste vraiment rien. */
-internal const val DELETE_EMPTY_DAY = """
-    DELETE FROM days WHERE date = :date AND global_score IS NULL AND reason IS NULL AND manually_memorable = 0
+/** Rien d'autre que, peut-être, des photos. */
+private const val ONLY_PHOTOS = """
+    date = :date AND global_score IS NULL AND reason IS NULL AND manually_memorable = 0
     AND NOT EXISTS (SELECT 1 FROM criterion_scores WHERE date = :date)
     AND NOT EXISTS (SELECT 1 FROM moments WHERE date = :date)
     AND NOT EXISTS (SELECT 1 FROM automatic_refusals WHERE date = :date)
-    AND NOT EXISTS (SELECT 1 FROM photos WHERE date = :date)
     AND NOT EXISTS (SELECT 1 FROM day_tags WHERE date = :date)
 """
+
+/** Une journée où il ne reste vraiment rien. */
+internal const val DELETE_EMPTY_DAY =
+    "DELETE FROM days WHERE $ONLY_PHOTOS AND NOT EXISTS (SELECT 1 FROM photos WHERE date = :date)"
