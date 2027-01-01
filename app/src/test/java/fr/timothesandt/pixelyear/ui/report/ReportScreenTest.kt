@@ -255,7 +255,7 @@ class ReportScreenTest {
 
         open(Destination.Report(2026))
         press("Préparer l’IA")
-        waitFor("gemma-4-E2B-it.litertlm")
+        waitFor("J’ai déjà le fichier")
         runBlocking { phone.model.import(file.toUri()).join() }
         waitFor("L’IA est prête.")
         press(hasContentDescription("Retour"))
