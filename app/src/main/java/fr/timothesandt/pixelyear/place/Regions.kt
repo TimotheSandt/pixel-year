@@ -95,7 +95,7 @@ class Regions(private val app: PixelYearApplication) {
     fun delete(region: Region): Job = scope.launch { turn.withLock { erase(region) } }
 
     private fun erase(region: Region) {
-        // Vidé d'abord : la carte garde le fichier ouvert jusqu'à la fermeture de l'app, et sa place ne serait pas rendue.
+        // Vidé d'abord : si la bibliothèque de la carte le tenait encore ouvert, sa place ne serait pas rendue.
         try {
             region.file.outputStream().close()
         } catch (_: IOException) {

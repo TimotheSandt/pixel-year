@@ -115,9 +115,10 @@ data class PlaceLabel(val title: String? = null, val address: String? = null, va
 /**
  * Le nom donné par la personne, sinon l'adresse trouvée, sinon la ville la plus proche. Jamais rien d'inventé.
  * [keep] faux : un point qu'on ne fait que survoler, dont l'adresse ne doit pas rester dans la base ni l'export.
+ * [cityOnly] : plusieurs lieux à la fois, qu'un nom ou une adresse précise décrirait mal.
  */
 @Composable
-fun rememberPlaceLabel(place: Place, accuracy: Double?, keep: Boolean = true): PlaceLabel {
+fun rememberPlaceLabel(place: Place, accuracy: Double?, keep: Boolean = true, cityOnly: Boolean = false): PlaceLabel {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val dao = app.database.placeDao()
     val names by remember { dao.observeNames() }.collectAsStateWithLifecycle(null)
@@ -126,14 +127,15 @@ fun rememberPlaceLabel(place: Place, accuracy: Double?, keep: Boolean = true): P
     val city by produceState<City?>(null, spot) { value = app.places.cityNear(place) }
     val files by app.addressFiles.state.collectAsStateWithLifecycle()
     var passing by remember(spot) { mutableStateOf<String?>(null) }
-    LaunchedEffect(spot, files.departments) {
-        if (files.departments.isEmpty() || dao.findAddress(spot) != null) return@LaunchedEffect
+    LaunchedEffect(spot, files.departments, cityOnly) {
+        if (cityOnly || files.departments.isEmpty() || dao.findAddress(spot) != null) return@LaunchedEffect
         if (keep) app.places.findOnPhone(place) else passing = app.addressFiles.find(place)
     }
     // Rien avant la réponse de la base : un titre ne doit pas changer sous les yeux.
     val known = names ?: return PlaceLabel()
     val named = PlaceRules.nameAt(known, place, accuracy) { Place(it.latitude, it.longitude) }?.name
     val near = city?.let { stringResource(R.string.place_near, PlaceRules.of(it.name)) + if (it.country == "FR") "" else ", " + countryName(it.country) }
+    if (cityOnly) return PlaceLabel(near)
     val exact = address?.text ?: passing
     val title = named ?: exact ?: near
     return PlaceLabel(title, (exact ?: near).takeIf { it != title }, named, exact != null)

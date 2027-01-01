@@ -116,7 +116,9 @@ Carte, essayée dans l'émulateur Android 15 le 2027-01-01, avec 474 journées e
 - ronds, panneau, journée ouverte puis retour au même endroit et au même panneau, filtre par année, liste, écran tourné, app mise de côté puis reprise, clair et sombre ;
 - carte ouverte et fermée six fois : mémoire native et nombre de fils stables (21 à 24 Mo, 41 fils) ;
 - vrai fichier de Mayotte (5,9 Mo) ajouté avec le sélecteur d'Android : côtes, rues et noms affichés ;
-- jour de 2024 jamais noté, placé à Mamoudzou en cherchant « mamoudz ».
+- jour de 2024 jamais noté, placé à Mamoudzou en cherchant « mamoudz » ;
+- carte détaillée supprimée, puis carte rouverte ;
+- une fois, sur un PC très chargé, l'écran tourné a bloqué l'app plus de 5 secondes (« ne répond pas ») : Android attendait que MapLibre finisse de dessiner une image. Huit rotations de suite ensuite, sans blocage.
 
 Adresse, essayée le même jour dans le même émulateur, qui a les services de Google : sans permission Internet dans l'app, le service du téléphone répond bien. Rien ne part avant « Accepter » ; l'adresse s'affiche ensuite et reste en base. Pas vérifié : un téléphone sans ce service, et la justesse des adresses.
 
@@ -210,7 +212,7 @@ Le fichier couvre tous les pays : 211 747 villes hors de France et 34 969 commun
 - La carte s'ouvre depuis l'écran Année, par son icône ou « Voir la carte ». Pas de quatrième onglet : la barre en a trois, et un texte agrandi y est déjà réduit pour tenir.
 - Carte : une journée compte une fois par endroit. Elle y vaut la moyenne de ses moments d'ici, sinon sa valeur habituelle (note, périodes, estimation). Le nombre dans le rond est celui des jours, notés ou non ; la couleur ne vient que des jours notés, et reste neutre s'il n'y en a aucun.
 - Une photo place sa journée là où elle a été prise, même si la journée a été notée ailleurs. Une photo de période compte pour le jour de sa prise de vue si on le connaît, sinon pour aucun jour.
-- Les ronds se regroupent par cases posées sur le monde : déplacer la carte n'en change aucun, zoomer oui. Un rond large porte le nom du lieu où l'on est allé le plus, et dit jusqu'où il s'étend.
+- Les ronds se regroupent par cases posées sur le monde : déplacer la carte n'en change aucun, zoomer oui. Un rond large porte le nom du lieu où l'on est allé le plus, et dit jusqu'où il s'étend. Au-delà de 500 m, il ne porte que le nom de la ville, jamais une adresse ni un nom précis.
 - La liste regroupe à environ 200 m, quel que soit le zoom de la carte.
 - Le lieu d'une photo ne se change pas à la main : l'export ne garde que celui de l'original, et un import effacerait donc le changement. On peut déplacer la journée ou le moment.
 - Retirer le lieu choisi à la main d'une journée qui n'avait que lui efface cette journée.
@@ -257,7 +259,7 @@ Le fichier couvre tous les pays : 211 747 villes hors de France et 34 969 commun
 - Rappels en veille profonde, avec l'économie de batterie ou après un vrai redémarrage.
 - Export avec le vrai sélecteur de fichiers, widget Jours restants posé.
 - Lecteur d'écran. La carte a une liste équivalente et une recherche de ville, testées sans lui.
-- Carte sur un vrai téléphone : fluidité, pincement à deux doigts, et temps d'affichage. L'émulateur, sans carte graphique, met plusieurs secondes.
+- Carte sur un vrai téléphone : fluidité, pincement à deux doigts, et temps d'affichage. L'émulateur, sans carte graphique, met plusieurs secondes. Un blocage en tournant l'écran y est aussi à surveiller.
 - Carte avec une grande région (Rhône-Alpes : 495 Mo), ou plusieurs à la fois.
 - Une vraie vidéo de téléphone : les vidéos de test viennent de ffmpeg. La lecture HDR n'a pas pu être essayée, l'émulateur ne sait pas décoder ce format.
 - Favoris : la documentation d'Android ne demande aucun autre accès pour les lire, mais rien ne dit si la galerie OnePlus ou Google Photos remplissent ce champ. À essayer sur le téléphone.

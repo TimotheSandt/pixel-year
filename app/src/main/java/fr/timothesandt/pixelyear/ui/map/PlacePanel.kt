@@ -85,7 +85,7 @@ fun PlacePanel(
 /** Ne défile pas : de quoi fermer reste toujours sous la main. */
 @Composable
 private fun PanelTitle(group: PlaceGroup, onClose: () -> Unit) {
-    val label = rememberPlaceLabel(group.place, group.accuracy)
+    val label = groupLabel(group)
     Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
             Text(label.title ?: group.place.format(), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
@@ -120,6 +120,12 @@ private fun PanelSummary(group: PlaceGroup) {
     }
 }
 
+/** Au-delà de quelques rues, seule la ville dit encore vrai. */
+@Composable
+private fun groupLabel(group: PlaceGroup) = rememberPlaceLabel(group.place, group.accuracy, cityOnly = group.spread > SAME_SPOT)
+
+private const val SAME_SPOT = 500.0
+
 /** « 12 jours · 3 photos ». */
 @Composable
 private fun counts(group: PlaceGroup): String {
@@ -143,7 +149,7 @@ private fun around(group: PlaceGroup): String? = when {
 /** Un endroit dans la liste. */
 @Composable
 fun PlaceRow(group: PlaceGroup, today: LocalDate, onOpen: () -> Unit) {
-    val label = rememberPlaceLabel(group.place, group.accuracy)
+    val label = groupLabel(group)
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

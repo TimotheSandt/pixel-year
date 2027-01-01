@@ -310,6 +310,26 @@ class MapScreenTest {
     }
 
     @Test
+    fun `un rond large s'appelle par sa ville, jamais par une adresse ou un nom precis`() {
+        noted(today, 80, lyon)
+        noted(today.minusDays(1), 60, Place(45.764, 4.8360))
+        noted(today.minusDays(2), 60, Place(45.90, 4.90))
+        runBlocking { app.database.placeDao().rename(lyon, null, "Chez moi") }
+        openMap()
+        waitUntilIdle { surface.markers.isNotEmpty() }
+        move(MapView(lyon, 3.0))
+        waitUntilIdle { surface.markers.singleOrNull()?.count == "3" }
+        tap(surface.markers.single().key)
+        waitFor("Lieux regroupés, jusqu’à")
+        waitFor("Près de Lyon")
+        assertTrue(!isShown("Chez moi") && !isShown("Donner un nom") && !isShown("Changer le nom"))
+        move(MapView(lyon, 15.0))
+        waitUntilIdle { surface.markers.size == 2 }
+        tap(surface.markers.single { it.count == "2" }.key)
+        waitFor("Chez moi")
+    }
+
+    @Test
     fun `quitter le choix sans valider ne change rien`() {
         noted(today, 80, lyon)
         launch(Destination.Rate(today))
