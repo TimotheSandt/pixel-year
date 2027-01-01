@@ -156,6 +156,23 @@ class PickOriginalTest {
     }
 
     @Test
+    fun `apres le dernier choix, avec ou sans l'image, l'ecran se ferme`() {
+        twoNotFound()
+        library.photos += photo("vrai.jpg", today.atTime(14, 5), Color.RED, "Original")
+        openList()
+        press("Choisir l’original")
+        press(hasContentDescription("Photo du 16 septembre", substring = true))
+        press("C’est l’original")
+        waitFor("Dans l’app, 13 septembre 2026")
+        press(hasContentDescription("Photo du 16 septembre", substring = true))
+        waitFor("Comparer")
+        compose.onNode(isToggleable()).performSemanticsAction(SemanticsActions.OnClick)
+        press("C’est l’original")
+        waitFor("Tout est complété.")
+        assertEquals(listOf("Original", "Original"), cameras())
+    }
+
+    @Test
     fun `une image differente previent, mais se choisit, image comprise`() {
         twoNotFound()
         library.photos += photo("autre.jpg", today.atTime(14, 5), Color.GREEN, "Autre")
