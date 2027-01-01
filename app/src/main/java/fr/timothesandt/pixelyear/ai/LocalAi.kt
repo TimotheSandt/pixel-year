@@ -28,7 +28,8 @@ private fun File.readVector(): FloatArray {
 private fun File.writeVector(vector: FloatArray) {
     val staged = File(path + ".part")
     staged.writeBytes(ByteBuffer.allocate(vector.size * Float.SIZE_BYTES).apply { asFloatBuffer().put(vector) }.array())
-    staged.renameTo(this)
+    // Sans le nouveau nom, il serait oublié là.
+    if (!staged.renameTo(this)) staged.delete()
 }
 
 /**
