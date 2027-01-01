@@ -10,10 +10,12 @@ import android.os.Bundle
 import android.util.SizeF
 import android.widget.RemoteViews
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.data.MomentEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -97,6 +99,25 @@ class Widgets(private val app: PixelYearApplication) {
             redraw()
         }
     }
+
+    /**
+     * Enregistre [moment]. Une note des cases pas encore validée était pour lui : la journée retrouve celle d'avant.
+     * Le travail est à l'app : fermer la fenêtre ne l'arrête pas.
+     */
+    suspend fun saveQuickMoment(moment: MomentEntity, scores: Map<Long, Int>) = scope.async {
+        turn.withLock {
+            val journal = app.database.journalDao()
+            val note = app.quickNotes.of(moment.date, journal.findDay(moment.date)?.globalScore)
+            if (note == null) {
+                journal.saveMoment(moment, scores)
+            } else {
+                journal.saveMomentInsteadOf(note, moment, scores)
+                app.quickNotes.validate(moment.date)
+                app.quickNotes.countGesture(moment.date)
+            }
+            redraw()
+        }
+    }.await()
 
     /** L'étoile du widget : inverse le marquage de [date], puis redessine. */
     fun toggleMemorable(date: LocalDate): Job = scope.launch {

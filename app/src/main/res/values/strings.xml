@@ -397,6 +397,12 @@
     <string name="backup_no_picker">Aucune app de ce téléphone ne permet de choisir un fichier.</string>
 
     <string name="moments_title">Moments du jour</string>
+    <string name="quick_save_as">Enregistrer pour</string>
+    <string name="quick_as_day">Journée</string>
+    <string name="quick_as_moment">Moment</string>
+    <string name="quick_moment_status">Nouveau moment : la journée ne change pas</string>
+    <string name="quick_moment_note_before">La note du widget ira au moment. La journée retrouvera sa note d’avant : %1$s.</string>
+    <string name="quick_moment_note_none">La note du widget ira au moment. La journée redeviendra sans note globale.</string>
     <string name="moment_new">Nouveau moment</string>
     <string name="moment_edit">Modifier le moment</string>
     <string name="moment_edit_action">Modifier</string>

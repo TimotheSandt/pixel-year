@@ -262,13 +262,19 @@ private fun MomentList(moments: List<MomentRecord>, categories: List<CriterionEn
 }
 
 @Composable
-internal fun SaveButton(state: DayEditorState, onSave: () -> Unit, onClose: () -> Unit) {
+internal fun SaveButton(
+    state: DayEditorState,
+    onSave: () -> Unit,
+    onClose: () -> Unit,
+    /** Ce que dit le bouton quand la journée est déjà close. */
+    @StringRes changes: Int = R.string.day_save_changes,
+) {
     when {
         state.global != null -> BigButton(
             text = stringResource(
                 when {
                     !state.closed -> R.string.day_save
-                    state.dirty -> R.string.day_save_changes
+                    state.dirty -> changes
                     else -> R.string.day_saved
                 },
             ),

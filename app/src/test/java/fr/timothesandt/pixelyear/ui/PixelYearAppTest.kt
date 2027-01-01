@@ -49,6 +49,7 @@ import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.ui.day.Edit
 import fr.timothesandt.pixelyear.ui.day.EntryDraft
 import fr.timothesandt.pixelyear.ui.day.HandedDraft
+import fr.timothesandt.pixelyear.ui.day.HandedMoment
 import fr.timothesandt.pixelyear.ui.settings.BackupStep
 import fr.timothesandt.pixelyear.ui.settings.SettingsViewModel
 import kotlinx.coroutines.flow.first
@@ -747,6 +748,21 @@ class PixelYearAppTest {
         assertNull(app.handedDraft)
         press("Enregistrer la journée")
         waitForStored(today) { it.globalScore == 81 && it.reason == "Écrit dans la fenêtre" }
+    }
+
+    @Test
+    fun `un moment commence dans la petite fenetre continue dans l'ecran Moment`() {
+        runBlocking { app.widgets.quickRate(today, 30).join() }
+        app.handedDraft = HandedDraft(today, EntryDraft(global = Edit(30), reason = "Midi"), HandedMoment(LocalTime.of(12, 30)))
+        launch(Destination.Rate(today))
+        waitFor("Nouveau moment")
+        waitFor("Midi")
+        waitFor("12:30")
+        press("Noter ce moment")
+        waitForStored(today) { it.globalScore == null }
+        assertEquals(listOf(30), runBlocking { journal.observeRecord(today).first() }!!.moments.map { it.moment.globalScore })
+        waitFor("1 moment noté")
+        assertNull(app.handedDraft)
     }
 
     @Test

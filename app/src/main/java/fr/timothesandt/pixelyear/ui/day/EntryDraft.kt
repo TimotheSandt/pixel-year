@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import java.time.LocalDate
+import java.time.LocalTime
 
 /** Une note touchée. [score] nul : elle a été effacée. */
 data class Edit(val score: Int?)
@@ -20,7 +21,40 @@ data class EntryDraft(
 }
 
 /** Une saisie commencée dans la petite fenêtre et continuée dans l'app, toujours pas enregistrée. */
-data class HandedDraft(val date: LocalDate, val draft: EntryDraft)
+data class HandedDraft(
+    val date: LocalDate,
+    val draft: EntryDraft,
+    /** Nul : pour la journée. */
+    val moment: HandedMoment? = null,
+)
+
+/** [time] nul : l'heure actuelle. Une note du widget encore à valider deviendra celle du moment. */
+data class HandedMoment(val time: LocalTime?)
+
+/**
+ * Le texte écrit en complétant celui de la journée, séparé de lui pour un moment, et [separator] pour les rejoindre.
+ * Sans [separator], la personne a tout réécrit : il n'y a rien à rejoindre.
+ */
+data class OwnReason(val text: String?, val separator: String?) {
+    /** Le texte de la journée, avec [text] au bout s'il y en a un. Nul : rien n'y a changé. */
+    fun backTo(day: String?, text: String?): String? = when {
+        separator == null -> text
+        text.isNullOrBlank() -> null
+        day.isNullOrEmpty() -> text
+        else -> day + separator + text
+    }
+
+    companion object {
+        fun of(day: String?, written: String?): OwnReason = when {
+            written == null || day.isNullOrEmpty() -> OwnReason(written, "\n")
+            !written.startsWith(day) -> OwnReason(written, null)
+            else -> written.removePrefix(day).let { added ->
+                val text = added.trimStart()
+                OwnReason(text.ifEmpty { null }, added.dropLast(text.length).ifEmpty { if (text.isEmpty()) "\n" else "" })
+            }
+        }
+    }
+}
 
 /** Une catégorie à l'écran. [score] nul : pas notée. */
 data class CategoryRow(
@@ -60,7 +94,7 @@ class DraftHolder(private val savedState: SavedStateHandle) {
 
     fun setGlobal(edit: Edit?) = update(draft.copy(global = edit))
 
-    fun setReason(reason: String) = update(draft.copy(reason = reason))
+    fun setReason(reason: String?) = update(draft.copy(reason = reason))
 
     fun setCategory(id: Long, score: Int?) = update(draft.copy(categories = draft.categories + (id to Edit(score))))
 

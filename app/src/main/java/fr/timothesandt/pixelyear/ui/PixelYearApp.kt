@@ -162,7 +162,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     focusOn = ::focusOn,
                     onFocused = { focus = null },
                     // Celle d'une journée passée s'ouvre dans son propre écran.
-                    handed = handed?.takeIf { it.date == today },
+                    handed = handed?.takeIf { it.date == today && it.moment == null },
                     onHandedTaken = { handed = null },
                 )
             }
@@ -249,14 +249,16 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     photos = { DayPhotosOf(it, navController) },
                     focusCategory = focusOn(entry.date()),
                     onFocused = { focus = null },
-                    handed = handed?.takeIf { it.date != today },
+                    handed = handed?.takeIf { it.date != today && it.moment == null },
                     onHandedTaken = { handed = null },
                     onBack = { navController.closeScreen(entry) },
                 )
             }
             composable("moment/{$DATE}/{$MOMENT}") { entry ->
                 val id = checkNotNull(entry.arguments?.getString(MOMENT)).toLong()
-                MomentEditorScreen(momentViewModel(entry.date(), id)) { navController.closeScreen(entry) }
+                MomentEditorScreen(momentViewModel(entry.date(), id), handed?.takeIf { it.moment != null }, { handed = null }) {
+                    navController.closeScreen(entry)
+                }
             }
             composable("period/{$PERIOD}/{$DATE}/{$END}") { entry ->
                 val form = periodViewModel(entry.period(), entry.date(), entry.end())
@@ -329,9 +331,10 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             Destination.Year -> navController.showTab(Tab.YEAR)
             Destination.Memorable -> navController.showTab(Tab.MEMORABLE)
             is Destination.Rate -> {
-                app.handedDraft?.let { handed = it }
+                val taken = app.handedDraft?.also { handed = it }
                 app.handedDraft = null
                 navController.rate(destination.date, today)
+                if (taken?.moment != null) navController.navigate(momentRoute(taken.date, 0)) { launchSingleTop = true }
             }
             is Destination.RateCategory -> {
                 focus = destination
