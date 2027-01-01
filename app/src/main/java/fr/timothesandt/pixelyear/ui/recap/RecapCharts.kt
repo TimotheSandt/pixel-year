@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,8 +26,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -129,53 +126,36 @@ internal fun BarRow(name: String, value: String, days: String, share: Float, col
 @Composable
 internal fun AroundRow(name: String, value: String, days: String, score: Int, average: Int, reach: Int, description: String, onOpen: () -> Unit) =
     ChartRow(name, value, days, Modifier.opens(description, R.string.recap_see_days, onOpen)) {
-        val axis = PixelYearTheme.colors.mutedText
-        val track = PixelYearTheme.colors.surface
-        Canvas(Modifier.fillMaxWidth().height(20.dp)) {
-            val corner = CornerRadius(3.dp.toPx())
-            val middle = size.width / 2
-            val length = (middle * abs(score - average) / reach).coerceIn(2.dp.toPx(), middle)
-            drawRoundRect(track, cornerRadius = corner)
-            drawRoundRect(scoreColor(score), Offset(if (score < average) middle - length else middle, 0f), Size(length, size.height), corner)
-            drawLine(axis, Offset(middle, -4.dp.toPx()), Offset(middle, size.height + 4.dp.toPx()), 1.5.dp.toPx())
-        }
+        AxisBar(score - average, reach, scoreColor(score))
     }
 
-/** Deux points sur une règle de 0 à 10 : sans le tag, puis avec. */
+/** L'écart d'un tag : une barre à droite de l'axe si c'est mieux noté avec lui, à gauche si c'est moins bien. [sure] : faux, l'écart n'est pas annoncé. */
 @Composable
-internal fun GapRow(name: String, points: String, detail: String, gap: TagGap, onOpen: (() -> Unit)?) {
-    val description = "$name, $points. $detail"
-    val modifier = if (onOpen != null) Modifier.opens(description, R.string.recap_see_tag, onOpen) else Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description }
-    val colors = PixelYearTheme.colors
+internal fun GapRow(name: String, gap: TagGap, reach: Int, sure: Boolean = true, onOpen: (() -> Unit)?) {
+    val (points, detail) = signed(gap).takeIf { sure } to gapDetail(gap)
+    val description = listOfNotNull(name, points).joinToString() + ". $detail"
+    val modifier = if (onOpen != null) Modifier.opens(description, R.string.recap_see_tag, onOpen) else Modifier.fillMaxWidth().spoken(description)
     Column(modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            Text(points, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            if (points != null) Text(points, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
         }
-        Canvas(Modifier.fillMaxWidth().height(18.dp)) {
-            val radius = 8.dp.toPx()
-            val y = size.height / 2
-            fun at(score: Int) = Offset(radius + (size.width - 2 * radius) * score / 100f, y)
-            drawLine(colors.line, at(0), at(100), 2.dp.toPx(), StrokeCap.Round)
-            drawLine(scoreColor(gap.with), at(gap.without), at(gap.with), 5.dp.toPx())
-            drawCircle(colors.background, 6.dp.toPx(), at(gap.without))
-            drawCircle(colors.mutedText, 5.dp.toPx(), at(gap.without), style = Stroke(2.dp.toPx()))
-            drawCircle(colors.background, radius + 2.dp.toPx(), at(gap.with))
-            drawCircle(scoreColor(gap.with), radius, at(gap.with))
-        }
+        AxisBar(gap.gap, reach, if (sure) scoreColor(gap.with) else PixelYearTheme.colors.mutedText)
         Muted(detail)
     }
 }
 
-/** Ce que veulent dire les deux points de [GapRow]. */
+/** [value] à droite ou à gauche d'un axe au milieu. */
 @Composable
-internal fun GapLegend(score: Int) {
-    val colors = PixelYearTheme.colors
-    Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.size(14.dp).background(scoreColor(score), CircleShape))
-        Muted(stringResource(R.string.recap_tags_with))
-        Canvas(Modifier.padding(start = 8.dp).size(12.dp)) { drawCircle(colors.mutedText, 5.dp.toPx(), style = Stroke(2.dp.toPx())) }
-        Muted(stringResource(R.string.recap_tags_without))
+private fun AxisBar(value: Int, reach: Int, color: Color) {
+    val (axis, track) = PixelYearTheme.colors.mutedText to PixelYearTheme.colors.surface
+    Canvas(Modifier.fillMaxWidth().height(20.dp)) {
+        val corner = CornerRadius(3.dp.toPx())
+        val middle = size.width / 2
+        val length = (middle * abs(value) / reach).coerceIn(2.dp.toPx(), middle)
+        drawRoundRect(track, cornerRadius = corner)
+        drawRoundRect(color, Offset(if (value < 0) middle - length else middle, 0f), Size(length, size.height), corner)
+        drawLine(axis, Offset(middle, -4.dp.toPx()), Offset(middle, size.height + 4.dp.toPx()), 1.5.dp.toPx())
     }
 }
 

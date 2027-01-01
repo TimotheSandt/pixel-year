@@ -118,6 +118,9 @@ class Places(private val app: PixelYearApplication) {
         withContext(Dispatchers.IO) { app.assets.open("places.bin").use { CityIndex.read(GZIPInputStream(it)) } }
     }
 
+    /** La liste des villes est-elle déjà lue ? Sinon, la première recherche prend un moment. */
+    val isReady: Boolean get() = cities.isCompleted
+
     /** La ville la plus proche, trouvée sur le téléphone. */
     suspend fun cityNear(place: Place): City? = cities.await().let { withContext(Dispatchers.Default) { it.nearest(place) } }
 

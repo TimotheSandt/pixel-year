@@ -29,7 +29,7 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Périodes sous le jour touché, étoile, « Voir les périodes » | `ui/year/YearScreen.kt`, `ui/period/PeriodListScreen.kt` | `PeriodScreenTest`, `PeriodDataTest`, `MigrationTest` |
 | Pixels collés d'une période notée, dans l'année et le widget | `domain/PixelGlue.kt` | `PixelGlueTest`, captures relues à la main |
 | Année par catégorie, avec ses propres statistiques | `data/YearData.kt`, `ui/year/YearScreen.kt` | `YearSourceTest`, `PixelYearAppTest` |
-| Récap de l'année en parties nommées, l'essentiel d'abord ; chaque chiffre ouvre ses journées, et on revient au même endroit | `domain/Recap.kt`, `data/YearRecap.kt`, `ui/recap/` | `RecapTest`, `YearRecapTest`, `RecapScreenTest` |
+| Récap de l'année sur une page, l'essentiel d'abord, avec un menu pour sauter à une partie ; chaque chiffre et chaque pixel ouvre ses journées, et on revient au même endroit | `domain/Recap.kt`, `data/YearRecap.kt`, `ui/recap/` | `RecapTest`, `YearRecapTest`, `RecapScreenTest` |
 | Récap des tags : présence mois par mois, évolution, écarts sur la note et sur chaque catégorie, tags qui vont ensemble, journées extrêmes, photos, portrait de chaque tag | `domain/TagInsights.kt`, `data/TagLinks.kt`, `ui/recap/RecapTags.kt` | `TagInsightsTest`, `YearRecapTest`, `RecapScreenTest` |
 | Écarts dus au hasard écartés, même avec beaucoup de tags et de catégories | `domain/Chance.kt` | `ChanceTest` : valeurs des tables, et 200 années tirées au hasard |
 | Récap : jours de la semaine, parties de la journée, suites, périodes et villes | `domain/Recap.kt` (`SlicesRecap`), `Places.daysByCity` | `TagInsightsTest`, `YearRecapTest`, `RecapScreenTest` |

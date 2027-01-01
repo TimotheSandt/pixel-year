@@ -74,10 +74,9 @@ internal fun GroupScreen(
     group: DayGroup,
     found: GroupDays,
     recap: YearRecap,
-    onOpenDay: (LocalDate, Boolean) -> Unit,
+    actions: Actions,
     onOpenPhoto: (DatedPhoto) -> Unit,
     onOpenTag: (Long) -> Unit,
-    onOpen: (DayGroup) -> Unit,
     onBack: () -> Unit,
 ) {
     val categories = recap.pageOf<RecapPage.Categories>()
@@ -97,11 +96,7 @@ internal fun GroupScreen(
             }
             found.portrait?.let { portrait ->
                 item {
-                    val pairs = recap.pageOf<RecapPage.TagPortraits>()?.pairs.orEmpty()
-                    Portrait(portrait, onOpen, { onOpenPhoto(portrait.photos[it]) }, { onOpenTag(portrait.tag.id) }) { other ->
-                        // La paire garde l'ordre où le récap l'a rangée.
-                        pairs.first { setOf(it.first.id, it.second.id) == setOf(other, portrait.tag.id) }.let { DayGroup.WithPair(it.first.id, it.second.id) }
-                    }
+                    Portrait(portrait, recap, actions, { onOpenPhoto(portrait.photos[it]) }) { onOpenTag(portrait.tag.id) }
                 }
             }
             if (group is DayGroup.InCategory) {
@@ -109,8 +104,8 @@ internal fun GroupScreen(
                 if (effects.isNotEmpty() && categories != null) {
                     item {
                         Section(stringResource(R.string.recap_tags_gaps), stringResource(R.string.recap_tags_warning)) {
-                            GapLegend(effects.first().second.gap.with)
-                            effects.forEach { (tag, effect) -> GapRow(tag.name, signed(effect.gap), gapDetail(effect.gap), effect.gap) { onOpen(DayGroup.WithTag(tag.id)) } }
+                            val reach = reach(effects.map { it.second.gap })
+                            effects.forEach { (tag, effect) -> GapRow(tag.name, effect.gap, reach) { actions.group(DayGroup.WithTag(tag.id)) } }
                         }
                     }
                 }
@@ -127,7 +122,7 @@ internal fun GroupScreen(
                 }
                 items(dates, key = { "$it" }) { date ->
                     val day = recap.days[date]
-                    DayRow(date, found.scores[date], day?.reason) { onOpenDay(date, day?.score != null) }
+                    DayRow(date, found.scores[date], day?.reason) { actions.day(date, day?.score != null) }
                 }
             }
         }
@@ -135,7 +130,7 @@ internal fun GroupScreen(
 }
 
 @Composable
-private fun DayRow(date: LocalDate, score: Int?, reason: String?, onOpen: () -> Unit) = Row(
+internal fun DayRow(date: LocalDate, score: Int?, reason: String?, onOpen: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.recap_open_day), onClick = onOpen).heightIn(min = 60.dp).padding(vertical = 6.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.CenterVertically,

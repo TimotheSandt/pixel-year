@@ -114,6 +114,9 @@ data class YearRecap(
     val pages: List<RecapPage>,
     /** Chaque journée de l'année, pour montrer celles qui sont derrière un chiffre. */
     val days: Map<LocalDate, DaySummary> = emptyMap(),
+    /** La même année que l'écran Année, pour la dessiner en pixels. */
+    val data: YearData? = null,
+    val photos: Map<LocalDate, List<StoredPhoto>> = emptyMap(),
 ) {
     inline fun <reified P : RecapPage> pageOf(): P? = pages.firstNotNullOfOrNull { it as? P }
 
@@ -150,7 +153,7 @@ data class YearRecap(
                 memorables(source, data, photos),
                 photos(links),
             )
-            return YearRecap(year, lastDay, ongoing = source.today.year == year, pages, data.days)
+            return YearRecap(year, lastDay, ongoing = source.today.year == year, pages, data.days, data, photos.groupBy { it.date })
         }
 
         private fun quotes(stats: YearStats, data: YearData): List<Quote> {
