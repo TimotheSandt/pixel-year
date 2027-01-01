@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import fr.timothesandt.pixelyear.PixelYearApplication
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -21,8 +22,14 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 
-/** Un modèle précis, à cette révision précise. L'app ne télécharge rien : elle donne [download] au navigateur. */
-data class KnownModel(val file: String, val page: String, val download: String, val bytes: Long, val sha256: String)
+/**
+ * Un modèle précis, à cette révision précise. L'app ne télécharge rien : elle donne [download] au navigateur.
+ * [working] : ce que le moteur écrit à côté quand il s'en sert.
+ */
+data class KnownModel(val file: String, val page: String, val download: String, val bytes: Long, val sha256: String, val working: Long) {
+    /** Place libre qu'il faut pour le prendre, sans compter le fichier téléchargé. */
+    val room: Long get() = bytes + working
+}
 
 /**
  * La copie que l'app garde d'un modèle téléchargé par la personne, dans [folder]. Seul le fichier attendu est accepté,
@@ -53,7 +60,8 @@ class ModelFile(private val app: PixelYearApplication, private val folder: File,
     fun import(address: Uri): Job {
         work?.takeIf { it.isActive }?.let { return it }
         current.value = State.Importing(0)
-        return scope.launch {
+        // Retenu avant de commencer : annuler tout de suite marche aussi.
+        return scope.launch(start = CoroutineStart.LAZY) {
             val staged = File(folder, "arrivant")
             try {
                 current.value = turn.withLock { copy(address, staged) }
@@ -65,7 +73,10 @@ class ModelFile(private val app: PixelYearApplication, private val folder: File,
             } finally {
                 staged.delete()
             }
-        }.also { work = it }
+        }.also {
+            work = it
+            it.start()
+        }
     }
 
     fun cancelImport() {
@@ -76,7 +87,7 @@ class ModelFile(private val app: PixelYearApplication, private val folder: File,
         folder.mkdirs()
         // Le fournisseur ne dit pas toujours la taille : alors la copie le dira.
         sizeOf(address)?.let { if (it != expected.bytes) return State.Absent(Failure.NOT_THIS_FILE) }
-        if (StatFs(app.filesDir.path).availableBytes < expected.bytes * 2) return State.Absent(Failure.NO_ROOM)
+        if (StatFs(app.filesDir.path).availableBytes < expected.room) return State.Absent(Failure.NO_ROOM)
         val digest = MessageDigest.getInstance("SHA-256")
         var total = 0L
         (app.contentResolver.openInputStream(address) ?: throw IOException("Pas de flux")).use { input ->
