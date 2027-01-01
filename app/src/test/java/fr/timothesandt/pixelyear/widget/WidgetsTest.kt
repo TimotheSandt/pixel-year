@@ -20,6 +20,7 @@ import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.QuickNote
 import fr.timothesandt.pixelyear.data.QuickNoteStore
+import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.Reminder
 import fr.timothesandt.pixelyear.domain.ReminderKind
@@ -186,7 +187,7 @@ class WidgetsTest {
         runBlocking { journal.saveDay(today, 92, "Fête") }
         refresh()
         app.now = { today.plusDays(1).atStartOfDay() }
-        MidnightReceiver().onReceive(app, Intent())
+        NextDayReceiver().onReceive(app, Intent())
         refresh()
         assertEquals("17 septembre", text(id, R.id.today_date))
         assertEquals("À noter", text(id, R.id.today_state))
@@ -201,9 +202,23 @@ class WidgetsTest {
         assertEquals("ne réveille pas le téléphone", AlarmManager.RTC, alarm.getType())
 
         app.now = { today.plusDays(1).atStartOfDay() }
-        MidnightReceiver().onReceive(app, Intent())
+        NextDayReceiver().onReceive(app, Intent())
         refresh()
         assertEquals("105 jours restants", description(id))
+    }
+
+    @Test
+    fun `journee qui finit a 4 h - les widgets changent de jour a 4 h`() {
+        app.settings.save(app.settings.settings.value.copy(dayEnd = DayEnd(4)))
+        val id = place(TodayWidget::class.java, R.layout.widget_today)
+        app.now = { today.plusDays(1).atTime(3, 59) }
+        refresh()
+        assertEquals("16 septembre", text(id, R.id.today_date))
+        val alarm = shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms.single()
+        assertEquals(today.plusDays(1).atTime(4, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), alarm.triggerAtMs)
+        app.now = { today.plusDays(1).atTime(4, 0) }
+        refresh()
+        assertEquals("17 septembre", text(id, R.id.today_date))
     }
 
     @Test

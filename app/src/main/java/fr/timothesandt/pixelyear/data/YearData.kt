@@ -79,6 +79,19 @@ data class YearSource(
     /** Celles qui touchent cette année, dans l'ordre. */
     val periods: List<PeriodRecord> = allPeriods.filter { it.period.start.year <= year && it.period.end.year >= year }
 
+    /** Les tags posés cette année, sur une journée ou une période. */
+    val tags: List<TagEntity> =
+        (records.flatMap { it.tags } + periods.flatMap { it.tags }).distinctBy { it.id }.sortedBy { it.key }
+
+    /** Les jours de l'année qui portent ce tag, eux-mêmes ou par une période. */
+    fun daysTagged(tagId: Long): Set<LocalDate> {
+        val last = minOf(today, LocalDate.of(year, 12, 31))
+        val fromPeriods = periods.filter { it.hasTag(tagId) }.flatMap { (period) ->
+            generateSequence(maxOf(period.start, LocalDate.of(year, 1, 1))) { it.plusDays(1) }.takeWhile { it <= minOf(period.end, last) }
+        }
+        return records.filter { it.hasTag(tagId) }.map { it.day.date }.toSet() + fromPeriods
+    }
+
     /** [categoryId] nul : la note globale, estimée quand elle manque. */
     fun data(categoryId: Long?): YearData {
         val first = LocalDate.of(year, 1, 1)

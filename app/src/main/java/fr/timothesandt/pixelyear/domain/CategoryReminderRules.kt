@@ -7,13 +7,13 @@ import java.time.LocalTime
 /** Rappel d'une seule catégorie, chaque jour à son heure. Une journée y est désignée par sa date. */
 object CategoryReminderRules {
     /** La journée dont le rappel sonnera en premier, strictement après [now]. */
-    fun next(now: LocalDateTime, time: LocalTime): LocalDate =
-        generateSequence(now.toLocalDate().minusDays(1)) { it.plusDays(1) }.first { eveningOf(it, time) > now }
+    fun next(now: LocalDateTime, time: LocalTime, end: DayEnd = DayEnd()): LocalDate =
+        generateSequence(now.toLocalDate().minusDays(1)) { it.plusDays(1) }.first { eveningOf(it, time, end) > now }
 
     /** La journée dont l'heure est passée aujourd'hui sans rappel envoyé, s'il y en a une. */
-    fun overdue(now: LocalDateTime, time: LocalTime, sentFor: LocalDate?): LocalDate? =
-        next(now, time).minusDays(1).takeIf { day ->
-            eveningOf(day, time).toLocalDate() == now.toLocalDate() && (sentFor == null || sentFor < day)
+    fun overdue(now: LocalDateTime, time: LocalTime, sentFor: LocalDate?, end: DayEnd = DayEnd()): LocalDate? =
+        next(now, time, end).minusDays(1).takeIf { day ->
+            eveningOf(day, time, end).isDue(now, end) && (sentFor == null || sentFor < day)
         }
 
     /**
@@ -27,8 +27,9 @@ object CategoryReminderRules {
         noted: Boolean,
         firstDay: LocalDate,
         sentFor: LocalDate?,
+        end: DayEnd = DayEnd(),
     ): Boolean = !noted &&
-        eveningOf(day, time).isDue(now) &&
+        eveningOf(day, time, end).isDue(now, end) &&
         day >= firstDay &&
         (sentFor == null || sentFor < day)
 }
