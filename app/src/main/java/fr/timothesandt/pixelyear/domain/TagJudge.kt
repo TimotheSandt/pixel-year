@@ -16,7 +16,7 @@ object TagJudge {
      * tag, se trompait plus : les notes de deux tags ne se comparent pas.
      */
     private const val PHOTO_SURE = 0.66
-    private const val PHOTO_LEAD = 0.03
+    private const val PHOTO_LEAD = 0.02
     private const val PHOTO_MAYBE = 0.64
 
     /** Pour un texte, l'IA seule est juste 89 fois sur 100 : sous les 90 demandés, elle ne fait que proposer. */

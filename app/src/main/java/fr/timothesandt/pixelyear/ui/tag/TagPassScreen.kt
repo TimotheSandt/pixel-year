@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear.ui.tag
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,7 +24,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,17 +41,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -72,6 +81,7 @@ import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.photo.Photo
 import fr.timothesandt.pixelyear.ui.photo.rememberImage
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
+import fr.timothesandt.pixelyear.ui.theme.Jersey10
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -101,11 +111,11 @@ fun TagPassScreen(onOpenAi: () -> Unit, onBack: () -> Unit) {
             item(key = "pass") {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     when {
-                        progress != null -> Working(checkNotNull(progress), pass)
-                        run != null && !run.finished -> Interrupted(pause, pass)
+                        progress != null -> Working(checkNotNull(progress), counts, proposals.size, pass) { undoing = true }
+                        run != null && !run.finished -> Interrupted(pause, counts, proposals.size, pass) { undoing = true }
                         else -> Ready(run, counts, pass, onOpenAi)
                     }
-                    if (run != null && progress == null && counts != null) {
+                    if (run?.finished == true && counts != null) {
                         TextButton(onClick = { undoing = true }) { Text(stringResource(R.string.pass_undo)) }
                     }
                 }
@@ -153,7 +163,7 @@ private fun Ready(last: TagRunEntity?, counts: TagRunCounts?, pass: TagPass, onO
     val ai = (LocalContext.current.applicationContext as PixelYearApplication).localAi
     val state by ai.model.state.collectAsStateWithLifecycle()
     val hasAi = ai.isSupported && state is ModelFile.State.Ready
-    val plan by produceState<TagPass.Plan?>(null, hasAi, last) { value = pass.plan() }
+    val plan by produceState<TagPass.Progress?>(null, hasAi, last) { value = pass.plan() }
     if (last != null && counts != null) {
         Text(
             stringResource(R.string.pass_done, added(counts)),
@@ -174,14 +184,14 @@ private fun Ready(last: TagRunEntity?, counts: TagRunCounts?, pass: TagPass, onO
         }
     }
     val found = plan ?: return
-    Text(
-        when {
-            found.total == 0 -> stringResource(R.string.pass_nothing)
-            !hasAi -> stringResource(R.string.pass_to_read, texts(found.texts))
-            else -> stringResource(R.string.pass_to_read, stringResource(R.string.pass_texts_and_media, texts(found.texts), pluralStringResource(R.plurals.pass_media, found.media, found.media)))
-        },
-        style = MaterialTheme.typography.bodyMedium,
-    )
+    if (found.total == 0) {
+        Text(stringResource(R.string.pass_nothing), style = MaterialTheme.typography.bodyMedium)
+    } else {
+        Column {
+            Text(stringResource(R.string.pass_to_read), Modifier.semantics { heading() }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+            Kinds(found, showDone = false)
+        }
+    }
     BigButton(stringResource(if (last == null) R.string.pass_start else R.string.pass_again), { pass.start() }, enabled = found.total > 0, colors = if (found.total > 0) mainColors() else quietColors())
     Muted(stringResource(R.string.pass_open_only, Battery.LOW))
 }
@@ -193,39 +203,110 @@ private fun added(counts: TagRunCounts): String {
 }
 
 @Composable
-private fun texts(count: Int) = pluralStringResource(R.plurals.pass_texts, count, count)
-
-@Composable
-private fun Working(progress: TagPass.Progress, pass: TagPass) {
-    Text(stringResource(R.string.pass_progress, progress.done, progress.total), style = MaterialTheme.typography.titleMedium)
-    LinearProgressIndicator(
-        { if (progress.total == 0) 0f else progress.done / progress.total.toFloat() },
-        Modifier.fillMaxWidth(),
-        color = PixelYearTheme.colors.text,
-        trackColor = PixelYearTheme.colors.line,
-    )
+private fun Working(progress: TagPass.Progress, counts: TagRunCounts?, toReview: Int, pass: TagPass, onCancel: () -> Unit) {
+    PassGauge(progress.percent)
+    Results(counts, toReview)
+    Kinds(progress, showDone = true)
+    BigButton(stringResource(R.string.pass_pause), { pass.pause() })
+    BigButton(stringResource(R.string.cancel), onCancel, colors = quietColors())
     Muted(stringResource(R.string.pass_open_only, Battery.LOW))
-    BigButton(stringResource(R.string.pass_pause), { pass.pause() }, colors = quietColors())
-    TextButton(onClick = { pass.stop() }) { Text(stringResource(R.string.pass_stop)) }
 }
 
 @Composable
-private fun Interrupted(why: TagPass.Pause?, pass: TagPass) {
-    Text(
-        when (why) {
-            TagPass.Pause.BATTERY -> stringResource(R.string.pass_paused_battery, Battery.LOW)
-            TagPass.Pause.WRITER -> stringResource(R.string.pass_paused_writer)
-            TagPass.Pause.FAILED -> stringResource(R.string.pass_paused_failed)
-            TagPass.Pause.ASKED -> stringResource(R.string.pass_paused)
-            TagPass.Pause.AWAY, null -> stringResource(R.string.pass_paused_away)
-        },
-        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        style = MaterialTheme.typography.titleMedium,
-    )
-    Muted(stringResource(R.string.pass_paused_detail))
+private fun Interrupted(why: TagPass.Pause?, counts: TagRunCounts?, toReview: Int, pass: TagPass, onCancel: () -> Unit) {
+    val left by produceState<TagPass.Progress?>(null, why) { value = pass.left() }
+    left?.let { PassGauge(it.percent) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            when (why) {
+                TagPass.Pause.BATTERY -> stringResource(R.string.pass_paused_battery, Battery.LOW)
+                TagPass.Pause.WRITER -> stringResource(R.string.pass_paused_writer)
+                TagPass.Pause.FAILED -> stringResource(R.string.pass_paused_failed)
+                TagPass.Pause.ASKED -> stringResource(R.string.pass_paused)
+                TagPass.Pause.AWAY, null -> stringResource(R.string.pass_paused_away)
+            },
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Muted(stringResource(R.string.pass_paused_detail))
+    }
+    Results(counts, toReview)
+    left?.let { Kinds(it, showDone = true) }
     BigButton(stringResource(R.string.pass_resume), { pass.start() })
+    BigButton(stringResource(R.string.cancel), onCancel, colors = quietColors())
     TextButton(onClick = { pass.stop() }) { Text(stringResource(R.string.pass_stop)) }
 }
+
+/** Le pourcentage en gros pixels, et cent pixels qui se remplissent. Pour un lecteur d'écran, une seule chose : « 42 % ». */
+@Composable
+private fun PassGauge(percent: Int) {
+    val colors = PixelYearTheme.colors
+    val label = stringResource(R.string.pass_percent, percent)
+    Column(
+        Modifier.fillMaxWidth().clearAndSetSemantics {
+            contentDescription = label
+            progressBarRangeInfo = ProgressBarRangeInfo(percent / 100f, 0f..1f)
+        },
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val size = with(LocalDensity.current) { 104.dp.toSp() }
+        Text(label, maxLines = 1, softWrap = false, style = TextStyle(fontFamily = Jersey10, fontSize = size, lineHeight = size * 0.8f))
+        Canvas(Modifier.fillMaxWidth().aspectRatio(COLUMNS / (100f / COLUMNS))) {
+            val gap = 3.dp.toPx()
+            val side = (this.size.width - gap * (COLUMNS - 1)) / COLUMNS
+            repeat(100) { index ->
+                drawRoundRect(
+                    if (index < percent) colors.text else colors.futureDay,
+                    Offset(index % COLUMNS * (side + gap), index / COLUMNS * (side + gap)),
+                    Size(side, side),
+                    CornerRadius(3.dp.toPx()),
+                )
+            }
+        }
+    }
+}
+
+/** Ce qui est posé, et ce qui attendra la personne. */
+@Composable
+private fun Results(counts: TagRunCounts?, toReview: Int) = Text(
+    stringResource(
+        R.string.pass_results,
+        (counts?.added ?: 0).let { pluralStringResource(R.plurals.pass_added, it, it) },
+        pluralStringResource(R.plurals.pass_to_review, toReview, toReview),
+    ),
+    style = MaterialTheme.typography.titleMedium,
+)
+
+/** Une ligne par sorte de chose à lire. */
+@Composable
+private fun Kinds(progress: TagPass.Progress, showDone: Boolean) = Column {
+    TagPass.Kind.entries.forEach { kind ->
+        val count = progress.kinds[kind] ?: return@forEach
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                stringResource(
+                    when (kind) {
+                        TagPass.Kind.DAYS -> R.string.pass_days
+                        TagPass.Kind.MOMENTS -> R.string.pass_moments
+                        TagPass.Kind.PERIODS -> R.string.pass_periods
+                        TagPass.Kind.PHOTOS -> R.string.pass_photos
+                        TagPass.Kind.VIDEOS -> R.string.pass_videos
+                    },
+                ),
+                Modifier.weight(1f),
+                color = PixelYearTheme.colors.mutedText,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                if (showDone) stringResource(R.string.pass_progress, count.done, count.total) else "${count.total}",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+private const val COLUMNS = 20
 
 /** Un tag proposé et tous les endroits où il irait. Décocher ceux qui sont faux, puis décider d'un geste. */
 @Composable
