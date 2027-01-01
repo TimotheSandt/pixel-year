@@ -118,7 +118,8 @@ fun TagPassScreen(onOpenAi: () -> Unit, onBack: () -> Unit) {
                     }
                 }
             }
-            if (groups.isNotEmpty()) {
+            // Pas pendant la lecture : chaque nouvelle carte déplacerait les autres sous le doigt.
+            if (progress == null && groups.isNotEmpty()) {
                 item(key = "review") {
                     Column {
                         Text(stringResource(R.string.pass_review), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
@@ -400,9 +401,9 @@ private fun TextChoice(proposal: ShownProposal, on: Boolean, onToggle: () -> Uni
 
 /** Un bouton sans fond, aligné sur le texte autour. [description] : ce qu'un lecteur d'écran dit à la place. */
 @Composable
-private fun TextAction(text: String, description: String = text, onClick: () -> Unit) = TextButton(
+private fun TextAction(text: String, description: String? = null, onClick: () -> Unit) = TextButton(
     onClick,
-    Modifier.heightIn(min = 48.dp).semantics { contentDescription = description },
+    Modifier.heightIn(min = 48.dp).then(if (description == null) Modifier else Modifier.semantics { contentDescription = description }),
     contentPadding = PaddingValues(0.dp),
 ) { Text(text) }
 

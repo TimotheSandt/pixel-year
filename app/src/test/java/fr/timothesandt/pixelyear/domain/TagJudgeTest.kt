@@ -54,6 +54,8 @@ class TagJudgeTest {
     fun `un tag de la personne n'est jamais pose par l'IA, seulement propose`() {
         val found = TagJudge.photo(listOf(TagScore("Mon jardin", 0.95), TagScore("plage", 0.2)), listOf("Mon jardin"), BASE)
         assertEquals(listOf(TagFound("Mon jardin", sure = false)), found)
+        val close = TagJudge.photo(listOf(TagScore("plage", 0.72), TagScore("Mer et plage", 0.70)), listOf("Mer et plage"), BASE)
+        assertEquals("le sien plutôt qu'un nouveau", listOf(TagFound("Mer et plage", sure = false)), close)
     }
 
     @Test

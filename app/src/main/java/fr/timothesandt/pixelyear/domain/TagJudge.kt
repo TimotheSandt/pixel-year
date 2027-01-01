@@ -38,10 +38,13 @@ object TagJudge {
     /** [scores] : du plus au moins probable. Le seuil a été mesuré pour les tags de base ; un tag que seule la personne connaît est proposé. */
     fun photo(scores: List<TagScore>, known: List<String>, base: Collection<String>): List<TagFound> {
         val lead = (scores.getOrNull(0)?.score ?: return emptyList()) - (scores.getOrNull(1)?.score ?: 0.0)
-        return scores.take(2).mapIndexedNotNull { rank, tag ->
+        val found = scores.take(2).mapIndexedNotNull { rank, tag ->
             val sure = rank == 0 && tag.score >= PHOTO_SURE && lead >= PHOTO_LEAD && tag.name in base
             if (sure || tag.score >= PHOTO_MAYBE) TagFound(shown(tag.name, known), sure) else null
         }.distinctBy { TagRules.key(it.name) }
+        // « Mer et plage » est à la personne : pas la peine de lui proposer « Plage » en plus.
+        val theirs = known.map(TagRules::key).toSet()
+        return if (found.any { !it.sure && TagRules.key(it.name) in theirs }) found.filter { it.sure || TagRules.key(it.name) in theirs } else found
     }
 
     /** Le nom que la personne lui donne déjà, d'un côté ou de l'autre ; sinon celui des mots-clés. */
