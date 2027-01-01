@@ -31,6 +31,8 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Année par catégorie, avec ses propres statistiques | `data/YearData.kt`, `ui/year/YearScreen.kt` | `YearSourceTest`, `PixelYearAppTest` |
 | Récap de l'année en pages : moyenne, mois, catégories, tags, mémorables, images | `domain/Recap.kt`, `data/YearRecap.kt`, `ui/recap/RecapScreen.kt` | `RecapTest`, `YearRecapTest`, `RecapScreenTest` |
 | Récap raconté : phrases écrites par l'app, et textes de la personne cités mot pour mot | `data/RecapStory.kt`, `domain/French.kt`, `domain/Recap.kt` | `RecapStoryTest`, `RecapScreenTest` |
+| Rapport écrit par un service en ligne (Claude, ou format d'OpenAI) : texte, destinataire, coût et conservation montrés avant l'envoi, clé chiffrée, erreurs expliquées | `online/`, `ui/ai/OnlineScreen.kt`, `ui/report/ReportScreen.kt` | `OnlineFormatTest`, `OnlineWriterTest` avec un faux serveur local, `ReportScreenTest` |
+| Une seule porte vers Internet, rien en clair, aucune connexion de la carte | `online/Gateway.kt`, `network_security_config.xml`, `ui/map/MapLibreSurface.kt` | `NetworkRulesTest`, `PrivacyTest` |
 | Relire et corriger un jour, y compris un jour passé jamais noté | `ui/day/DayDetailScreen.kt` | `PixelYearAppTest` |
 | Jours et périodes mémorables, filtres, tri retenu, records de l'année | `data/MemorableDays.kt`, `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
 | Réglages : rappel, relance, catégories, seuils | `ui/settings/`, `data/Settings.kt` | `PixelYearAppTest`, `ReminderRulesTest`, `BackupTest` |
@@ -66,7 +68,7 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Petite fenêtre : glisser vers le haut ouvre l'app avec la saisie, vers le bas ferme | `ui/quick/SheetSwipe.kt`, `PixelYearApplication.handedDraft` | `SheetSwipeTest`, `QuickEntryTest`, `PixelYearAppTest` |
 | Ouverture depuis un widget ou une notification, puis passage d'un onglet à l'autre | `ui/Destination.kt`, `ui/PixelYearApp.kt` | `PixelYearAppTest`, `TabsTest` |
 | Thème clair et sombre, polices | `ui/theme/` | captures Robolectric relues à la main, pas de test |
-| Permissions : notifications, redémarrage, lecture du sommeil et lecture en arrière-plan, lecture des images et des vidéos avec leur lieu, et position pendant l'usage. Jamais Internet, ni la position en arrière-plan ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
+| Permissions : notifications, redémarrage, lecture du sommeil et lecture en arrière-plan, lecture des images et des vidéos avec leur lieu, et position pendant l'usage. Internet pour le seul rapport en ligne, jamais l'état du réseau ni la position en arrière-plan ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
 | Release signée et publiée par GitHub quand un tag `v*` est créé | `.github/workflows/release.yml`, `.github/scripts/`, `app/build.gradle.kts` | scripts et APK essayés en local, voir « Non vérifié » |
 
 Essayé aussi dans un émulateur Android 15 (Pixel 6), le 2026-12-30 : noter et enregistrer, accepter les notifications, recevoir le rappel du soir et ouvrir la journée depuis celui-ci, importer un fichier de 356 journées avec le sélecteur d'Android, afficher l'année, poser les widgets Année, Bilan et Dernier jour mémorable, passer minuit le 31 décembre.
@@ -260,7 +262,8 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 M
 - Heures, phases et titre des nuits ne sont ni enregistrés ni exportés. Le réglage n'est pas exporté : l'accord ne vaut que pour un téléphone.
 
 ## Manque
-- Rien n'avertit dans l'app qu'une nouvelle version existe : elle n'a pas accès à Internet.
+- Rien n'avertit dans l'app qu'une nouvelle version existe : Internet ne sert qu'au rapport écrit en ligne.
+- IA par API : un modèle sur un ordinateur de la maison demande du HTTPS. Le HTTP en clair est interdit, et la permission d'accès au réseau local d'Android 17 n'est pas demandée : sans elle, l'appel finit en délai dépassé. Pas de réponse au fil de l'eau : on attend le texte entier.
 
 ## Non vérifié
 - Le workflow de release : il ne peut tourner qu'avec un vrai tag. Les contrôles du tag et de l'APK ont été essayés en local, avec un mauvais tag, une mauvaise version et un commit hors de `main`.

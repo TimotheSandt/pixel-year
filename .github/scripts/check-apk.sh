@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Vérifie l'APK avant de le publier : certificat attendu, version, non débogable, pas d'accès à Internet.
+# Vérifie l'APK avant de le publier : certificat attendu, version, non débogable, aucune permission de réseau de plus qu'INTERNET.
 # check-apk.sh <apk> <version>
 set -euo pipefail
 
@@ -15,7 +15,10 @@ certificates=$("$tools/apksigner" verify --print-certs "$apk" | sed -nE 's/^.*ce
 badging=$("$tools/aapt2" dump badging "$apk")
 grep -qF "versionName='$version'" <<< "$badging" || { echo "L'APK n'est pas en version $version" >&2; exit 1; }
 if grep -q "^application-debuggable" <<< "$badging"; then echo "L'APK est débogable" >&2; exit 1; fi
-if grep -qF "'android.permission.INTERNET'" <<< "$badging"; then echo "L'APK demande l'accès à Internet" >&2; exit 1; fi
+# INTERNET sert au seul rapport écrit en ligne (NetworkRulesTest). Le reste viendrait d'une bibliothèque.
+if grep -qE "'android.permission.(ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_NETWORK_STATE|CHANGE_WIFI_STATE|ACCESS_LOCAL_NETWORK|ACCESS_BACKGROUND_LOCATION)'" <<< "$badging"; then echo "L'APK demande une permission de trop" >&2; exit 1; fi
+manifest=$("$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk")
+if grep -q "usesCleartextTraffic.*true" <<< "$manifest"; then echo "L'APK accepte le trafic en clair" >&2; exit 1; fi
 grep -qF "'arm64-v8a'" <<< "$badging" || { echo "L'APK ne s'installerait pas sur un téléphone 64 bits" >&2; exit 1; }
 grep -qF "'armeabi-v7a'" <<< "$badging" || { echo "L'APK ne s'installerait plus sur un téléphone 32 bits" >&2; exit 1; }
 if grep -qF "'x86_64'" <<< "$badging"; then echo "L'APK contient le code de l'émulateur" >&2; exit 1; fi

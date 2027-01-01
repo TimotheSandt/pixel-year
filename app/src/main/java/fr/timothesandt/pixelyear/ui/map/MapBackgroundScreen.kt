@@ -52,7 +52,7 @@ import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.photo.fileSize
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 
-/** Les cartes détaillées : où en trouver, en ajouter, les enlever. L'app n'a pas Internet, c'est la personne qui télécharge. */
+/** Les cartes détaillées : où en trouver, en ajouter, les enlever. L'app ne télécharge rien, c'est la personne. */
 @Composable
 fun MapBackgroundScreen(onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication

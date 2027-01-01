@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.time.LocalDate
 
 /** Qui écrit le rapport d'une année. Le récap calculé par l'app, lui, est toujours là. */
-enum class ReportWriter { NOBODY, PHONE, APP }
+enum class ReportWriter { NOBODY, PHONE, APP, ONLINE }
 
 /**
  * Les rapports écrits par une IA. Avec « mon app d'IA », Pixel Year n'envoie rien : elle prépare un texte, la personne le

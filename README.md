@@ -2,7 +2,9 @@
 
 Application Android pour noter chaque journée de 0 à 10, dire pourquoi, et voir l'année entière en pixels, un par jour.
 
-Les données restent sur le téléphone : pas d'accès à Internet, sauvegarde Android désactivée. Une seule exception, coupée au départ et expliquée avant : « Adresses des lieux » envoie les coordonnées d'un lieu, et rien d'autre, au service d'adresses du téléphone.
+Les données restent sur le téléphone, sauvegarde Android désactivée, sauf si la personne en décide autrement. Deux exceptions, coupées au départ et expliquées avant :
+- « Adresses des lieux » envoie les coordonnées d'un lieu, et rien d'autre, au service d'adresses du téléphone ;
+- le rapport d'une année écrit par une IA choisie par la personne. « IA par API » est la seule chose qui se serve d'Internet, et seulement quand on touche « Envoyer », après avoir lu le texte entier. « Mon app d'IA » passe par le partage d'Android. « L'IA du téléphone » n'envoie rien.
 
 Adresses hors ligne, si la personne donne le fichier de son département : [Base Adresse Nationale](https://adresse.data.gouv.fr) (Licence Ouverte 2.0).
 
