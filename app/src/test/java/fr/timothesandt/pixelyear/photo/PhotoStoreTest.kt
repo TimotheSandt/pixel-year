@@ -432,6 +432,26 @@ class PhotoStoreTest {
     }
 
     @Test
+    fun `periode et categorie supprimees pendant une longue copie - la saisie est gardee quand meme`() {
+        val category = runBlocking { app.database.criterionDao().add("Loisirs") }
+        save(period())
+        val old = records().single().period
+        app.videoReader = object : VideoReader by FakeVideos {
+            override fun duration(file: File): Long? = FakeVideos.duration(file).also {
+                runBlocking {
+                    periods.delete(old.id)
+                    app.database.criterionDao().deleteForever(category)
+                }
+            }
+        }
+        assertEquals(0, save(old.copy(text = "Corrigé"), video(), scores = mapOf(category to 40)).size)
+        val saved = records().single()
+        assertEquals("Corrigé", saved.period.text)
+        assertEquals(1, saved.photos.size)
+        assertEquals(0, saved.scores.size)
+    }
+
+    @Test
     fun `annuler arrete la copie en cours, pas celle qui attend derriere`() {
         val second = address(image("b.jpg"))
         var waiting: Deferred<Map<String, CopyFailure>>? = null
