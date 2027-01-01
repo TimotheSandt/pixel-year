@@ -70,6 +70,7 @@ import fr.timothesandt.pixelyear.ui.components.ScoreColors
 import fr.timothesandt.pixelyear.ui.components.TimeDialog
 import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.label
+import fr.timothesandt.pixelyear.ui.place.OnlineAddressQuestion
 import fr.timothesandt.pixelyear.ui.place.rememberPlaceSwitch
 import fr.timothesandt.pixelyear.ui.theme.PixelShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
@@ -97,6 +98,7 @@ fun SettingsScreen(onOpenSleep: () -> Unit, onCompletePhotos: () -> Unit, onBack
                 stringResource(R.string.sleep_row_detail),
             ) { Value(stringResource(if (sleep.enabled) R.string.sleep_on else R.string.sleep_off)) }
             PlaceRow()
+            AddressRow()
             CriteriaSection(categories, model)
             ThresholdSection(settings.thresholds, model::setThresholds)
             BackupSection(model)
@@ -158,17 +160,41 @@ private fun PlaceRow() {
     ) { Switch(enabled && allowed, onCheckedChange = null) }
 }
 
+/** Coupé au départ : c'est le seul réglage qui fait sortir quelque chose du téléphone. */
+@Composable
+private fun AddressRow() {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    if (!remember { app.addressFinder.isAvailable() }) return
+    val online by app.places.online.collectAsStateWithLifecycle()
+    var asking by rememberSaveable { mutableStateOf(false) }
+    SettingRow(
+        title = stringResource(R.string.settings_address),
+        detail = stringResource(if (online) R.string.settings_address_on else R.string.settings_address_off),
+        modifier = Modifier.toggleable(online, role = Role.Switch) { if (it) asking = true else app.places.setOnline(false) },
+    ) { Switch(online, onCheckedChange = null) }
+    if (asking) {
+        OnlineAddressQuestion({ asking = false }) {
+            asking = false
+            app.places.setOnline(true)
+        }
+    }
+}
+
 /** Seulement s'il reste d'anciennes photos à compléter ou à reconnaître. */
 @Composable
 private fun CompletePhotosRow(onOpen: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val remaining by remember { app.photoCompleter.remaining }.collectAsStateWithLifecycle(emptyList())
+    if (remaining.isEmpty()) return
     val count = remaining.count { it.state != SearchState.IGNORED }
-    if (count == 0) return
     SettingRow(
         stringResource(R.string.complete_row),
         Modifier.clickable(onClick = onOpen),
-        pluralStringResource(R.plurals.complete_row_detail, count, count),
+        if (count > 0) {
+            pluralStringResource(R.plurals.complete_row_detail, count, count)
+        } else {
+            pluralStringResource(R.plurals.complete_row_left, remaining.size, remaining.size)
+        },
     ) {}
 }
 

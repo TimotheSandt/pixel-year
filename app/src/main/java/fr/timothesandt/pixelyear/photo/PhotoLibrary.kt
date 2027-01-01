@@ -79,11 +79,12 @@ class MediaStoreLibrary(private val context: Context) : PhotoLibrary {
     override suspend fun thumbnail(address: String, side: Int): Bitmap? = withContext(thumbnails) {
         try {
             val uri: Uri = address.toUri()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                context.contentResolver.loadThumbnail(uri, Size(side, side), null)
-            } else {
-                if (isVideo(context, uri)) SystemVideoReader.poster(context, uri, side) else PhotoFiles.read(context, uri, side)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return@withContext context.contentResolver.loadThumbnail(uri, Size(side, side), null)
+            } catch (_: IOException) {
+                // La galerie ne sait pas toujours réduire un fichier qui se lit pourtant très bien.
             }
+            if (isVideo(context, uri)) SystemVideoReader.poster(context, uri, side) else PhotoFiles.read(context, uri, side)
         } catch (_: Exception) {
             // Supprimée ou retirée de l'accès entre-temps.
             null

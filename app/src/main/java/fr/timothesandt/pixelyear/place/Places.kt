@@ -3,17 +3,27 @@ package fr.timothesandt.pixelyear.place
 import android.content.Context
 import androidx.core.content.edit
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.data.AddressEntity
+import fr.timothesandt.pixelyear.data.AddressSource
 import fr.timothesandt.pixelyear.data.PlaceTarget
+import fr.timothesandt.pixelyear.domain.City
+import fr.timothesandt.pixelyear.domain.CityIndex
+import fr.timothesandt.pixelyear.domain.Place
+import fr.timothesandt.pixelyear.domain.PlaceRules
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
+import java.util.zip.GZIPInputStream
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -47,11 +57,43 @@ class Places(private val app: PixelYearApplication) {
     fun onNoted(date: LocalDate, momentId: Long? = null): Job = scope.launch {
         if (!enabled.value || date != app.today() || !app.locator.isAllowed()) return@launch
         val fix = withTimeoutOrNull(WAIT) { app.locator.current() } ?: return@launch
-        app.database.placeDao().setAutomatic(PlaceTarget(date, momentId), fix.place, fix.accuracy)
+        if (app.database.placeDao().setAutomatic(PlaceTarget(date, momentId), fix.place, fix.accuracy)) findAddress(fix.place)
     }
+
+    private val onlineState = MutableStateFlow(preferences.getBoolean(ONLINE, false))
+
+    /** Permettre au service du téléphone de chercher les adresses : les coordonnées en sortent. Coupé au départ, hors de l'export. */
+    val online: StateFlow<Boolean> = onlineState.asStateFlow()
+
+    fun setOnline(online: Boolean) {
+        preferences.edit { putBoolean(ONLINE, online) }
+        onlineState.value = online
+    }
+
+    /**
+     * Cherche l'adresse de [place] et la garde, pour ne jamais la redemander. Ne fait rien si la personne ne l'a pas
+     * permis. Faux si elle reste inconnue.
+     */
+    suspend fun findAddress(place: Place): Boolean {
+        val dao = app.database.placeDao()
+        val spot = PlaceRules.spot(place)
+        if (dao.findAddress(spot) != null) return true
+        if (!online.value) return false
+        val text = withTimeoutOrNull(WAIT) { app.addressFinder.find(place) } ?: return false
+        dao.putAddress(AddressEntity(spot, text, AddressSource.PHONE, app.today()))
+        return true
+    }
+
+    private val cities = scope.async(start = CoroutineStart.LAZY) {
+        withContext(Dispatchers.IO) { app.assets.open("places.bin").use { CityIndex.read(GZIPInputStream(it)) } }
+    }
+
+    /** La ville la plus proche, trouvée sur le téléphone. */
+    suspend fun cityNear(place: Place): City? = cities.await().let { withContext(Dispatchers.Default) { it.nearest(place) } }
 
     private companion object {
         const val ENABLED = "enabled"
+        const val ONLINE = "online_addresses"
         const val ANSWERED = "answered"
         const val REFUSED = "refused"
         val WAIT = 45.seconds

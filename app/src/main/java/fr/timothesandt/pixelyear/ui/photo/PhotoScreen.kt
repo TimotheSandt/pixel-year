@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -45,7 +46,7 @@ import fr.timothesandt.pixelyear.ui.day.StatusBarIcons
 
 /** Les photos en grand, à partir de la [first]e. Glisser passe à la suivante. */
 @Composable
-fun PhotoScreen(model: PhotoViewModel, title: String, first: Int, onBack: () -> Unit) {
+fun PhotoScreen(model: PhotoViewModel, title: String, first: Int, onPickOriginal: (file: String) -> Unit, onBack: () -> Unit) {
     val loaded by model.photos.collectAsStateWithLifecycle()
     val photos = loaded ?: return
     // La dernière vient d'être retirée, ici ou ailleurs.
@@ -82,6 +83,16 @@ fun PhotoScreen(model: PhotoViewModel, title: String, first: Int, onBack: () -> 
                     Large(photo, model, label)
                 }
             }
+            val stored = photos[index].stored
+            if (stored?.toComplete == true && stored.duration == null) {
+                Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.complete_mark), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { onPickOriginal(stored.file) }, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
+                        Text(stringResource(R.string.complete_pick))
+                    }
+                }
+            }
+            if (stored != null) UndoChoice(stored.file, Modifier.padding(start = 20.dp, end = 8.dp), Color.White)
         }
     }
     if (describing) MediaInfoSheet(model, photos[index]) { describing = false }

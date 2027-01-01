@@ -13,7 +13,9 @@ import fr.timothesandt.pixelyear.photo.PhotoLibrary
 import fr.timothesandt.pixelyear.photo.PhotoStore
 import fr.timothesandt.pixelyear.photo.SystemVideoReader
 import fr.timothesandt.pixelyear.photo.VideoReader
+import fr.timothesandt.pixelyear.place.AddressFinder
 import fr.timothesandt.pixelyear.place.Locator
+import fr.timothesandt.pixelyear.place.PhoneAddressFinder
 import fr.timothesandt.pixelyear.place.Places
 import fr.timothesandt.pixelyear.place.SystemLocator
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
@@ -50,6 +52,10 @@ class PixelYearApplication : Application() {
     /** Remplacé dans les tests. */
     @Volatile
     var locator: Locator = SystemLocator(this)
+
+    /** Remplacé dans les tests. Passer par [places], qui vérifie que la personne l'a permis. */
+    @Volatile
+    var addressFinder: AddressFinder = PhoneAddressFinder(this)
     val widgets by lazy { Widgets(this) }
 
     /** Remplacée dans les tests. */

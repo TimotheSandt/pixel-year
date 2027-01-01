@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 15,
-    "identityHash": "17f55b7c3f140ce217196ee7dc7df15f",
+    "identityHash": "1391c347fb2171dea3be66c6fb2f399d",
     "entities": [
       {
         "tableName": "days",
@@ -877,7 +877,7 @@
       },
       {
         "tableName": "media_search",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`file` TEXT NOT NULL, `state` TEXT NOT NULL, `candidates` TEXT NOT NULL, PRIMARY KEY(`file`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`file` TEXT NOT NULL, `state` TEXT NOT NULL, `candidates` TEXT NOT NULL, `reason` TEXT, PRIMARY KEY(`file`))",
         "fields": [
           {
             "fieldPath": "file",
@@ -896,140 +896,11 @@
             "columnName": "candidates",
             "affinity": "TEXT",
             "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "file"
-          ]
-        }
-      },
-      {
-        "tableName": "day_places",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`date` TEXT NOT NULL, `latitude` REAL, `longitude` REAL, `accuracy` REAL, `source` TEXT NOT NULL, PRIMARY KEY(`date`), FOREIGN KEY(`date`) REFERENCES `days`(`date`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "date",
-            "columnName": "date",
-            "affinity": "TEXT",
-            "notNull": true
           },
           {
-            "fieldPath": "latitude",
-            "columnName": "latitude",
-            "affinity": "REAL"
-          },
-          {
-            "fieldPath": "longitude",
-            "columnName": "longitude",
-            "affinity": "REAL"
-          },
-          {
-            "fieldPath": "accuracy",
-            "columnName": "accuracy",
-            "affinity": "REAL"
-          },
-          {
-            "fieldPath": "source",
-            "columnName": "source",
-            "affinity": "TEXT",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "date"
-          ]
-        },
-        "foreignKeys": [
-          {
-            "table": "days",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "date"
-            ],
-            "referencedColumns": [
-              "date"
-            ]
-          }
-        ]
-      },
-      {
-        "tableName": "moment_places",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`moment_id` INTEGER NOT NULL, `latitude` REAL, `longitude` REAL, `accuracy` REAL, `source` TEXT NOT NULL, PRIMARY KEY(`moment_id`), FOREIGN KEY(`moment_id`) REFERENCES `moments`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "momentId",
-            "columnName": "moment_id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "latitude",
-            "columnName": "latitude",
-            "affinity": "REAL"
-          },
-          {
-            "fieldPath": "longitude",
-            "columnName": "longitude",
-            "affinity": "REAL"
-          },
-          {
-            "fieldPath": "accuracy",
-            "columnName": "accuracy",
-            "affinity": "REAL"
-          },
-          {
-            "fieldPath": "source",
-            "columnName": "source",
-            "affinity": "TEXT",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "moment_id"
-          ]
-        },
-        "foreignKeys": [
-          {
-            "table": "moments",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "moment_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          }
-        ]
-      },
-      {
-        "tableName": "media_places",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`file` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, PRIMARY KEY(`file`))",
-        "fields": [
-          {
-            "fieldPath": "file",
-            "columnName": "file",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "latitude",
-            "columnName": "latitude",
-            "affinity": "REAL",
-            "notNull": true
-          },
-          {
-            "fieldPath": "longitude",
-            "columnName": "longitude",
-            "affinity": "REAL",
-            "notNull": true
+            "fieldPath": "reason",
+            "columnName": "reason",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -1042,7 +913,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '17f55b7c3f140ce217196ee7dc7df15f')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1391c347fb2171dea3be66c6fb2f399d')"
     ]
   }
 }

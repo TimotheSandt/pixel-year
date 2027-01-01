@@ -9,12 +9,15 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.PeriodEntity
+import fr.timothesandt.pixelyear.data.SearchReason
 import fr.timothesandt.pixelyear.data.SearchState
 import fr.timothesandt.pixelyear.domain.LibraryPhoto
+import fr.timothesandt.pixelyear.domain.PhotoMatch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -39,14 +42,16 @@ class PhotoCompleterTest {
     private val library = object : PhotoLibrary {
         val photos = mutableListOf<LibraryPhoto>()
         var searches = 0
-        override fun access() = PhotoAccess.FULL
+        var access = PhotoAccess.FULL
+        override fun access() = access
         override fun videoAccess() = PhotoAccess.FULL
         override fun showsPlaces() = true
         override suspend fun between(from: Instant, to: Instant): List<LibraryPhoto> {
             searches++
             return photos.filter { it.moment >= from && it.moment < to }
         }
-        override suspend fun thumbnail(address: String, side: Int): Bitmap = PhotoFiles.read(app, address.toUri(), side)
+        var thumbnail: ((String) -> Bitmap)? = null
+        override suspend fun thumbnail(address: String, side: Int): Bitmap = thumbnail?.invoke(address) ?: PhotoFiles.read(app, address.toUri(), side)
     }
 
     @Before
@@ -90,7 +95,7 @@ class PhotoCompleterTest {
         }
     }
 
-    private fun search(everywhere: Boolean = false) = runBlocking { completer.start(everywhere).join() }
+    private fun search(again: Boolean = false) = runBlocking { completer.start(again).join() }
     private fun remaining() = runBlocking { completer.remaining.first() }
     private fun photos() = runBlocking { app.database.photoDao().all() }
     private fun modelOf(index: Int) = runBlocking { app.database.mediaInfoDao().find(photos()[index].file) }?.camera
@@ -121,7 +126,7 @@ class PhotoCompleterTest {
         runBlocking { completer.reject(media) }
         assertEquals(SearchState.NOT_FOUND, remaining().single().state)
         runBlocking { completer.ignoreNotFound() }
-        search(everywhere = true)
+        search(again = true)
         assertEquals("plus jamais cherchée", SearchState.IGNORED, remaining().single().state)
     }
 
@@ -135,20 +140,139 @@ class PhotoCompleterTest {
         search()
         val media = remaining().single()
         assertEquals(2, media.candidates!!.lines().size)
-        runBlocking { completer.choose(media, "file://${other.path}") }
+        runBlocking { completer.choose(media.file, "file://${other.path}") }
         assertEquals("Deux", modelOf(0))
         assertEquals(0, remaining().size)
     }
 
     @Test
-    fun `une autre date ne se cherche que sur demande`() {
+    fun `une photo d'une autre annee est retrouvee aussi`() {
         val old = photo("vieille.jpg", scene = 5, at = day.minusYears(3).atTime(9, 0))
         addAsBefore(old)
         library.photos += old
         search()
-        assertEquals(SearchState.NOT_FOUND, remaining().single().state)
-        search(everywhere = true)
         assertEquals("Pixel 8", modelOf(0))
+    }
+
+    @Test
+    fun `une vignette trompeuse n'ecarte pas l'original`() {
+        val own = photo("a.jpg", scene = 3)
+        addAsBefore(own)
+        library.photos += own
+        // Celle d'avant une retouche : mêmes proportions, autre image.
+        library.thumbnail = { createBitmap(128, 96).apply { eraseColor(Color.BLACK) } }
+        search()
+        assertEquals("Pixel 8", modelOf(0))
+    }
+
+    @Test
+    fun `loin dans le temps, seule une vignette aux mauvaises proportions est verifiee`() {
+        val old = photo("vieille.jpg", scene = 5, at = day.minusYears(3).atTime(9, 0))
+        addAsBefore(old)
+        library.photos += old
+        library.thumbnail = { createBitmap(160, 160).apply { eraseColor(Color.BLACK) } }
+        search()
+        assertEquals("Pixel 8", modelOf(0))
+    }
+
+    @Test
+    fun `chaque introuvable dit pourquoi`() {
+        fun reasonWith(vararg photos: LibraryPhoto): SearchReason? {
+            library.photos.clear()
+            library.photos += photos
+            search(again = true)
+            return remaining().single().also { assertEquals(SearchState.NOT_FOUND, it.state) }.reason
+        }
+        addAsBefore(photo("a.jpg", scene = 1))
+        assertEquals(SearchReason.NO_PHOTO, reasonWith())
+        assertEquals(SearchReason.NO_SAME_SHAPE, reasonWith(photo("b.jpg", scene = 2).copy(dimensions = 480 to 480)))
+        assertEquals(SearchReason.NO_LOOKALIKE, reasonWith(photo("b.jpg", scene = 2)))
+        library.access = PhotoAccess.PARTIAL
+        assertEquals(SearchReason.PARTIAL_ACCESS, reasonWith(photo("b.jpg", scene = 2)))
+        library.access = PhotoAccess.FULL
+        app.photos.file(photos().single()).writeText("abîmée")
+        assertEquals(SearchReason.UNREADABLE, reasonWith(photo("b.jpg", scene = 2)))
+    }
+
+    @Test
+    fun `une ressemblante refusee n'est plus jamais reproposee`() {
+        addAsBefore(photo("a.jpg", scene = 1, grain = 1))
+        library.photos += photo("b.jpg", scene = 1, grain = 2)
+        search()
+        runBlocking { completer.reject(remaining().single()) }
+        search(again = true)
+        assertEquals(SearchState.NOT_FOUND to SearchReason.REJECTED, remaining().single().let { it.state to it.reason })
+    }
+
+    @Test
+    fun `choisie a la main, l'image gardee ne change pas, et cela s'annule`() {
+        addAsBefore(photo("a.jpg", scene = 1))
+        search()
+        val stored = photos().single()
+        val before = app.photos.file(stored).readBytes()
+        val other = photo("autre.jpg", scene = 2, model = "Choisi")
+        runBlocking {
+            assertEquals(PhotoMatch.Verdict.OTHER, completer.compare(stored.file, other.address))
+            assertEquals(PhotoMatch.Verdict.SAME, completer.compare(stored.file, photo("a.jpg", scene = 1).address))
+            completer.choose(stored.file, other.address)
+        }
+        assertEquals("Choisi", modelOf(0))
+        assertEquals(1, runBlocking { app.database.placeDao().observeMedia(day).first() }.size)
+        assertEquals(0, remaining().size)
+        assertTrue(before.contentEquals(app.photos.file(photos().single()).readBytes()))
+        runBlocking { completer.undo(checkNotNull(completer.lastChoice.value)) }
+        assertNull(modelOf(0))
+        assertNull(completer.lastChoice.value)
+        assertEquals(SearchState.NOT_FOUND to SearchReason.NO_PHOTO, remaining().single().let { it.state to it.reason })
+    }
+
+    @Test
+    fun `avec l'image aussi, l'ancienne copie reste tant qu'on peut annuler`() {
+        addAsBefore(photo("a.jpg", scene = 1), photo("b.jpg", scene = 2))
+        val (first, second) = photos()
+        val before = app.photos.file(first).readBytes()
+        val other = photo("autre.jpg", scene = 3, model = "Choisi")
+        runBlocking { completer.choose(first.file, other.address, withImage = true) }
+        val replaced = photos().first()
+        assertEquals("même place", first.id, replaced.id)
+        assertEquals("Choisi", modelOf(0))
+        assertTrue(app.photos.file(first).isFile)
+        runBlocking { completer.undo(checkNotNull(completer.lastChoice.value)) }
+        assertEquals(first, photos().first())
+        assertTrue(before.contentEquals(app.photos.file(first).readBytes()))
+        assertFalse(app.photos.file(replaced).exists())
+        runBlocking {
+            completer.choose(first.file, other.address, withImage = true)
+            completer.choose(second.file, other.address)
+        }
+        assertFalse("plus d'annulation : elle part", app.photos.file(first).exists())
+        assertEquals(listOf("Choisi", "Choisi"), List(2, ::modelOf))
+    }
+
+    @Test
+    fun `un original illisible ne change rien`() {
+        addAsBefore(photo("a.jpg", scene = 1))
+        val stored = photos().single()
+        val broken = File(app.cacheDir, "casse.jpg").apply { writeText("rien") }
+        runBlocking {
+            assertTrue(runCatching { completer.choose(stored.file, "file://${broken.path}", withImage = true) }.isFailure)
+            assertTrue(runCatching { completer.choose(stored.file, "file://${app.cacheDir}/absente.jpg") }.isFailure)
+        }
+        assertEquals(listOf(stored), photos())
+        assertEquals(1, remaining().size)
+    }
+
+    @Test
+    fun `annuler apres avoir retire la photo ne la fait pas revenir`() {
+        addAsBefore(photo("a.jpg", scene = 1))
+        search()
+        runBlocking {
+            completer.choose(photos().single().file, photo("b.jpg", scene = 2).address)
+            app.photos.remove(photos())
+            completer.undo(checkNotNull(completer.lastChoice.value))
+        }
+        assertEquals(0, remaining().size)
+        assertEquals(0, photos().size)
     }
 
     @Test
@@ -157,7 +281,7 @@ class PhotoCompleterTest {
         library.photos += recent
         runBlocking { app.photos.add(day, listOf(recent.address)) }
         app.database.openHelper.writableDatabase.execSQL("DELETE FROM media_info")
-        search(everywhere = true)
+        search(again = true)
         assertEquals(0, library.searches)
         assertEquals(0, remaining().size)
     }

@@ -784,10 +784,12 @@ class PixelYearAppTest {
         waitFor("1 photo ou vidéo à compléter")
         runBlocking { app.database.mediaSearchDao().put(MediaSearchEntity(name, SearchState.NOT_FOUND)) }
         waitFor("1 photo introuvable")
-        press("Ne plus les chercher")
-        waitFor("Tout est complété.")
+        press("Laisser comme ça")
+        waitFor("Laissées comme ça")
         compose.onNodeWithContentDescription("Retour").performClick()
         waitFor("Tes données")
+        waitFor("1 laissée sans ses informations")
+        runBlocking { app.database.mediaSearchDao().completeDay(name) }
         waitGone("Compléter mes anciennes photos")
     }
 

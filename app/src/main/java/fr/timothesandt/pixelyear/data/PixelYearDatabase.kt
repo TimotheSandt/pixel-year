@@ -31,8 +31,10 @@ import fr.timothesandt.pixelyear.R
         DayPlaceEntity::class,
         MomentPlaceEntity::class,
         MediaPlaceEntity::class,
+        PlaceNameEntity::class,
+        AddressEntity::class,
     ],
-    version = 15,
+    version = 16,
 )
 @TypeConverters(Converters::class)
 abstract class PixelYearDatabase : RoomDatabase() {
@@ -58,7 +60,7 @@ abstract class PixelYearDatabase : RoomDatabase() {
             arrayOf(
                 Migration1To2(context.getString(R.string.category_sleep)),
                 Migration2To3, Migration3To4, Migration4To5, Migration5To6, Migration6To7, Migration7To8, Migration8To9, Migration9To10,
-                Migration10To11, Migration11To12, Migration12To13, Migration13To14, Migration14To15,
+                Migration10To11, Migration11To12, Migration12To13, Migration13To14, Migration14To15, Migration15To16,
             )
 
         /** Crée les critères de départ, seulement à la création de la base. */

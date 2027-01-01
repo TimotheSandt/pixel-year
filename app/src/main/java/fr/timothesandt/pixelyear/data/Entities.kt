@@ -7,6 +7,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import fr.timothesandt.pixelyear.domain.PeriodRules
 import fr.timothesandt.pixelyear.domain.Place
+import fr.timothesandt.pixelyear.domain.PlaceRules
 import fr.timothesandt.pixelyear.domain.Score
 import java.time.LocalDate
 import java.time.LocalTime
@@ -213,6 +214,27 @@ private fun requireMedia(media: StoredPhoto) {
 @Entity(tableName = "media_info")
 data class MediaInfoEntity(@PrimaryKey val file: String, val fields: String)
 
+/** Ce qui explique une recherche sans résultat. */
+enum class SearchReason {
+    /** La galerie visible est vide, ou rien n'y a pu être lu. */
+    NO_PHOTO,
+
+    /** Des photos, mais aucune de la même forme : recadrée, supprimée ou jamais venue de ce téléphone. */
+    NO_SAME_SHAPE,
+
+    /** Des photos de même forme, mais aucune ne montre la même chose. */
+    NO_LOOKALIKE,
+
+    /** L'app ne voit qu'une partie des photos. */
+    PARTIAL_ACCESS,
+
+    /** La copie gardée par l'app ne se lit plus. */
+    UNREADABLE,
+
+    /** La personne a dit qu'aucune des ressemblantes n'était la bonne. */
+    REJECTED,
+}
+
 enum class SearchState {
     /** Des candidats ressemblent, aucun n'est certain. */
     TO_CHOOSE,
@@ -229,6 +251,8 @@ data class MediaSearchEntity(
     val state: SearchState,
     /** Adresses des candidats dans la galerie, une par ligne. */
     val candidates: String = "",
+    /** Pourquoi elle n'a pas été trouvée, si on le sait. */
+    val reason: SearchReason? = null,
 )
 
 /** D'où vient le lieu d'une note. */
@@ -292,5 +316,43 @@ data class MomentPlaceEntity(
 /** Le lieu d'une photo ou d'une vidéo, tiré de ses informations pour pouvoir chercher par endroit. */
 @Entity(tableName = "media_places")
 data class MediaPlaceEntity(@PrimaryKey val file: String, val latitude: Double, val longitude: Double)
+
+/** Un nom donné par la personne : il vaut pour tous les lieux autour de ce point (`PlaceRules.nameAt`). */
+@Entity(tableName = "place_names")
+data class PlaceNameEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+) {
+    init {
+        require(name.isNotBlank() && name.length <= PlaceRules.LONGEST_NAME && Place.of(latitude, longitude) != null) { "Nom de lieu refusé" }
+    }
+}
+
+/** D'où vient une adresse. */
+enum class AddressSource {
+    /** Le service d'adresses du téléphone, si la personne l'a permis. */
+    PHONE,
+
+    /** Un fichier d'adresses gardé sur le téléphone. */
+    FILE,
+}
+
+/**
+ * L'adresse trouvée pour un point ([spot], voir `PlaceRules.spot`). Le point reste la référence : le déplacer change de
+ * ligne, donc d'adresse, et corriger l'adresse ne le déplace jamais.
+ */
+@Entity(tableName = "addresses")
+data class AddressEntity(
+    @PrimaryKey val spot: String,
+    val text: String,
+    val source: AddressSource,
+    @ColumnInfo(name = "found_on") val foundOn: LocalDate,
+) {
+    init {
+        require(text.isNotBlank() && text.length <= PlaceRules.LONGEST_ADDRESS && PlaceRules.isSpot(spot)) { "Adresse refusée" }
+    }
+}
 
 private fun requirePlace(noted: NotedPlace) = require((noted.place != null) == (noted.source != PlaceSource.REMOVED)) { "Lieu refusé" }

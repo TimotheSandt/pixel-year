@@ -31,7 +31,7 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
  * Version 11 : tags, et propositions refusées.
  * Version 12 : fin de la journée, et moments d'après minuit.
  * Version 13 : photos et vidéos ajoutées sans les informations de l'original. Ces informations sont à côté, dans l'archive.
- * Version 14 : lieu des journées et des moments.
+ * Version 14 : lieu des journées et des moments, noms d'endroits et adresses trouvées.
  * Toutes se lisent.
  */
 object BackupFile {
@@ -74,6 +74,13 @@ object BackupFile {
                 },
             )
             .put("mediaToComplete", JSONArray((content.photos + content.periodPhotos).filter { it.toComplete }.map { it.file }))
+            .put("placeNames", content.placeNames.toJson { JSONObject().put("name", it.name).put("latitude", it.latitude).put("longitude", it.longitude) })
+            .put(
+                "addresses",
+                content.addresses.toJson {
+                    JSONObject().put("spot", it.spot).put("text", it.text).put("source", it.source.name).put("foundOn", it.foundOn.toString())
+                },
+            )
             .put("tags", content.tags.toJson { JSONObject().put("id", it.id).put("name", it.name) })
             .put(
                 "days",
@@ -275,11 +282,20 @@ object BackupFile {
         val files = photos.map { it.file } + periodPhotos.map { it.file }
         check(files.toSet().size == files.size) { "Photo en double" }
 
+        val placeNames = root.optional("placeNames") { key -> getJSONArray(key) }?.map {
+            PlaceNameEntity(name = it.text("name"), latitude = it.number("latitude"), longitude = it.number("longitude"))
+        }.orEmpty()
+        val addresses = root.optional("addresses") { key -> getJSONArray(key) }?.map {
+            val source = it.text("source").let { name -> AddressSource.entries.find { source -> source.name == name } }
+            AddressEntity(it.text("spot"), it.text("text"), source ?: throw BackupException.Invalid("Origine d'adresse inconnue"), LocalDate.parse(it.text("foundOn")))
+        }.orEmpty()
+        check(addresses.distinctBy { it.spot }.size == addresses.size) { "Adresse en double" }
+
         val settings = root.getJSONObject("settings")
         return Backup(
             JournalContent(
                 criteria, days, scores, moments, momentScores, refusals, periods, periodScores, photos, periodPhotos,
-                tags, dayTags, periodTags, dayRefusals, periodRefusals, dayPlaces, momentPlaces,
+                tags, dayTags, periodTags, dayRefusals, periodRefusals, dayPlaces, momentPlaces, placeNames, addresses,
             ),
             AppSettings(
                 ReminderSettings(LocalTime.parse(settings.text("reminderTime")), settings.bool("reminderFollowUp")),
@@ -333,10 +349,12 @@ object BackupFile {
     private data class ReadPlace(val latitude: Double?, val longitude: Double?, val accuracy: Double?, val source: PlaceSource)
 
     private fun JSONObject.place(): ReadPlace? = optional("place") { key -> getJSONObject(key) }?.run {
-        fun number(key: String) = optional(key) { (get(it) as? Number)?.toDouble() ?: throw BackupException.Invalid("« $it » doit être un nombre") }
         val source = text("source").let { name -> PlaceSource.entries.find { it.name == name } } ?: throw BackupException.Invalid("Origine de lieu inconnue")
-        ReadPlace(number("latitude"), number("longitude"), number("accuracy"), source)
+        ReadPlace(optional("latitude") { number(it) }, optional("longitude") { number(it) }, optional("accuracy") { number(it) }, source)
     }
+
+    private fun JSONObject.number(key: String): Double =
+        (get(key) as? Number)?.toDouble() ?: throw BackupException.Invalid("« $key » doit être un nombre")
 
     private fun JSONObject.refusedTags(): Set<TagRefusal> =
         optional("refusedTags") { key -> getJSONArray(key) }?.map { TagRefusal(it.text("name"), it.text("evidence")) }.orEmpty().toSet()

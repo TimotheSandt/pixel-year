@@ -36,6 +36,8 @@ import fr.timothesandt.pixelyear.domain.MediaInfo
 import fr.timothesandt.pixelyear.photo.MediaDescription
 import fr.timothesandt.pixelyear.ui.fullLabel
 import fr.timothesandt.pixelyear.ui.label
+import fr.timothesandt.pixelyear.ui.place.AddressButton
+import fr.timothesandt.pixelyear.ui.place.rememberPlaceLabel
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.text.NumberFormat
 import java.time.ZoneId
@@ -94,7 +96,10 @@ private fun Essentials(description: MediaDescription, photo: ShownPhoto) {
     info.fields[MediaInfo.Key.AUDIO_CODEC]?.let { Line(R.string.info_audio, it) }
     info.place?.let { place ->
         val altitude = place.altitude?.let { ", " + stringResource(R.string.info_altitude, it.toInt()) }.orEmpty()
+        val label = rememberPlaceLabel(place, null)
+        label.title?.let { Line(R.string.info_where, it + label.address?.let { address -> "\n$address" }.orEmpty()) }
         Line(R.string.info_place, place.format() + altitude)
+        if (!label.hasAddress) AddressButton(place)
     }
     info.name?.let { Line(R.string.info_file, it + info.size?.let { size -> " (${fileSize(size)})" }.orEmpty()) }
     if (!description.complete) {

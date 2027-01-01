@@ -6,25 +6,35 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -34,10 +44,13 @@ import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.NotedPlace
 import fr.timothesandt.pixelyear.data.PlaceSource
 import fr.timothesandt.pixelyear.data.PlaceTarget
+import fr.timothesandt.pixelyear.domain.City
 import fr.timothesandt.pixelyear.domain.Place
+import fr.timothesandt.pixelyear.domain.PlaceRules
 import fr.timothesandt.pixelyear.place.SystemLocator
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -68,6 +81,7 @@ fun PlaceSection(target: PlaceTarget, noted: NotedPlace?) {
                     Icon(painterResource(R.drawable.ic_clear), stringResource(R.string.place_remove), Modifier.size(18.dp))
                 }
             }
+            PlaceActions(place, noted.accuracy)
         }
         fromPhoto?.let { photo ->
             TextButton(onClick = { scope.launch { dao.set(target, Place(photo.latitude, photo.longitude), PlaceSource.PHOTO) } }) {
@@ -89,10 +103,114 @@ fun PlaceText(noted: NotedPlace, place: Place, modifier: Modifier = Modifier) {
     )
     val around = noted.accuracy?.let { ", " + stringResource(R.string.place_accuracy, it.roundToInt()) }.orEmpty()
     Column(modifier) {
-        Text(place.format(), style = MaterialTheme.typography.bodyMedium)
+        val label = rememberPlaceLabel(place, noted.accuracy)
+        Text(label.title ?: place.format(), style = MaterialTheme.typography.bodyMedium)
+        label.address?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        if (label.title != null) Text(place.format(), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall)
         Text(origin + around, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall)
     }
 }
+
+/** Comment appeler un endroit : [title], nul tant qu'on n'a que ses coordonnées, et [address] si elle n'est pas déjà le titre. */
+data class PlaceLabel(val title: String? = null, val address: String? = null, val named: String? = null, val hasAddress: Boolean = false)
+
+/** Le nom donné par la personne, sinon l'adresse trouvée, sinon la ville la plus proche. Jamais rien d'inventé. */
+@Composable
+fun rememberPlaceLabel(place: Place, accuracy: Double?): PlaceLabel {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    val dao = app.database.placeDao()
+    val names by remember { dao.observeNames() }.collectAsStateWithLifecycle(null)
+    val spot = PlaceRules.spot(place)
+    val address by remember(spot) { dao.observeAddress(spot) }.collectAsStateWithLifecycle(null)
+    val city by produceState<City?>(null, spot) { value = app.places.cityNear(place) }
+    // Rien avant la réponse de la base : un titre ne doit pas changer sous les yeux.
+    val known = names ?: return PlaceLabel()
+    val named = PlaceRules.nameAt(known, place, accuracy) { Place(it.latitude, it.longitude) }?.name
+    val near = city?.let { stringResource(R.string.place_near, PlaceRules.of(it.name)) + if (it.country == "FR") "" else ", " + Locale.Builder().setRegion(it.country).build().getDisplayCountry(Locale.FRENCH) }
+    val title = named ?: address?.text ?: near
+    return PlaceLabel(title, (address?.text ?: near).takeIf { it != title }, named, address != null)
+}
+
+/** Nommer l'endroit, ou chercher son adresse. */
+@Composable
+private fun PlaceActions(place: Place, accuracy: Double?) {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    val scope = rememberCoroutineScope()
+    val label = rememberPlaceLabel(place, accuracy)
+    var naming by rememberSaveable { mutableStateOf(false) }
+    FlowRow {
+        TextButton(onClick = { naming = true }) { Text(stringResource(if (label.named == null) R.string.place_name else R.string.place_rename)) }
+        if (!label.hasAddress) AddressButton(place)
+    }
+    if (!naming) return
+    var text by rememberSaveable { mutableStateOf(label.named.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = { naming = false },
+        title = { Text(stringResource(R.string.place_name_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(text, { text = it.take(PlaceRules.LONGEST_NAME) }, label = { Text(stringResource(R.string.place_name_hint)) }, singleLine = true)
+                Text(stringResource(R.string.place_name_detail, PlaceRules.NAME_RADIUS.toInt()), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    naming = false
+                    scope.launch { app.database.placeDao().rename(place, accuracy, text) }
+                },
+                enabled = text.isNotBlank() || label.named != null,
+            ) { Text(stringResource(R.string.place_name_save)) }
+        },
+        dismissButton = { TextButton(onClick = { naming = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Cherche l'adresse de [place], après avoir dit une fois que ses coordonnées sortiront du téléphone. */
+@Composable
+fun AddressButton(place: Place) {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    if (!remember { app.addressFinder.isAvailable() }) return
+    val scope = rememberCoroutineScope()
+    var asking by rememberSaveable { mutableStateOf(false) }
+    var searching by remember(place) { mutableStateOf(false) }
+    var missing by remember(place) { mutableStateOf(false) }
+    fun search() {
+        searching = true
+        scope.launch {
+            missing = !app.places.findAddress(place)
+            searching = false
+        }
+    }
+    TextButton(onClick = { if (app.places.online.value) search() else asking = true }, enabled = !searching) {
+        Text(stringResource(if (searching) R.string.place_address_searching else R.string.place_address_find))
+    }
+    if (missing) {
+        Text(
+            stringResource(R.string.place_address_missing),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            color = PixelYearTheme.colors.mutedText,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    if (asking) {
+        OnlineAddressQuestion({ asking = false }) {
+            asking = false
+            app.places.setOnline(true)
+            search()
+        }
+    }
+}
+
+/** Le seul endroit où l'app dit, avant, que des coordonnées vont sortir du téléphone. */
+@Composable
+fun OnlineAddressQuestion(onDismiss: () -> Unit, onAccept: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.place_online_title)) },
+    text = { Text(stringResource(R.string.place_online_detail)) },
+    confirmButton = { TextButton(onClick = onAccept) { Text(stringResource(R.string.place_online_accept)) } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+)
 
 /** Active l'enregistrement du lieu, en demandant l'accord d'Android s'il manque. [onDone] : la personne a répondu. */
 @Composable

@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import fr.timothesandt.pixelyear.domain.Place
+import fr.timothesandt.pixelyear.domain.PlaceRules
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -57,6 +58,33 @@ interface PlaceDao {
     @Query("SELECT * FROM moment_places WHERE moment_id = :id")
     suspend fun findMoment(id: Long): MomentPlaceEntity?
 
+    @Query("SELECT * FROM place_names ORDER BY id")
+    fun observeNames(): Flow<List<PlaceNameEntity>>
+
+    @Query("SELECT * FROM place_names ORDER BY id")
+    suspend fun names(): List<PlaceNameEntity>
+
+    @Query("SELECT * FROM addresses WHERE spot = :spot")
+    fun observeAddress(spot: String): Flow<AddressEntity?>
+
+    @Query("SELECT * FROM addresses WHERE spot = :spot")
+    suspend fun findAddress(spot: String): AddressEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putAddress(address: AddressEntity)
+
+    /** Nomme l'endroit, ou change le nom qui vaut déjà pour lui, partout où il sert. Vide, le nom disparaît. */
+    @Transaction
+    suspend fun rename(place: Place, accuracy: Double?, name: String) {
+        val current = PlaceRules.nameAt(names(), place, accuracy) { Place(it.latitude, it.longitude) }
+        val text = name.trim().take(PlaceRules.LONGEST_NAME)
+        when {
+            text.isEmpty() -> current?.let { deleteName(it.id) }
+            current != null -> putName(current.copy(name = text))
+            else -> putName(PlaceNameEntity(name = text, latitude = place.latitude, longitude = place.longitude))
+        }
+    }
+
     // Briques des transactions ci-dessus : ne pas les appeler directement.
 
     @Query("SELECT EXISTS (SELECT 1 FROM days WHERE date = :date)")
@@ -73,4 +101,10 @@ interface PlaceDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putMoment(place: MomentPlaceEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putName(name: PlaceNameEntity)
+
+    @Query("DELETE FROM place_names WHERE id = :id")
+    suspend fun deleteName(id: Long)
 }

@@ -34,6 +34,12 @@ interface MediaInfoDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(info: MediaInfoEntity)
 
+    @Query("DELETE FROM media_info WHERE file = :file")
+    suspend fun delete(file: String)
+
+    @Query("DELETE FROM media_places WHERE file = :file")
+    suspend fun deletePlace(file: String)
+
     /** Celles des photos retirées : elles n'ont plus de raison d'être. */
     @Query("DELETE FROM media_info WHERE file NOT IN (SELECT file FROM photos UNION ALL SELECT file FROM period_photos)")
     suspend fun deleteOrphans()

@@ -1,0 +1,71 @@
+package fr.timothesandt.pixelyear.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.util.zip.GZIPInputStream
+
+class PlaceRulesTest {
+    private val bellecour = Place(45.7578, 4.8320)
+
+    @Test
+    fun `distances, meme par-dessus le changement de date et au pole`() {
+        assertEquals(0.0, PlaceRules.distance(bellecour, bellecour), 0.0)
+        assertEquals(392_000.0, PlaceRules.distance(bellecour, Place(48.8566, 2.3522)), 3_000.0)
+        assertEquals(22_239.0, PlaceRules.distance(Place(0.0, 179.9), Place(0.0, -179.9)), 10.0)
+        assertEquals(0.0, PlaceRules.distance(Place(90.0, 0.0), Place(90.0, 120.0)), 0.01)
+    }
+
+    @Test
+    fun `un nom vaut autour de lui, un peu plus loin si la mesure est imprecise`() {
+        val names = listOf("Maison" to bellecour, "Bureau" to Place(45.7590, 4.8320))
+        fun at(place: Place, accuracy: Double? = null) = PlaceRules.nameAt(names, place, accuracy) { it.second }?.first
+        assertEquals("Maison", at(Place(45.7579, 4.8320)))
+        assertEquals("le plus proche gagne", "Bureau", at(Place(45.7586, 4.8320)))
+        val aside = Place(45.7578, 4.8342)
+        assertNull("170 m", at(aside))
+        assertEquals("Maison", at(aside, 80.0))
+        assertNull("une mesure très mauvaise n'étend pas sans fin", at(Place(45.7530, 4.8320), 5_000.0))
+    }
+
+    @Test
+    fun `un point a toujours le meme nom de case`() {
+        assertEquals("45.7578,4.8320", PlaceRules.spot(bellecour))
+        assertEquals("-0.0000,-179.9999", PlaceRules.spot(Place(-0.00001, -179.99991)))
+        listOf(bellecour, Place(-90.0, 180.0), Place(-0.00001, 0.0)).forEach { assertTrue(PlaceRules.isSpot(PlaceRules.spot(it))) }
+        assertFalse(PlaceRules.isSpot("45,7578;4,8320"))
+    }
+
+    @Test
+    fun `pres de, d', du et des`() {
+        assertEquals(
+            listOf("de Lyon", "d’Écully", "du Mans", "des Abymes", "de La Rochelle"),
+            listOf("Lyon", "Écully", "Le Mans", "Les Abymes", "La Rochelle").map(PlaceRules::of),
+        )
+    }
+
+    private val cities by lazy { GZIPInputStream(File("src/main/assets/places.bin").inputStream()).use(CityIndex::read) }
+
+    @Test
+    fun `la ville la plus proche, en France et ailleurs`() {
+        assertEquals(246_716, cities.size)
+        fun near(latitude: Double, longitude: Double) = cities.nearest(Place(latitude, longitude))?.let { it.name to it.country }
+        assertEquals("Lyon" to "FR", near(45.7578, 4.8320))
+        assertEquals("Paris" to "FR", near(48.8530, 2.3499))
+        assertEquals("La Terre-Adélie n'est pas à Paris", null, near(-40.0, -120.0))
+        assertEquals("Turin" to "IT", near(45.0703, 7.6869))
+        assertEquals("FR", cities.nearest(Place(-21.1151, 55.5364))?.country)
+        assertNull("au milieu de l'océan", cities.nearest(Place(0.0, -30.0)))
+        listOf(Place(90.0, 0.0), Place(-90.0, 0.0), Place(-16.8, 180.0), Place(-16.8, -180.0)).forEach { cities.nearest(it) }
+    }
+
+    @Test
+    fun `de part et d'autre du changement de date`() {
+        val fiji = CityIndex.read("-16800\t179990\t10\tFJ\tTaveuni\n-16000\t0\t10\tXX\tAilleurs\n".byteInputStream())
+        assertEquals("Taveuni", fiji.nearest(Place(-16.8, -179.99))?.name)
+        assertEquals(2.1, fiji.nearest(Place(-16.8, -179.99))!!.distance, 0.1)
+    }
+}

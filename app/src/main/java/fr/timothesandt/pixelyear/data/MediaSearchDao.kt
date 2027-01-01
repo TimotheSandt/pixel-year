@@ -17,6 +17,7 @@ data class IncompleteMedia(
     /** Nul si on ne l'a pas encore cherchée. */
     val state: SearchState?,
     val candidates: String?,
+    val reason: SearchReason? = null,
 )
 
 /** À appeler par `PhotoCompleter`. */
@@ -24,7 +25,7 @@ data class IncompleteMedia(
 interface MediaSearchDao {
     @Query(
         """
-        SELECT found.*, state, candidates FROM (
+        SELECT found.*, state, candidates, reason FROM (
             SELECT file, duration_ms, date AS from_day, date AS to_day FROM photos WHERE to_complete = 1
             UNION ALL
             SELECT file, duration_ms, start AS from_day, last_day AS to_day FROM period_photos
@@ -47,9 +48,29 @@ interface MediaSearchDao {
     @Query("DELETE FROM media_search WHERE file = :file")
     suspend fun forget(file: String)
 
-    /** Reprend celles qu'on n'a pas trouvées, pour chercher plus loin. */
-    @Query("DELETE FROM media_search WHERE state = 'NOT_FOUND'")
+    /** Reprend celles qu'on n'a pas trouvées, sauf si c'est la personne qui a écarté les ressemblantes. */
+    @Query("DELETE FROM media_search WHERE state = 'NOT_FOUND' AND COALESCE(reason, '') != 'REJECTED'")
     suspend fun retryNotFound()
+
+    @Query("UPDATE media_search SET state = 'IGNORED' WHERE file = :file")
+    suspend fun ignore(file: String)
+
+    @Query("SELECT * FROM media_search WHERE file = :file")
+    suspend fun find(file: String): MediaSearchEntity?
+
+    /** Revient sur [completeDay] et [completePeriod]. */
+    @Query("UPDATE photos SET to_complete = 1 WHERE file = :file")
+    suspend fun reopenDay(file: String): Int
+
+    @Query("UPDATE period_photos SET to_complete = 1 WHERE file = :file")
+    suspend fun reopenPeriod(file: String): Int
+
+    /** La copie change de fichier : la photo garde sa place et son ordre. */
+    @Query("UPDATE photos SET file = :to WHERE file = :from")
+    suspend fun renameDay(from: String, to: String)
+
+    @Query("UPDATE period_photos SET file = :to WHERE file = :from")
+    suspend fun renamePeriod(from: String, to: String)
 
     @Query("UPDATE media_search SET state = 'IGNORED' WHERE state = 'NOT_FOUND'")
     suspend fun ignoreNotFound()

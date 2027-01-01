@@ -238,8 +238,15 @@ internal object Migration13To14 : Migration(13, 14) {
     }
 }
 
-/** Version 15 : le lieu des notes, et celui des photos et vidéos. */
+/** Version 15 : pourquoi l'original d'une photo n'a pas été trouvé. */
 internal object Migration14To15 : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `media_search` ADD COLUMN `reason` TEXT")
+    }
+}
+
+/** Version 16 : le lieu des notes, celui des photos et vidéos, les noms donnés à des endroits et les adresses trouvées. */
+internal object Migration15To16 : Migration(15, 16) {
     override fun migrate(db: SupportSQLiteDatabase) {
         val noted = "`latitude` REAL, `longitude` REAL, `accuracy` REAL, `source` TEXT NOT NULL"
         db.execSQL(
@@ -251,5 +258,7 @@ internal object Migration14To15 : Migration(14, 15) {
                 "FOREIGN KEY(`moment_id`) REFERENCES `moments`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
         )
         db.execSQL("CREATE TABLE `media_places` (`file` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, PRIMARY KEY(`file`))")
+        db.execSQL("CREATE TABLE `place_names` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL)")
+        db.execSQL("CREATE TABLE `addresses` (`spot` TEXT NOT NULL, `text` TEXT NOT NULL, `source` TEXT NOT NULL, `found_on` TEXT NOT NULL, PRIMARY KEY(`spot`))")
     }
 }

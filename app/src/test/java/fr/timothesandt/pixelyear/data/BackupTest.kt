@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
+import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.ReminderSettings
 import fr.timothesandt.pixelyear.domain.TagRefusal
 import kotlinx.coroutines.flow.first
@@ -60,6 +61,11 @@ class BackupTest {
         criterionDao().archive(health)
         criterionDao().add("Loisirs")
         criterionDao().setReminder(work, LocalTime.of(9, 0))
+        placeDao().set(PlaceTarget(first), Place(45.764, 4.8357), PlaceSource.AUTOMATIC, 12.5)
+        placeDao().set(PlaceTarget(first, 1), Place(-33.0, -71.0), PlaceSource.MANUAL)
+        placeDao().remove(PlaceTarget(first.plusDays(1)))
+        placeDao().rename(Place(45.764, 4.8357), null, "Maison")
+        placeDao().putAddress(AddressEntity("45.7640,4.8357", "1 place Bellecour, 69002 Lyon", AddressSource.PHONE, first))
     }
 
     @Test
@@ -124,6 +130,27 @@ class BackupTest {
             """{"id":0,"name":"Amis"}""" to "",
             """{"id":1,"name":"  "}""" to "",
         ).forEach { (tags, onDay) -> assertThrows("$tags $onDay", BackupException.Invalid::class.java) { read(tags, onDay) } }
+    }
+
+    @Test
+    fun `lieux - absents d'un ancien export, et refuses s'ils n'ont pas de sens`() {
+        assertEquals(emptyList<Any>(), BackupFile.read(valid).content.run { dayPlaces + placeNames + addresses })
+        fun read(place: String, root: String = "") = BackupFile.read(
+            valid.replaceFirst("\"days\":", "$root\"days\":").replaceFirst("\"memorable\":false", "\"memorable\":false$place"),
+        ).content
+        assertEquals(PlaceSource.REMOVED, read(""","place":{"source":"REMOVED"}""").dayPlaces.single().source)
+        val address = """{"spot":"45.7640,4.8357","text":"Ici","source":"PHONE","foundOn":"2026-09-16"}"""
+        assertEquals("Ici", read("", "\"addresses\":[$address],").addresses.single().text)
+        listOf(
+            ""","place":{"source":"MANUAL"}""" to "",
+            ""","place":{"source":"MANUAL","latitude":95,"longitude":4}""" to "",
+            ""","place":{"source":"MANUAL","latitude":"45","longitude":4}""" to "",
+            ""","place":{"source":"REMOVED","latitude":45,"longitude":4}""" to "",
+            ""","place":{"source":"AUTRE","latitude":45,"longitude":4}""" to "",
+            "" to """"placeNames":[{"name":" ","latitude":45,"longitude":4}],""",
+            "" to """"addresses":[$address,$address],""",
+            "" to """"addresses":[${address.replace("45.7640,4.8357", "ailleurs")}],""",
+        ).forEach { (place, root) -> assertThrows("$place $root", BackupException.Invalid::class.java) { read(place, root) } }
     }
 
     @Test

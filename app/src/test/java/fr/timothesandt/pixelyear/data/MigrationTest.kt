@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import fr.timothesandt.pixelyear.domain.Place
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
@@ -319,6 +320,38 @@ class MigrationTest {
         assertEquals(listOf(true, false), database.photoDao().all().map { it.toComplete })
         assertEquals(listOf<SearchState?>(null), database.mediaSearchDao().observe().first().map { it.state })
         assertEquals("{}", database.mediaInfoDao().fieldsOf("${name}2.jpg"))
+    }
+
+    @Test
+    fun `version 14 - les introuvables le restent, sans raison connue`() = runTest {
+        val name = "00000000-0000-0000-0000-00000000000"
+        createOld(14) {
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO photos VALUES (4, '2026-09-16', '${name}1.jpg', NULL, 1)")
+            execSQL("INSERT INTO photos VALUES (5, '2026-09-16', '${name}2.jpg', NULL, 1)")
+            execSQL("INSERT INTO media_search VALUES ('${name}1.jpg', 'NOT_FOUND', '')")
+            execSQL("INSERT INTO media_search VALUES ('${name}2.jpg', 'IGNORED', '')")
+        }
+        val found = openCurrent().mediaSearchDao().observe().first()
+        assertEquals(listOf(SearchState.NOT_FOUND to null, SearchState.IGNORED to null), found.map { it.state to it.reason })
+    }
+
+    @Test
+    fun `version 15 - tout reste, et rien n'a encore de lieu`() = runTest {
+        val name = "00000000-0000-0000-0000-00000000000"
+        createOld(15) {
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO moments VALUES (5, '2026-09-16', '12:30', 60, NULL, 0)")
+            execSQL("INSERT INTO photos VALUES (4, '2026-09-16', '${name}1.jpg', NULL, 1)")
+            execSQL("INSERT INTO media_search VALUES ('${name}1.jpg', 'NOT_FOUND', '', 'NO_SAME_SHAPE')")
+        }
+        val database = openCurrent()
+        val content = database.backupDao().readAll()
+        assertEquals(1 to 1, content.days.size to content.moments.size)
+        assertEquals(listOf(SearchReason.NO_SAME_SHAPE), database.mediaSearchDao().observe().first().map { it.reason })
+        assertEquals(emptyList<Any>(), content.dayPlaces + content.momentPlaces + content.placeNames + content.addresses)
+        database.placeDao().set(PlaceTarget(day, 5), Place(45.0, 4.0), PlaceSource.MANUAL)
+        assertEquals(1, database.backupDao().readAll().momentPlaces.size)
     }
 
     private companion object {

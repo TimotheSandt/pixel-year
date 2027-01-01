@@ -37,7 +37,8 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Photos d'une période, par jour puis les 7 jours suivants, copiées à l'enregistrement | `ui/photo/PhotoSource.kt`, `photo/PhotoStore.kt`, `ui/period/` | `PhotoPickTest`, `PhotoStoreTest`, `MigrationTest` |
 | Retirer plusieurs photos et vidéos d'un coup, depuis une grille | `ui/photo/PhotoGridScreen.kt`, `PhotoStore.remove` | `PhotoStoreTest`, `PhotoPickTest` |
 | Informations de l'original gardées à l'ajout et montrées en glissant vers le haut | `domain/MediaInfo.kt`, `photo/MediaInfoReader.kt`, `data/MediaInfoDao.kt`, `ui/photo/MediaInfoSheet.kt` | `MediaInfoTest`, `PhotoStoreTest`, `PhotoPickTest`, `MigrationTest`, `BackupTest` |
-| Retrouver dans la galerie l'original des photos ajoutées sans leurs informations | `domain/PhotoMatch.kt`, `photo/PhotoCompleter.kt`, `data/MediaSearchDao.kt`, `ui/photo/CompletePhotosScreen.kt` | `PhotoMatchTest`, `PhotoCompleterTest`, `MigrationTest`, `PixelYearAppTest`, mesure ci-dessous |
+| Retrouver dans la galerie l'original des photos ajoutées sans leurs informations | `domain/PhotoMatch.kt`, `photo/PhotoCompleter.kt`, `data/MediaSearchDao.kt`, `ui/photo/CompletePhotosScreen.kt` | `PhotoMatchTest`, `PhotoCompleterTest`, `MigrationTest`, `PixelYearAppTest`, mesures ci-dessous |
+| Originaux introuvables : liste avec la raison, choix à la main dans la galerie, annulation | `ui/photo/PickOriginalScreen.kt`, `ui/photo/CompletePhotosScreen.kt`, `photo/PhotoCompleter.kt` | `PickOriginalTest`, `PhotoCompleterTest`, `MigrationTest` |
 | Cœur sur les photos favorites de la galerie | `photo/PhotoLibrary.kt`, `ui/photo/PhotoPickScreen.kt` | `PhotoLibraryTest`, `PhotoPickTest` |
 | Vidéos sur une journée ou une période : durée, lecture dans l'app, copie avec progression et annulation | `photo/`, `ui/photo/VideoPlayer.kt` | `PhotoStoreTest`, `PhotoPickTest`, `MigrationTest` |
 | Lieu gardé dans la copie : vidéo identique à l'original, photo réduite avec son lieu et sa date | `openOriginal` dans `photo/PhotoLibrary.kt`, `photo/PhotoFiles.kt` | `PhotoStoreTest`, `PhotoPickTest` |
@@ -92,7 +93,12 @@ Recherche des originaux mesurée dans l'émulateur Android 15 le 2027-01-01, sur
 - Retrouvées : 10 ordinaires, 8 dans une rafale (dont 4 où seul le grain change), 2 doublons, 1 plus petite que la copie, 1 reçue par messagerie, 1 capture d'écran parmi 4 presque identiques.
 - Au choix : 4 dont l'original est supprimé mais pas sa voisine de rafale, 1 retouchée, 1 recompressée, 1 présente deux fois avec des informations différentes.
 - Introuvables : 1 recadrée, ce qui est voulu, et 1 image transparente, qu'on devrait retrouver.
-- Pas mesuré : vraies photos, HEIC, photos HDR, et un téléphone mis à jour vers un autre Android entre l'ajout et la recherche.
+- Pas mesuré : vraies photos, HEIC, et un téléphone mis à jour vers un autre Android entre l'ajout et la recherche.
+
+Photos introuvables, dans le même émulateur le 2027-01-01, toujours ajoutées par la v1 publiée :
+- 17 images comme en font les téléphones (Ultra HDR, couleurs étendues, 50 mégapixels, panorama, tournées, JPEG progressif, dimensions impaires) : toutes retrouvées par l'APK de la PR 24. Ce n'était donc pas la cause.
+- 9 images dont la vignette trompe ou dont l'original a changé : l'APK de la PR 24 n'en retrouvait qu'une. Ses résultats gardés et la nouvelle version installée par-dessus, 6 sont retrouvées et justes dès l'ouverture de l'écran. Les 3 autres (recadrée, passée en noir et blanc, supprimée) sont listées, avec leur raison.
+- Choix à la main essayé : galerie ouverte sur le jour, comparaison, avertissement pour une image différente, passage à la suivante, annulation proposée.
 
 ## Choix à connaître
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
@@ -172,9 +178,12 @@ Recherche des originaux mesurée dans l'émulateur Android 15 le 2027-01-01, sur
 - Une copie réduite n'est jamais présentée comme l'original : les deux résolutions ont chacune leur nom. Une valeur absente ou incompréhensible n'est pas montrée dans l'essentiel.
 - Copies de la v1 : les pixels seulement. Copies des APK d'essai d'avant la version 13 de la base : date et lieu en plus. Toutes sont marquées « à compléter » dans la base, et aucune nouvelle ne l'est jamais. Une vidéo, copiée entière, dit elle-même presque tout.
 - L'export avec photos ou vidéos contient aussi ces informations, et l'app le dit avant.
-- Compléter les anciennes photos : l'app refait la réduction de chaque candidat et exige la même image, aux octets près hors informations. Le moindre écart va au choix de la personne. L'image gardée n'est jamais remplacée.
-- Seules les photos d'avant la base version 13 sont cherchées, une seule fois, et sur demande. Proposé une fois dans Aujourd'hui, puis dans les réglages tant qu'il en reste. « Ne plus les chercher » est définitif.
-- On cherche autour de la date gardée dans la copie, puis autour de la journée ou de la période (45 jours avant, 90 après), et dans toute la galerie seulement si la personne le demande.
+- Compléter les anciennes photos : l'app refait la réduction de chaque candidat et exige la même image, aux octets près hors informations. Le moindre écart va au choix de la personne. L'image gardée n'est remplacée que si la personne montre l'original elle-même et le demande ; l'ancienne reste alors jusqu'au choix suivant ou au prochain lancement, pour pouvoir annuler.
+- Seules les photos d'avant la base version 13 sont cherchées, une seule fois, et sur demande. Proposé une fois dans Aujourd'hui, puis dans les réglages tant qu'il en reste. Une photo laissée « comme ça » n'est plus cherchée, mais son original peut toujours être choisi.
+- On cherche autour de la date gardée dans la copie, puis autour de la journée ou de la période (45 jours avant, 90 après), puis dans toute la galerie.
+- Une vignette de la galerie peut mentir : Android reprend celle de l'appareil photo, avec des bandes noires en 16:9 ou d'avant une retouche. L'app relit alors le fichier. Dans toute la galerie, elle ne le fait que si les proportions diffèrent, pour que la recherche reste courte.
+- Les introuvables d'un APK d'essai plus ancien n'ont pas de raison : elles sont cherchées de nouveau à l'ouverture de l'écran, y compris celles où « Aucune » avait été répondu, que l'ancienne version ne distinguait pas.
+- Choisir une photo qui semble différente reste permis, avec un avertissement : une photo recadrée ou retouchée ne peut pas être reconnue.
 - Une ancienne vidéo se complète d'après sa propre copie. La galerie ne sert que si son lieu manque.
 - Les photos d'une période lui appartiennent, pas à ses jours : changer ses jours les garde, la supprimer les efface de l'app. Le détail d'un jour les montre à part.
 - Pour une nouvelle période, les photos choisies ne sont copiées qu'à l'enregistrement. Si l'une ne se lit plus, rien n'est enregistré et l'app le dit.
