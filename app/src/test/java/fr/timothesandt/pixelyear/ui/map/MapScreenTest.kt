@@ -393,7 +393,8 @@ class MapScreenTest {
         move(MapView(oslo, 12.0))
         waitFor("Rien de noté ici")
         press("Voir tous mes lieux")
-        waitFor("Grève")
+        // Le panneau redescend : sur ce petit écran ses lignes sont cachées, mais son total se lit.
+        waitFor("2 jours")
     }
 
     @Test
