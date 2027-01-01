@@ -56,6 +56,9 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Lieu gardé dans la copie : vidéo identique à l'original, photo réduite avec son lieu et sa date | `openOriginal` dans `photo/PhotoLibrary.kt`, `photo/PhotoFiles.kt` | `PhotoStoreTest`, `PhotoPickTest` |
 | Maintenir et glisser pour choisir plusieurs photos et vidéos | `domain/RangeSelection.kt`, `ui/photo/DragSelect.kt` | `RangeSelectionTest`, `PhotoPickTest` |
 | Tags d'une journée ou d'une période : poser, créer, renommer, supprimer, retrouver en liste et dans l'année | `data/Tags.kt`, `data/TagDao.kt`, `ui/tag/` | `TagDataTest`, `TagScreenTest`, `MigrationTest`, `BackupTest` |
+| Tags d'une photo, d'une vidéo ou d'un moment, qui comptent pour la journée sans y être recopiés | `data/Tags.kt` (`TaggedDayView`), `data/TagDao.kt`, `ui/tag/MediaTags.kt`, `ui/tag/DayTags.kt` | `TagPlacesTest`, `TagPassScreenTest`, `MigrationTest`, `BackupTest` |
+| « Créer tous les tags » : progression, pause, reprise, batterie basse, relecture en groupe, annulation exacte | `ai/TagPass.kt`, `data/TagRuns.kt`, `ui/tag/TagPassScreen.kt` | `TagPassTest`, `TagPlacesTest`, `TagPassScreenTest` |
+| Ce qui est posé sans demander et ce qui est proposé, d'après une mesure | `domain/TagJudge.kt`, `domain/KeywordTags.kt` | `TagJudgeTest`, mesures plus bas |
 | Tags proposés d'après le texte : mots-clés, accents, pluriels, négations, refus retenu | `domain/KeywordTags.kt`, `domain/Tags.kt` | `KeywordTagsTest`, `TagScreenTest` |
 | Copies privées des photos : réduites, à l'endroit, sans fichier oublié | `photo/PhotoFiles.kt`, `photo/PhotoStore.kt`, `data/PhotoDao.kt` | `PhotoStoreTest`, `MigrationTest` |
 | Export avec ou sans les photos, avec ou sans les vidéos (archive ZIP), et import | `data/BackupArchive.kt`, `ui/settings/` | `BackupTest`, `PhotoStoreTest`, `PixelYearAppTest` |
@@ -136,11 +139,28 @@ Le fichier couvre tous les pays : 211 747 villes hors de France et 34 969 commun
 
 IA des tags, mesurée sur PC le 2026-12-31 avec des exemples jamais vus pendant le réglage : le bon tag est dans les cinq premiers 43 fois sur 49 pour un texte et 53 fois sur 55 pour une photo. Choisi seul, un tag est faux une fois sur quatre pour un texte et une fois sur trois pour une photo, et « pas de dispute » propose dispute. Une photo ne propose jamais deuil, dispute ni maladie : le modèle le faisait pour 33 photos ordinaires sur 67, et les écarter ne fait perdre aucun bon tag du jeu de test, qui ne contenait pas de telle photo. `TagRankingTest` refait ces classements dans l'app et trouve les mêmes cinq premiers.
 
+« Créer tous les tags », seuils mesurés sur PC le 2027-01-01 (moteur LiteRT-LM 0.18.0, EmbeddingGemma 2). 788 photos libres de COCO avec leur licence (et les 102 de la mesure précédente, pour le réglage seulement), et des textes inventés, étiquetés à l'œil par une seule personne avant tout calcul. Un tag discutable ne compte ni juste ni faux. « Trouvés » : part des tags attendus que l'app pose.
+
+| Ce qui pose ou propose | Réglage | Vérification, jamais regardée avant |
+|---|---|---|
+| Texte, mots-clés clairs : **posé** | 32 justes, 0 faux sur 107 textes | 32 justes, 2 faux : **94 %** (81 à 98 %), 24 % trouvés, 139 textes |
+| Texte, IA seule : proposé seulement | 21 justes, 0 faux | 25 justes, 3 faux : 89 %, sous les 90 demandés |
+| Photo, note ≥ 0,66 et avance ≥ 0,02 : **abandonné** | 41 justes, 1 faux sur 146 photos | 90 justes, 5 faux : 95 % sur 293 photos, mais 85 % sur les 165 tirées au hasard |
+| Photo, note ≥ 0,62 et avance ≥ 0,05 : **posé** | 61 justes, 0 faux sur 417 photos | 22 justes, 0 faux sur 180 photos neuves tirées au hasard (85 à 100 %), 20 % trouvés |
+| Photo, les deux premiers tags ≥ 0,64 : proposé | 127 justes, 50 faux sur 315 photos | 35 justes, 28 faux : 56 % |
+
+L'avance sur le deuxième tag fait mieux qu'un seuil par tag : en validation croisée, à couverture proche, 91 à 94 % contre 85 à 88 %. Limites : peu d'exemples par tag, presque aucun pour cinéma, dessin, musique, fête et forêt ; les photos de COCO ne sont pas celles d'un téléphone ; aucune capture d'écran. La première règle a échoué sur les photos ordinaires, d'où le second réglage et la seconde vérification.
+
 Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 Mo : choisi dans les téléchargements, copié et vérifié en 63 secondes, puis des idées pour un texte et deux photos. « 200 pages lues sous la couette » donne lecture en premier. Comptées sur un PC chargé : 10 à 20 secondes pour ouvrir le modèle et lire le texte, 20 secondes par photo. Pas vérifié : vitesse, chaleur et batterie sur un vrai téléphone.
 
 ## Choix à connaître
 - Les phrases du récap ne disent que ce que les chiffres de la page disent déjà : ni cause, ni conseil, ni jugement. Une journée est « bonne » à partir de 7. Les mots de la personne sont cités tels quels, à part, entre guillemets : ceux de la meilleure journée et de la plus dure, et chaque moment marquant.
-- L'IA des tags ne fait que proposer un ordre, seulement quand on ouvre le choix d'un tag. Elle n'ajoute rien et ne tourne jamais en arrière-plan. Six photos au plus par journée.
+- Dans le choix d'un tag, l'IA ne fait que proposer un ordre, avec six photos au plus. « Créer tous les tags » est le seul endroit où l'app pose des tags sans demander, et seulement ceux dont la mesure dit qu'ils sont justes neuf fois sur dix. Ils portent « IA », ou « auto » s'ils viennent des mots-clés seuls.
+- « Créer tous les tags » ne travaille que si l'app est à l'écran, qui reste allumé. En sortir l'arrête et rend la mémoire ; il repart quand on revient, ou sur « Reprendre » si l'app a été fermée. Il s'arrête à 20 % de batterie sans chargeur.
+- Un tag nouveau n'est créé par lui que s'il est sûr à trois endroits au moins, quinze au plus par lecture. Sinon il est proposé. Un tag que la personne a inventé n'est jamais posé par l'IA sur une photo : le seuil n'a été mesuré que pour les tags de base.
+- « Annuler tout » retire ce que la dernière lecture a posé et proposé. Un tag accepté en relisant, ou remis à la main, est à la personne et reste.
+- Un tag retiré à la main ne revient jamais tout seul au même endroit. Un mot nouveau peut seulement le faire proposer dans la saisie.
+- Un tag de photo de période compte pour le jour où elle a été prise, si on le sait, et pour aucun sinon.
 - Son fichier (388 Mo) est téléchargé par la personne dans son navigateur, puis vérifié octet pour octet : un autre modèle donnerait des vecteurs sans rapport. Ni lui ni ses calculs n'entrent dans l'export.
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
 - Sans note globale, la journée est **estimée** : moyenne des catégories notées, où une note de la journée compte double de celle d'un moment. Sans aucune catégorie, moyenne des notes globales des moments. L'estimation n'est jamais enregistrée comme note globale.
@@ -214,7 +234,7 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 M
 - Annuler une copie ne garde rien de ce qu'elle ajoutait. Quitter l'écran ne l'arrête pas ; fermer l'app l'arrête, et le reste est effacé au lancement suivant.
 - Un tag de journée est enregistré tout de suite, comme l'étoile, et ne clôt pas la journée. Ceux d'une période attendent son enregistrement. Un tag seul suffit à garder une journée ou une période.
 - « Été » et « ete » sont le même tag. Renommer garde tout ; supprimer retire le tag partout, avec les périodes qui n'avaient que lui, annoncées avant.
-- Les tags proposés viennent de mots-clés écrits dans l'app et du nom des tags existants. Rien ne s'ajoute sans un toucher. Il n'y a pas d'IA.
+- Dans la saisie, les tags proposés viennent de mots-clés écrits dans l'app et du nom des tags existants, sans IA. Rien ne s'ajoute sans un toucher.
 - Une négation dans la même phrase bloque la proposition, et dans le doute rien n'est proposé : « plus de sport » peut vouloir dire deux choses contraires.
 - Lieu d'une note : une seule mesure après l'enregistrement, pour la journée en cours seulement, si la personne l'a accepté. L'accord n'est pas dans l'export. Retiré, un lieu ne revient pas tout seul.
 - Une journée qui n'a qu'un lieu choisi à la main est gardée. Un lieu mesuré ou repris d'une photo ne suffit pas.
@@ -262,10 +282,13 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 M
 - Heures, phases et titre des nuits ne sont ni enregistrés ni exportés. Le réglage n'est pas exporté : l'accord ne vaut que pour un téléphone.
 
 ## Manque
+- « Créer tous les tags » s'arrête quand on quitte l'app : continuer derrière demanderait un service et une permission de plus.
+- Une lecture en cours et ses propositions ne sont pas dans l'export : il faut la relancer après un import. Les tags posés et leur origine y sont.
 - Rien n'avertit dans l'app qu'une nouvelle version existe : Internet ne sert qu'au rapport écrit en ligne.
 - IA par API : un modèle sur un ordinateur de la maison demande du HTTPS. Le HTTP en clair est interdit, et la permission d'accès au réseau local d'Android 17 n'est pas demandée : sans elle, l'appel finit en délai dépassé. Pas de réponse au fil de l'eau : on attend le texte entier.
 
 ## Non vérifié
+- « Créer tous les tags » sur un vrai téléphone : durée, chaleur et batterie pour des centaines de photos.
 - Le workflow de release : il ne peut tourner qu'avec un vrai tag. Les contrôles du tag et de l'APK ont été essayés en local, avec un mauvais tag, une mauvaise version et un commit hors de `main`.
 - Un vrai téléphone.
 - Fluidité : l'émulateur, sans carte graphique, était trop lent pour en juger.
