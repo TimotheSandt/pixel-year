@@ -295,8 +295,8 @@
     <string name="recap_empty">Pas encore de quoi raconter cette année. Il faut au moins une journée notée.</string>
     <string name="recap_previous">Page précédente</string>
     <string name="recap_next">Page suivante</string>
-    <string name="recap_position">%1$d sur %2$d</string>
-    <string name="recap_position_spoken">Page %1$d sur %2$d : %3$s</string>
+    <string name="recap_position">%1$s sur %2$s</string>
+    <string name="recap_position_spoken">Page %1$s sur %2$s : %3$s</string>
     <string name="recap_open_day">Ouvrir la journée</string>
     <string name="recap_open_period">Ouvrir la période</string>
     <string name="recap_photo">Photo, %1$s</string>
@@ -338,12 +338,12 @@
         <item quantity="other">%1$d jours comptés.</item>
     </plurals>
     <string name="recap_month_none">%1$s, pas noté</string>
-    <string name="recap_months_rule">Un mois est comparé à partir de %1$d jours notés.</string>
+    <string name="recap_months_rule">Un mois est comparé à partir de %1$s jours notés.</string>
     <string name="recap_categories">Tes catégories</string>
     <string name="recap_trend_up">En hausse : %1$s, puis %2$s</string>
     <string name="recap_trend_steady">Stable : %1$s, puis %2$s</string>
     <string name="recap_trend_down">En baisse : %1$s, puis %2$s</string>
-    <string name="recap_categories_rule">Un carré par mois, de janvier à décembre. La première moitié des jours notés est comparée à la seconde, à partir de %1$d jours.</string>
+    <string name="recap_categories_rule">Un carré par mois, de janvier à décembre. La première moitié des jours notés est comparée à la seconde, à partir de %1$s jours.</string>
     <string name="recap_tags">Tes tags et tes notes</string>
     <string name="recap_tags_better">Dans tes meilleures journées</string>
     <string name="recap_tags_worse">Dans tes journées plus dures</string>
@@ -352,10 +352,10 @@
         <item quantity="many">%1$d jours : %2$s en moyenne, %3$s sans ce tag</item>
         <item quantity="other">%1$d jours : %2$s en moyenne, %3$s sans ce tag</item>
     </plurals>
-    <string name="recap_tags_rule">C’est une coïncidence, pas une explication : le tag n’est pas forcément la cause. Il faut au moins %1$d jours notés avec le tag et autant sans, et un demi-point d’écart.</string>
+    <string name="recap_tags_rule">C’est une coïncidence, pas une explication : le tag n’est pas forcément la cause. Il faut au moins %1$s jours notés avec le tag et autant sans, et un demi-point d’écart.</string>
     <string name="recap_memorables">Ce qui t’a marqué</string>
     <string name="recap_photos">En images</string>
-    <string name="recap_photos_some">%1$d photos et vidéos sur %2$d, réparties sur l’année.</string>
+    <string name="recap_photos_some">%1$s photos et vidéos sur %2$s, réparties sur l’année.</string>
     <string name="tags">Tags</string>
     <string name="tag">Tag</string>
     <string name="tag_add">Ajouter un tag</string>

@@ -188,9 +188,9 @@ private fun PagerBar(pager: PagerState, title: String) {
         IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.targetPage - 1) } }, enabled = current > 0) {
             Icon(painterResource(R.drawable.ic_back), stringResource(R.string.recap_previous))
         }
-        val spoken = stringResource(R.string.recap_position_spoken, current + 1, pager.pageCount, title)
+        val spoken = stringResource(R.string.recap_position_spoken, "${current + 1}", "${pager.pageCount}", title)
         Text(
-            stringResource(R.string.recap_position, current + 1, pager.pageCount),
+            stringResource(R.string.recap_position, "${current + 1}", "${pager.pageCount}"),
             Modifier.clearAndSetSemantics {
                 contentDescription = spoken
                 liveRegion = LiveRegionMode.Polite
@@ -290,7 +290,7 @@ private fun Months(page: RecapPage.Months) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         (1..12).forEach { month -> MonthBar(month, recap.months.find { it.month == month }) }
     }
-    Muted(pluralStringResource(R.plurals.recap_counted, page.counted, page.counted) + " " + stringResource(R.string.recap_months_rule, RecapRules.MONTH_DAYS))
+    Muted(pluralStringResource(R.plurals.recap_counted, page.counted, page.counted) + " " + stringResource(R.string.recap_months_rule, "${RecapRules.MONTH_DAYS}"))
 }
 
 @Composable
@@ -374,14 +374,14 @@ private fun Categories(page: RecapPage.Categories) {
             Text(stringResource(trend, Score.format(evolution.before), Score.format(evolution.after)), style = MaterialTheme.typography.bodyMedium)
         }
     }
-    Muted(stringResource(R.string.recap_categories_rule, RecapRules.CATEGORY_DAYS))
+    Muted(stringResource(R.string.recap_categories_rule, "${RecapRules.CATEGORY_DAYS}"))
 }
 
 @Composable
 private fun Tags(page: RecapPage.Tags) {
     TagGaps(R.string.recap_tags_better, page.better)
     TagGaps(R.string.recap_tags_worse, page.worse)
-    Muted(stringResource(R.string.recap_tags_rule, RecapRules.TAG_DAYS))
+    Muted(stringResource(R.string.recap_tags_rule, "${RecapRules.TAG_DAYS}"))
 }
 
 @Composable
@@ -455,7 +455,7 @@ private fun Photos(page: RecapPage.Photos, onOpenDay: (LocalDate, Boolean) -> Un
             repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
-    if (page.total > page.photos.size) Muted(stringResource(R.string.recap_photos_some, page.photos.size, page.total))
+    if (page.total > page.photos.size) Muted(stringResource(R.string.recap_photos_some, "${page.photos.size}", "${page.total}"))
 }
 
 @Composable
