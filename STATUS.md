@@ -29,7 +29,10 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Périodes sous le jour touché, étoile, « Voir les périodes » | `ui/year/YearScreen.kt`, `ui/period/PeriodListScreen.kt` | `PeriodScreenTest`, `PeriodDataTest`, `MigrationTest` |
 | Pixels collés d'une période notée, dans l'année et le widget | `domain/PixelGlue.kt` | `PixelGlueTest`, captures relues à la main |
 | Année par catégorie, avec ses propres statistiques | `data/YearData.kt`, `ui/year/YearScreen.kt` | `YearSourceTest`, `PixelYearAppTest` |
-| Récap de l'année en pages : moyenne, mois, catégories, tags, mémorables, images | `domain/Recap.kt`, `data/YearRecap.kt`, `ui/recap/RecapScreen.kt` | `RecapTest`, `YearRecapTest`, `RecapScreenTest` |
+| Récap de l'année en parties nommées, l'essentiel d'abord ; chaque chiffre ouvre ses journées, et on revient au même endroit | `domain/Recap.kt`, `data/YearRecap.kt`, `ui/recap/` | `RecapTest`, `YearRecapTest`, `RecapScreenTest` |
+| Récap des tags : présence mois par mois, évolution, écarts sur la note et sur chaque catégorie, tags qui vont ensemble, journées extrêmes, photos, portrait de chaque tag | `domain/TagInsights.kt`, `data/TagLinks.kt`, `ui/recap/RecapTags.kt` | `TagInsightsTest`, `YearRecapTest`, `RecapScreenTest` |
+| Écarts dus au hasard écartés, même avec beaucoup de tags et de catégories | `domain/Chance.kt` | `ChanceTest` : valeurs des tables, et 200 années tirées au hasard |
+| Récap : jours de la semaine, parties de la journée, suites, périodes et villes | `domain/Recap.kt` (`SlicesRecap`), `Places.daysByCity` | `TagInsightsTest`, `YearRecapTest`, `RecapScreenTest` |
 | Récap raconté : phrases écrites par l'app, et textes de la personne cités mot pour mot | `data/RecapStory.kt`, `domain/French.kt`, `domain/Recap.kt` | `RecapStoryTest`, `RecapScreenTest` |
 | Relire et corriger un jour, y compris un jour passé jamais noté | `ui/day/DayDetailScreen.kt` | `PixelYearAppTest` |
 | Jours et périodes mémorables, filtres, tri retenu, records de l'année | `data/MemorableDays.kt`, `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
@@ -166,9 +169,12 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 M
 - Dans l'année, une catégorie vaut sa note de la journée, sinon la moyenne de ses moments, sinon le pixel reste vide. Les jours mémorables restent marqués par la journée entière, quelle que soit la catégorie montrée.
 - On peut remonter jusqu'à l'année qui précède la première journée enregistrée.
 - Sur la grille, glisser à l'horizontale parcourt les jours ; à la verticale, la page défile si elle dépasse de l'écran ; un appui long commence une sélection de plusieurs jours.
-- Le récap prend les mêmes valeurs que l'écran Année : jours des périodes et estimations comprises. Une page sans assez de données n'existe pas.
-- Récap : un mois est comparé à partir de 5 jours notés. Une catégorie apparaît à partir de 10 jours, et sa première moitié de jours notés est comparée à la seconde. Un tag ressort avec au moins 5 jours notés avec lui, 5 sans lui et un demi-point d'écart, et l'app dit que c'est une coïncidence.
-- Récap : 12 photos et vidéos au plus, réparties sur l'année ; pas de page en dessous de 3. Toucher une image ouvre sa journée ou sa période.
+- Le récap prend les mêmes valeurs que l'écran Année : jours des périodes et estimations comprises. Une partie sans assez de données n'existe pas.
+- Récap : un mois est comparé à partir de 5 jours notés. Une catégorie apparaît à partir de 10 jours, et sa première moitié de jours notés est comparée à la seconde. Un tag apparaît à partir de 3 jours, un jour de la semaine, une partie de la journée ou une ville à partir de 5 (deux villes au moins).
+- Récap, écart d'un tag : au moins 5 jours notés avec lui, 5 sans lui, un demi-point d'écart, et un écart trop grand pour être un hasard. Toutes les comparaisons de l'année (chaque tag avec la note et avec chaque catégorie) sont jugées ensemble, par la méthode de Benjamini et Hochberg à 5 % : plus il y en a, plus il faut un écart net. Deux jours voisins se ressemblant souvent, une semaine de vacances compte pour moins de sept jours (correction de Bartlett). Les jours de la semaine, l'évolution des tags et les tags qui vont ensemble passent le même contrôle. L'app dit que c'est une coïncidence. Un petit effet réel peut donc ne pas être montré.
+- Récap, journées extrêmes : le dixième le mieux et le moins bien noté, égalités comprises, à partir de 50 journées notées une par une. Ce sont des comptes, sans conclusion.
+- Récap : une période donne la même note à tous ses jours, donc elle ne compte ni pour les jours de la semaine ni pour les journées extrêmes.
+- Récap : 12 photos et vidéos au plus, réparties sur l'année ; pas de partie en dessous de 3, et un filtre pour chaque tag qui en a au moins 3. Toucher une image ouvre sa journée ou sa période.
 - L'année est « en cours » jusqu'au 31 décembre compris, et jusqu'à la fin de cette journée si elle est réglée après minuit.
 
 - Widgets en `RemoteViews`, sans Glance : Glance passe par WorkManager, qui ajoute trois permissions, dont l'état du réseau.
