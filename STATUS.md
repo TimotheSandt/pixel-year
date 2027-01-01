@@ -149,7 +149,7 @@ Essayé dans l'émulateur Android 15 le 2027-01-01, base version 12 mise à jour
 - Un jour qui n'a que des photos est gardé, sans note. Il disparaît avec sa dernière photo.
 - L'export avec photos ou vidéos est une archive ZIP, sinon un fichier JSON comme avant. Un import remplace tout, photos comprises : importer un export sans photos les efface, et l'app le dit avant de confirmer.
 - Une vidéo est gardée entière, telle quelle : sa taille se dit avant, et la place libre compte toute la sélection. Une photo, elle, est réduite.
-- Le lieu des photos et vidéos est gardé dans la copie de l'app depuis la version qui suit la v1 (demande de Timothe du 1er janvier 2027). Il n'est affiché nulle part. L'export avec photos ou vidéos le contient, et l'app le dit avant.
+- Le lieu des photos et vidéos est gardé dans la copie de l'app depuis la version qui suit la v1 (demande de Timothe du 1er janvier 2027). Il est montré dans les informations de la photo, et nulle part ailleurs. L'export avec photos ou vidéos le contient, et l'app le dit avant.
 - Android cache le lieu tant que la personne ne l'accepte pas (`ACCESS_MEDIA_LOCATION`, demandé à l'ajout avec l'accès aux photos). Refusé, l'ajout marche pareil sans le lieu, et une ligne le dit.
 - Le sélecteur d'Android cache toujours le lieu, photo comme vidéo, même avec cet accord : constaté le 2027-01-01 dans l'émulateur Android 15. L'app le dit à côté du bouton.
 - Les photos ajoutées avec la v1 n'ont pas de lieu, et rien ne permet de le retrouver : il faut les retirer et les ajouter à nouveau.

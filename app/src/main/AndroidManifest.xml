@@ -10,7 +10,7 @@
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
     <!-- Proposer les photos et les vidéos d'une journée, en lecture seule. Demandé au premier ajout, jamais avant ; refusé, le
-         sélecteur d'Android suffit. ACCESS_MEDIA_LOCATION sert à garder le lieu dans la copie, jamais à le montrer ou l'envoyer. -->
+         sélecteur d'Android suffit. ACCESS_MEDIA_LOCATION sert à garder le lieu avec la copie et à le montrer dans ses informations, jamais à l'envoyer. -->
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
