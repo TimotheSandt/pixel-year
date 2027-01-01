@@ -2,6 +2,7 @@ package fr.timothesandt.pixelyear.ai
 
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.StatFs
 import android.provider.OpenableColumns
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.domain.TagRanking
@@ -87,7 +88,7 @@ class LocalAi(private val app: PixelYearApplication) {
         folder.mkdirs()
         // Le fournisseur ne dit pas toujours la taille : alors la copie le dira.
         sizeOf(address)?.let { if (it != expected.bytes) return State.Absent(Failure.NOT_THIS_FILE) }
-        if (folder.usableSpace < expected.bytes * 2) return State.Absent(Failure.NO_ROOM)
+        if (StatFs(app.filesDir.path).availableBytes < expected.bytes * 2) return State.Absent(Failure.NO_ROOM)
         val digest = MessageDigest.getInstance("SHA-256")
         var total = 0L
         (app.contentResolver.openInputStream(address) ?: throw IOException("Pas de flux")).use { input ->
