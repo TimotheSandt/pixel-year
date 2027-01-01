@@ -32,7 +32,7 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Récap de l'année en pages : moyenne, mois, catégories, tags, mémorables, images | `domain/Recap.kt`, `data/YearRecap.kt`, `ui/recap/RecapScreen.kt` | `RecapTest`, `YearRecapTest`, `RecapScreenTest` |
 | Récap raconté : phrases écrites par l'app, et textes de la personne cités mot pour mot | `data/RecapStory.kt`, `domain/French.kt`, `domain/Recap.kt` | `RecapStoryTest`, `RecapScreenTest` |
 | Rapport d'une année par « mon app d'IA » : choix de ce qui part, texte montré en entier, partage, réponse collée ou partagée, relue avant d'être gardée, corrigée, effacée, exportée | `data/ReportRequest.kt`, `report/Reports.kt`, `data/ReportDao.kt`, `ui/report/ReportScreen.kt` | `ReportRequestTest`, `ReportScreenTest`, `MigrationTest`, `BackupTest` |
-| Rapport écrit par l'IA du téléphone, page par page, relu par l'app, phrases de l'app en cas de doute | `report/PhoneWriter.kt`, `report/PageFacts.kt`, `report/PagePrompt.kt`, `report/PageCheck.kt`, `ai/Writer.kt`, `ai/ModelFile.kt` | `PhoneWriterTest` avec une fausse IA, `PageCheckTest`, `PageFactsTest`, `ReportScreenTest`, mesures ci-dessous |
+| Rapport écrit en partie par l'IA du téléphone (moyenne et tags), relu par l'app, phrases de l'app pour le reste et en cas de doute | `report/PhoneWriter.kt`, `report/PageFacts.kt`, `report/PagePrompt.kt`, `report/PageCheck.kt`, `ai/Writer.kt`, `ai/ModelFile.kt` | `PhoneWriterTest` avec une fausse IA, `PageCheckTest`, `PageFactsTest`, `ReportScreenTest`, mesures ci-dessous |
 | Relire et corriger un jour, y compris un jour passé jamais noté | `ui/day/DayDetailScreen.kt` | `PixelYearAppTest` |
 | Jours et périodes mémorables, filtres, tri retenu, records de l'année | `data/MemorableDays.kt`, `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
 | Réglages : rappel, relance, catégories, seuils | `ui/settings/`, `data/Settings.kt` | `PixelYearAppTest`, `ReminderRulesTest`, `BackupTest` |
@@ -102,6 +102,23 @@ Essayé dans l'émulateur Android 15 le 2027-01-01, base version 11 mise à jour
 Essayé dans l'émulateur Android 15 le 2027-01-01, base version 12 mise à jour en version 13 sans perte : photo avec les réglages d'un appareil et vidéo avec son lieu, panneau de l'essentiel, liste complète, et photo ajoutée par la v1 annoncée comme non conservée.
 
 Récap essayé dans l'émulateur Android 15 le 2027-01-01, sur une année fictive de 323 jours comptés et 39 photos et vidéos : les six pages en clair, puis en sombre avec le texte à 180 %, une journée et une période ouvertes puis retour à la même page, au même endroit.
+
+Rapport par l'IA du téléphone (Gemma 4 E2B), mesuré hors du dépôt le 2027-01-01 sur cinq années fictives jamais vues au réglage, 100 pages et 125 tirages. Consigne et contrôle gelés avant, lecture par une seule IA :
+
+| Page | Repliées sur l'app | Montrables / acceptées | Fausses acceptées | Utilité, de 0 à 2 |
+|---|---|---|---|---|
+| Moyenne | 0/25 | 25/25 | 0 | 1,00 |
+| Tags | 1/15 | 14/14 | 0 | 1,07 |
+| Moments | 0/20 | 20/20 | 20, à cause d'une phrase de l'app, corrigée depuis | 1,00 |
+| Mois | 5/20 | 11/15 | 0 | 0,73 |
+| Catégories | 6/20 | 12/14 | 1 | 0,86 |
+
+- Aucune page n'atteint l'utilité voulue de 1,5 : elle recopie surtout les phrases de l'app. Seules la moyenne et les tags lui sont donc confiées.
+- Quatorze pages sans erreur n'excluent pas un vrai taux d'erreur de 20 %. D'où la relecture obligatoire et l'avertissement.
+- Ministral 3 3B essayé aussi : 0 page acceptée sur 9, il inventait.
+- Le contrôle en Kotlin répond comme celui de l'essai sur 4 009 textes, dont des milliers abîmés exprès.
+- Vrai modèle essayé dans l'app, émulateur Android 15 avec 3 Go de mémoire : rapport écrit puis présenté à relire, en quelques minutes sur un PC chargé, 1,4 Go de mémoire au plus. C'était avec quatre pages confiées ; le passage à deux n'a été vérifié que par les tests. Il faut LiteRT-LM 0.20 au moins : la 0.18 refusait ce modèle.
+- Pas mesuré : durée, chauffe et batterie sur un vrai téléphone.
 
 Recherche des originaux mesurée dans l'émulateur Android 15 le 2027-01-01, sur 32 images fabriquées, ajoutées une fois par la v1 publiée et une fois par l'APK de la PR 22, puis 42 leurres. Résultat identique les deux fois : 23 retrouvées et toutes justes, 7 laissées au choix de la personne, 2 introuvables, aucune erreur, 20 secondes.
 - Retrouvées : 10 ordinaires, 8 dans une rafale (dont 4 où seul le grain change), 2 doublons, 1 plus petite que la copie, 1 reçue par messagerie, 1 capture d'écran parmi 4 presque identiques.

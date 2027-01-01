@@ -4,7 +4,7 @@ Application Android pour noter chaque journée de 0 à 10, dire pourquoi, et voi
 
 Les données restent sur le téléphone : pas d'accès à Internet, sauvegarde Android désactivée. Deux exceptions, coupées au départ et expliquées avant :
 - « Adresses des lieux » envoie les coordonnées d'un lieu, et rien d'autre, au service d'adresses du téléphone ;
-- « Mon app d'IA » partage avec une autre app le texte que la personne a choisi et lu en entier, pour qu'elle écrive le rapport de son année. « L'IA du téléphone » l'écrit sans rien envoyer.
+- « Mon app d'IA » partage avec une autre app le texte que la personne a choisi et lu en entier, pour qu'elle écrive le rapport de son année. « L'IA du téléphone » en écrit une partie sans rien envoyer.
 
 Adresses hors ligne, si la personne donne le fichier de son département : [Base Adresse Nationale](https://adresse.data.gouv.fr) (Licence Ouverte 2.0).
 

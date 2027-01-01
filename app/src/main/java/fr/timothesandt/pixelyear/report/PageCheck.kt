@@ -8,7 +8,8 @@ import kotlin.math.sign
  * un seul mot inconnu fait rejeter la page, et avec lui les causes, les conseils, les prénoms et les nombres en lettres.
  * Les mots qui disent « haut » ou « en hausse » doivent en plus s'accorder avec le bloc dont ils parlent.
  *
- * Porté tel quel de la mesure faite hors du dépôt : changer un mot ou une règle demande de la refaire.
+ * Porté de la mesure faite hors du dépôt, avec deux tournures refusées en plus, trouvées en la relisant : changer un mot ou
+ * une règle demande de la refaire.
  */
 object PageCheck {
     private const val SHORTEST = 4
@@ -72,7 +73,10 @@ object PageCheck {
     private val comparing = setOf("plus", "moins", "en", "le")
 
     private val superlative = Regex("""${EDGE}(?:le|la|les|ton|ta|tes) (?:mieux|meilleure?s?|(?:plus|moins) (?!que${EDGE})\p{L}+)|${EDGE}(?:notée?s|journées?|notes?) les (?:plus|moins|mieux)${EDGE}""")
-    private val forbidden = Regex("""${EDGE}une plus (?:forte|grande|nette)${EDGE}|${EDGE}une? \p{L}+ (?:la|le) (?:plus|moins|mieux)${EDGE}|${EDGE}si${EDGE}|(?:,|^|\.) ?aussi,? (?:les|une?|il)${EDGE}|${EDGE}tout (?!comme${EDGE}|en (?:haut|bas)${EDGE})|${EDGE}contre (?!,)(?<!par contre )""")
+    private val forbidden = Regex("""${EDGE}tu (?:as noté|notes|observes|remarques|peux (?:voir|remarquer|observer)) qu|${EDGE}de ton côté${EDGE}|${EDGE}une plus (?:forte|grande|nette)${EDGE}|${EDGE}une? \p{L}+ (?:la|le) (?:plus|moins|mieux)${EDGE}|${EDGE}si${EDGE}|(?:,|^|\.) ?aussi,? (?:les|une?|il)${EDGE}|${EDGE}tout (?!comme${EDGE}|en (?:haut|bas)${EDGE})|${EDGE}contre (?!,)(?<!par contre )""")
+
+    /** « de [de mars… », « que [Énergie… ». */
+    private val doubled = Regex("""${EDGE}(?:de|entre) \[(?:de |d')|${EDGE}que \[[aeiouyéèêh]""")
 
     /** En tête de phrase : le bloc doit aller dans le même sens que le précédent, ou dans l'autre. */
     private val alike = Regex("""^(?:de même|également|aussi)${EDGE}""")
@@ -108,7 +112,7 @@ object PageCheck {
             said.withIndex().none { (i, it) -> it in absolute && it !in known && said.getOrNull(i - 1) !in comparing } &&
             capital !in bare &&
             (superlative !in bare.lowercase() || superlative in given.replace(block, "[]").lowercase()) &&
-            forbidden !in bare.lowercase() &&
+            forbidden !in bare.lowercase() && doubled !in page.lowercase() &&
             sentences.size <= SENTENCES && counted.findAll(bare).count() in SHORTEST..LONGEST && page.endsWith('.') &&
             agrees(sentences, meaning, facts.sentences.filter { '[' !in it }.flatMap { meaningsOf(wordsOf(it)) }.toSet())
     }

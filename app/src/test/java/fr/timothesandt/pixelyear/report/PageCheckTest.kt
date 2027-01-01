@@ -6,7 +6,7 @@ import org.junit.Test
 
 class PageCheckTest {
     private val months = PageFacts(
-        PageKind.MONTHS,
+        PageKind.OVERVIEW,
         listOf("Le mois le mieux noté est [mai (8,6)].", "Le mois le moins bien noté est [mars (3,0)]."),
         mapOf("mai (8,6)" to 1, "mars (3,0)" to -1), listOf("mai (8,6)", "mars (3,0)"),
     )
@@ -52,6 +52,14 @@ class PageCheckTest {
         no("C'est [mars (3,0)] qui arrive en tête, tandis que [mai (8,6)] est le plus bas.")
         no("[mai (8,6)] et [mars (3,0)] sont dans ton carnet. C'est une belle année.")
         no("Les journées avec [« bus, tram » (7,1 contre 5,7)] sont moins bien notées que les autres.", tags)
+    }
+
+    @Test
+    fun `des tournures fausses ou cassees trouvees pendant la mesure`() {
+        val facts = months.copy(required = listOf("mai (8,6)"))
+        no("Tu as noté que [mai (8,6)] est le mois le mieux noté.", facts)
+        val jump = PageFacts(PageKind.OVERVIEW, listOf("C’est [de mars (3,0) à mai (8,6)] que ta moyenne monte le plus."), mapOf("de mars (3,0) à mai (8,6)" to 2), emptyList())
+        no("La moyenne monte le plus de [de mars (3,0) à mai (8,6)].", jump)
     }
 
     @Test
