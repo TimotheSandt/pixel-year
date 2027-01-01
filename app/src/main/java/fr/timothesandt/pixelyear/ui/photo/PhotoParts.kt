@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -129,15 +130,16 @@ fun PhotoStrip(photos: List<ShownPhoto>, onSelect: ((Int) -> Unit)? = null, onOp
     }
 }
 
-/** Les premières photos d'une période, pour la reconnaître, et combien il en reste. */
+/** Les premières photos d'une période ou d'un moment, pour le reconnaître, et combien il en reste. À la ligne si la place manque. */
 @Composable
 fun PhotoPreview(photos: List<StoredPhoto>, modifier: Modifier = Modifier) {
     val videos = photos.count { it.duration != null }
     val description = mediaCount(photos.size - videos, videos)
-    Row(
+    FlowRow(
         modifier.clearAndSetSemantics { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         photos.sortedBy { it.id }.take(PREVIEW).forEach { Thumbnail(ShownPhoto(it), 52.dp) }
         if (photos.size > PREVIEW) {
@@ -177,11 +179,11 @@ internal fun VideoMark(duration: Long?, modifier: Modifier = Modifier) {
     }
 }
 
-/** L'heure du moment où la photo est rangée. */
+/** L'heure du moment où la photo est rangée. [positionLabel] la dit déjà au lecteur d'écran. */
 @Composable
 private fun MomentMark(moment: MomentEntity, modifier: Modifier = Modifier) = Text(
     moment.time.label(),
-    modifier.padding(4.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 2.dp),
+    modifier.padding(4.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 2.dp).clearAndSetSemantics {},
     color = Color.White,
     style = MaterialTheme.typography.labelSmall,
 )

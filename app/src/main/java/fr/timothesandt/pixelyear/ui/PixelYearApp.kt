@@ -354,6 +354,8 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onPickPlace = ::pickPlace,
                     photos = { MomentPhotosOf(entry.date(), id, navController) },
                     onAddPhotos = { saved ->
+                        // Fermé pendant l'enregistrement : ne rien rouvrir par-dessus l'écran où l'on est revenu.
+                        if (navController.currentBackStackEntry?.id != entry.id) return@MomentEditorScreen
                         // Le moment enregistré remplace la saisie vide, et attend sous le choix des photos.
                         navController.navigate(momentRoute(entry.date(), saved)) { popUpTo(entry.destination.id) { inclusive = true } }
                         navController.navigate(momentPhotosRoute(entry.date(), saved))
