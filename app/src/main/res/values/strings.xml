@@ -661,6 +661,7 @@
     <string name="pass_done_words">Ces tags portent la marque « auto ». Tu peux retirer ceux qui sont faux : ils ne reviendront pas.</string>
     <string name="pass_added_new">%1$s, avec %2$s</string>
     <string name="pass_undo">Annuler tout</string>
+    <string name="pass_keep">Tout garder</string>
     <string name="pass_undo_question">Annuler ce que l’app vient de faire ?</string>
     <string name="pass_undo_detail">Les tags posés par cette lecture sont retirés, et ses propositions aussi. Ceux que tu as mis ou acceptés restent.</string>
     <string name="pass_review">À toi de voir</string>

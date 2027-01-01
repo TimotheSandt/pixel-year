@@ -147,7 +147,7 @@ fun TagPassScreen(onOpenAi: () -> Unit, onBack: () -> Unit) {
                     },
                 ) { Text(stringResource(R.string.pass_undo)) }
             },
-            dismissButton = { TextButton(onClick = { undoing = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { undoing = false }) { Text(stringResource(R.string.pass_keep)) } },
         )
     }
 }
