@@ -1,6 +1,8 @@
 package fr.timothesandt.pixelyear.domain
 
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 
 /** En dessous de ces nombres de jours, une moyenne ne dit rien : elle n'est pas montrée. */
 object RecapRules {
@@ -88,3 +90,30 @@ fun <T> List<T>.spread(count: Int): List<T> {
     if (count <= 1) return take(count)
     return List(count) { this[it * (size - 1) / (count - 1)] }
 }
+
+/** Des journées de suite, toutes notées [GOOD] ou plus. */
+data class Streak(val first: LocalDate, val last: LocalDate) {
+    val days: Int get() = ChronoUnit.DAYS.between(first, last).toInt() + 1
+
+    companion object {
+        /** À partir d'ici, une journée compte comme bonne. */
+        const val GOOD = 70
+        private const val SHORTEST = 3
+
+        /** La plus longue, la première à égalité. Un jour sans note la coupe. Nulle en dessous de trois jours. */
+        fun longest(days: List<ScoredDay>): Streak? {
+            val good = days.filter { it.score >= GOOD }.map { it.date }.distinct().sorted()
+            val all = mutableListOf<Streak>()
+            good.forEach { date ->
+                val last = all.lastOrNull()
+                if (last != null && last.last.plusDays(1) == date) all[all.lastIndex] = last.copy(last = date) else all += Streak(date, date)
+            }
+            return all.maxByOrNull { it.days }?.takeIf { it.days >= SHORTEST }
+        }
+    }
+}
+
+/** Le plus grand changement entre deux mois qui se suivent, tous deux assez notés. Nul en dessous d'un point. */
+fun MonthsRecap.biggestChange(): Pair<MonthAverage, MonthAverage>? = months.zipWithNext()
+    .filter { (a, b) -> b.month == a.month + 1 && minOf(a.days, b.days) >= RecapRules.MONTH_DAYS && abs(b.average - a.average) >= 10 }
+    .maxByOrNull { (a, b) -> abs(b.average - a.average) }

@@ -1,8 +1,12 @@
 package fr.timothesandt.pixelyear.data
 
 import fr.timothesandt.pixelyear.domain.Evolution
+import fr.timothesandt.pixelyear.domain.Extreme
+import fr.timothesandt.pixelyear.domain.French
 import fr.timothesandt.pixelyear.domain.MonthsRecap
+import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.ScoredDay
+import fr.timothesandt.pixelyear.domain.Streak
 import fr.timothesandt.pixelyear.domain.TagGap
 import fr.timothesandt.pixelyear.domain.TagsRecap
 import fr.timothesandt.pixelyear.domain.YearStats
@@ -13,7 +17,15 @@ import java.time.temporal.ChronoUnit
 /** Une page du récap. Elle n'existe que s'il y a assez de données pour elle. */
 sealed interface RecapPage {
     /** [elapsed] : jours de l'année déjà passés, aujourd'hui compris. */
-    data class Overview(val stats: YearStats, val counted: Int, val elapsed: Int, val scores: List<Int>) : RecapPage
+    data class Overview(
+        val stats: YearStats,
+        val counted: Int,
+        val elapsed: Int,
+        val scores: List<Int>,
+        val streak: Streak? = null,
+        /** Ce qui a été écrit pour la meilleure journée et la plus dure. */
+        val quotes: List<Quote> = emptyList(),
+    ) : RecapPage
     data class Months(val recap: MonthsRecap, val counted: Int) : RecapPage
     data class Categories(val evolutions: List<Pair<CriterionEntity, Evolution>>) : RecapPage
     data class Tags(val better: List<Pair<TagEntity, TagGap>>, val worse: List<Pair<TagEntity, TagGap>>) : RecapPage
@@ -42,7 +54,7 @@ data class YearRecap(val year: Int, val lastDay: LocalDate, val ongoing: Boolean
             val scored = data.days.values.toList().scored().sortedBy { it.date }
             val pages = listOfNotNull(
                 data.stats?.let {
-                    RecapPage.Overview(it, scored.size, ChronoUnit.DAYS.between(first, lastDay).toInt() + 1, scored.map { day -> day.score })
+                    RecapPage.Overview(it, scored.size, ChronoUnit.DAYS.between(first, lastDay).toInt() + 1, scored.map { day -> day.score }, Streak.longest(scored), quotes(it, data))
                 },
                 MonthsRecap.of(scored)?.let { RecapPage.Months(it, scored.size) },
                 categories(source),
@@ -51,6 +63,14 @@ data class YearRecap(val year: Int, val lastDay: LocalDate, val ongoing: Boolean
                 photos(source, data, photos, first),
             )
             return YearRecap(year, lastDay, ongoing = source.today.year == year, pages)
+        }
+
+        private fun quotes(stats: YearStats, data: YearData): List<Quote> {
+            fun said(extreme: Extreme, title: String): Quote? = extreme.dates.firstNotNullOfOrNull { date ->
+                data.days[date]?.reason?.takeIf { it.isNotBlank() }?.let { Quote("$title, le ${French.day(date)} : ${Score.format(extreme.score)}", it) }
+            }
+            if (stats.highest.score == stats.lowest.score) return listOfNotNull(said(stats.highest, "Une journée"))
+            return listOfNotNull(said(stats.highest, "La meilleure"), said(stats.lowest, "La plus dure"))
         }
 
         private fun categories(source: YearSource): RecapPage? = source.categories.mapNotNull { category ->

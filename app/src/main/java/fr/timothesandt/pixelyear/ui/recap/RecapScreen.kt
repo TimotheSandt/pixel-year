@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -70,6 +72,7 @@ import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.data.RecapPage
 import fr.timothesandt.pixelyear.data.TagEntity
 import fr.timothesandt.pixelyear.data.YearRecap
+import fr.timothesandt.pixelyear.data.story
 import fr.timothesandt.pixelyear.domain.Extreme
 import fr.timothesandt.pixelyear.domain.MonthAverage
 import fr.timothesandt.pixelyear.domain.MoodGradient
@@ -210,6 +213,7 @@ private fun Page(page: RecapPage, year: Int, onOpenDay: (LocalDate, Boolean) -> 
         // Il peut y en avoir des dizaines, chacun avec ses photos.
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             item { Title(page.title) }
+            item { Told(page) }
             items(page.items, key = { keyOf(it.memorable) }) { MemorableRow(it, year, onOpenDay, onOpenPeriod) }
         }
         return
@@ -219,6 +223,7 @@ private fun Page(page: RecapPage, year: Int, onOpenDay: (LocalDate, Boolean) -> 
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Title(page.title)
+        Told(page)
         when (page) {
             is RecapPage.Overview -> Overview(page)
             is RecapPage.Months -> Months(page)
@@ -236,6 +241,24 @@ private fun Title(title: Int) = Text(stringResource(title), Modifier.semantics {
 @Composable
 private fun Muted(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
+
+/** Les phrases de l'app, puis les mots de la personne, bien séparés : on voit toujours qui parle. */
+@Composable
+private fun Told(page: RecapPage) {
+    val story = remember(page) { page.story() }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (story.sentences.isNotEmpty()) Text(story.sentences.joinToString(" "), style = MaterialTheme.typography.bodyLarge)
+        story.quotes.forEach { quote ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Spacer(Modifier.width(3.dp).fillMaxHeight().background(PixelYearTheme.colors.line, PixelShape))
+                Column(Modifier.weight(1f)) {
+                    Muted(quote.from)
+                    Text("« ${quote.text.trim()} »", style = MaterialTheme.typography.bodyLarge, maxLines = 12, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun Overview(page: RecapPage.Overview) {
@@ -425,7 +448,7 @@ private fun MemorableRow(item: MemorableItem, year: Int, onOpenDay: (LocalDate, 
             Column(Modifier.weight(1f)) {
                 Muted(date)
                 Text(
-                    text?.takeIf { it.isNotBlank() } ?: memorable.score?.let { moodWord(it) }
+                    text?.takeIf { it.isNotBlank() }?.let { "« ${it.trim()} »" } ?: memorable.score?.let { moodWord(it) }
                         ?: stringResource(if (memorable is MemorablePeriod) R.string.period_without_score else R.string.day_not_rated),
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = 8,
