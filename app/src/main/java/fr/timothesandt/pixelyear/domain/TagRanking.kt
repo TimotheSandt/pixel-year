@@ -31,7 +31,7 @@ class TagRanking(
     }
 
     fun forPhoto(photo: FloatArray, own: List<TagVector> = emptyList()): List<String> =
-        (base + own).map { it.name to dot(it.photo, photo) }.sortedByDescending { it.second }.map { it.first }
+        (base.filter { it.name !in TEXT_ONLY } + own).map { it.name to dot(it.photo, photo) }.sortedByDescending { it.second }.map { it.first }
 
     private fun standing(tag: TagVector, text: FloatArray): Double {
         val level = levels.getOrPut(tag.name) {
@@ -44,6 +44,12 @@ class TagRanking(
 
     companion object {
         const val SHOWN = 5
+
+        /**
+         * Jamais d'après une photo : une image ne les montre pas, et le modèle en mettait un parmi ses cinq idées pour 33
+         * photos ordinaires sur 67. Un texte peut toujours les proposer.
+         */
+        private val TEXT_ONLY = setOf("deuil", "dispute", "maladie")
 
         /** Mélange plusieurs classements : le premier de chacun, puis le deuxième… */
         fun merge(rankings: List<List<String>>, count: Int = SHOWN): List<String> {
