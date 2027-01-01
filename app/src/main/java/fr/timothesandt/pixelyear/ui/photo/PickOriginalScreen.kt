@@ -98,8 +98,10 @@ fun PickOriginalScreen(file: String, several: Boolean, today: LocalDate, onBack:
     var failed by rememberSaveable { mutableStateOf(false) }
     val all = loaded ?: return
     val media = all.find { it.file == current }
-    // Retirée ou complétée autrement.
-    LaunchedEffect(media == null) { if (media == null && !saving) onBack() }
+    // Complétée sans autre à montrer, ou retirée ailleurs. Jugé à l'affichage et non plus tard, dans l'effet : la base
+    // peut répondre un instant avant que [current] passe à la suivante, et l'écran se fermerait à tort.
+    val finished = media == null && !saving
+    LaunchedEffect(finished) { if (finished) onBack() }
     if (media == null) return
 
     fun choose(address: String, withImage: Boolean) {
@@ -110,8 +112,7 @@ fun PickOriginalScreen(file: String, several: Boolean, today: LocalDate, onBack:
             try {
                 completer.choose(media.file, address, withImage)
                 candidate = null
-                val following = next.firstOrNull()
-                if (following == null) onBack() else current = following.file
+                next.firstOrNull()?.let { current = it.file }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
