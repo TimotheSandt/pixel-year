@@ -136,6 +136,16 @@ interface JournalDao {
         return id
     }
 
+    /**
+     * [saveMoment], et rend à la journée la note globale d'avant [note], venue du widget : elle devient celle du moment.
+     * Rien n'est rendu si la note de la journée a changé depuis.
+     */
+    @Transaction
+    suspend fun saveMomentInsteadOf(note: QuickNote, moment: MomentEntity, scores: Map<Long, Int>): Long {
+        if (findDay(note.date)?.globalScore == note.written) replaceGlobalScore(note.date, note.previous)
+        return saveMoment(moment, scores)
+    }
+
     @Query("DELETE FROM moments WHERE id = :id")
     suspend fun deleteMoment(id: Long)
 

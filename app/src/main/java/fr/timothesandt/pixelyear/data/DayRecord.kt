@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear.data
 
 import androidx.room.Embedded
+import androidx.room.Junction
 import androidx.room.Relation
 import fr.timothesandt.pixelyear.domain.DayRules
 import java.time.LocalDate
@@ -10,6 +11,8 @@ data class MomentRecord(
     @Embedded val moment: MomentEntity,
     @Relation(parentColumn = "id", entityColumn = "moment_id")
     val scores: List<MomentScoreEntity> = emptyList(),
+    @Relation(parentColumn = "id", entityColumn = "moment_id")
+    val place: MomentPlaceEntity? = null,
 ) {
     /** Sa note globale, sinon la moyenne de ses catégories. */
     val value: Int? get() = moment.globalScore ?: DayRules.estimate(scores.map { it.score })
@@ -22,6 +25,14 @@ data class DayRecord(
     val scores: List<CriterionScoreEntity> = emptyList(),
     @Relation(entity = MomentEntity::class, parentColumn = "date", entityColumn = "date")
     val moments: List<MomentRecord> = emptyList(),
+    @Relation(
+        parentColumn = "date",
+        entityColumn = "id",
+        associateBy = Junction(DayTagEntity::class, parentColumn = "date", entityColumn = "tag_id"),
+    )
+    val tags: List<TagEntity> = emptyList(),
+    @Relation(parentColumn = "date", entityColumn = "date")
+    val place: DayPlaceEntity? = null,
 ) {
     /** Notes de la journée qui comptent : une note automatique s'efface devant celle d'un moment. */
     val ownScores: List<CriterionScoreEntity>
