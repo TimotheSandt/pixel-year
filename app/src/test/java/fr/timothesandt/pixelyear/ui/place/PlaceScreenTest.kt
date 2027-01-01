@@ -38,6 +38,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowStatFs
 import java.io.File
 import java.time.LocalDate
 
@@ -56,6 +57,7 @@ class PlaceScreenTest {
 
     @Before
     fun setUp() {
+        ShadowStatFs.registerStats(app.filesDir.path, 1_000_000, 500_000, 500_000)
         app.now = { today.atTime(20, 0) }
         app.reminders.markOfferAnswered()
         app.locator = object : Locator {

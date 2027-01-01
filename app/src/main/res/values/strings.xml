@@ -237,9 +237,9 @@
     <string name="address_files_here">Déjà là</string>
     <string name="address_files_department">Département %1$s</string>
     <plurals name="address_files_count">
-        <item quantity="one">%1$d adresse</item>
-        <item quantity="many">%1$d adresses</item>
-        <item quantity="other">%1$d adresses</item>
+        <item quantity="one">%1$s adresse</item>
+        <item quantity="many">%1$s adresses</item>
+        <item quantity="other">%1$s adresses</item>
     </plurals>
     <string name="address_files_delete">Effacer le département %1$s</string>
     <string name="address_files_reading">Lecture du fichier… Quelques dizaines de secondes.</string>

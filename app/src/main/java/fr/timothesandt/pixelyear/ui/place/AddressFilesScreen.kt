@@ -46,6 +46,8 @@ import fr.timothesandt.pixelyear.ui.components.BackHeader
 import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.components.ScoreColors
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import java.text.NumberFormat
+import java.util.Locale
 
 /** Les adresses exactes sans rien envoyer : un fichier officiel par département, que la personne télécharge elle-même. */
 @Composable
@@ -67,7 +69,7 @@ fun AddressFilesScreen(onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(stringResource(R.string.address_files_department, department.code), style = MaterialTheme.typography.bodyLarge)
-                            Muted(pluralStringResource(R.plurals.address_files_count, department.count, department.count) + ", " + Formatter.formatShortFileSize(context, department.bytes))
+                            Muted(pluralStringResource(R.plurals.address_files_count, department.count, NumberFormat.getIntegerInstance(Locale.FRENCH).format(department.count)) + ", " + Formatter.formatShortFileSize(context, department.bytes))
                         }
                         IconButton(onClick = { files.delete(department.code) }, enabled = !state.busy) {
                             Icon(painterResource(R.drawable.ic_clear), stringResource(R.string.address_files_delete, department.code), Modifier.size(18.dp))

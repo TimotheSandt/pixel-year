@@ -2,6 +2,7 @@ package fr.timothesandt.pixelyear.place
 
 import android.content.Context
 import android.net.Uri
+import android.os.StatFs
 import fr.timothesandt.pixelyear.domain.AddressIndex
 import fr.timothesandt.pixelyear.domain.Place
 import kotlinx.coroutines.CancellationException
@@ -66,7 +67,7 @@ class AddressFiles(private val context: Context) {
                 folder.mkdirs()
                 val input = context.contentResolver.openInputStream(address) ?: throw IOException("Pas de flux")
                 val (built, write) = input.use { stream -> AddressIndex.build(plain(stream).bufferedReader()) { ensureActive() } }
-                if (folder.usableSpace < ROOM) {
+                if (StatFs(context.filesDir.path).availableBytes < ROOM) {
                     failure = Failure.NO_ROOM
                 } else {
                     DataOutputStream(staged.outputStream().buffered(BUFFER)).use(write)

@@ -15,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowStatFs
 import java.io.File
 import java.util.zip.GZIPOutputStream
 
@@ -27,6 +28,7 @@ class AddressFilesTest {
 
     @Before
     fun setUp() {
+        ShadowStatFs.registerStats(app.filesDir.path, 1_000_000, 500_000, 500_000)
         app.addressFinder = object : AddressFinder {
             override fun isAvailable() = true
             override suspend fun find(place: Place): String? = null.also { asked++ }
