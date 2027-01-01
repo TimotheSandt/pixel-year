@@ -18,8 +18,9 @@ android {
         targetSdk = 37
         versionCode = 2
         versionName = "1.0.0"
-        // La carte a du code natif, 12 Mo par architecture : les téléphones de ces dernières années, et l'émulateur.
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        // L'IA et la carte ont du code natif, plus de 30 Mo par architecture. Un téléphone 32 bits s'en passe : l'app y dit
+        // que ces deux-là manquent, et le reste marche. Pour l'émulateur d'un PC : -Pemulateur.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") + if (providers.gradleProperty("emulateur").isPresent) listOf("x86_64") else emptyList() }
     }
 
     // Clé de la release, donnée par l'environnement (voir release.yml). Sans elle, l'APK release reste non signé.
@@ -38,6 +39,10 @@ android {
         release {
             signingConfig = signingConfigs.findByName("release")
         }
+    }
+
+    packaging {
+        jniLibs.excludes += "lib/armeabi-v7a/libmaplibre.so"
     }
 
     buildFeatures {
@@ -84,6 +89,7 @@ dependencies {
     implementation(libs.androidx.health.connect)
     implementation(libs.androidx.exifinterface)
     implementation(libs.maplibre)
+    implementation(libs.litertlm)
     ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)

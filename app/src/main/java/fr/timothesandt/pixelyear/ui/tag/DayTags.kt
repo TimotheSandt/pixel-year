@@ -2,6 +2,7 @@ package fr.timothesandt.pixelyear.ui.tag
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -18,6 +19,7 @@ import fr.timothesandt.pixelyear.domain.refused
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -52,6 +54,7 @@ fun DayTagSection(date: LocalDate, text: String) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val model: DayTagsViewModel = viewModel(key = "tags-$date", factory = viewModelFactory { initializer { DayTagsViewModel(app, date) } })
     val stored by model.stored.collectAsStateWithLifecycle()
+    val photos by remember(date) { app.database.photoDao().observe(date).map { all -> all.map { it.file } } }.collectAsStateWithLifecycle(emptyList())
     val (tags, refusals) = stored ?: return
-    TagSection(tags.names(), refusals, text, model.actions)
+    TagSection(tags.names(), refusals, text, model.actions, photos)
 }

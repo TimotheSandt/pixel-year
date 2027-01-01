@@ -156,6 +156,17 @@ class MapScreenTest {
     }
 
     @Test
+    fun `un telephone sans code natif le dit, et garde la liste`() {
+        app.mapSurface = NoMapSurface
+        noted(today, 80, lyon, "Soirée au bord du Rhône")
+        openMap()
+        waitFor("Ce téléphone ne peut pas dessiner la carte")
+        press("Voir en liste")
+        press(hasText("Près de Lyon", substring = true))
+        waitFor("Soirée au bord du Rhône")
+    }
+
+    @Test
     fun `rotation - la carte garde son cadrage et son panneau`() {
         noted(today, 80, lyon)
         openMap()

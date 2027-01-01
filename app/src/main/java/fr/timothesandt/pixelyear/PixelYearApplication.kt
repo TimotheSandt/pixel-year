@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear
 
 import android.app.Application
+import fr.timothesandt.pixelyear.ai.LocalAi
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.PixelYearDatabase
 import fr.timothesandt.pixelyear.data.QuickNoteStore
@@ -28,6 +29,7 @@ import fr.timothesandt.pixelyear.sleep.SleepWatch
 import fr.timothesandt.pixelyear.ui.day.HandedDraft
 import fr.timothesandt.pixelyear.ui.map.MapLibreSurface
 import fr.timothesandt.pixelyear.ui.map.MapSurface
+import fr.timothesandt.pixelyear.ui.map.NoMapSurface
 import fr.timothesandt.pixelyear.widget.Widgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -52,12 +54,13 @@ class PixelYearApplication : Application() {
     val photoCompleter by lazy { PhotoCompleter(this) }
     val sleep by lazy { SleepWatch(this) }
     val places by lazy { Places(this) }
+    val localAi by lazy { LocalAi(this) }
     val addressFiles by lazy { AddressFiles(this) }
     val regions by lazy { Regions(this) }
 
     /** La carte à l'écran. Remplacée dans les tests : la vraie a besoin de code natif. */
     @Volatile
-    var mapSurface: MapSurface = MapLibreSurface
+    var mapSurface: MapSurface = if (NoMapSurface.isNeeded()) NoMapSurface else MapLibreSurface
 
     /** Remplacé dans les tests. */
     @Volatile

@@ -87,6 +87,10 @@ class PeriodViewModel(
     val storedPhotos: StateFlow<Int> = periods.observePhotos(id).map { it.size }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
+    /** Leurs copies, que l'IA des tags peut regarder. */
+    val photoFiles: StateFlow<List<String>> = periods.observePhotos(id).map { photos -> photos.map { it.file } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     /** Photos et vidéos qui n'ont pas pu être copiées : la période n'a pas été enregistrée, pour le dire avant. */
     var refused by mutableStateOf<Map<String, CopyFailure>>(emptyMap())
         private set
