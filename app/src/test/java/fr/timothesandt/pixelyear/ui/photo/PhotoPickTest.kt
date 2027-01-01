@@ -27,6 +27,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.core.graphics.createBitmap
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -73,6 +74,8 @@ class PhotoPickTest {
         val searches = mutableListOf<Pair<Instant, Instant>>()
         var videos: PhotoAccess? = null
         override fun access() = access
+        var places = true
+        override fun showsPlaces() = places
         override fun videoAccess() = videos ?: access
         override suspend fun between(from: Instant, to: Instant): List<LibraryPhoto> {
             asked = from to to
@@ -389,23 +392,20 @@ class PhotoPickTest {
     }
 
     @Test
-    fun `une position qu'on ne sait pas retirer - l'app le dit et laisse choisir`() {
-        library.photos = listOf(video("w.mp4", today.atTime(9, 0), FakeVideos.webm()))
+    fun `lieu cache par Android - c'est dit, sans bloquer l'ajout, et cela disparait une fois permis`() {
+        library.places = false
+        library.photos = listOf(photo("a.jpg", today.atTime(9, 0)))
         openPick()
-        fun add() {
-            choose("Vidéo du 16 septembre, 09:00, 0:12")
-            compose.onNode(hasText("Ajouter 1 vidéo", substring = true) and hasClickAction()).performClick()
-            waitFor("La position peut rester")
-        }
-        add()
-        assertTrue(stored().isEmpty())
-        compose.onNode(hasText("Ne pas ajouter")).performClick()
-        waitGone("La position peut rester")
-        assertTrue(stored().isEmpty())
-        waitFor("Mercredi 16 septembre")
-        pressAdd()
-        add()
-        compose.onNode(hasText("Ajouter quand même")).performClick()
+        waitFor("il ne sera pas gardé")
+        compose.onNode(hasText("Garder le lieu") and hasClickAction()).assertIsEnabled()
+        library.places = true
+        scenario.moveToState(Lifecycle.State.STARTED).moveToState(Lifecycle.State.RESUMED)
+        waitGone("il ne sera pas gardé")
+        library.places = false
+        scenario.moveToState(Lifecycle.State.STARTED).moveToState(Lifecycle.State.RESUMED)
+        waitFor("il ne sera pas gardé")
+        choose("Photo du 16 septembre, 09:00")
+        compose.onNode(hasText("Ajouter 1 photo") and hasClickAction()).performClick()
         waitUntilIdle { stored().size == 1 }
     }
 

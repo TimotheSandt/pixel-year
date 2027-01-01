@@ -36,9 +36,9 @@ Vérifié le 2026-12-31 sur Linux, JDK 21.
 | Photos d'une période, par jour puis les 7 jours suivants, copiées à l'enregistrement | `ui/photo/PhotoSource.kt`, `photo/PhotoStore.kt`, `ui/period/` | `PhotoPickTest`, `PhotoStoreTest`, `MigrationTest` |
 | Cœur sur les photos favorites de la galerie | `photo/PhotoLibrary.kt`, `ui/photo/PhotoPickScreen.kt` | `PhotoLibraryTest`, `PhotoPickTest` |
 | Vidéos sur une journée ou une période : durée, lecture dans l'app, copie avec progression et annulation | `photo/`, `ui/photo/VideoPlayer.kt` | `PhotoStoreTest`, `PhotoPickTest`, `MigrationTest` |
-| Copie d'une vidéo sans sa position, sans la réencoder | `photo/Mp4Cleaner.kt` | `Mp4CleanerTest` |
+| Lieu gardé dans la copie : vidéo identique à l'original, photo réduite avec son lieu et sa date | `openOriginal` dans `photo/PhotoLibrary.kt`, `photo/PhotoFiles.kt` | `PhotoStoreTest`, `PhotoPickTest` |
 | Maintenir et glisser pour choisir plusieurs photos et vidéos | `domain/RangeSelection.kt`, `ui/photo/DragSelect.kt` | `RangeSelectionTest`, `PhotoPickTest` |
-| Copies privées des photos : réduites, à l'endroit, sans position, sans fichier oublié | `photo/PhotoFiles.kt`, `photo/PhotoStore.kt`, `data/PhotoDao.kt` | `PhotoStoreTest`, `MigrationTest` |
+| Copies privées des photos : réduites, à l'endroit, sans fichier oublié | `photo/PhotoFiles.kt`, `photo/PhotoStore.kt`, `data/PhotoDao.kt` | `PhotoStoreTest`, `MigrationTest` |
 | Export avec ou sans les photos, avec ou sans les vidéos (archive ZIP), et import | `data/BackupArchive.kt`, `ui/settings/` | `BackupTest`, `PhotoStoreTest`, `PixelYearAppTest` |
 | Export et import JSON | `data/BackupFile.kt`, `data/BackupDao.kt` | `BackupTest`, `PixelYearAppTest` |
 | Widgets : année, bilan, jours restants, dernier jour mémorable | `widget/`, `res/layout/widget_*.xml` | `WidgetDataTest`, `WidgetsTest`, captures relues à la main |
@@ -69,7 +69,9 @@ Essayé dans l'émulateur Android 15 le 2026-12-31, base version 8 mise à jour 
 
 Essayé dans l'émulateur Android 15 le 2026-12-31 : APK release 1.0.0 installé par-dessus l'APK de debug 0.1.0. Base, photos et réglages identiques (sommes de contrôle), widgets toujours posés, accès conservés. App, note depuis le widget puis « Annuler », et rappel essayés ensuite.
 
-Essayé dans l'émulateur Android 15 le 2026-12-31, installée par-dessus la v1 publiée sur GitHub, sans perte, avec des vidéos de test : accès aux vidéos demandé en plus de celui des photos, accès partiel, choix sans accès, glissement d'une section à l'autre, copie de 428 Mo annulée puis coupée par l'arrêt de l'app, lecture d'une vidéo tournée, export de 434 Mo et import. Copies comparées aux originaux : images et son identiques, rotation et couleurs HDR gardées, position absente. Une archive de 4,9 Go a été écrite et relue par Android avec 8 Mo de mémoire.
+Essayé dans l'émulateur Android 15 le 2026-12-31, installée par-dessus la v1 publiée sur GitHub, sans perte, avec des vidéos de test : accès aux vidéos demandé en plus de celui des photos, accès partiel, choix sans accès, glissement d'une section à l'autre, copie de 428 Mo annulée puis coupée par l'arrêt de l'app, lecture d'une vidéo tournée, export de 434 Mo et import. Une archive de 4,9 Go a été écrite et relue par Android avec 8 Mo de mémoire.
+
+Essayé dans un émulateur Android 15 neuf le 2027-01-01, par-dessus la v1 publiée : accès aux photos déjà donné conservé, lieu accepté en plus d'un toucher, vidéo copiée identique à l'original octet pour octet, photo copiée avec ses coordonnées, puis les mêmes par le sélecteur d'Android, sans lieu.
 
 ## Choix à connaître
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
@@ -124,12 +126,14 @@ Essayé dans l'émulateur Android 15 le 2026-12-31, installée par-dessus la v1 
 - Chaque jour couvert compte dans la moyenne. La plus haute et la plus basse journée sont cherchées parmi les jours notés un par un, sauf s'il n'y en a aucun. Une période ne rend pas ses jours mémorables ; l'étoile, si.
 - Une photo appartient à une journée. Rien n'est ajouté sans la choisir. Sa date est celle de la prise de vue, sinon celle de son arrivée sur le téléphone : une photo reçue plus tard sans date apparaît donc dans les 7 jours suivants.
 - L'accès aux images est demandé au premier ajout, en lecture seule. Refusé, le sélecteur d'Android reste disponible. Partiel, l'app ne propose que les photos accordées.
-- L'app garde sa propre copie, de 2048 pixels au plus, sans position ni autres informations. L'original n'est jamais modifié ni supprimé, et le supprimer de la galerie ne change rien dans l'app.
+- L'app garde sa propre copie, de 2048 pixels au plus, avec son lieu et sa date de prise de vue, sans autre information comme l'appareil. L'original n'est jamais modifié ni supprimé, et le supprimer de la galerie ne change rien dans l'app.
 - Un jour qui n'a que des photos est gardé, sans note. Il disparaît avec sa dernière photo.
 - L'export avec photos ou vidéos est une archive ZIP, sinon un fichier JSON comme avant. Un import remplace tout, photos comprises : importer un export sans photos les efface, et l'app le dit avant de confirmer.
 - Une vidéo est gardée entière, telle quelle : sa taille se dit avant, et la place libre compte toute la sélection. Une photo, elle, est réduite.
-- La position d'une vidéo MP4, MOV ou 3GP est effacée de la copie, avec toutes ses autres informations et ses pistes de données. Pour un autre format (WebM, MKV), l'app dit qu'elle ne sait pas le faire et laisse choisir.
-- La date de prise de vue reste dans la copie d'une vidéo.
+- Le lieu des photos et vidéos est gardé dans la copie de l'app depuis la version qui suit la v1 (demande de Timothe du 1er janvier 2027). Il n'est affiché nulle part. L'export avec photos ou vidéos le contient, et l'app le dit avant.
+- Android cache le lieu tant que la personne ne l'accepte pas (`ACCESS_MEDIA_LOCATION`, demandé à l'ajout avec l'accès aux photos). Refusé, l'ajout marche pareil sans le lieu, et une ligne le dit.
+- Le sélecteur d'Android cache toujours le lieu, photo comme vidéo, même avec cet accord : constaté le 2027-01-01 dans l'émulateur Android 15. L'app le dit à côté du bouton.
+- Les photos ajoutées avec la v1 n'ont pas de lieu, et rien ne permet de le retrouver : il faut les retirer et les ajouter à nouveau.
 - Annuler une copie ne garde rien de ce qu'elle ajoutait. Quitter l'écran ne l'arrête pas ; fermer l'app l'arrête, et le reste est effacé au lancement suivant.
 - Les photos d'une période lui appartiennent, pas à ses jours : changer ses jours les garde, la supprimer les efface de l'app. Le détail d'un jour les montre à part.
 - Pour une nouvelle période, les photos choisies ne sont copiées qu'à l'enregistrement. Si l'une ne se lit plus, rien n'est enregistré et l'app le dit.

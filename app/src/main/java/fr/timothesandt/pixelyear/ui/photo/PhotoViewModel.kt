@@ -59,8 +59,8 @@ class PhotoViewModel(val source: PhotoSource, private val app: PixelYearApplicat
 
     data class Picked(val addresses: List<String>, val size: MediaSize)
 
-    /** Vidéos dont on ne sait pas retirer la position : à la personne de choisir. */
-    var unclean by mutableStateOf<List<String>>(emptyList())
+    /** Android cache le lieu : les copies ne l'auront pas. */
+    var placesHidden by mutableStateOf(false)
         private set
 
     /** Nul tant que rien n'est trouvé ; se remplit au fur et à mesure pour une longue période. */
@@ -92,6 +92,7 @@ class PhotoViewModel(val source: PhotoSource, private val app: PixelYearApplicat
             videos == PhotoAccess.FULL && photos == PhotoAccess.DENIED -> Missing.PHOTOS
             else -> null
         }
+        placesHidden = access != PhotoAccess.DENIED && !app.photoLibrary.showsPlaces()
         room = app.photos.room()
         search?.cancel()
         searching = access != PhotoAccess.DENIED
@@ -160,17 +161,15 @@ class PhotoViewModel(val source: PhotoSource, private val app: PixelYearApplicat
         picked = null
     }
 
-    fun add(addresses: List<String>, onAdded: () -> Unit, keepLocation: Boolean = false) {
+    fun add(addresses: List<String>, onAdded: () -> Unit) {
         if (addresses.isEmpty() || adding) return
         adding = true
         picked = null
-        unclean = emptyList()
         viewModelScope.launch {
             try {
-                val refused = source.add(addresses, keepLocation)
+                val refused = source.add(addresses)
                 chosen = emptyList()
-                unclean = refused.filterValues { it == CopyFailure.LOCATION }.keys.toList()
-                failures = refused.values.filter { it != CopyFailure.LOCATION }
+                failures = refused.values.toList()
                 if (refused.isEmpty()) onAdded()
             } catch (e: CancellationException) {
                 // Copie annulée par la personne, et non cet écran qui se ferme.
@@ -180,12 +179,6 @@ class PhotoViewModel(val source: PhotoSource, private val app: PixelYearApplicat
                 room = app.photos.room()
             }
         }
-    }
-
-    /** Laisser de côté les vidéos dont la position resterait. */
-    fun skipUnclean(onAdded: () -> Unit) {
-        unclean = emptyList()
-        if (failures.isEmpty()) onAdded()
     }
 
     fun remove(photo: ShownPhoto, onRemoved: () -> Unit) {

@@ -247,6 +247,7 @@ private fun ExportDialog(step: BackupStep.ChooseMedia, onDismiss: () -> Unit, on
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     fontWeight = FontWeight.Bold,
                 )
+                if (size > 0) Text(stringResource(R.string.export_places))
             }
         },
         confirmButton = { TextButton(onClick = { onExport(photos, videos) }) { Text(stringResource(R.string.settings_export)) } },

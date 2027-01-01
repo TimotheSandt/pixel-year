@@ -96,7 +96,7 @@ class PeriodViewModel(
         override val isPeriod = true
         override val photos = snapshotFlow { form?.photos.orEmpty() }
             .map { all -> all.map { ShownPhoto(it, isVideo(app, it.toUri())) } }.flowOn(Dispatchers.IO)
-        override suspend fun add(addresses: List<String>, keepLocation: Boolean): Map<String, CopyFailure> {
+        override suspend fun add(addresses: List<String>): Map<String, CopyFailure> {
             change { it.copy(photos = (it.photos + addresses).distinct()) }
             return emptyMap()
         }
@@ -164,8 +164,7 @@ class PeriodViewModel(
 
     fun setText(text: String) = change { it.copy(text = text) }
 
-    /** [keepLocation] : la personne accepte que certaines vidéos gardent leur position. */
-    fun save(keepLocation: Boolean = false, onSaved: () -> Unit) {
+    fun save(onSaved: () -> Unit) {
         val current = form ?: return
         val today = app.now().toLocalDate()
         // Un double appui ne doit pas créer deux périodes.
@@ -177,7 +176,7 @@ class PeriodViewModel(
                 // Supprimée entre-temps, par un import par exemple : la saisie devient une période nouvelle.
                 val known = if (periods.all().any { it.period.id == id }) id else 0
                 val period = entity(current, known)
-                refused = app.photos.savePeriod(period, current.categories, current.photos, keepLocation)
+                refused = app.photos.savePeriod(period, current.categories, current.photos)
                 if (refused.isNotEmpty()) {
                     // Celles qui ne se lisent plus ne reviendront pas ; les autres attendent un choix.
                     change { it.copy(photos = it.photos - refused.filterValues { why -> why == CopyFailure.UNREADABLE }.keys) }
@@ -188,16 +187,12 @@ class PeriodViewModel(
             } catch (e: CancellationException) {
                 // Copie annulée par la personne : la saisie reste telle quelle.
                 if (!isActive) throw e
+            } catch (_: IllegalArgumentException) {
+                // Sa seule catégorie a été supprimée pendant la copie : il ne reste rien à enregistrer, et l'écran le dit.
             } finally {
                 saving = false
             }
         }
-    }
-
-    /** Ne garde pas les vidéos dont la position resterait. */
-    fun skipUnclean() {
-        change { it.copy(photos = it.photos - refused.filterValues { why -> why == CopyFailure.LOCATION }.keys) }
-        refused = refused.filterValues { it != CopyFailure.LOCATION }
     }
 
     fun delete(onDeleted: () -> Unit) {
