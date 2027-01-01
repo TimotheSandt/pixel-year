@@ -58,6 +58,7 @@ import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.period.PeriodCard
 import fr.timothesandt.pixelyear.ui.photo.PhotoStrip
 import fr.timothesandt.pixelyear.ui.photo.ShownPhoto
+import fr.timothesandt.pixelyear.ui.tag.DayTagSection
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
@@ -72,6 +73,7 @@ fun TodayScreen(
     onOpenDay: (LocalDate) -> Unit,
     onOpenPeriod: (Long) -> Unit,
     onOpenPeriodPhoto: (PeriodRecord, Int) -> Unit,
+    onSelectPeriodPhoto: (PeriodRecord, Int) -> Unit,
     photos: @Composable (LocalDate) -> Unit,
     focusOn: (LocalDate) -> Long?,
     onFocused: () -> Unit,
@@ -86,7 +88,7 @@ fun TodayScreen(
     LaunchedEffect(today, dirty) { if (!dirty) shownText = today.toString() }
 
     val stored by model.stored.collectAsStateWithLifecycle()
-    DayEditorScreen(model, onOpenMoment, onOpenClosing, onOpenPeriod, onOpenPeriodPhoto, photos, focusOn(shown), onFocused, handed, onHandedTaken) {
+    DayEditorScreen(model, onOpenMoment, onOpenClosing, onOpenPeriod, onOpenPeriodPhoto, onSelectPeriodPhoto, photos, focusOn(shown), onFocused, handed, onHandedTaken) {
         val yesterday = shown.minusDays(1)
         if (shown != today) {
             Notice(stringResource(R.string.day_past_midnight, shown.dayAndMonth())) {
@@ -117,6 +119,7 @@ fun DayEditorScreen(
     onOpenClosing: (LocalDate) -> Unit,
     onOpenPeriod: (Long) -> Unit,
     onOpenPeriodPhoto: (PeriodRecord, Int) -> Unit,
+    onSelectPeriodPhoto: (PeriodRecord, Int) -> Unit,
     photos: @Composable (LocalDate) -> Unit,
     focusCategory: Long? = null,
     onFocused: () -> Unit = {},
@@ -179,8 +182,10 @@ fun DayEditorScreen(
             if (state.closed && !state.dirty) ReminderOffer(app.reminders, settings.reminder.evening)
         },
         footer = {
+            // Les moments racontent aussi la journée.
+            DayTagSection(model.date, (listOf(state.reason) + state.moments.mapNotNull { it.moment.reason }).joinToString("\n"))
             photos(model.date)
-            DayPeriods(stored.periods, stored.allCriteria, model.date.year, onOpenPeriod, onOpenPeriodPhoto)
+            DayPeriods(stored.periods, stored.allCriteria, model.date.year, onOpenPeriod, onOpenPeriodPhoto, onSelectPeriodPhoto)
             MomentList(state.moments, stored.allCriteria) { onOpenMoment(model.date, it) }
         },
         bottomBar = {
@@ -195,7 +200,14 @@ fun DayEditorScreen(
 
 /** Les périodes qui couvrent la journée : leur note et leur texte l'expliquent aussi. */
 @Composable
-internal fun DayPeriods(periods: List<PeriodRecord>, categories: List<CriterionEntity>, year: Int, onOpen: (Long) -> Unit, onOpenPhoto: (PeriodRecord, Int) -> Unit) {
+internal fun DayPeriods(
+    periods: List<PeriodRecord>,
+    categories: List<CriterionEntity>,
+    year: Int,
+    onOpen: (Long) -> Unit,
+    onOpenPhoto: (PeriodRecord, Int) -> Unit,
+    onSelectPhoto: (PeriodRecord, Int) -> Unit,
+) {
     if (periods.isEmpty()) return
     Column {
         Text(
@@ -213,7 +225,7 @@ internal fun DayPeriods(periods: List<PeriodRecord>, categories: List<CriterionE
                     color = PixelYearTheme.colors.mutedText,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                PhotoStrip(record.photos.sortedBy { it.id }.map { ShownPhoto(it) }) { onOpenPhoto(record, it) }
+                PhotoStrip(record.photos.sortedBy { it.id }.map { ShownPhoto(it) }, onSelect = { onSelectPhoto(record, it) }) { onOpenPhoto(record, it) }
             }
         }
     }
@@ -259,13 +271,19 @@ private fun MomentList(moments: List<MomentRecord>, categories: List<CriterionEn
 }
 
 @Composable
-internal fun SaveButton(state: DayEditorState, onSave: () -> Unit, onClose: () -> Unit) {
+internal fun SaveButton(
+    state: DayEditorState,
+    onSave: () -> Unit,
+    onClose: () -> Unit,
+    /** Ce que dit le bouton quand la journée est déjà close. */
+    @StringRes changes: Int = R.string.day_save_changes,
+) {
     when {
         state.global != null -> BigButton(
             text = stringResource(
                 when {
                     !state.closed -> R.string.day_save
-                    state.dirty -> R.string.day_save_changes
+                    state.dirty -> changes
                     else -> R.string.day_saved
                 },
             ),

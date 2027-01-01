@@ -45,10 +45,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.PeriodRecord
+import fr.timothesandt.pixelyear.data.names
 import fr.timothesandt.pixelyear.domain.DayRules
 import fr.timothesandt.pixelyear.domain.PeriodProblem
 import fr.timothesandt.pixelyear.domain.PeriodRules
 import fr.timothesandt.pixelyear.domain.Score
+import fr.timothesandt.pixelyear.photo.CopyFailure
 import fr.timothesandt.pixelyear.ui.components.BackHeader
 import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.components.ScoreColors
@@ -64,6 +66,7 @@ import fr.timothesandt.pixelyear.ui.day.categoryRows
 import fr.timothesandt.pixelyear.ui.day.entryWord
 import fr.timothesandt.pixelyear.ui.photo.PhotoPreview
 import fr.timothesandt.pixelyear.ui.rangeLabel
+import fr.timothesandt.pixelyear.ui.tag.TagSection
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
 
@@ -127,21 +130,28 @@ fun PeriodScreen(
                 reasonHint = R.string.period_text,
                 canClearGlobal = form.score != null,
             )
+            TagSection(form.tags, form.refusals, form.text, model.tagActions)
             photos()
             Spacer(Modifier.height(16.dp))
         }
         Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp)) {
-            if (model.lostPhotos > 0) {
+            val lost = model.refused.count { it.value == CopyFailure.UNREADABLE }
+            val notice = when {
+                CopyFailure.NO_ROOM in model.refused.values -> stringResource(R.string.period_media_no_room)
+                lost > 0 -> pluralStringResource(R.plurals.period_photos_lost, lost, lost)
+                else -> null
+            }
+            notice?.let {
                 Text(
-                    pluralStringResource(R.plurals.period_photos_lost, model.lostPhotos, model.lostPhotos),
+                    it,
                     Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            val ready = check?.canSave == true
+            val ready = check?.canSave == true && !model.saving
             BigButton(
-                stringResource(saveLabel(check?.problem)),
-                onClick = { model.save(onBack) },
+                stringResource(if (model.saving) R.string.period_saving else saveLabel(check?.problem)),
+                onClick = { model.save(onSaved = onBack) },
                 enabled = ready,
                 colors = when {
                     !ready -> ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.mutedText)
@@ -225,6 +235,7 @@ fun PeriodCard(
                 if (scores.isNotEmpty()) {
                     Text(scores.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                 }
+                if (record.tags.isNotEmpty()) Text(record.tags.names().joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                 if (showPhotos && record.photos.isNotEmpty()) PhotoPreview(record.photos, Modifier.padding(top = 6.dp))
             }
         }

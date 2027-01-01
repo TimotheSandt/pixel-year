@@ -17,6 +17,11 @@ data class JournalContent(
     val periodScores: List<PeriodScoreEntity> = emptyList(),
     val photos: List<PhotoEntity> = emptyList(),
     val periodPhotos: List<PeriodPhotoEntity> = emptyList(),
+    val tags: List<TagEntity> = emptyList(),
+    val dayTags: List<DayTagEntity> = emptyList(),
+    val periodTags: List<PeriodTagEntity> = emptyList(),
+    val dayTagRefusals: List<DayTagRefusalEntity> = emptyList(),
+    val periodTagRefusals: List<PeriodTagRefusalEntity> = emptyList(),
 ) {
     /** Les fichiers de toutes les photos, journées et périodes. */
     val photoFiles: List<String> get() = photos.map { it.file } + periodPhotos.map { it.file }
@@ -24,7 +29,7 @@ data class JournalContent(
     /** Ne garde que les photos acceptées par [keep]. Une période qui n'avait qu'elles disparaît : elle serait vide. */
     fun withPhotos(keep: (String) -> Boolean): JournalContent {
         val kept = copy(photos = photos.filter { keep(it.file) }, periodPhotos = periodPhotos.filter { keep(it.file) })
-        val filled = kept.periodScores.map { it.periodId }.toSet() + kept.periodPhotos.map { it.periodId }
+        val filled = kept.periodScores.map { it.periodId }.toSet() + kept.periodPhotos.map { it.periodId } + periodTags.map { it.periodId }
         return kept.copy(periods = periods.filter { it.score != null || !it.text.isNullOrBlank() || it.id in filled })
     }
 }
@@ -36,6 +41,7 @@ interface BackupDao {
         allCriteria(), allDays(), allCriterionScores(), allMoments(), allMomentScores(), allRefusals(),
         allPeriods(), allPeriodScores(),
         allPhotos(), allPeriodPhotos(),
+        allTags(), allDayTags(), allPeriodTags(), allDayTagRefusals(), allPeriodTagRefusals(),
     )
 
     /** Remplace tout, ou rien si une ligne est refusée. */
@@ -46,8 +52,11 @@ interface BackupDao {
         deleteMomentScores()
         deleteMoments()
         deleteCriterionScores()
-        // Emporte aussi les refus de note automatique et les photos.
+        // Emporte aussi les refus de note automatique, les photos et les tags posés.
         deleteDays()
+        deleteTags()
+        deleteDayTagRefusals()
+        deleteMediaInfo()
         deleteCriteria()
         insertCriteria(content.criteria)
         insertDays(content.days)
@@ -59,6 +68,11 @@ interface BackupDao {
         insertPeriodScores(content.periodScores)
         insertPhotos(content.photos)
         insertPeriodPhotos(content.periodPhotos)
+        insertTags(content.tags)
+        insertDayTags(content.dayTags)
+        insertPeriodTags(content.periodTags)
+        insertDayTagRefusals(content.dayTagRefusals)
+        insertPeriodTagRefusals(content.periodTagRefusals)
     }
 
     @Query("SELECT COUNT(*) FROM days")
@@ -114,6 +128,46 @@ interface BackupDao {
     /** Emporte aussi leurs notes de critères et leurs photos. */
     @Query("DELETE FROM periods")
     suspend fun deletePeriods()
+
+    @Query("SELECT * FROM tags ORDER BY id")
+    suspend fun allTags(): List<TagEntity>
+
+    @Query("SELECT * FROM day_tags ORDER BY date, tag_id")
+    suspend fun allDayTags(): List<DayTagEntity>
+
+    @Query("SELECT * FROM period_tags ORDER BY period_id, tag_id")
+    suspend fun allPeriodTags(): List<PeriodTagEntity>
+
+    @Query("SELECT * FROM day_tag_refusals ORDER BY date, `key`, evidence")
+    suspend fun allDayTagRefusals(): List<DayTagRefusalEntity>
+
+    @Query("SELECT * FROM period_tag_refusals ORDER BY period_id, `key`, evidence")
+    suspend fun allPeriodTagRefusals(): List<PeriodTagRefusalEntity>
+
+    @Insert
+    suspend fun insertTags(tags: List<TagEntity>)
+
+    @Insert
+    suspend fun insertDayTags(tags: List<DayTagEntity>)
+
+    @Insert
+    suspend fun insertPeriodTags(tags: List<PeriodTagEntity>)
+
+    @Insert
+    suspend fun insertDayTagRefusals(refusals: List<DayTagRefusalEntity>)
+
+    @Insert
+    suspend fun insertPeriodTagRefusals(refusals: List<PeriodTagRefusalEntity>)
+
+    /** Emporte aussi les tags posés sur les journées et les périodes. */
+    @Query("DELETE FROM tags")
+    suspend fun deleteTags()
+
+    @Query("DELETE FROM media_info")
+    suspend fun deleteMediaInfo()
+
+    @Query("DELETE FROM day_tag_refusals")
+    suspend fun deleteDayTagRefusals()
 
     @Query("DELETE FROM moment_scores")
     suspend fun deleteMomentScores()

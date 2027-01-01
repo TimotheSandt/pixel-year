@@ -6,10 +6,14 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.data.AppSettings
 import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.PeriodEntity
+import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.Reminder
 import fr.timothesandt.pixelyear.domain.ReminderKind
+import fr.timothesandt.pixelyear.domain.ReminderSettings
+import fr.timothesandt.pixelyear.ui.settings.SettingsViewModel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -172,5 +176,22 @@ class RemindersTest {
         app.now = { day.plusDays(1).atTime(9, 1) }
         app.reminders.remind(morning)
         assertEquals(1, titles().size)
+    }
+
+    @Suppress("DEPRECATION") // Robolectric n'offre pas d'autre accès à l'intention d'une alarme.
+    @Test
+    fun `changer la fin de la journee reprogramme les rappels, sans doublon`() = runTest {
+        val category = app.database.criterionDao().add("Loisirs")
+        app.now = { day.atTime(3, 0) }
+        app.settings.save(AppSettings(ReminderSettings(evening = LocalTime.of(5, 30), followUp = false)))
+        app.database.criterionDao().setReminder(category, LocalTime.of(5, 45))
+        app.reminders.scheduleNext()
+        app.categoryReminders.sync(CategoryReminders.Sync.NEXT).join()
+        fun days() = alarms.scheduledAlarms.map { shadowOf(it.operation).savedIntent.getStringExtra(Reminders.EXTRA_DAY) }
+        assertEquals(List(2) { "$day" }, days())
+        SettingsViewModel(app).setDayEnd(DayEnd(6))
+        app.categoryReminders.sync(CategoryReminders.Sync.NEXT).join()
+        assertEquals("maintenant au sujet de la veille, à la même heure", List(2) { "${day.minusDays(1)}" }, days())
+        app.widgets.refresh().join()
     }
 }

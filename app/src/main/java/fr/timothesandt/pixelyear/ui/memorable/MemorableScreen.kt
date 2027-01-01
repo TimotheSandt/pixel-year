@@ -75,7 +75,7 @@ class MemorableViewModel(app: PixelYearApplication) : ViewModel() {
             app.database.periodDao().observeAll(),
             app.settings.settings,
         ) { days, periods, settings ->
-            val today = app.now().toLocalDate()
+            val today = app.today()
             memorables(daySummaries(days, periods, to = today), periods.filter { it.period.start <= today }, settings.thresholds)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 }
