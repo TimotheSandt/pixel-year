@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ReminderSettings
 import fr.timothesandt.pixelyear.domain.TagRefusal
@@ -23,7 +24,7 @@ import java.time.LocalTime
 class BackupTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val opened = mutableListOf<PixelYearDatabase>()
-    private val settings = AppSettings(ReminderSettings(LocalTime.of(20, 15), followUp = false), MemorableThresholds(85, 5))
+    private val settings = AppSettings(ReminderSettings(LocalTime.of(20, 15), followUp = false), MemorableThresholds(85, 5), DayEnd(4))
 
     private fun database() = Room.inMemoryDatabaseBuilder(context, PixelYearDatabase::class.java)
         .addCallback(PixelYearDatabase.defaultCriteria(context))
@@ -40,6 +41,7 @@ class BackupTest {
         journalDao().setManuallyMemorable(first, true)
         journalDao().saveMoment(MomentEntity(date = first, time = LocalTime.of(8, 40)), mapOf(health to 35, work to 50))
         journalDao().saveMoment(MomentEntity(date = first, time = LocalTime.of(12, 0), globalScore = 60, reason = "Midi"))
+        journalDao().saveMoment(MomentEntity(date = first.plusDays(3), time = LocalTime.of(1, 0), globalScore = 80, reason = "Nuit", afterMidnight = true))
         journalDao().applyAutomatic(first.plusDays(1), work, 65)
         journalDao().saveDay(first.plusDays(1), null, null, mapOf(health to null))
         journalDao().setManuallyMemorable(LocalDate.of(2028, 2, 29), true)
@@ -79,7 +81,7 @@ class BackupTest {
         val source = database().apply { fill() }
         source.criterionDao().observeAll().first().forEach { source.criterionDao().deleteForever(it.id) }
         val exported = source.backupDao().readAll()
-        assertEquals("seul le moment avec une note globale reste", listOf("Midi"), exported.moments.map { it.reason })
+        assertEquals("seul le moment avec une note globale reste", listOf("Midi", "Nuit"), exported.moments.map { it.reason })
         val target = database()
         target.backupDao().replaceAll(BackupFile.read(BackupFile.write(Backup(exported, settings))).content)
         assertEquals(exported.days, target.backupDao().readAll().days)
@@ -122,6 +124,27 @@ class BackupTest {
             """{"id":0,"name":"Amis"}""" to "",
             """{"id":1,"name":"  "}""" to "",
         ).forEach { (tags, onDay) -> assertThrows("$tags $onDay", BackupException.Invalid::class.java) { read(tags, onDay) } }
+    }
+
+    @Test
+    fun `ancien export - la journee finit a minuit, et aucun moment n'est de nuit`() {
+        val read = BackupFile.read(valid)
+        assertEquals(DayEnd(), read.settings.dayEnd)
+        assertEquals(listOf(false), read.content.moments.map { it.afterMidnight })
+        listOf("7", "-1", "\"4\"").forEach { hour ->
+            assertThrows(hour, BackupException.Invalid::class.java) { BackupFile.read(valid.replace("\"memorableLow\":10", "\"memorableLow\":10,\"dayEndHour\":$hour")) }
+        }
+    }
+
+    @Test
+    fun `les photos d'un ancien export sont a completer, celles d'un recent seulement si c'est dit`() {
+        fun names(n: Int) = "00000000-0000-0000-0000-00000000000$n.jpg"
+        fun read(version: Int, extra: String = "") = BackupFile.read(
+            valid.replace("\"version\":3", "\"version\":$version$extra").replaceFirst("\"memorable\":false", "\"memorable\":false,\"photos\":[\"${names(1)}\",\"${names(2)}\"]"),
+        ).content.photos.map { it.toComplete }
+        assertEquals(listOf(true, true), read(12))
+        assertEquals(listOf(false, false), read(13))
+        assertEquals(listOf(false, true), read(13, ",\"mediaToComplete\":[\"${names(2)}\"]"))
     }
 
     private fun withPeriods(periods: String) = valid.replaceFirst("\"days\":", "\"periods\":[$periods],\"days\":")

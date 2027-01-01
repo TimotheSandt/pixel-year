@@ -21,15 +21,15 @@ class QuickEntryActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val date = intent.data?.lastPathSegment?.let(LocalDate::parse)
-            ?: (application as PixelYearApplication).now().toLocalDate()
+            ?: (application as PixelYearApplication).today()
         setContent {
             PixelYearTheme {
                 QuickEntry(
                     date = date,
                     onClose = ::finish,
-                    onOpenApp = { draft ->
+                    onOpenApp = { draft, moment ->
                         (application as PixelYearApplication).handedDraft =
-                            HandedDraft(date, draft).takeIf { !draft.isEmpty }
+                            HandedDraft(date, draft, moment).takeIf { !draft.isEmpty || moment != null }
                         // La fenêtre couvre déjà l'écran : l'app apparaît à sa place, sans glisser.
                         val fade = ActivityOptions.makeCustomAnimation(this, android.R.anim.fade_in, android.R.anim.fade_out)
                         startActivity(Destination.Rate(date).intent(this), fade.toBundle())

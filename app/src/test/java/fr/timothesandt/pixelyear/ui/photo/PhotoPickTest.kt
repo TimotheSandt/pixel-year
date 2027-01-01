@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -25,8 +26,11 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
 import androidx.core.graphics.createBitmap
+import androidx.exifinterface.media.ExifInterface
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -73,6 +77,8 @@ class PhotoPickTest {
         val searches = mutableListOf<Pair<Instant, Instant>>()
         var videos: PhotoAccess? = null
         override fun access() = access
+        var places = true
+        override fun showsPlaces() = places
         override fun videoAccess() = videos ?: access
         override suspend fun between(from: Instant, to: Instant): List<LibraryPhoto> {
             asked = from to to
@@ -334,7 +340,8 @@ class PhotoPickTest {
         runBlocking { app.photos.savePeriod(PeriodEntity(start = day(10).minusYears(1), end = day(16), text = "Études"), emptyMap(), emptyList()) }
         scenario = ActivityScenario.launch(MainActivity::class.java)
         waitFor("Études")
-        compose.onNode(hasText("Études") and hasClickAction()).performScrollTo().performClick()
+        // Tags et photos se chargent juste au-dessus et déplacent la carte : un vrai toucher pourrait tomber à côté.
+        compose.onNode(hasText("Études") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         waitForDescription("Supprimer la période")
         pressAdd()
         choose("Photo du 10 septembre, 09:00")
@@ -389,23 +396,20 @@ class PhotoPickTest {
     }
 
     @Test
-    fun `une position qu'on ne sait pas retirer - l'app le dit et laisse choisir`() {
-        library.photos = listOf(video("w.mp4", today.atTime(9, 0), FakeVideos.webm()))
+    fun `lieu cache par Android - c'est dit, sans bloquer l'ajout, et cela disparait une fois permis`() {
+        library.places = false
+        library.photos = listOf(photo("a.jpg", today.atTime(9, 0)))
         openPick()
-        fun add() {
-            choose("Vidéo du 16 septembre, 09:00, 0:12")
-            compose.onNode(hasText("Ajouter 1 vidéo", substring = true) and hasClickAction()).performClick()
-            waitFor("La position peut rester")
-        }
-        add()
-        assertTrue(stored().isEmpty())
-        compose.onNode(hasText("Ne pas ajouter")).performClick()
-        waitGone("La position peut rester")
-        assertTrue(stored().isEmpty())
-        waitFor("Mercredi 16 septembre")
-        pressAdd()
-        add()
-        compose.onNode(hasText("Ajouter quand même")).performClick()
+        waitFor("il ne sera pas gardé")
+        compose.onNode(hasText("Garder le lieu") and hasClickAction()).assertIsEnabled()
+        library.places = true
+        scenario.moveToState(Lifecycle.State.STARTED).moveToState(Lifecycle.State.RESUMED)
+        waitGone("il ne sera pas gardé")
+        library.places = false
+        scenario.moveToState(Lifecycle.State.STARTED).moveToState(Lifecycle.State.RESUMED)
+        waitFor("il ne sera pas gardé")
+        choose("Photo du 16 septembre, 09:00")
+        compose.onNode(hasText("Ajouter 1 photo") and hasClickAction()).performClick()
         waitUntilIdle { stored().size == 1 }
     }
 
@@ -482,5 +486,128 @@ class PhotoPickTest {
         val count = compose.onAllNodes(hasText("Ajouter", substring = true) and hasClickAction()).fetchSemanticsNodes()
             .firstNotNullOf { node -> Regex("Ajouter (\\d+) photos").find(node.config[SemanticsProperties.Text].joinToString())?.groupValues?.get(1)?.toInt() }
         assertTrue("$count", count > 24)
+    }
+
+    /** [count] photos déjà gardées pour aujourd'hui. */
+    private fun keep(count: Int) {
+        val files = List(count) { photo("k$it.jpg", today.atTime(9, it)).address }
+        runBlocking { assertEquals(0, app.photos.add(today, files).size) }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitForDescription("Photo 1 sur $count")
+    }
+
+    private fun kept(index: Int, count: Int) = compose.onNodeWithContentDescription("Photo $index sur $count")
+    private fun button(text: String) = compose.onNode(hasText(text) and hasClickAction())
+
+    @Test
+    fun `maintenir dans la rangee ouvre la selection, glisser en prend plusieurs, une seule confirmation`() {
+        keep(8)
+        kept(2, 8).performScrollTo().performSemanticsAction(SemanticsActions.OnLongClick)
+        waitFor("1 photo")
+        waitForDescription("Quitter la sélection")
+        kept(2, 8).assertIsOn()
+        // De la quatrième à la sixième, d'une ligne à l'autre.
+        val from = kept(4, 8).fetchSemanticsNode().boundsInRoot.center
+        val to = kept(6, 8).fetchSemanticsNode().boundsInRoot.center
+        compose.onNode(hasScrollToIndexAction()).performTouchInput {
+            down(from - Offset(left, top) - compose.onNode(hasScrollToIndexAction()).fetchSemanticsNode().boundsInRoot.topLeft)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveTo(to - compose.onNode(hasScrollToIndexAction()).fetchSemanticsNode().boundsInRoot.topLeft)
+            up()
+        }
+        waitFor("4 photos")
+        scenario.recreate()
+        waitFor("4 photos")
+        kept(5, 8).performClick()
+        waitFor("3 photos")
+        waitFor("à libérer")
+        button("Retirer").performClick()
+        waitFor("Retirer 3 photos ?")
+        waitFor("Ta galerie n’est pas touchée")
+        compose.onNode(hasText("elle disparaîtra", substring = true)).assertDoesNotExist()
+        compose.onNode(hasText("Annuler")).performClick()
+        assertEquals(8, stored().size)
+        button("Retirer").performClick()
+        compose.onNode(hasText("Retirer") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        waitUntilIdle { stored().size == 5 && copies() == 5 }
+        waitForDescription("Photo 5 sur 5")
+        waitFor("Mercredi 16 septembre")
+    }
+
+    @Test
+    fun `tout voir - un toucher ouvre, le retour quitte d'abord la selection, tout retirer le dit`() {
+        keep(3)
+        button("Tout voir").performScrollTo().performClick()
+        waitFor("Maintiens une image")
+        kept(1, 3).performClick()
+        waitForDescription("Retirer la photo")
+        compose.onNodeWithContentDescription("Retour").performClick()
+        waitFor("Maintiens une image")
+        kept(1, 3).performSemanticsAction(SemanticsActions.OnLongClick)
+        waitFor("Tout sélectionner")
+        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitFor("Maintiens une image")
+        assertEquals(3, stored().size)
+        kept(1, 3).performSemanticsAction(SemanticsActions.OnLongClick)
+        waitFor("Tout sélectionner")
+        button("Tout sélectionner").performClick()
+        waitFor("3 photos")
+        button("Retirer").performClick()
+        waitFor("Cette journée n’a rien d’autre : elle disparaîtra aussi.")
+        compose.onNode(hasText("Retirer") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        waitUntilIdle { stored().isEmpty() && copies() == 0 }
+        waitFor("Pas encore notée")
+        assertEquals(null, runBlocking { app.database.journalDao().findDay(today) })
+    }
+
+    @Test
+    fun `nouvelle periode - retirer de la saisie, sans question`() {
+        prepare()
+        button("Tout voir").performScrollTo().performClick()
+        waitFor("Maintiens une image")
+        kept(1, 2).performSemanticsAction(SemanticsActions.OnLongClick)
+        waitFor("1 photo")
+        button("Retirer").performClick()
+        waitGone("Tout sélectionner")
+        waitForDescription("Photo 1 sur 1")
+        compose.onNodeWithContentDescription("Retour").performClick()
+        waitFor("Changer les jours sur les pixels")
+        waitForDescription("Photo 1 sur 1")
+    }
+
+    @Test
+    fun `glisser vers le haut montre l'essentiel, puis tout, et une photo d'avant le dit`() {
+        val file = File(app.cacheDir, "infos.jpg")
+        file.outputStream().use { createBitmap(400, 300).compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        ExifInterface(file).run {
+            setAttribute(ExifInterface.TAG_MODEL, "Pixel 8")
+            setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2026:09:16 14:30:00")
+            setAttribute(ExifInterface.TAG_F_NUMBER, "1.8")
+            setLatLong(48.85, 2.35)
+            saveAttributes()
+        }
+        runBlocking { app.photos.add(today, listOf("file://${file.path}", "file://${file.path}")) }
+        app.database.openHelper.writableDatabase.execSQL("DELETE FROM media_info WHERE file IN (SELECT file FROM photos WHERE id = 2)")
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitForDescription("Photo 1 sur 2")
+        compose.onNodeWithContentDescription("Photo 1 sur 2").performSemanticsAction(SemanticsActions.OnClick)
+        waitForDescription("Infos")
+        compose.onNode(hasContentDescription("Photo 1 sur 2")).performTouchInput { swipeUp() }
+        waitFor("Mercredi 16 septembre 2026, 14:30")
+        waitFor("400 × 300 (0,1 Mpx)")
+        waitFor("Pixel 8")
+        waitFor("f/1,8")
+        waitFor("48,85000° N, 2,35000° E")
+        compose.onNode(hasText("Toutes les informations") and hasClickAction()).performScrollTo().performClick()
+        waitFor("Ouverture (FNumber)")
+        waitFor("Revenir à l’essentiel")
+        // La fenêtre a son propre retour : on la ferme comme un lecteur d'écran.
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+        waitGone("Revenir à l’essentiel")
+        compose.onNode(hasContentDescription("Photo 1 sur 2")).performTouchInput { swipeLeft() }
+        waitForDescription("Photo 2 sur 2")
+        compose.onNodeWithContentDescription("Infos").performClick()
+        waitFor("Non conservée")
+        waitFor("seulement ce qu’il reste dans la copie")
     }
 }

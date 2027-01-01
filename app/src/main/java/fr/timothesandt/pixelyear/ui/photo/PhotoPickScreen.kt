@@ -126,6 +126,14 @@ fun PhotoPickScreen(model: PhotoViewModel, title: String, onBack: () -> Unit) {
                     }
                 }
             }
+            if (model.placesHidden) {
+                wide {
+                    Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Muted(R.string.photos_places_hidden, Modifier.weight(1f))
+                        TextButton(onClick = { ask.launch(MediaStoreLibrary.PERMISSIONS) }) { Text(stringResource(R.string.photos_places_allow)) }
+                    }
+                }
+            }
             if (model.order.size > 1) wide { Muted(R.string.media_drag_hint, Modifier.padding(horizontal = 4.dp)) }
             if (model.access != PhotoAccess.DENIED) suggestions(model)
         }
@@ -140,6 +148,7 @@ fun PhotoPickScreen(model: PhotoViewModel, title: String, onBack: () -> Unit) {
                 enabled = !model.adding,
                 colors = quiet,
             )
+            if (model.chosen.isEmpty() && !model.adding) Muted(R.string.photos_other_no_place)
             CopyProgress()
             if (model.chosen.isNotEmpty() || model.adding) {
                 val size = model.chosenSize
@@ -159,11 +168,6 @@ fun PhotoPickScreen(model: PhotoViewModel, title: String, onBack: () -> Unit) {
         }
     }
     model.picked?.let { PickedDialog(it, model.room, model::forgetPicked) { model.add(it.addresses, onBack) } }
-    LocationDialog(
-        count = model.unclean.size,
-        onKeep = { model.add(model.unclean, onBack, keepLocation = true) },
-        onSkip = { model.skipUnclean(onBack) },
-    )
 }
 
 /** Une vidéo peut être lourde : sa taille se dit avant de la copier. */

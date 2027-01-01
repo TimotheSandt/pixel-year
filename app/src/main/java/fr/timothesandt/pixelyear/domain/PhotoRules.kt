@@ -17,6 +17,8 @@ data class LibraryPhoto(
     val duration: Long? = null,
     /** Taille de l'original, en octets. */
     val size: Long = 0,
+    /** Dimensions annoncées par la galerie, sans dire si elle est tournée. Nulles si elle ne les connaît pas. */
+    val dimensions: Pair<Int, Int>? = null,
 ) {
     /** Place que prendra la copie : une vidéo est gardée entière, une photo est réduite. */
     val copySize: Long get() = if (duration != null) size else PhotoRules.copySize(size)
@@ -55,8 +57,9 @@ object PhotoRules {
             .map { it to minOf(it.plusDays(WINDOW), end) }.toList()
     }
 
-    fun suggest(photos: List<LibraryPhoto>, first: LocalDate, last: LocalDate, zone: ZoneId): PhotoSuggestions {
-        val byDay = photos.sortedBy { it.moment }.groupBy { it.moment.atZone(zone).toLocalDate() }.toSortedMap()
+    /** Une photo prise avant la fin de journée [end] compte pour la veille. */
+    fun suggest(photos: List<LibraryPhoto>, first: LocalDate, last: LocalDate, zone: ZoneId, end: DayEnd = DayEnd()): PhotoSuggestions {
+        val byDay = photos.sortedBy { it.moment }.groupBy { end.dayOf(it.moment.atZone(zone).toLocalDateTime()) }.toSortedMap()
         return PhotoSuggestions(
             during = byDay.filterKeys { it in first..last },
             nextDays = byDay.filterKeys { it > last && it <= lastDay(last) }.values.flatten(),

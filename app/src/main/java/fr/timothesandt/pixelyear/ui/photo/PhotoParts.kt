@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.text.format.Formatter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -79,7 +78,7 @@ fun Photo(loaded: LoadedImage, scale: ContentScale, modifier: Modifier = Modifie
 
 /** Les photos en petit, et le bouton pour en ajouter. [onOpen] reçoit la place de celle à montrer en grand. */
 @Composable
-fun PhotoSection(model: PhotoViewModel, onAdd: () -> Unit, onOpen: (Int) -> Unit) {
+fun PhotoSection(model: PhotoViewModel, onAdd: () -> Unit, onOpen: (Int) -> Unit, onAll: (select: Int?) -> Unit) {
     val loaded by model.photos.collectAsStateWithLifecycle()
     val photos = loaded ?: return
     Column {
@@ -90,6 +89,9 @@ fun PhotoSection(model: PhotoViewModel, onAdd: () -> Unit, onOpen: (Int) -> Unit
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
             )
+            if (photos.size > 1) {
+                TextButton(onClick = { onAll(null) }) { Text(stringResource(R.string.media_all), style = MaterialTheme.typography.bodyMedium) }
+            }
             TextButton(onClick = onAdd) {
                 Icon(painterResource(R.drawable.ic_add), null, Modifier.size(16.dp))
                 Spacer(Modifier.size(6.dp))
@@ -97,17 +99,21 @@ fun PhotoSection(model: PhotoViewModel, onAdd: () -> Unit, onOpen: (Int) -> Unit
             }
         }
         CopyProgress()
-        if (photos.isNotEmpty()) PhotoStrip(photos, onOpen)
+        if (photos.isNotEmpty()) PhotoStrip(photos, onSelect = onAll, onOpen)
     }
 }
 
-/** Une rangée de photos à faire défiler. Seules celles qui se voient sont lues. */
+/** Une rangée de photos à faire défiler. Seules celles qui se voient sont lues. [onSelect] : en maintenir une. */
 @Composable
-fun PhotoStrip(photos: List<ShownPhoto>, onOpen: (Int) -> Unit) {
+fun PhotoStrip(photos: List<ShownPhoto>, onSelect: ((Int) -> Unit)? = null, onOpen: (Int) -> Unit) {
+    val select = stringResource(R.string.media_select)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(photos, key = { _, photo -> photo.key }) { index, photo ->
             val label = positionLabel(photo, index, photos.size)
-            Thumbnail(photo, THUMBNAIL, Modifier.clickable { onOpen(index) }.semantics { contentDescription = label })
+            Thumbnail(photo, THUMBNAIL, Modifier.combinedClickable(
+                onLongClickLabel = select.takeIf { onSelect != null },
+                onLongClick = onSelect?.let { { it(index) } },
+            ) { onOpen(index) }.semantics { contentDescription = label })
         }
     }
 }
@@ -195,17 +201,4 @@ fun CopyProgress(modifier: Modifier = Modifier) {
         }
         LinearProgressIndicator({ now.percent / 100f }, Modifier.fillMaxWidth().padding(bottom = 10.dp))
     }
-}
-
-/** Certaines vidéos garderaient leur position : le dire, et laisser choisir. */
-@Composable
-fun LocationDialog(count: Int, onKeep: () -> Unit, onSkip: () -> Unit) {
-    if (count == 0) return
-    AlertDialog(
-        onDismissRequest = onSkip,
-        title = { Text(stringResource(R.string.video_location_title)) },
-        text = { Text(pluralStringResource(R.plurals.video_location_detail, count, count)) },
-        confirmButton = { TextButton(onClick = onKeep) { Text(stringResource(R.string.video_location_keep)) } },
-        dismissButton = { TextButton(onClick = onSkip) { Text(stringResource(R.string.video_location_skip)) } },
-    )
 }

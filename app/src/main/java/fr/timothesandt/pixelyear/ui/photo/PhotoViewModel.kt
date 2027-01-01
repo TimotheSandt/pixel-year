@@ -19,6 +19,7 @@ import fr.timothesandt.pixelyear.domain.LibraryPhoto
 import fr.timothesandt.pixelyear.domain.PhotoRules
 import fr.timothesandt.pixelyear.domain.PhotoSuggestions
 import fr.timothesandt.pixelyear.photo.CopyFailure
+import fr.timothesandt.pixelyear.photo.MediaDescription
 import fr.timothesandt.pixelyear.photo.MediaSize
 import fr.timothesandt.pixelyear.photo.PhotoAccess
 import fr.timothesandt.pixelyear.photo.PhotoStore
@@ -59,8 +60,8 @@ class PhotoViewModel(val source: PhotoSource, private val app: PixelYearApplicat
 
     data class Picked(val addresses: List<String>, val size: MediaSize)
 
-    /** Vidéos dont on ne sait pas retirer la position : à la personne de choisir. */
-    var unclean by mutableStateOf<List<String>>(emptyList())
+    /** Android cache le lieu : les copies ne l'auront pas. */
+    var placesHidden by mutableStateOf(false)
         private set
 
     /** Nul tant que rien n'est trouvé ; se remplit au fur et à mesure pour une longue période. */
@@ -92,6 +93,7 @@ class PhotoViewModel(val source: PhotoSource, private val app: PixelYearApplicat
             videos == PhotoAccess.FULL && photos == PhotoAccess.DENIED -> Missing.PHOTOS
             else -> null
         }
+        placesHidden = access != PhotoAccess.DENIED && !app.photoLibrary.showsPlaces()
         room = app.photos.room()
         search?.cancel()
         searching = access != PhotoAccess.DENIED
@@ -103,14 +105,15 @@ class PhotoViewModel(val source: PhotoSource, private val app: PixelYearApplicat
         val progressive = suggestions == null
         search = viewModelScope.launch {
             val zone = ZoneId.systemDefault()
+            val end = app.settings.settings.value.dayEnd
             val found = mutableListOf<LibraryPhoto>()
             suspend fun show() {
                 val all = found.toList()
-                suggestions = withContext(Dispatchers.Default) { PhotoRules.suggest(all, source.first, source.last, zone) }
+                suggestions = withContext(Dispatchers.Default) { PhotoRules.suggest(all, source.first, source.last, zone, end) }
             }
             for ((from, to) in PhotoRules.windows(source.first, source.last)) {
                 val more = try {
-                    app.photoLibrary.between(from.atStartOfDay(zone).toInstant(), to.atStartOfDay(zone).toInstant())
+                    app.photoLibrary.between(end.startOf(from, zone).toInstant(), end.startOf(to, zone).toInstant())
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -160,17 +163,15 @@ class PhotoViewModel(val source: PhotoSource, private val app: PixelYearApplicat
         picked = null
     }
 
-    fun add(addresses: List<String>, onAdded: () -> Unit, keepLocation: Boolean = false) {
+    fun add(addresses: List<String>, onAdded: () -> Unit) {
         if (addresses.isEmpty() || adding) return
         adding = true
         picked = null
-        unclean = emptyList()
         viewModelScope.launch {
             try {
-                val refused = source.add(addresses, keepLocation)
+                val refused = source.add(addresses)
                 chosen = emptyList()
-                unclean = refused.filterValues { it == CopyFailure.LOCATION }.keys.toList()
-                failures = refused.values.filter { it != CopyFailure.LOCATION }
+                failures = refused.values.toList()
                 if (refused.isEmpty()) onAdded()
             } catch (e: CancellationException) {
                 // Copie annulée par la personne, et non cet écran qui se ferme.
@@ -182,18 +183,17 @@ class PhotoViewModel(val source: PhotoSource, private val app: PixelYearApplicat
         }
     }
 
-    /** Laisser de côté les vidéos dont la position resterait. */
-    fun skipUnclean(onAdded: () -> Unit) {
-        unclean = emptyList()
-        if (failures.isEmpty()) onAdded()
-    }
-
-    fun remove(photo: ShownPhoto, onRemoved: () -> Unit) {
+    fun remove(photos: List<ShownPhoto>, onRemoved: () -> Unit) {
         viewModelScope.launch {
-            source.remove(photo)
+            source.remove(photos)
             onRemoved()
         }
     }
+
+    suspend fun sizeOf(photos: List<ShownPhoto>): Long = app.photos.sizeOf(photos.mapNotNull { it.stored })
+
+    suspend fun describe(photo: ShownPhoto): MediaDescription =
+        photo.stored?.let { app.photos.describe(it) } ?: app.photos.describe(photo.key)
 
     suspend fun load(photo: ShownPhoto, side: Int): Bitmap? = app.photos.load(photo, side)
 

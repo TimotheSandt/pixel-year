@@ -105,11 +105,12 @@ class PeriodViewModel(
         override val isPeriod = true
         override val photos = snapshotFlow { form?.photos.orEmpty() }
             .map { all -> all.map { ShownPhoto(it, isVideo(app, it.toUri())) } }.flowOn(Dispatchers.IO)
-        override suspend fun add(addresses: List<String>, keepLocation: Boolean): Map<String, CopyFailure> {
+        override suspend fun add(addresses: List<String>): Map<String, CopyFailure> {
             change { it.copy(photos = (it.photos + addresses).distinct()) }
             return emptyMap()
         }
-        override suspend fun remove(photo: ShownPhoto) = change { it.copy(photos = it.photos - photo.key) }
+        override suspend fun remove(photos: List<ShownPhoto>) = change { it.copy(photos = it.photos - photos.map { photo -> photo.key }.toSet()) }
+        override suspend fun hasOnlyPhotos() = false
     }
 
     /** Nul tant que la base n'a pas répondu, ou si la période n'existe plus. */
@@ -187,10 +188,9 @@ class PeriodViewModel(
 
     fun setText(text: String) = change { it.copy(text = text) }
 
-    /** [keepLocation] : la personne accepte que certaines vidéos gardent leur position. */
-    fun save(keepLocation: Boolean = false, onSaved: () -> Unit) {
+    fun save(onSaved: () -> Unit) {
         val current = form ?: return
-        val today = app.now().toLocalDate()
+        val today = app.today()
         // Un double appui ne doit pas créer deux périodes.
         if (saving || problem(current, today) != null) return
         saving = true
@@ -201,7 +201,7 @@ class PeriodViewModel(
                 val known = if (periods.all().any { it.period.id == id }) id else 0
                 val period = entity(current, known)
                 refused = app.photos.savePeriod(
-                    period, current.categories, current.photos, keepLocation, PeriodTags(current.tags, current.refusals),
+                    period, current.categories, current.photos, PeriodTags(current.tags, current.refusals),
                 )
                 if (refused.isNotEmpty()) {
                     // Celles qui ne se lisent plus ne reviendront pas ; les autres attendent un choix.
@@ -213,16 +213,12 @@ class PeriodViewModel(
             } catch (e: CancellationException) {
                 // Copie annulée par la personne : la saisie reste telle quelle.
                 if (!isActive) throw e
+            } catch (_: IllegalArgumentException) {
+                // Sa seule catégorie a été supprimée pendant la copie : il ne reste rien à enregistrer, et l'écran le dit.
             } finally {
                 saving = false
             }
         }
-    }
-
-    /** Ne garde pas les vidéos dont la position resterait. */
-    fun skipUnclean() {
-        change { it.copy(photos = it.photos - refused.filterValues { why -> why == CopyFailure.LOCATION }.keys) }
-        refused = refused.filterValues { it != CopyFailure.LOCATION }
     }
 
     fun delete(onDeleted: () -> Unit) {

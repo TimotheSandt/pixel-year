@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.data
 
+import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ReminderSettings
 import fr.timothesandt.pixelyear.domain.TagRefusal
@@ -28,10 +29,12 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
  * Version 7 : leur étoile. Version 8 : noms des photos, dont les images sont à côté dans une archive
  * ([BackupArchive]). Version 9 : photos des périodes. Version 10 : vidéos.
  * Version 11 : tags, et propositions refusées.
+ * Version 12 : fin de la journée, et moments d'après minuit.
+ * Version 13 : photos et vidéos ajoutées sans les informations de l'original. Ces informations sont à côté, dans l'archive.
  * Toutes se lisent.
  */
 object BackupFile {
-    const val VERSION = 11
+    const val VERSION = 13
     private const val FORMAT = "pixel-year"
 
     fun write(backup: Backup): String {
@@ -56,7 +59,8 @@ object BackupFile {
                     .put("reminderTime", settings.reminder.evening.toString())
                     .put("reminderFollowUp", settings.reminder.followUp)
                     .put("memorableHigh", settings.thresholds.high)
-                    .put("memorableLow", settings.thresholds.low),
+                    .put("memorableLow", settings.thresholds.low)
+                    .put("dayEndHour", settings.dayEnd.hour),
             )
             .put(
                 "criteria",
@@ -66,6 +70,7 @@ object BackupFile {
                         .putOpt("reminderTime", it.reminderTime?.toString())
                 },
             )
+            .put("mediaToComplete", JSONArray((content.photos + content.periodPhotos).filter { it.toComplete }.map { it.file }))
             .put("tags", content.tags.toJson { JSONObject().put("id", it.id).put("name", it.name) })
             .put(
                 "days",
@@ -90,6 +95,7 @@ object BackupFile {
                             moments[day.date].orEmpty().toJson {
                                 JSONObject()
                                     .put("time", it.time.toString())
+                                    .put("afterMidnight", it.afterMidnight)
                                     .putOpt("score", it.globalScore)
                                     .putOpt("reason", it.reason)
                                     .put(
@@ -155,6 +161,10 @@ object BackupFile {
         check(criteria.all { it.id > 0 && it.name.isNotBlank() }) { "Critère sans nom ou sans identifiant" }
         fun known(id: Long) = id.also { check(it in ids) { "Critère $it inconnu" } }
 
+        // Avant la version 13, aucune copie n'avait les informations de son original.
+        val incomplete = root.optional("mediaToComplete") { key -> getJSONArray(key) }
+            ?.let { names -> List(names.length()) { names.get(it) as? String ?: "" } }.orEmpty().toSet()
+        fun isToComplete(file: String) = version < 13 || file in incomplete
         val tags = root.optional("tags") { key -> getJSONArray(key) }?.map { TagEntity(it.long("id"), it.text("name")) }.orEmpty()
         val tagIds = tags.map { it.id }.toSet()
         check(tagIds.size == tags.size && tags.distinctBy { it.key }.size == tags.size) { "Tag en double" }
@@ -182,7 +192,7 @@ object BackupFile {
                     automatic = it.optional("automatic") { key -> bool(key) } == true,
                 )
             }
-            photos += day.media().map { (name, duration) -> PhotoEntity(date = date, file = name, duration = duration) }
+            photos += day.media().map { (name, duration) -> PhotoEntity(date = date, file = name, duration = duration, toComplete = isToComplete(name)) }
             dayTags += day.tags().map { DayTagEntity(date, it) }
             dayRefusals += day.refusedTags().map { DayTagRefusalEntity(date, it.key, it.evidence) }
             refusals += day.optional("erased") { key -> getJSONArray(key) }?.map {
@@ -205,6 +215,7 @@ object BackupFile {
                     time = LocalTime.parse(it.text("time")),
                     globalScore = if (target != null) null else it.optional("score") { key -> int(key) },
                     reason = it.optional("reason") { key -> text(key) },
+                    afterMidnight = it.optional("afterMidnight") { key -> bool(key) } == true,
                 )
                 check(moment.globalScore != null || own.isNotEmpty()) { "Moment sans note" }
                 moments += moment
@@ -233,7 +244,7 @@ object BackupFile {
             }.orEmpty()
             check(own.distinctBy { score -> score.criterionId }.size == own.size) { "Note de critère en double dans une période" }
             periodScores += own
-            val pictures = it.media().map { (name, duration) -> PeriodPhotoEntity(periodId = id, file = name, duration = duration) }
+            val pictures = it.media().map { (name, duration) -> PeriodPhotoEntity(periodId = id, file = name, duration = duration, toComplete = isToComplete(name)) }
             periodPhotos += pictures
             val ownTags = it.tags()
             periodTags += ownTags.map { tag -> PeriodTagEntity(id, tag) }
@@ -264,6 +275,7 @@ object BackupFile {
             AppSettings(
                 ReminderSettings(LocalTime.parse(settings.text("reminderTime")), settings.bool("reminderFollowUp")),
                 MemorableThresholds(settings.int("memorableHigh"), settings.int("memorableLow")),
+                DayEnd(settings.optional("dayEndHour") { key -> int(key) } ?: 0),
             ),
         )
     }

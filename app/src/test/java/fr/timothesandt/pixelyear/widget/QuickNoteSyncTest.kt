@@ -52,6 +52,7 @@ class QuickNoteSyncTest {
         onValidateQuickNote = { app.widgets.validateQuickRate(it) },
         onDaysChanged = {},
         onCategoriesNoted = { _, _ -> },
+        onSaveMoment = app.widgets::saveQuickMoment,
     )
 
     private fun waitUntil(condition: () -> Boolean) {

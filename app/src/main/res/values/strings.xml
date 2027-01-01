@@ -65,18 +65,11 @@
     <string name="video_failed">Cette vidéo ne se lit pas sur ce téléphone.</string>
     <string name="video_remove">Retirer la vidéo</string>
     <string name="video_remove_question">Retirer cette vidéo ?</string>
-    <string name="video_location_title">La position peut rester</string>
-    <plurals name="video_location_detail">
-        <item quantity="one">%1$d vidéo est dans un format dont l’app ne sait pas retirer la position GPS, si elle en contient une. Tu peux l’ajouter telle quelle : elle reste sur ton téléphone, mais aussi dans tes exports.</item>
-        <item quantity="many">%1$d vidéos sont dans un format dont l’app ne sait pas retirer la position GPS, si elles en contiennent une. Tu peux les ajouter telles quelles : elles restent sur ton téléphone, mais aussi dans tes exports.</item>
-        <item quantity="other">%1$d vidéos sont dans un format dont l’app ne sait pas retirer la position GPS, si elles en contiennent une. Tu peux les ajouter telles quelles : elles restent sur ton téléphone, mais aussi dans tes exports.</item>
-    </plurals>
-    <string name="video_location_keep">Ajouter quand même</string>
-    <string name="video_location_skip">Ne pas ajouter</string>
     <string name="period_media_no_room">Pas assez de place pour les photos et vidéos choisies. Rien n’est encore enregistré.</string>
     <string name="period_saving">Enregistrement…</string>
     <string name="export_media_title">Que mettre dans l’export ?</string>
     <string name="export_media_detail">Sans tes photos ou tes vidéos, l’export ne permettra pas de les retrouver sur un autre téléphone.</string>
+    <string name="export_places">Ce fichier contiendra aussi les informations de tes photos et vidéos : lieux, dates et appareil. Fais attention à qui tu l’envoies.</string>
     <string name="export_media_size">Fichier d’environ %1$s</string>
     <string name="export_media_none">Ni photo ni vidéo</string>
     <string name="backup_exporting">Export en cours</string>
@@ -87,18 +80,20 @@
     <string name="backup_current_media">Ce que tu as ajouté dans l’app (%1$s) sera effacé. Les originaux restent dans ta galerie.</string>
     <string name="photos_add">Ajouter</string>
     <string name="photos_add_title">Ajouter des photos ou des vidéos</string>
-    <string name="photos_why">Autorise l’accès à tes photos et vidéos pour que l’app te propose celles de cette journée et des 7 jours suivants. Elle les lit seulement : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
+    <string name="photos_why">Autorise l’accès à tes photos et vidéos pour que l’app te propose celles de cette journée et des 7 jours suivants. Elle les lit seulement, avec leurs informations (lieu, date, appareil) pour les garder dans l’app : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
     <string name="photos_denied">Accès refusé. Tu peux l’accorder plus tard dans les réglages d’Android, ou choisir ci-dessous.</string>
     <string name="photos_allow">Proposer mes photos et vidéos</string>
+    <string name="photos_places_hidden">Android cache le lieu des photos et vidéos : il ne sera pas gardé.</string>
+    <string name="photos_places_allow">Garder le lieu</string>
     <string name="photos_partial">Tu ne montres que certaines photos et vidéos à l’app.</string>
     <string name="photos_partial_change">Changer</string>
     <string name="photos_same_day">Ce jour-là</string>
     <string name="photos_during">Pendant ces jours</string>
     <string name="photos_none_during">Aucune photo ni vidéo de ces jours.</string>
     <string name="photos_searching">Recherche en cours…</string>
-    <string name="photos_why_period">Autorise l’accès à tes photos et vidéos pour que l’app te propose celles de ces jours et des 7 jours suivants. Elle les lit seulement : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
+    <string name="photos_why_period">Autorise l’accès à tes photos et vidéos pour que l’app te propose celles de ces jours et des 7 jours suivants. Elle les lit seulement, avec leurs informations (lieu, date, appareil) pour les garder dans l’app : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
     <string name="photo_favorite">favori</string>
-    <string name="photo_remove_period_detail">Elle disparaît de cette période. L’original reste dans ta galerie.</string>
+    <string name="photo_remove_period_detail">Elle disparaît de cette période. Ta galerie n’est pas touchée. Si l’original n’y est plus, cette copie sera perdue.</string>
     <string name="period_photos">Photos et vidéos de la période</string>
     <plurals name="period_photo_count">
         <item quantity="one">%1$d photo</item>
@@ -119,6 +114,7 @@
     <string name="photos_next_days">Les 7 jours suivants</string>
     <string name="photos_none_next_days">Aucune photo ni vidéo des jours suivants.</string>
     <string name="photos_other">Choisir autre chose</string>
+    <string name="photos_other_no_place">Choisies ainsi, elles n’ont pas leur lieu : Android le cache.</string>
     <string name="photos_adding">Ajout en cours…</string>
     <plurals name="photos_failed">
         <item quantity="one">%1$d photo ou vidéo n’a pas pu être ajoutée.</item>
@@ -126,9 +122,166 @@
     </plurals>
     <string name="photo_position">Photo %1$s sur %2$s</string>
     <string name="photo_from">Photo du %1$s, %2$s</string>
+    <string name="media_all">Tout voir</string>
+    <string name="media_select">Sélectionner</string>
+    <string name="media_unselect">Quitter la sélection</string>
+    <string name="media_select_all">Tout sélectionner</string>
+    <string name="media_remove">Retirer</string>
+    <string name="media_freed">%1$s à libérer</string>
+    <string name="media_remove_question">Retirer %1$s ?</string>
+    <string name="media_remove_detail">Seules les copies gardées par l’app sont retirées. Ta galerie n’est pas touchée. Si un original n’y est plus, sa copie sera perdue.</string>
+    <string name="media_remove_day_vanishes">Cette journée n’a rien d’autre : elle disparaîtra aussi.</string>
+    <string name="media_remove_period_vanishes">Cette période n’a rien d’autre : elle disparaîtra aussi.</string>
+    <string name="complete_title">Compléter mes photos</string>
+    <string name="complete_row">Compléter mes anciennes photos</string>
+    <plurals name="complete_waiting">
+        <item quantity="one">%1$d photo ou vidéo à compléter</item>
+        <item quantity="many">%1$d photos ou vidéos à compléter</item>
+        <item quantity="other">%1$d photos ou vidéos à compléter</item>
+    </plurals>
+    <plurals name="complete_row_detail">
+        <item quantity="one">%1$d ajoutée sans sa date, son lieu ni ses réglages</item>
+        <item quantity="many">%1$d ajoutées sans leur date, leur lieu ni leurs réglages</item>
+        <item quantity="other">%1$d ajoutées sans leur date, leur lieu ni leurs réglages</item>
+    </plurals>
+    <plurals name="complete_offer">
+        <item quantity="one">%1$d photo ou vidéo a été ajoutée sans ses informations (date, appareil, lieu). L’app peut les retrouver dans ta galerie.</item>
+        <item quantity="many">%1$d photos ou vidéos ont été ajoutées sans leurs informations (date, appareil, lieu). L’app peut les retrouver dans ta galerie.</item>
+        <item quantity="other">%1$d photos ou vidéos ont été ajoutées sans leurs informations (date, appareil, lieu). L’app peut les retrouver dans ta galerie.</item>
+    </plurals>
+    <string name="complete_offer_open">Voir</string>
+    <string name="complete_offer_later">Plus tard</string>
+    <string name="complete_why">L’app cherche l’original de chacune dans ta galerie pour reprendre sa date, son lieu et ses réglages. L’image gardée ne change pas, et rien n’est repris au moindre doute.</string>
+    <string name="complete_access">Il faut pouvoir lire toutes tes photos et leur lieu.</string>
+    <string name="complete_partial">Tu ne montres que certaines photos à l’app : les autres ne seront pas trouvées.</string>
+    <string name="complete_start">Chercher</string>
+    <string name="complete_running">Recherche : %1$s sur %2$s</string>
+    <string name="complete_running_detail">Tu peux quitter cet écran. Si l’app se ferme, la recherche reprendra là où elle en était.</string>
+    <string name="complete_pause">Arrêter</string>
+    <string name="complete_done">Tout est complété.</string>
+    <plurals name="complete_not_found">
+        <item quantity="one">%1$d photo introuvable</item>
+        <item quantity="many">%1$d photos introuvables</item>
+        <item quantity="other">%1$d photos introuvables</item>
+    </plurals>
+    <string name="complete_not_found_detail">L’original a peut-être été supprimé, retouché ou rangé à une autre date. La copie reste dans l’app.</string>
+    <string name="complete_everywhere">Chercher dans toute la galerie</string>
+    <string name="complete_ignore">Ne plus les chercher</string>
+    <plurals name="complete_choose">
+        <item quantity="one">%1$d photo à reconnaître</item>
+        <item quantity="many">%1$d photos à reconnaître</item>
+        <item quantity="other">%1$d photos à reconnaître</item>
+    </plurals>
+    <string name="complete_choose_detail">Ces photos se ressemblent, mais l’app n’est pas certaine. Choisis l’original si tu le reconnais.</string>
+    <string name="complete_copy">Dans l’app, %1$s</string>
+    <string name="complete_candidate">Dans ta galerie, n° %1$d</string>
+    <string name="complete_this_one">C’est elle</string>
+    <string name="complete_none">Aucune</string>
+    <string name="info_open">Infos</string>
+    <string name="info_title">Informations</string>
+    <string name="info_all">Toutes les informations</string>
+    <string name="info_essential">Revenir à l’essentiel</string>
+    <string name="info_date">Date et heure</string>
+    <string name="info_size">Résolution</string>
+    <string name="info_original_size">Résolution d’origine</string>
+    <string name="info_copy_size">Copie gardée par l’app</string>
+    <string name="info_lost">Non conservée</string>
+    <string name="info_camera">Appareil</string>
+    <string name="info_lens">Objectif</string>
+    <string name="info_exposure">Réglages</string>
+    <string name="info_duration">Durée</string>
+    <string name="info_video">Image</string>
+    <string name="info_audio">Son</string>
+    <string name="info_place">Lieu</string>
+    <string name="info_altitude">altitude %1$d m</string>
+    <string name="info_file">Fichier d’origine</string>
+    <string name="info_before">Ajoutée avant que l’app garde les informations de l’original : voici seulement ce qu’il reste dans la copie.</string>
+    <string name="info_before_video">Ajoutée avant que l’app garde les informations de l’original : voici ce que dit la copie, qui est entière.</string>
+    <string name="info_nothing">Ce fichier ne contient aucune information.</string>
+    <!-- Nom technique, puis nom affiché. -->
+    <string-array name="media_field_names">
+        <item>Make|Marque de l’appareil</item>
+        <item>Model|Modèle de l’appareil</item>
+        <item>LensMake|Marque de l’objectif</item>
+        <item>LensModel|Objectif</item>
+        <item>LensSpecification|Plage de l’objectif</item>
+        <item>LensSerialNumber|Numéro de série de l’objectif</item>
+        <item>BodySerialNumber|Numéro de série de l’appareil</item>
+        <item>CameraOwnerName|Propriétaire de l’appareil</item>
+        <item>DateTimeOriginal|Date de prise de vue</item>
+        <item>DateTimeDigitized|Date de numérisation</item>
+        <item>DateTime|Date de modification</item>
+        <item>OffsetTimeOriginal|Fuseau de la prise de vue</item>
+        <item>OffsetTimeDigitized|Fuseau de la numérisation</item>
+        <item>OffsetTime|Fuseau de la modification</item>
+        <item>SubSecTimeOriginal|Fraction de seconde</item>
+        <item>ExposureTime|Temps de pose, en secondes</item>
+        <item>FNumber|Ouverture</item>
+        <item>PhotographicSensitivity|Sensibilité ISO</item>
+        <item>FocalLength|Focale, en mm</item>
+        <item>FocalLengthIn35mmFilm|Focale équivalente 24×36</item>
+        <item>ExposureBiasValue|Correction d’exposition</item>
+        <item>ExposureProgram|Programme d’exposition</item>
+        <item>ExposureMode|Mode d’exposition</item>
+        <item>MeteringMode|Mesure de la lumière</item>
+        <item>Flash|Flash</item>
+        <item>WhiteBalance|Balance des blancs</item>
+        <item>LightSource|Source de lumière</item>
+        <item>DigitalZoomRatio|Zoom numérique</item>
+        <item>SceneCaptureType|Type de scène</item>
+        <item>BrightnessValue|Luminosité</item>
+        <item>MaxApertureValue|Ouverture maximale</item>
+        <item>ApertureValue|Ouverture (APEX)</item>
+        <item>ShutterSpeedValue|Vitesse (APEX)</item>
+        <item>SubjectDistance|Distance du sujet</item>
+        <item>Orientation|Sens de l’image</item>
+        <item>ImageWidth|Largeur annoncée</item>
+        <item>ImageLength|Hauteur annoncée</item>
+        <item>PixelXDimension|Largeur EXIF</item>
+        <item>PixelYDimension|Hauteur EXIF</item>
+        <item>ColorSpace|Espace de couleur</item>
+        <item>Software|Logiciel</item>
+        <item>Artist|Auteur</item>
+        <item>Copyright|Droits</item>
+        <item>ImageDescription|Description</item>
+        <item>UserComment|Commentaire</item>
+        <item>ImageUniqueID|Identifiant de l’image</item>
+        <item>MakerNote|Données du fabricant</item>
+        <item>Xmp|Données XMP</item>
+        <item>GPSLatitude|Latitude EXIF</item>
+        <item>GPSLatitudeRef|Nord ou sud</item>
+        <item>GPSLongitude|Longitude EXIF</item>
+        <item>GPSLongitudeRef|Est ou ouest</item>
+        <item>GPSAltitude|Altitude EXIF</item>
+        <item>GPSSpeed|Vitesse de déplacement</item>
+        <item>GPSImgDirection|Direction de la photo</item>
+        <item>GPSDateStamp|Date GPS</item>
+        <item>GPSTimeStamp|Heure GPS (UTC)</item>
+        <item>GPSHPositioningError|Précision du lieu, en mètres</item>
+        <item>GPSProcessingMethod|Méthode de localisation</item>
+        <item>FileName|Nom du fichier</item>
+        <item>FileType|Type de fichier</item>
+        <item>FileSize|Taille, en octets</item>
+        <item>Width|Largeur de l’original</item>
+        <item>Height|Hauteur de l’original</item>
+        <item>Latitude|Latitude</item>
+        <item>Longitude|Longitude</item>
+        <item>Altitude|Altitude, en mètres</item>
+        <item>GalleryDate|Date dans la galerie, en millisecondes</item>
+        <item>VideoDate|Date de la vidéo (UTC)</item>
+        <item>Duration|Durée, en millisecondes</item>
+        <item>Rotation|Rotation, en degrés</item>
+        <item>FrameRate|Images par seconde</item>
+        <item>Bitrate|Débit, en bits par seconde</item>
+        <item>VideoCodec|Format d’image</item>
+        <item>AudioCodec|Format du son</item>
+        <item>Hdr|HDR</item>
+        <item>Title|Titre</item>
+        <item>Author|Auteur de la vidéo</item>
+    </string-array>
     <string name="photo_remove">Retirer la photo</string>
     <string name="photo_remove_question">Retirer cette photo ?</string>
-    <string name="photo_remove_detail">Elle disparaît de cette journée. L’original reste dans ta galerie.</string>
+    <string name="photo_remove_detail">Elle disparaît de cette journée. Ta galerie n’est pas touchée. Si l’original n’y est plus, cette copie sera perdue.</string>
     <string name="period_word">Période : %1$s</string>
     <string name="period_short">Période</string>
     <string name="period_from">note de la période</string>
@@ -293,7 +446,7 @@
     <string name="day_save_without_global">Enregistrer sans note globale</string>
     <string name="day_save_changes">Enregistrer les changements</string>
     <string name="day_saved">Journée enregistrée</string>
-    <string name="day_past_midnight">Minuit est passé : tu notes encore le %1$s.</string>
+    <string name="day_past_midnight">La journée a changé : tu notes encore le %1$s.</string>
     <string name="day_discard">Passer à aujourd’hui sans enregistrer</string>
     <string name="yesterday_open">Hier n’a pas encore de note globale.</string>
     <string name="yesterday_close">Noter hier</string>
@@ -357,6 +510,13 @@
     <string name="memorable_empty_filter">Rien ne correspond à ce filtre.</string>
 
     <string name="settings_title">Réglages</string>
+    <string name="settings_day">Journée</string>
+    <string name="settings_day_end">Fin de la journée</string>
+    <string name="settings_day_end_midnight">Ce que tu notes après minuit compte pour le nouveau jour.</string>
+    <string name="settings_day_end_late">Ce que tu notes avant %1$s compte pour la veille.</string>
+    <string name="settings_day_end_note">Les journées et les moments déjà notés ne bougent pas.</string>
+    <string name="midnight">Minuit</string>
+    <string name="hour">%1$d h</string>
     <string name="settings_reminder">Rappel du soir</string>
     <string name="settings_notifications_off">Notifications bloquées : aucun rappel ne s’affichera.</string>
     <string name="settings_notifications_allow">Autoriser</string>
@@ -463,6 +623,12 @@
     <string name="backup_no_picker">Aucune app de ce téléphone ne permet de choisir un fichier.</string>
 
     <string name="moments_title">Moments du jour</string>
+    <string name="quick_save_as">Enregistrer pour</string>
+    <string name="quick_as_day">Journée</string>
+    <string name="quick_as_moment">Moment</string>
+    <string name="quick_moment_status">Nouveau moment : la journée ne change pas</string>
+    <string name="quick_moment_note_before">La note du widget ira au moment. La journée retrouvera sa note d’avant : %1$s.</string>
+    <string name="quick_moment_note_none">La note du widget ira au moment. La journée redeviendra sans note globale.</string>
     <string name="moment_new">Nouveau moment</string>
     <string name="moment_edit">Modifier le moment</string>
     <string name="moment_edit_action">Modifier</string>
@@ -470,6 +636,8 @@
     <string name="moment_score">Note du moment</string>
     <string name="moment_time">Heure : %1$s</string>
     <string name="moment_time_change">Changer l’heure</string>
+    <string name="after_midnight">Après minuit</string>
+    <string name="moment_after_midnight">Après minuit, compte pour le %1$s</string>
     <string name="moment_add">Noter ce moment</string>
     <string name="moment_save">Enregistrer le moment</string>
     <string name="moment_delete">Supprimer</string>

@@ -2,10 +2,10 @@ package fr.timothesandt.pixelyear.photo
 
 import android.database.sqlite.SQLiteException
 import android.graphics.Bitmap
-import android.os.ParcelFileDescriptor
 import android.os.StatFs
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
+import androidx.room.withTransaction
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.Backup
 import fr.timothesandt.pixelyear.data.BackupArchive
@@ -14,6 +14,8 @@ import fr.timothesandt.pixelyear.data.PeriodPhotoEntity
 import fr.timothesandt.pixelyear.data.PeriodTags
 import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.data.StoredPhoto
+import fr.timothesandt.pixelyear.data.decodeInfo
+import fr.timothesandt.pixelyear.domain.MediaInfo
 import fr.timothesandt.pixelyear.domain.PhotoRules
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -33,9 +35,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileInputStream
 import java.io.IOException
-import java.io.RandomAccessFile
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -44,15 +44,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 enum class CopyFailure {
     UNREADABLE,
     NO_ROOM,
-
-    /** Cette vidéo peut contenir sa position, et son format ne permet pas de la retirer. À la personne de choisir. */
-    LOCATION,
 }
 
 /** Une copie en cours, en octets. */
 data class Copying(val done: Long, val total: Long) {
     val percent: Int get() = if (total <= 0) 0 else (done * 100 / total).toInt().coerceIn(0, 100)
 }
+
+/** Ce qu'on sait d'une photo. [copy] : dimensions de la copie réduite. [complete] : [info] vient de l'original. */
+data class MediaDescription(val info: MediaInfo, val copy: Pair<Int, Int>?, val complete: Boolean)
 
 /** Ce qu'une adresse choisie demandera. */
 data class MediaSize(val videos: Int, val photos: Int, val bytes: Long)
@@ -88,19 +88,19 @@ class PhotoStore(private val app: PixelYearApplication) {
     fun file(name: String): File = File(folder, name)
     fun file(photo: StoredPhoto): File = file(photo.file)
 
-    private class Copy(val name: String, val duration: Long?)
+    private class Copy(val name: String, val duration: Long?, val info: MediaInfo)
     private class Refused(val reason: CopyFailure) : IOException(reason.name)
 
     /** Copie [addresses] sur la journée [date]. Renvoie celles qui n'ont pas pu l'être. */
-    suspend fun add(date: LocalDate, addresses: List<String>, keepLocation: Boolean = false): Map<String, CopyFailure> =
+    suspend fun add(date: LocalDate, addresses: List<String>): Map<String, CopyFailure> =
         orRefused(addresses) {
-            copies(addresses, keepLocation) { copies, _ -> dao.add(copies.map { PhotoEntity(date = date, file = it.name, duration = it.duration) }) }
+            copies(addresses) { copies, _ -> dao.add(copies.map { PhotoEntity(date = date, file = it.name, duration = it.duration) }) }
         }
 
     /** Copie [addresses] sur la période [id], déjà enregistrée. Renvoie celles qui n'ont pas pu l'être. */
-    suspend fun add(id: Long, addresses: List<String>, keepLocation: Boolean = false): Map<String, CopyFailure> =
+    suspend fun add(id: Long, addresses: List<String>): Map<String, CopyFailure> =
         orRefused(addresses) {
-            copies(addresses, keepLocation) { copies, _ ->
+            copies(addresses) { copies, _ ->
                 app.database.periodDao().insertPhotos(copies.map { PeriodPhotoEntity(periodId = id, file = it.name, duration = it.duration) })
             }
         }
@@ -120,9 +120,8 @@ class PhotoStore(private val app: PixelYearApplication) {
         period: PeriodEntity,
         scores: Map<Long, Int>,
         addresses: List<String>,
-        keepLocation: Boolean = false,
         tags: PeriodTags? = null,
-    ): Map<String, CopyFailure> = copies(addresses, keepLocation) { copies, failures ->
+    ): Map<String, CopyFailure> = copies(addresses) { copies, failures ->
         if (failures.isNotEmpty()) {
             copies.forEach { file(it.name).delete() }
         } else {
@@ -137,7 +136,6 @@ class PhotoStore(private val app: PixelYearApplication) {
      */
     private suspend fun copies(
         addresses: List<String>,
-        keepLocation: Boolean,
         record: suspend (List<Copy>, Map<String, CopyFailure>) -> Unit,
     ): Map<String, CopyFailure> {
         return scope.async {
@@ -153,13 +151,20 @@ class PhotoStore(private val app: PixelYearApplication) {
                     addresses.forEach { address ->
                         ensureActive()
                         try {
-                            done += if (isVideo(app, address.toUri())) copyVideo(address, keepLocation) else copyPhoto(address)
+                            done += if (isVideo(app, address.toUri())) copyVideo(address) else copyPhoto(address)
                         } catch (e: Refused) {
                             failures[address] = e.reason
                         }
                     }
                     ensureActive()
-                    withContext(NonCancellable) { record(done, failures) }
+                    withContext(NonCancellable) {
+                        app.database.withTransaction {
+                            record(done, failures)
+                            done.forEach { app.database.mediaInfoDao().save(it.name, it.info) }
+                            // Rien n'a été enregistré si une période attend que la personne sache ce qui manque.
+                            forgetRemoved()
+                        }
+                    }
                     failures
                 } catch (e: Exception) {
                     done.forEach { file(it.name).delete() }
@@ -179,7 +184,7 @@ class PhotoStore(private val app: PixelYearApplication) {
         try {
             PhotoFiles.copy(app, address.toUri(), target)
             progress.value?.let { progress.value = it.copy(done = it.done + target.length()) }
-            return Copy(name, null)
+            return Copy(name, null, MediaInfoReader.photo(app, address.toUri()))
         } catch (_: Exception) {
             target.delete()
             throw Refused(CopyFailure.UNREADABLE)
@@ -190,14 +195,12 @@ class PhotoStore(private val app: PixelYearApplication) {
         }
     }
 
-    /** D'abord sous un nom provisoire, que [sweep] efface : la position y est encore tant que la copie n'est pas finie. */
-    private suspend fun copyVideo(address: String, keepLocation: Boolean): Copy {
+    /** D'abord sous un nom provisoire, que [sweep] efface. Le fichier est gardé tel quel, lieu, son et couleurs compris. */
+    private suspend fun copyVideo(address: String): Copy {
         folder.mkdirs()
         val part = file("${UUID.randomUUID()}$PART")
         try {
-            // Le savoir avant de copier des gigaoctets, quand le téléphone permet de regarder dans le fichier.
-            if (!keepLocation && canClean(address) == false) throw Refused(CopyFailure.LOCATION)
-            (app.contentResolver.openInputStream(address.toUri()) ?: throw IOException("Pas de flux")).use { source ->
+            openOriginal(app, address.toUri()).use { source ->
                 part.outputStream().use { target ->
                     val buffer = ByteArray(BUFFER)
                     while (true) {
@@ -207,19 +210,14 @@ class PhotoStore(private val app: PixelYearApplication) {
                         target.write(buffer, 0, read)
                         progress.value?.let { progress.value = it.copy(done = it.done + read) }
                     }
+                    target.fd.sync()
                 }
             }
-            val cleaned = RandomAccessFile(part, "rw").use { file ->
-                val plan = Mp4Cleaner.plan(file.channel)
-                if (plan != null) Mp4Cleaner.clean(file.channel, plan)
-                file.fd.sync()
-                plan != null
-            }
             val duration = app.videoReader.duration(part) ?: throw Refused(CopyFailure.UNREADABLE)
-            if (!cleaned && !keepLocation) throw Refused(CopyFailure.LOCATION)
-            val name = newName(if (cleaned) "mp4" else extensionOf(address))
+            val info = MediaInfoReader.video(app, address.toUri(), app.videoReader.fields(part))
+            val name = newName(extensionOf(address))
             if (!part.renameTo(file(name))) throw IOException("Copie impossible à ranger")
-            return Copy(name, duration)
+            return Copy(name, duration, info)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Refused) {
@@ -231,20 +229,12 @@ class PhotoStore(private val app: PixelYearApplication) {
         }
     }
 
-    /** Nul si le fichier ne se laisse lire que d'un bout à l'autre : on le saura après la copie. */
-    private fun canClean(address: String): Boolean? = try {
-        app.contentResolver.openFileDescriptor(address.toUri(), "r")?.use { descriptor: ParcelFileDescriptor ->
-            FileInputStream(descriptor.fileDescriptor).channel.let { if (it.size() > 0) Mp4Cleaner.plan(it) != null else null }
-        }
-    } catch (_: Exception) {
-        null
-    }
-
     private fun extensionOf(address: String): String = when (app.contentResolver.getType(address.toUri())) {
         "video/mp4", "video/quicktime", "video/3gpp" -> "mp4"
         "video/webm" -> "webm"
         "video/x-matroska" -> "mkv"
-        else -> "vid"
+        // Le téléphone ne dit pas le format : le nom de l'original, s'il est connu.
+        else -> address.substringAfterLast('.').lowercase().takeIf { BackupArchive.isVideoName(newName(it)) } ?: "vid"
     }
 
     /** Ce que la copie de ces [addresses] prendra. Une vidéo est gardée entière, une photo est réduite. */
@@ -262,20 +252,38 @@ class PhotoStore(private val app: PixelYearApplication) {
         0
     }
 
-    /** Retire [photo] de sa journée ou de sa période, et efface la copie. L'original n'est pas concerné. */
-    suspend fun remove(photo: StoredPhoto) = exclusive {
-        when (photo) {
-            is PhotoEntity -> dao.remove(photo)
-            is PeriodPhotoEntity -> app.database.periodDao().removePhoto(photo)
+    /**
+     * Retire [photos] de leur journée ou de leur période, puis efface les copies. Les originaux ne sont pas concernés.
+     * La base d'abord : coupé au milieu, il ne reste que des fichiers inconnus d'elle, effacés par [sweep].
+     */
+    suspend fun remove(photos: List<StoredPhoto>) = exclusive {
+        app.database.withTransaction {
+            dao.remove(photos.filterIsInstance<PhotoEntity>())
+            app.database.periodDao().removePhotos(photos.filterIsInstance<PeriodPhotoEntity>())
+            forgetRemoved()
         }
-        erase(photo.file)
+        photos.forEach { erase(it.file) }
     }
+
+    suspend fun remove(photo: StoredPhoto) = remove(listOf(photo))
+
+    /** Ce qu'on savait de photos qui n'existent plus. Dans la transaction qui les retire. */
+    private suspend fun forgetRemoved() {
+        app.database.mediaInfoDao().deleteOrphans()
+        app.database.mediaSearchDao().deleteOrphans()
+    }
+
+    /** Place que prennent ces copies, en octets. */
+    suspend fun sizeOf(photos: List<StoredPhoto>): Long = withContext(Dispatchers.IO) { photos.sumOf { file(it).length() } }
 
     /** Supprime la période [id] avec les copies de ses photos et vidéos. */
     suspend fun removePeriod(id: Long) = exclusive {
         val periods = app.database.periodDao()
         val photos = periods.observePhotos(id).first()
-        periods.delete(id)
+        app.database.withTransaction {
+            periods.delete(id)
+            forgetRemoved()
+        }
         photos.forEach { erase(it.file) }
     }
 
@@ -315,6 +323,32 @@ class PhotoStore(private val app: PixelYearApplication) {
         }
     }
 
+    /** Les informations de l'original, en JSON, pour l'export. */
+    suspend fun infoOf(name: String): String? = app.database.mediaInfoDao().fieldsOf(name)
+
+    /**
+     * Ce qu'on sait de [photo] et de l'image que l'app en garde. Sans informations de l'original, on lit la copie :
+     * une vidéo est entière, une photo réduite n'a au mieux que sa date et son lieu.
+     */
+    suspend fun describe(photo: StoredPhoto): MediaDescription = withContext(Dispatchers.IO) {
+        val copy = file(photo)
+        val own = if (photo.duration != null) app.videoReader.fields(copy) else MediaInfoReader.imageFields { copy.inputStream() }
+        val inCopy = MediaInfo.of(own)
+        val original = app.database.mediaInfoDao().find(photo.file)
+        MediaDescription(
+            info = original ?: if (photo.duration != null) inCopy else MediaInfo.of(own - COPY_ONLY),
+            copy = inCopy.dimensions.takeIf { photo.duration == null },
+            complete = original != null,
+        )
+    }
+
+    /** Photo ou vidéo choisie mais pas encore copiée. */
+    suspend fun describe(address: String): MediaDescription = withContext(Dispatchers.IO) {
+        val uri = address.toUri()
+        val info = if (isVideo(app, uri)) MediaInfoReader.video(app, uri, emptyMap()) else MediaInfoReader.photo(app, uri)
+        MediaDescription(info, copy = null, complete = true)
+    }
+
     /** Photos et vidéos gardées par l'app, et leur taille. */
     suspend fun kept(videos: Boolean): Pair<Int, Long> = withContext(Dispatchers.IO) {
         val files = dao.files().filter { BackupArchive.isVideoName(it) == videos }
@@ -330,6 +364,7 @@ class PhotoStore(private val app: PixelYearApplication) {
     fun sweep(): Job = scope.launch { if (!swept.getAndSet(true)) exclusive { sweepNow() } }
 
     private suspend fun sweepNow() {
+        forgetRemoved()
         val known = dao.files().toSet()
         folder.listFiles().orEmpty().filter { it.name !in known }.forEach { it.delete() }
         posters.listFiles().orEmpty().filter { it.name.removeSuffix(".jpg") !in known }.forEach { it.delete() }
@@ -357,19 +392,24 @@ class PhotoStore(private val app: PixelYearApplication) {
         folder.mkdirs()
         val moved = mutableListOf<File>()
         try {
+            val infos = mutableMapOf<String, String>()
             fun store(name: String): String {
                 val target = file(newName(name.substringAfterLast('.')))
                 moved += target
                 check(File(checkNotNull(staging), name).renameTo(target)) { "Photo impossible à ranger" }
+                BackupArchive.infoFile(staging, name).takeIf { it.isFile }?.let { infos[target.name] = it.path }
                 return target.name
             }
             val content = backup.content
-            app.database.backupDao().replaceAll(
-                content.copy(
-                    photos = content.photos.map { it.copy(id = 0, file = store(it.file)) },
-                    periodPhotos = content.periodPhotos.map { it.copy(id = 0, file = store(it.file)) },
-                ),
+            val stored = content.copy(
+                photos = content.photos.map { it.copy(id = 0, file = store(it.file)) },
+                periodPhotos = content.periodPhotos.map { it.copy(id = 0, file = store(it.file)) },
             )
+            app.database.withTransaction {
+                app.database.backupDao().replaceAll(stored)
+                // Une à une : elles peuvent être des milliers. Illisibles, elles manquent sans gêner la photo.
+                infos.forEach { (name, path) -> decodeInfo(File(path).readText())?.let { app.database.mediaInfoDao().save(name, it) } }
+            }
         } catch (e: Exception) {
             moved.forEach { it.delete() }
             throw e
@@ -399,6 +439,9 @@ class PhotoStore(private val app: PixelYearApplication) {
 
     private companion object {
         const val STAGING = "import-"
+
+        /** Dans une copie réduite, ces champs parlent d'elle et pas de l'original. */
+        val COPY_ONLY = setOf(MediaInfo.Key.WIDTH, MediaInfo.Key.HEIGHT, "ImageWidth", "ImageLength", "PixelXDimension", "PixelYDimension", "Orientation", "LightSource")
         const val PART = ".part"
         const val BUFFER = 256 * 1024
         const val MARGIN = 100L * 1024 * 1024

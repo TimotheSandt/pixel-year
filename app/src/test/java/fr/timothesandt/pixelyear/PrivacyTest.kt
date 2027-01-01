@@ -15,7 +15,7 @@ class PrivacyTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test
-    fun `l'app ne demande que les rappels et la lecture du sommeil des images et des videos, jamais Internet ni une ecriture`() {
+    fun `l'app ne demande que les rappels et la lecture du sommeil des images et des videos avec leur lieu, jamais Internet ni une ecriture`() {
         val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
         // Les bibliothèques AndroidX déclarent une permission interne, préfixée par le nom du paquet.
         val requested = info.requestedPermissions.orEmpty().filterNot { it.startsWith(context.packageName) }
@@ -25,6 +25,7 @@ class PrivacyTest {
                 Manifest.permission.RECEIVE_BOOT_COMPLETED,
                 "android.permission.health.READ_SLEEP",
                 "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND",
+                Manifest.permission.ACCESS_MEDIA_LOCATION,
                 Manifest.permission.READ_MEDIA_IMAGES,
                 Manifest.permission.READ_MEDIA_VIDEO,
                 Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
