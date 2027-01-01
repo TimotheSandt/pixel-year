@@ -1,0 +1,181 @@
+package fr.timothesandt.pixelyear.place
+
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.data.MomentEntity
+import fr.timothesandt.pixelyear.data.PlaceSource
+import fr.timothesandt.pixelyear.data.PlaceTarget
+import fr.timothesandt.pixelyear.domain.Place
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.LocalDate
+import java.time.LocalTime
+
+@RunWith(AndroidJUnit4::class)
+class PlacesTest {
+    private val app = ApplicationProvider.getApplicationContext<PixelYearApplication>()
+    private val today = LocalDate.of(2026, 9, 16)
+    private val lyon = Place(45.764, 4.8357)
+    private val dao get() = app.database.placeDao()
+
+    private val locator = object : Locator {
+        var allowed = true
+        var answer: CompletableDeferred<Fix?> = CompletableDeferred(Fix(lyon, 12.0))
+        var asked = 0
+        override fun isAllowed() = allowed
+        override suspend fun current(): Fix? {
+            asked++
+            return answer.await()
+        }
+    }
+
+    private val finder = object : AddressFinder {
+        var answer: String? = "1 place Bellecour, 69002 Lyon"
+        val asked = mutableListOf<Place>()
+        override fun isAvailable() = true
+        override suspend fun find(place: Place): String? {
+            asked += place
+            return answer
+        }
+    }
+
+    @Before
+    fun setUp() {
+        app.now = { today.atTime(20, 0) }
+        app.locator = locator
+        app.addressFinder = finder
+        runBlocking { app.database.journalDao().saveDay(today, 70, null) }
+    }
+
+    @After
+    fun close() = app.database.close()
+
+    private fun noted(date: LocalDate = today, moment: Long? = null) = runBlocking { app.places.onNoted(date, moment).join() }
+    private fun place(date: LocalDate = today) = runBlocking { dao.findDay(date) }
+
+    @Test
+    fun `rien n'est mesure sans accord, sans permission ou pour un autre jour`() {
+        noted()
+        app.places.setEnabled(true)
+        locator.allowed = false
+        noted()
+        locator.allowed = true
+        runBlocking { app.database.journalDao().saveDay(today.minusDays(1), 50, null) }
+        noted(today.minusDays(1))
+        assertEquals(0, locator.asked)
+        assertNull(place())
+    }
+
+    @Test
+    fun `une mesure a l'enregistrement, pour la journee et pour un moment`() {
+        app.places.setEnabled(true)
+        noted()
+        assertEquals(lyon to PlaceSource.AUTOMATIC, place()?.place to place()?.source)
+        val id = runBlocking { app.database.journalDao().saveMoment(MomentEntity(date = today, time = LocalTime.NOON, globalScore = 50), emptyMap()) }
+        noted(moment = id)
+        assertEquals(12.0, runBlocking { dao.findMoment(id) }?.accuracy)
+        assertEquals(2, locator.asked)
+    }
+
+    @Test
+    fun `un lieu choisi ou retire pendant la mesure n'est jamais remplace`() {
+        app.places.setEnabled(true)
+        locator.answer = CompletableDeferred()
+        val measure = app.places.onNoted(today)
+        val paris = Place(48.85, 2.35)
+        runBlocking {
+            dao.set(PlaceTarget(today), paris, PlaceSource.MANUAL)
+            locator.answer.complete(Fix(lyon, 12.0))
+            measure.join()
+            assertEquals(paris, place()?.place)
+            dao.remove(PlaceTarget(today))
+        }
+        noted()
+        assertEquals(PlaceSource.REMOVED to null, place()?.source to place()?.place)
+    }
+
+    @Test
+    fun `une journee supprimee pendant la mesure ne revient pas`() {
+        app.places.setEnabled(true)
+        locator.answer = CompletableDeferred()
+        val measure = app.places.onNoted(today)
+        runBlocking {
+            app.database.openHelper.writableDatabase.execSQL("DELETE FROM days")
+            locator.answer.complete(Fix(lyon, 12.0))
+            measure.join()
+        }
+        assertNull(place())
+    }
+
+    @Test
+    fun `le service d'adresses n'est jamais appele tant que la personne n'a pas dit oui`() {
+        app.places.setEnabled(true)
+        noted()
+        assertFalse(runBlocking { app.places.findAddress(lyon) })
+        assertFalse("coupé au départ", app.places.online.value)
+        assertEquals(emptyList<Place>(), finder.asked)
+        app.places.setOnline(true)
+        app.places.setOnline(false)
+        assertFalse(runBlocking { app.places.findAddress(lyon) })
+        assertEquals(emptyList<Place>(), finder.asked)
+    }
+
+    @Test
+    fun `une fois permis, un nouveau lieu a son adresse, demandee une seule fois`() {
+        app.places.setEnabled(true)
+        app.places.setOnline(true)
+        noted()
+        assertTrue(runBlocking { app.places.findAddress(lyon) })
+        assertEquals(listOf(lyon), finder.asked)
+        assertEquals("1 place Bellecour, 69002 Lyon", runBlocking { dao.findAddress("45.7640,4.8357") }?.text)
+        // Déplacer le point : une autre case, donc plus cette adresse.
+        assertNull(runBlocking { dao.findAddress("45.7700,4.8357") })
+    }
+
+    @Test
+    fun `sans reponse, le lieu reste et rien n'est garde`() {
+        app.places.setEnabled(true)
+        app.places.setOnline(true)
+        finder.answer = null
+        noted()
+        assertEquals(lyon, place()?.place)
+        assertNull(runBlocking { dao.findAddress("45.7640,4.8357") })
+    }
+
+    @Test
+    fun `un seul changement de nom vaut partout`() = runBlocking {
+        dao.rename(lyon, null, "  Maison ")
+        dao.rename(Place(45.7641, 4.8357), null, "Chez moi")
+        assertEquals(listOf("Chez moi"), dao.observeNames().first().map { it.name })
+        dao.rename(Place(48.85, 2.35), null, "Hôtel")
+        dao.rename(lyon, null, " ")
+        assertEquals(listOf("Hôtel"), dao.observeNames().first().map { it.name })
+    }
+
+    @Test
+    fun `une journee qui n'a qu'un lieu choisi reste, pas celle qui n'a qu'un lieu mesure`() = runBlocking {
+        val (chosen, measured) = today.minusDays(1) to today.minusDays(2)
+        listOf(chosen to PlaceSource.MANUAL, measured to PlaceSource.AUTOMATIC).forEach { (date, source) ->
+            dao.set(PlaceTarget(date), lyon, source)
+            app.database.photoDao().deleteIfEmpty(date)
+        }
+        assertEquals(lyon, dao.findDay(chosen)?.place)
+        assertNull(dao.findDay(measured))
+    }
+
+    @Test
+    fun `la ville vient du telephone`() {
+        assertEquals("Lyon", runBlocking { app.places.cityNear(lyon) }?.name)
+        assertEquals(emptyList<Place>(), finder.asked)
+    }
+}

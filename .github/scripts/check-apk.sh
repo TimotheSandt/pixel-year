@@ -16,4 +16,7 @@ badging=$("$tools/aapt2" dump badging "$apk")
 grep -qF "versionName='$version'" <<< "$badging" || { echo "L'APK n'est pas en version $version" >&2; exit 1; }
 if grep -q "^application-debuggable" <<< "$badging"; then echo "L'APK est débogable" >&2; exit 1; fi
 if grep -qF "'android.permission.INTERNET'" <<< "$badging"; then echo "L'APK demande l'accès à Internet" >&2; exit 1; fi
+grep -qF "'arm64-v8a'" <<< "$badging" || { echo "L'APK ne s'installerait pas sur un téléphone 64 bits" >&2; exit 1; }
+grep -qF "'armeabi-v7a'" <<< "$badging" || { echo "L'APK ne s'installerait plus sur un téléphone 32 bits" >&2; exit 1; }
+if grep -qF "'x86_64'" <<< "$badging"; then echo "L'APK contient le code de l'émulateur" >&2; exit 1; fi
 echo "APK vérifié : $version, certificat attendu"
