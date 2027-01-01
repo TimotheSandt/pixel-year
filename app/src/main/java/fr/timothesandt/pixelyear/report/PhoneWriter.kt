@@ -1,6 +1,5 @@
 package fr.timothesandt.pixelyear.report
 
-import android.util.Log
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.ai.KnownModel
 import fr.timothesandt.pixelyear.ai.LiteRtWriter
@@ -83,9 +82,7 @@ class PhoneWriter(private val app: PixelYearApplication) {
             } catch (e: CancellationException) {
                 current.value = State.Idle()
                 throw e
-            } catch (e: Exception) {
-                // Seulement ce que dit le moteur : ni les phrases, ni les réponses.
-                Log.w("PixelYear", "L'IA du téléphone s'est arrêtée", e)
+            } catch (_: Exception) {
                 current.value = State.Idle(Failure.BROKEN)
             }
         }.also {
