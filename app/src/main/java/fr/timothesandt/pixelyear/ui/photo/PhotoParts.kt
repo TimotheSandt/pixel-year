@@ -130,7 +130,7 @@ fun PhotoPreview(photos: List<StoredPhoto>, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Thumbnail(photo: ShownPhoto, size: Dp, modifier: Modifier = Modifier) {
+internal fun Thumbnail(photo: ShownPhoto, size: Dp, modifier: Modifier = Modifier) {
     val store = (LocalContext.current.applicationContext as PixelYearApplication).photos
     BoxWithConstraints(Modifier.size(size)) {
         Photo(

@@ -103,6 +103,7 @@ fun YearScreen(
     onListPeriods: () -> Unit,
     onListTags: () -> Unit,
     onOpenTag: (Long) -> Unit,
+    onOpenRecap: (year: Int) -> Unit,
     show: Long? = null,
     onShown: () -> Unit = {},
     change: DaysToChange? = null,
@@ -286,6 +287,9 @@ fun YearScreen(
         Legend()
         if (selection == null) {
             FlowRow(Modifier.padding(start = 8.dp, bottom = 12.dp)) {
+                if (data.days.values.any { it.score != null }) {
+                    TextButton(onClick = { onOpenRecap(year) }) { Text(stringResource(R.string.recap_open)) }
+                }
                 if (source.allPeriods.isNotEmpty()) {
                     TextButton(onClick = onListPeriods) { Text(stringResource(R.string.period_see_all)) }
                 }

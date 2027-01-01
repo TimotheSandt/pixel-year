@@ -14,6 +14,10 @@ interface PhotoDao {
     @Query("SELECT * FROM photos WHERE date = :date ORDER BY id")
     fun observe(date: LocalDate): Flow<List<PhotoEntity>>
 
+    /** Celles des journées de [from] à [to] inclus. */
+    @Query("SELECT * FROM photos WHERE date BETWEEN :from AND :to ORDER BY date, id")
+    fun observeBetween(from: LocalDate, to: LocalDate): Flow<List<PhotoEntity>>
+
     /** Photos et vidéos des journées et des périodes. */
     @Query("SELECT (SELECT COUNT(*) FROM photos) + (SELECT COUNT(*) FROM period_photos)")
     suspend fun count(): Int
