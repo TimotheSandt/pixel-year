@@ -162,6 +162,8 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 M
 
 Photos d'un moment, essayées dans l'émulateur Android 15 le 2027-01-01 avec des images et une vidéo fabriquées. Base version 17 mise à jour en version 18 : 3 journées, 3 moments, notes, tags et 3 photos et vidéos identiques, fichiers compris. Puis, en clair ou en sombre : photo et vidéo ajoutées depuis un moment enregistré, ajout depuis un moment nouveau et retour jusqu'à la journée, rangement d'une photo puis de plusieurs, filtre, photo retirée depuis le moment, moment supprimé. Journée, moment et filtre relus aussi avec le texte à 180 %.
 
+Téléchargements, essayés dans l'émulateur Android 15 le 2027-01-01 avec les vrais sites : carte de Monaco (1,7 Mo) installée en 5 secondes ; carte d'Albanie (89 Mo) avec réseau coupé à 11 % puis app fermée, reprise seule par Android et installée à la réouverture ; IA des tags (388 Mo) en 75 secondes, empreinte exacte. Aucun reste dans le dossier de téléchargement. Pas vérifié : un vrai téléphone, l'attente du Wi-Fi sur un réseau mobile réel, et le fichier de 2,5 Go.
+
 ## Choix à connaître
 - Un moment n'est mémorable que par son étoile, jamais par sa seule note : une note extrême ne rend mémorable que la journée. Dans la petite fenêtre du widget, l'étoile est celle de ce qu'on enregistre : tout de suite pour la journée, avec le reste pour un moment.
 - Les phrases du récap ne disent que ce que les chiffres de la page disent déjà : ni cause, ni conseil, ni jugement. Une journée est « bonne » à partir de 7. Les mots de la personne sont cités tels quels, à part, entre guillemets : ceux de la meilleure journée et de la plus dure, et chaque moment marquant.
