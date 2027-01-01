@@ -10,6 +10,7 @@ import fr.timothesandt.pixelyear.data.Backup
 import fr.timothesandt.pixelyear.data.BackupArchive
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.PeriodPhotoEntity
+import fr.timothesandt.pixelyear.data.PeriodTags
 import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.data.StoredPhoto
 import fr.timothesandt.pixelyear.domain.PhotoRules
@@ -106,12 +107,13 @@ class PhotoStore(private val app: PixelYearApplication) {
         scores: Map<Long, Int>,
         addresses: List<String>,
         keepLocation: Boolean = false,
+        tags: PeriodTags? = null,
     ): Map<String, CopyFailure> = copies(addresses, keepLocation) { copies, failures ->
         if (failures.isNotEmpty()) {
             copies.forEach { file(it.name).delete() }
         } else {
             val photos = copies.map { PeriodPhotoEntity(periodId = period.id, file = it.name, duration = it.duration) }
-            app.database.periodDao().saveWithPhotos(period, scores, photos)
+            app.database.periodDao().saveWithPhotos(period, scores, photos, tags)
         }
     }
 

@@ -174,3 +174,36 @@ internal object Migration9To10 : Migration(9, 10) {
         db.execSQL("ALTER TABLE `period_photos` ADD COLUMN `duration_ms` INTEGER")
     }
 }
+
+/** Version 11 : les tags, ceux des journées et des périodes, et les propositions refusées. */
+internal object Migration10To11 : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE `tags` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `key` TEXT NOT NULL)")
+        db.execSQL("CREATE UNIQUE INDEX `index_tags_key` ON `tags` (`key`)")
+        owners.forEach { (owner, column, type, parent) ->
+            val link = "FOREIGN KEY(`$column`) REFERENCES $parent ON UPDATE NO ACTION ON DELETE CASCADE"
+            db.execSQL(
+                """
+                CREATE TABLE `${owner}_tags` (
+                    `$column` $type NOT NULL, `tag_id` INTEGER NOT NULL, PRIMARY KEY(`$column`, `tag_id`), $link,
+                    FOREIGN KEY(`tag_id`) REFERENCES `tags`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent(),
+            )
+            db.execSQL("CREATE INDEX `index_${owner}_tags_tag_id` ON `${owner}_tags` (`tag_id`)")
+            db.execSQL(
+                """
+                CREATE TABLE `${owner}_tag_refusals` (
+                    `$column` $type NOT NULL, `key` TEXT NOT NULL, `evidence` TEXT NOT NULL,
+                    PRIMARY KEY(`$column`, `key`, `evidence`), $link
+                )
+                """.trimIndent(),
+            )
+        }
+    }
+
+    private val owners = listOf(
+        listOf("day", "date", "TEXT", "`days`(`date`)"),
+        listOf("period", "period_id", "INTEGER", "`periods`(`id`)"),
+    )
+}

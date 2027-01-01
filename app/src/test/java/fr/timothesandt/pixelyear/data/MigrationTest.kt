@@ -255,6 +255,27 @@ class MigrationTest {
         assertEquals(1_500L, database.photoDao().all().last().duration)
     }
 
+    @Test
+    fun `version 10 - tout reste, et les tags s'ajoutent`() = runTest {
+        val name = "00000000-0000-0000-0000-00000000000"
+        createOld(10) {
+            criteria("Travail")
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO photos VALUES (4, '2026-09-16', '${name}1.mp4', 1500)")
+            execSQL("INSERT INTO periods VALUES (3, '2026-09-10', '2026-09-12', 60, 'Rhume', 1)")
+            execSQL("INSERT INTO period_photos VALUES (7, 3, '${name}2.jpg', NULL)")
+        }
+        val database = openCurrent()
+        assertEquals(DayEntity(day, 74, "Raison", manuallyMemorable = true), database.journalDao().findDay(day))
+        assertEquals(listOf(PhotoEntity(4, day, "${name}1.mp4", 1_500)), database.photoDao().all())
+        val period = database.periodDao().all().single()
+        assertEquals("Rhume", period.period.text)
+        assertEquals(1, period.photos.size)
+        database.tagDao().addToDay(day, "Sport")
+        database.periodDao().save(period.period, tags = PeriodTags(listOf("Maladie")))
+        assertEquals(listOf("Maladie", "Sport"), database.backupDao().readAll().tags.names())
+    }
+
     private companion object {
         const val NAME = "migration-test.db"
     }

@@ -63,4 +63,5 @@ internal const val DELETE_EMPTY_DAY = """
     AND NOT EXISTS (SELECT 1 FROM moments WHERE date = :date)
     AND NOT EXISTS (SELECT 1 FROM automatic_refusals WHERE date = :date)
     AND NOT EXISTS (SELECT 1 FROM photos WHERE date = :date)
+    AND NOT EXISTS (SELECT 1 FROM day_tags WHERE date = :date)
 """

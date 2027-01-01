@@ -5,6 +5,8 @@ import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.PixelYearDatabase
 import fr.timothesandt.pixelyear.data.QuickNoteStore
 import fr.timothesandt.pixelyear.data.SettingsStore
+import fr.timothesandt.pixelyear.domain.KeywordTags
+import fr.timothesandt.pixelyear.domain.TagSource
 import fr.timothesandt.pixelyear.photo.MediaStoreLibrary
 import fr.timothesandt.pixelyear.photo.PhotoLibrary
 import fr.timothesandt.pixelyear.photo.PhotoStore
@@ -46,6 +48,10 @@ class PixelYearApplication : Application() {
     /** Remplacée dans les tests. */
     @Volatile
     var photoLibrary: PhotoLibrary = MediaStoreLibrary(this)
+
+    /** D'où viennent les tags proposés. Une autre source peut prendre cette place sans toucher aux écrans. */
+    @Volatile
+    var tagSource: TagSource = KeywordTags()
 
     /** Remplacée dans les tests. */
     @Volatile

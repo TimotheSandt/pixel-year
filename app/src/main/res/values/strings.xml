@@ -136,6 +136,51 @@
     <string name="score_from_period">d’après la période</string>
     <string name="period_without_score">Sans note</string>
     <string name="period_memorable">Période mémorable</string>
+    <string name="tags">Tags</string>
+    <string name="tag_add">Ajouter un tag</string>
+    <string name="tag_remove">Retirer le tag %1$s</string>
+    <string name="tag_proposed">Proposés d’après ton texte</string>
+    <string name="tag_accept">Ajouter le tag proposé %1$s</string>
+    <string name="tag_refuse">Ne pas proposer %1$s</string>
+    <string name="tag_new">Nouveau tag</string>
+    <string name="tag_search">Chercher ou créer un tag</string>
+    <string name="tag_name">Nom du tag</string>
+    <string name="tag_taken">Ce tag existe déjà.</string>
+    <string name="tag_create">Créer un tag</string>
+    <string name="tag_create_confirm">Créer</string>
+    <string name="tag_create_named">Créer « %1$s »</string>
+    <string name="tag_rename">Renommer le tag</string>
+    <string name="tag_none">Aucun tag pour l’instant. Crée-en un ici, ou en notant une journée.</string>
+    <string name="tag_unused">Pas encore utilisé</string>
+    <string name="tag_days_and_periods">%1$s et %2$s</string>
+    <plurals name="tag_days">
+        <item quantity="one">%1$d journée</item>
+        <item quantity="many">%1$d journées</item>
+        <item quantity="other">%1$d journées</item>
+    </plurals>
+    <plurals name="tag_periods">
+        <item quantity="one">%1$d période</item>
+        <item quantity="many">%1$d périodes</item>
+        <item quantity="other">%1$d périodes</item>
+    </plurals>
+    <string name="tag_show_year">Voir dans l’année</string>
+    <string name="tag_see_all">Voir les tags</string>
+    <string name="tag_see_list">Voir la liste</string>
+    <string name="tag_year_filter">Tag à montrer dans l’année</string>
+    <plurals name="tag_year_days">
+        <item quantity="one">%1$s : %2$d jour cette année</item>
+        <item quantity="many">%1$s : %2$d jours cette année</item>
+        <item quantity="other">%1$s : %2$d jours cette année</item>
+    </plurals>
+    <string name="tag_delete">Supprimer le tag</string>
+    <string name="tag_delete_question">Supprimer « %1$s » ?</string>
+    <string name="tag_delete_uses">Il sera retiré de : %1$s.</string>
+    <plurals name="tag_delete_emptied">
+        <item quantity="one">Dont %1$d période qui n’a rien d’autre : elle sera supprimée en entier.</item>
+        <item quantity="many">Dont %1$d périodes qui n’ont rien d’autre : elles seront supprimées en entier.</item>
+        <item quantity="other">Dont %1$d périodes qui n’ont rien d’autre : elles seront supprimées en entier.</item>
+    </plurals>
+    <string name="tag_delete_detail">Les notes, les textes et les photos restent. Le tag ne pourra pas être récupéré.</string>
     <string name="period_see_all">Voir les périodes</string>
     <string name="period_show">Montrer dans l’année</string>
     <string name="period_change">Modifier</string>
@@ -172,7 +217,7 @@
     <string name="period_save">Enregistrer la période</string>
     <string name="period_save_too_short">Choisis au moins deux jours</string>
     <string name="period_save_future">Pas de jours à venir</string>
-    <string name="period_save_empty">Donne une note ou un texte</string>
+    <string name="period_save_empty">Donne une note, un texte ou un tag</string>
     <string name="period_delete">Supprimer la période</string>
     <string name="period_delete_question">Supprimer cette période ?</string>
     <string name="period_delete_detail">Ses notes et son texte seront effacés. Les notes et commentaires de chaque jour restent.</string>

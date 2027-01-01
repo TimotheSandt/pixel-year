@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.PeriodRecord
+import fr.timothesandt.pixelyear.data.names
 import fr.timothesandt.pixelyear.domain.DayRules
 import fr.timothesandt.pixelyear.domain.PeriodProblem
 import fr.timothesandt.pixelyear.domain.PeriodRules
@@ -66,6 +67,7 @@ import fr.timothesandt.pixelyear.ui.day.entryWord
 import fr.timothesandt.pixelyear.ui.photo.LocationDialog
 import fr.timothesandt.pixelyear.ui.photo.PhotoPreview
 import fr.timothesandt.pixelyear.ui.rangeLabel
+import fr.timothesandt.pixelyear.ui.tag.TagSection
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
 
@@ -129,6 +131,7 @@ fun PeriodScreen(
                 reasonHint = R.string.period_text,
                 canClearGlobal = form.score != null,
             )
+            TagSection(form.tags, form.refusals, form.text, model.tagActions)
             photos()
             Spacer(Modifier.height(16.dp))
         }
@@ -238,6 +241,7 @@ fun PeriodCard(
                 if (scores.isNotEmpty()) {
                     Text(scores.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                 }
+                if (record.tags.isNotEmpty()) Text(record.tags.names().joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                 if (showPhotos && record.photos.isNotEmpty()) PhotoPreview(record.photos, Modifier.padding(top = 6.dp))
             }
         }
