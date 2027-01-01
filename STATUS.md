@@ -111,15 +111,11 @@ Lieu des notes, essayé dans l'émulateur Android 15 le 2027-01-01 avec une posi
 
 Adresse, essayée le même jour dans le même émulateur, qui a les services de Google : sans permission Internet dans l'app, le service du téléphone répond bien. Rien ne part avant « Accepter » ; l'adresse s'affiche ensuite et reste en base. Pas vérifié : un téléphone sans ce service, et la justesse des adresses.
 
-<<<<<<< HEAD
 Adresses hors ligne, essayées le même jour dans le même émulateur avec le vrai fichier du Rhône (12,6 Mo) choisi dans les téléchargements : 353 879 adresses lues en 53 secondes sur un PC chargé, 6,9 Mo gardés, puis l'adresse d'un lieu affichée seule. Pas vérifié : la durée et la mémoire sur un vrai téléphone, et le plus gros département (Nord, 36 Mo).
 
-Ville la plus proche, mesurée sur 7 500 adresses réelles tirées au hasard dans la Base Adresse Nationale (1 500 par département) : la bonne commune dans 88 % des cas dans le Rhône, 89 % en Ille-et-Vilaine, 84 % en Lozère, 80 % à Paris, 74 % en Haute-Corse. Sinon, une commune voisine : l'app écrit donc toujours « Près de ».
-=======
 Ville la plus proche, mesurée sur 7 500 adresses réelles tirées au hasard dans la Base Adresse Nationale (1 500 par département) : la bonne commune dans 87 % des cas dans le Rhône et à Paris, 89 % en Ille-et-Vilaine, 84 % en Lozère, 73 % en Haute-Corse. Sinon, une commune voisine : l'app écrit donc toujours « Près de ».
 
 Le fichier couvre tous les pays : 211 747 villes hors de France et 34 969 communes françaises. Sur 50 endroits connus hors de France (Amériques, Europe, Afrique, Asie, Océanie), 44 donnent la bonne ville ; les 6 autres, un quartier ou la ville d'en face. 664 grandes villes ont leur nom français (Londres, Le Caire, Pékin) ; les autres gardent leur nom local.
->>>>>>> feat/lieu
 
 IA des tags, mesurée sur PC le 2026-12-31 avec des exemples jamais vus pendant le réglage : le bon tag est dans les cinq premiers 43 fois sur 49 pour un texte et 53 fois sur 55 pour une photo. Choisi seul, un tag est faux une fois sur quatre pour un texte et une fois sur trois pour une photo, et « pas de dispute » propose dispute. Une photo ne propose jamais deuil, dispute ni maladie : le modèle le faisait pour 33 photos ordinaires sur 67, et les écarter ne fait perdre aucun bon tag du jeu de test, qui ne contenait pas de telle photo. `TagRankingTest` refait ces classements dans l'app et trouve les mêmes cinq premiers.
 
