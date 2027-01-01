@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import fr.timothesandt.pixelyear.domain.MediaInfo
+import kotlinx.coroutines.flow.Flow
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -13,6 +14,13 @@ import org.json.JSONObject
 interface MediaInfoDao {
     @Query("SELECT fields FROM media_info WHERE file = :file")
     suspend fun fieldsOf(file: String): String?
+
+    /** Celles des photos de périodes qui ont un lieu : elles seules disent quel jour on y était. */
+    @Query(
+        "SELECT media_info.* FROM media_info JOIN period_photos ON period_photos.file = media_info.file " +
+            "JOIN media_places ON media_places.file = media_info.file",
+    )
+    fun observePlacedInPeriods(): Flow<List<MediaInfoEntity>>
 
     suspend fun find(file: String): MediaInfo? = fieldsOf(file)?.let(::decodeInfo)
 

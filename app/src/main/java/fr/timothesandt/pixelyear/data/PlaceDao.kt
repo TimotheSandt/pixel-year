@@ -52,6 +52,14 @@ interface PlaceDao {
     @Query("SELECT media_places.* FROM media_places JOIN photos ON photos.file = media_places.file WHERE date = :date ORDER BY photos.id")
     fun observeMedia(date: LocalDate): Flow<List<MediaPlaceEntity>>
 
+    /** Lieux de toutes les photos et vidéos, des journées comme des périodes. */
+    @Query("SELECT * FROM media_places")
+    fun observeAllMedia(): Flow<List<MediaPlaceEntity>>
+
+    /** Le dernier lieu connu d'une journée, pour ouvrir une carte près de là où vit la personne. */
+    @Query("SELECT * FROM day_places WHERE latitude IS NOT NULL ORDER BY date DESC LIMIT 1")
+    suspend fun findLastDay(): DayPlaceEntity?
+
     @Query("SELECT * FROM day_places WHERE date = :date")
     suspend fun findDay(date: LocalDate): DayPlaceEntity?
 
