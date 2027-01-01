@@ -31,7 +31,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -168,9 +167,9 @@ class PlaceScreenTest {
             app.database.mediaInfoDao().putPlace(MediaPlaceEntity(name, 48.853, 2.3499))
         }
         launch(Destination.Rate(today))
+        waitFor("Près de Lyon")
         press(hasContentDescription("Retirer le lieu"))
-        waitUntilIdle { !isShown("Près de Lyon") }
-        assertNull(runBlocking { dao.findDay(today) }?.place)
+        waitUntilIdle { !isShown("Près de Lyon") && runBlocking { dao.findDay(today) }?.source == PlaceSource.REMOVED }
         press("Reprendre le lieu d’une photo")
         waitFor("Près de Paris")
         waitFor("D’après une photo")
