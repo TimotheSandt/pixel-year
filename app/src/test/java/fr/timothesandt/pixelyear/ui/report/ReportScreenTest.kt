@@ -29,11 +29,13 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.ai.expect
 import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.YearReportEntity
+import fr.timothesandt.pixelyear.online.FakeService
 import fr.timothesandt.pixelyear.report.FakeWriter
 import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.ui.Destination
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +49,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowStatFs
 import java.io.File
 import java.time.LocalDate
+import javax.crypto.KeyGenerator
 
 @RunWith(AndroidJUnit4::class)
 class ReportScreenTest {
@@ -223,5 +226,42 @@ class ReportScreenTest {
         waitFor("Écrit par l’IA du téléphone, le 16 septembre 2026")
         assertEquals(ReportAuthor.PHONE, report()?.author)
         assertTrue(report()!!.text.endsWith("« Mot intime »"))
+    }
+
+    @Test
+    fun `IA par API - la regler, lire a qui et combien, envoyer, comprendre une erreur, garder`() {
+        val secret = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val online = app.onlineWriter
+        online.vault.secret = { secret }
+        app.reports.setWriter(ReportWriter.ONLINE)
+        open(Destination.Report(2026))
+        press("Régler le service")
+        waitFor("Clé d’API")
+        val key = "sk-ant-ceci-est-une-fausse-cle-WXYZ"
+        compose.onNode(hasText("Clé d’API") and hasSetTextAction()).performTextReplacement(key)
+        press("Enregistrer")
+        waitFor("Clé gardée, qui finit par WXYZ")
+        assertFalse("jamais en entier", isShown(key))
+        press(hasContentDescription("Retour"))
+        waitFor("À api.anthropic.com, modèle « claude-opus-5-6 »")
+        waitFor("Coût : environ 0,03 $")
+        waitFor("sous 30 jours")
+
+        FakeService(401).use { service ->
+            online.gateway.open = service::open
+            press("Envoyer")
+            waitFor("Le service refuse ta clé")
+            waitFor("Le récap de l’app est toujours là")
+        }
+        FakeService(body = """{"content":[{"type":"text","text":"Ton année en ligne."}],"stop_reason":"end_turn"}""").use { service ->
+            online.gateway.open = service::open
+            press("Envoyer")
+            waitFor("Relis-le avant de le garder")
+            val sent = JSONObject(service.requests.single().body).getJSONArray("messages").getJSONObject(0).getString("content")
+            assertFalse("rien d'intime sans le cocher", "Mot intime" in sent)
+        }
+        press("Garder ce rapport")
+        waitFor("Écrit par une IA en ligne, le 16 septembre 2026")
+        assertEquals("Ton année en ligne.", report()?.text)
     }
 }
