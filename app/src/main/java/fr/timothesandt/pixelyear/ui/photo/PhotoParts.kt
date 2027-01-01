@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -195,17 +194,4 @@ fun CopyProgress(modifier: Modifier = Modifier) {
         }
         LinearProgressIndicator({ now.percent / 100f }, Modifier.fillMaxWidth().padding(bottom = 10.dp))
     }
-}
-
-/** Certaines vidéos garderaient leur position : le dire, et laisser choisir. */
-@Composable
-fun LocationDialog(count: Int, onKeep: () -> Unit, onSkip: () -> Unit) {
-    if (count == 0) return
-    AlertDialog(
-        onDismissRequest = onSkip,
-        title = { Text(stringResource(R.string.video_location_title)) },
-        text = { Text(pluralStringResource(R.plurals.video_location_detail, count, count)) },
-        confirmButton = { TextButton(onClick = onKeep) { Text(stringResource(R.string.video_location_keep)) } },
-        dismissButton = { TextButton(onClick = onSkip) { Text(stringResource(R.string.video_location_skip)) } },
-    )
 }

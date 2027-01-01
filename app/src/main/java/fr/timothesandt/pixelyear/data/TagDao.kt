@@ -57,9 +57,7 @@ interface TagDao : TagNames {
         deleteIfEmpty(date)
     }
 
-    @Transaction
     suspend fun refuseForDay(date: LocalDate, refusals: Set<TagRefusal>) {
-        insertDayIfMissing(DayEntity(date))
         insertDayRefusals(refusals.map { DayTagRefusalEntity(date, it.key, it.evidence) })
     }
 
@@ -79,6 +77,9 @@ interface TagDao : TagNames {
     @Transaction
     suspend fun deleteForever(id: Long) {
         val dates = datesOf(id)
+        // Recréé plus tard, le tag doit pouvoir être proposé à nouveau.
+        deleteDayRefusalsOf(id)
+        deletePeriodRefusalsOf(id)
         deletePeriodsOnlyTagged(id)
         delete(id)
         dates.forEach { deleteIfEmpty(it) }
@@ -117,6 +118,12 @@ interface TagDao : TagNames {
         """,
     )
     suspend fun deletePeriodsOnlyTagged(id: Long)
+
+    @Query("DELETE FROM day_tag_refusals WHERE `key` = (SELECT `key` FROM tags WHERE id = :id)")
+    suspend fun deleteDayRefusalsOf(id: Long)
+
+    @Query("DELETE FROM period_tag_refusals WHERE `key` = (SELECT `key` FROM tags WHERE id = :id)")
+    suspend fun deletePeriodRefusalsOf(id: Long)
 
     @Query("DELETE FROM tags WHERE id = :id")
     suspend fun delete(id: Long)

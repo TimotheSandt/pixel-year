@@ -64,7 +64,6 @@ import fr.timothesandt.pixelyear.ui.day.EntryFields
 import fr.timothesandt.pixelyear.ui.day.MemorableButton
 import fr.timothesandt.pixelyear.ui.day.categoryRows
 import fr.timothesandt.pixelyear.ui.day.entryWord
-import fr.timothesandt.pixelyear.ui.photo.LocationDialog
 import fr.timothesandt.pixelyear.ui.photo.PhotoPreview
 import fr.timothesandt.pixelyear.ui.rangeLabel
 import fr.timothesandt.pixelyear.ui.tag.TagSection
@@ -163,11 +162,6 @@ fun PeriodScreen(
         }
     }
 
-    LocationDialog(
-        count = model.refused.count { it.value == CopyFailure.LOCATION },
-        onKeep = { model.save(keepLocation = true, onSaved = onBack) },
-        onSkip = model::skipUnclean,
-    )
     if (deleting) {
         AlertDialog(
             onDismissRequest = { deleting = false },

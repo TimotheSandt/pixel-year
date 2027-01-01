@@ -42,12 +42,11 @@ data class DayTagEntity(val date: LocalDate, @ColumnInfo(name = "tag_id") val ta
 )
 data class PeriodTagEntity(@ColumnInfo(name = "period_id") val periodId: Long, @ColumnInfo(name = "tag_id") val tagId: Long)
 
-/** Proposition dont la personne n'a pas voulu ce jour-là : voir [fr.timothesandt.pixelyear.domain.TagRefusal]. */
-@Entity(
-    tableName = "day_tag_refusals",
-    primaryKeys = ["date", "key", "evidence"],
-    foreignKeys = [ForeignKey(DayEntity::class, ["date"], ["date"], onDelete = ForeignKey.CASCADE)],
-)
+/**
+ * Proposition dont la personne n'a pas voulu ce jour-là : voir [fr.timothesandt.pixelyear.domain.TagRefusal].
+ * Sans lien vers la journée : un refus ne doit pas créer une journée où il n'y a rien, ni en garder une.
+ */
+@Entity(tableName = "day_tag_refusals", primaryKeys = ["date", "key", "evidence"])
 data class DayTagRefusalEntity(val date: LocalDate, val key: String, val evidence: String)
 
 @Entity(

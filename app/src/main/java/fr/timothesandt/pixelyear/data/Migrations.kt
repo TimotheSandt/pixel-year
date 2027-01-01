@@ -182,6 +182,8 @@ internal object Migration10To11 : Migration(10, 11) {
         db.execSQL("CREATE UNIQUE INDEX `index_tags_key` ON `tags` (`key`)")
         owners.forEach { (owner, column, type, parent) ->
             val link = "FOREIGN KEY(`$column`) REFERENCES $parent ON UPDATE NO ACTION ON DELETE CASCADE"
+            // Un refus ne tient pas à sa journée : il ne doit pas en créer une vide.
+            val refusalLink = if (owner == "period") ", $link" else ""
             db.execSQL(
                 """
                 CREATE TABLE `${owner}_tags` (
@@ -195,7 +197,7 @@ internal object Migration10To11 : Migration(10, 11) {
                 """
                 CREATE TABLE `${owner}_tag_refusals` (
                     `$column` $type NOT NULL, `key` TEXT NOT NULL, `evidence` TEXT NOT NULL,
-                    PRIMARY KEY(`$column`, `key`, `evidence`), $link
+                    PRIMARY KEY(`$column`, `key`, `evidence`)$refusalLink
                 )
                 """.trimIndent(),
             )

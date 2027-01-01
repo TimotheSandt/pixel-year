@@ -25,14 +25,19 @@ interface PeriodDao : TagNames {
 
     /**
      * Ajoute [period], ou la remplace si elle a déjà un identifiant, avec exactement [scores] comme
-     * notes de catégories. [tags] nul : les siens ne changent pas. Renvoie son identifiant.
+     * notes de catégories. [tags] nul : les siens ne changent pas. [morePhotos] : des photos la suivent dans la même transaction. Renvoie son identifiant.
      */
     @Transaction
-    suspend fun save(period: PeriodEntity, scores: Map<Long, Int> = emptyMap(), tags: PeriodTags? = null): Long {
+    suspend fun save(
+        period: PeriodEntity,
+        scores: Map<Long, Int> = emptyMap(),
+        tags: PeriodTags? = null,
+        morePhotos: Boolean = false,
+    ): Long {
         val noted = period.score != null || scores.isNotEmpty() || !period.text.isNullOrBlank() ||
             (tags?.names?.isNotEmpty() ?: (countTags(period.id) > 0))
         // Ses photos ne suffisent que si elle existe déjà.
-        require(noted || countPhotos(period.id) > 0) { "Période sans note, ni texte, ni tag" }
+        require(noted || morePhotos || countPhotos(period.id) > 0) { "Période sans note, ni texte, ni tag" }
         val id = if (period.id == 0L) {
             insert(period)
         } else {
@@ -63,7 +68,7 @@ interface PeriodDao : TagNames {
     ): Long {
         val categories = categoryIds().toSet()
         val current = if (find(period.id) == null) period.copy(id = 0) else period
-        val id = save(current, scores.filterKeys { it in categories }, tags)
+        val id = save(current, scores.filterKeys { it in categories }, tags, morePhotos = photos.isNotEmpty())
         insertPhotos(photos.map { it.copy(periodId = id) })
         return id
     }

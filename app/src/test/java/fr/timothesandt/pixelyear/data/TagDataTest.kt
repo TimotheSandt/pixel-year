@@ -97,6 +97,22 @@ class TagDataTest {
     }
 
     @Test
+    fun `un refus ne cree ni ne garde une journee vide, et part avec le tag supprime`() = runTest {
+        val refusal = setOf(TagRefusal("sport", "foot"))
+        tags.refuseForDay(day, refusal + TagRefusal("amis", "ami"))
+        assertNull(journal.findDay(day))
+        tags.addToDay(day, "Sport")
+        tags.removeFromDay(day, id("Sport"), refusal)
+        assertNull("rien ne reste ce jour-là", journal.findDay(day))
+        assertEquals("mais le refus est retenu", 2, tags.observeDayRefusals(day).first().size)
+        val period = periods.save(PeriodEntity(start = day, end = day.plusDays(2), text = "Ski"), tags = PeriodTags(refusals = refusal))
+
+        tags.deleteForever(id("Sport"))
+        assertEquals(listOf(TagRefusal("amis", "ami")), tags.observeDayRefusals(day).first())
+        assertEquals(emptyList<TagRefusal>(), tags.periodRefusals(period))
+    }
+
+    @Test
     fun `retrouver un tag, journees et periodes, du plus recent au plus ancien`() = runTest {
         journal.saveDay(day, 70, "Foot")
         tags.addToDay(day, "Sport")

@@ -55,6 +55,7 @@ interface BackupDao {
         // Emporte aussi les refus de note automatique, les photos et les tags posés.
         deleteDays()
         deleteTags()
+        deleteDayTagRefusals()
         deleteCriteria()
         insertCriteria(content.criteria)
         insertDays(content.days)
@@ -160,6 +161,9 @@ interface BackupDao {
     /** Emporte aussi les tags posés sur les journées et les périodes. */
     @Query("DELETE FROM tags")
     suspend fun deleteTags()
+
+    @Query("DELETE FROM day_tag_refusals")
+    suspend fun deleteDayTagRefusals()
 
     @Query("DELETE FROM moment_scores")
     suspend fun deleteMomentScores()
