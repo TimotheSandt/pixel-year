@@ -28,6 +28,10 @@ jobs:
           java-version: "21"
 
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          # Par défaut, seule la branche principale garde les téléchargements, et la CI n'y tourne pas : chaque passage
+          # reprenait tout, et Maven Central finissait par refuser (429).
+          cache-read-only: false
 
       - name: Build debug
         run: ./gradlew :app:assembleDebug --console=plain
