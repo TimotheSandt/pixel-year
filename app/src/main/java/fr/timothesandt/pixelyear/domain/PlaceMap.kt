@@ -98,7 +98,9 @@ object MapRules {
 
     /** Au-delà, la projection de Mercator part à l'infini. */
     private const val MOST_LATITUDE = 85.0511
-    val WORLD_VIEW = MapView(Place(46.6, 2.4), 4.0)
+
+    /** Tant qu'on ne sait rien de la personne : le monde entier. */
+    val WORLD_VIEW = MapView(Place(25.0, 10.0), 0.5)
 
     fun levelOf(zoom: Double): Int = floor(zoom * STEPS).toInt().coerceIn(0, MAX_LEVEL)
 

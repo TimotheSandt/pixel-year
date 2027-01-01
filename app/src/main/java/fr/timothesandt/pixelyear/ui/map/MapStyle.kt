@@ -83,9 +83,9 @@ fun mapStyle(dark: Boolean, regions: List<Region>): String {
         put("layout", JSONObject().put("line-cap", "round"))
     }
     layers += layer("borders", "line", "borders").paint("line-color" to colors.border, "line-width" to widths(2, 0.5, 8, 1.4))
-    detail("street-names", "symbol", "street_labels", 14.0) { text(colors, """["get","name"]""", 11.0).getJSONObject("layout").put("symbol-placement", "line") }
+    detail("street-names", "symbol", "street_labels", 14.0) { text(colors, READABLE_NAME, 11.0).getJSONObject("layout").put("symbol-placement", "line") }
     detail("places", "symbol", "place_labels", DETAIL_ZOOM) {
-        text(colors, """["get","name"]""", 13.0).getJSONObject("layout").put("symbol-sort-key", JSONArray("""["-",0,["coalesce",["get","population"],0]]"""))
+        text(colors, READABLE_NAME, 13.0).getJSONObject("layout").put("symbol-sort-key", JSONArray("""["-",0,["coalesce",["get","population"],0]]"""))
     }
     // Les villes de l'app, là où aucune région ne donne les siennes.
     sources.put(TOWNS, geoJson(empty()))
@@ -133,5 +133,12 @@ private fun rectangles(all: List<MapBounds>) = JSONObject().put("type", "Feature
     ),
 )
 
-/** La police de la carte ne dessine que l'alphabet latin : dans un autre, il ne resterait que des morceaux du nom. */
-fun isWritable(name: String): Boolean = name.all { it.code < 0x400 || it.code in 0x1E00..0x1EFF || it.code in 0x2000..0x20FF }
+/**
+ * La police de la carte dessine les alphabets latin, grec et cyrillique. Un nom dans un autre alphabet, qui vient alors
+ * après tous ceux-là dans l'ordre des caractères, est remplacé par son nom anglais si le fichier le donne.
+ */
+private const val READABLE_NAME =
+    """["case",["<",["to-string",["get","name"]],"\u0530"],["to-string",["get","name"]],["to-string",["coalesce",["get","name_en"],["get","name"]]]]"""
+
+/** Tout le nom s'écrit-il avec la police de la carte ? Sinon il n'en resterait que des morceaux. */
+fun isWritable(name: String): Boolean = name.all { it.code < 0x500 || it.code in 0x1E00..0x1EFF || it.code in 0x2000..0x20FF }

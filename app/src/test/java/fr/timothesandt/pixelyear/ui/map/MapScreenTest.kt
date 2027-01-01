@@ -310,7 +310,7 @@ class MapScreenTest {
         waitUntilIdle { surface.markers.isNotEmpty() }
         assertTrue(!isShown("OpenStreetMap"))
         press(hasContentDescription("Fond de carte"))
-        waitFor("https://download.geofabrik.de/europe/france.html")
+        waitFor("https://download.geofabrik.de/")
         waitFor("accès refusé")
         waitFor("Natural Earth")
         runBlocking { app.regions.add(Uri.fromFile(mapFile(app))).join() }
@@ -340,7 +340,7 @@ class MapScreenTest {
         var sent: Intent? = null
         waitUntilIdle { shadowOf(app).nextStartedActivity.also { if (it != null) sent = it } != null || sent != null }
         assertEquals(Intent.ACTION_VIEW, sent?.action)
-        assertEquals("https://download.geofabrik.de/europe/france.html", sent?.dataString)
+        assertEquals("https://download.geofabrik.de/", sent?.dataString)
         assertNull(surface.regions.firstOrNull())
     }
 }

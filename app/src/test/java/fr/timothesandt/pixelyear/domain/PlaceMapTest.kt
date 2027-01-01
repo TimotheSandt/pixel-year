@@ -146,6 +146,8 @@ class PlaceMapTest {
         assertEquals("un seul lieu : pas plus près qu'un quartier", MapView(lyon, 13.0).zoom, check(listOf(lyon)).zoom, 0.0)
         check(listOf(Place(60.0, -170.0), Place(-50.0, 10.0), Place(0.0, 120.0)))
         assertEquals(MapRules.WORLD_VIEW, MapRules.fit(emptyList(), width, height))
+        val world = MapRules.bounds(MapRules.WORLD_VIEW, 720.0, height)
+        listOf(paris, Place(-33.9, 151.2), Place(40.7, -74.0), Place(-34.6, -58.4), Place(35.7, 139.7), Place(-33.9, 18.4)).forEach { assertTrue("$it", it in world) }
     }
 
     @Test

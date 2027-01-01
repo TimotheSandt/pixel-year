@@ -882,7 +882,7 @@
     <string name="map_sources_detail">Terres, lacs et frontières : Natural Earth. Villes : geo.api.gouv.fr (Licence Ouverte) et GeoNames (CC BY 4.0). Dessin : MapLibre. Police : Noto Sans.</string>
 
     <!-- Cartes détaillées -->
-    <string name="region_intro">La carte de base montre les côtes, les pays et les villes. Pour voir aussi les rues, ajoute une carte détaillée de ta région. Elle reste sur ton téléphone et n’entre pas dans tes exports.</string>
+    <string name="region_intro">La carte de base montre les côtes, les pays et les villes. Pour voir aussi les rues, ajoute une carte détaillée de ta région, dans n’importe quel pays. Elle reste sur ton téléphone et n’entre pas dans tes exports.</string>
     <string name="region_add">Ajouter un fichier</string>
     <string name="region_copying">Copie : %1$d %% de %2$s</string>
     <string name="region_copying_unknown">Copie : %1$s</string>
@@ -895,10 +895,10 @@
     <string name="region_delete_detail">Tes lieux et tes notes ne changent pas. Tu pourras l’ajouter à nouveau.</string>
     <string name="region_how">Où trouver ce fichier</string>
     <string name="region_how_page">L’app n’a pas accès à Internet : c’est ton navigateur qui télécharge. Ouvre cette page :</string>
-    <string name="region_address" translatable="false">https://download.geofabrik.de/europe/france.html</string>
+    <string name="region_address" translatable="false">https://download.geofabrik.de/</string>
     <string name="region_browser">Ouvrir dans le navigateur</string>
     <string name="region_no_browser">Aucun navigateur trouvé. Copie l’adresse.</string>
-    <string name="region_how_steps">1. Touche le nom de ta région.\n2. Touche « vector tile package ». Le fichier pèse de quelques Mo à environ 500 Mo selon la région.\n3. Reviens ici, touche « Ajouter un fichier » et choisis-le dans tes téléchargements.\n4. Une fois la carte ajoutée, tu peux effacer le fichier téléchargé.</string>
+    <string name="region_how_steps">1. Touche ton continent, puis ton pays, puis ta région s’il y en a. Le site est en anglais.\n2. Touche « vector tile package ». Sa taille va de quelques Mo à plusieurs centaines. Un grand pays ne le propose que par région, et quelques pays ne l’ont pas.\n3. Reviens ici, touche « Ajouter un fichier » et choisis-le dans tes téléchargements.\n4. Une fois la carte ajoutée, tu peux effacer le fichier téléchargé.</string>
     <string name="region_refused">Le site répond parfois « accès refusé » (403 Forbidden). Attends un peu et réessaie.</string>
 
     <!-- Choisir un lieu -->

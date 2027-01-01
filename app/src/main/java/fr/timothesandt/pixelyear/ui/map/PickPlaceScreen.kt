@@ -175,7 +175,7 @@ private fun people(town: Town): String {
     return if (town.people > 0) stringResource(R.string.pick_place_people, country, "%,d".format(Locale.FRENCH, town.people * 100)) else country
 }
 
-/** D'abord le lieu à changer, sinon une photo du jour, sinon le dernier lieu connu, sinon la France. */
+/** D'abord le lieu à changer, sinon une photo du jour, sinon le dernier lieu connu, sinon le monde. */
 private suspend fun startOf(app: PixelYearApplication, target: PlaceTarget): MapView {
     val dao = app.database.placeDao()
     val own = if (target.momentId != null) dao.findMoment(target.momentId) else dao.findDay(target.date)

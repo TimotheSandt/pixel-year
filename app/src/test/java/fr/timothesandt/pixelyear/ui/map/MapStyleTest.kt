@@ -49,7 +49,7 @@ class MapStyleTest {
         }
         val fonts = texts(style).filter { it == "NotoSansRegular" }.toSet().single()
         val ranges = assets.list("map/fonts/$fonts").orEmpty().toSet()
-        assertEquals(setOf("0-255.pbf", "256-511.pbf", "512-767.pbf", "768-1023.pbf", "7680-7935.pbf", "8192-8447.pbf"), ranges)
+        assertEquals(setOf("0-255.pbf", "256-511.pbf", "512-767.pbf", "768-1023.pbf", "1024-1279.pbf", "7680-7935.pbf", "8192-8447.pbf"), ranges)
     }
 
     @Test
@@ -65,7 +65,7 @@ class MapStyleTest {
 
     @Test
     fun `un nom que les polices ne savent pas ecrire n'est pas envoye`() {
-        listOf("Saint-Étienne", "Brașov", "Việt Trì", "L’Haÿ-les-Roses").forEach { assertTrue(it, isWritable(it)) }
-        listOf("Київ", "القاهرة", "東京").forEach { assertFalse(it, isWritable(it)) }
+        listOf("Saint-Étienne", "Brașov", "Việt Trì", "L’Haÿ-les-Roses", "Київ", "Αθήνα").forEach { assertTrue(it, isWritable(it)) }
+        listOf("القاهرة", "東京").forEach { assertFalse(it, isWritable(it)) }
     }
 }
