@@ -17,6 +17,7 @@ import fr.timothesandt.pixelyear.place.AddressFinder
 import fr.timothesandt.pixelyear.place.Locator
 import fr.timothesandt.pixelyear.place.PhoneAddressFinder
 import fr.timothesandt.pixelyear.place.Places
+import fr.timothesandt.pixelyear.place.Regions
 import fr.timothesandt.pixelyear.place.SystemLocator
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.reminder.Reminders
@@ -24,6 +25,8 @@ import fr.timothesandt.pixelyear.sleep.HealthConnectSource
 import fr.timothesandt.pixelyear.sleep.SleepSource
 import fr.timothesandt.pixelyear.sleep.SleepWatch
 import fr.timothesandt.pixelyear.ui.day.HandedDraft
+import fr.timothesandt.pixelyear.ui.map.MapLibreSurface
+import fr.timothesandt.pixelyear.ui.map.MapSurface
 import fr.timothesandt.pixelyear.widget.Widgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -48,6 +51,11 @@ class PixelYearApplication : Application() {
     val photoCompleter by lazy { PhotoCompleter(this) }
     val sleep by lazy { SleepWatch(this) }
     val places by lazy { Places(this) }
+    val regions by lazy { Regions(this) }
+
+    /** La carte à l'écran. Remplacée dans les tests : la vraie a besoin de code natif. */
+    @Volatile
+    var mapSurface: MapSurface = MapLibreSurface
 
     /** Remplacé dans les tests. */
     @Volatile

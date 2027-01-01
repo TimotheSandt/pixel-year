@@ -80,6 +80,7 @@ fun TodayScreen(
     onOpenPeriodPhoto: (PeriodRecord, Int) -> Unit,
     onSelectPeriodPhoto: (PeriodRecord, Int) -> Unit,
     photos: @Composable (LocalDate) -> Unit,
+    onPickPlace: (PlaceTarget) -> Unit,
     focusOn: (LocalDate) -> Long?,
     onFocused: () -> Unit,
     handed: HandedDraft?,
@@ -94,7 +95,7 @@ fun TodayScreen(
     LaunchedEffect(today, dirty) { if (!dirty) shownText = today.toString() }
 
     val stored by model.stored.collectAsStateWithLifecycle()
-    DayEditorScreen(model, onOpenMoment, onOpenClosing, onOpenPeriod, onOpenPeriodPhoto, onSelectPeriodPhoto, photos, focusOn(shown), onFocused, handed, onHandedTaken) {
+    DayEditorScreen(model, onOpenMoment, onOpenClosing, onOpenPeriod, onOpenPeriodPhoto, onSelectPeriodPhoto, photos, onPickPlace, focusOn(shown), onFocused, handed, onHandedTaken) {
         val yesterday = shown.minusDays(1)
         if (shown != today) {
             Notice(stringResource(R.string.day_past_midnight, shown.dayAndMonth())) {
@@ -129,6 +130,7 @@ fun DayEditorScreen(
     onOpenPeriodPhoto: (PeriodRecord, Int) -> Unit,
     onSelectPeriodPhoto: (PeriodRecord, Int) -> Unit,
     photos: @Composable (LocalDate) -> Unit,
+    onPickPlace: (PlaceTarget) -> Unit,
     focusCategory: Long? = null,
     onFocused: () -> Unit = {},
     handed: HandedDraft? = null,
@@ -196,7 +198,7 @@ fun DayEditorScreen(
             // Les moments racontent aussi la journée.
             DayTagSection(model.date, (listOf(state.reason) + state.moments.mapNotNull { it.moment.reason }).joinToString("\n"))
             photos(model.date)
-            PlaceSection(PlaceTarget(model.date), stored.record?.place)
+            PlaceSection(PlaceTarget(model.date), stored.record?.place) { onPickPlace(PlaceTarget(model.date)) }
             DayPeriods(stored.periods, stored.allCriteria, model.date.year, onOpenPeriod, onOpenPeriodPhoto, onSelectPeriodPhoto)
             MomentList(state.moments, stored.allCriteria) { onOpenMoment(model.date, it) }
         },

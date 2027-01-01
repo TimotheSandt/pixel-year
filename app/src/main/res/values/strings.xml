@@ -225,6 +225,8 @@
     <string name="place_address_find">Chercher l’adresse</string>
     <string name="place_address_searching">Recherche…</string>
     <string name="place_address_missing">Adresse introuvable pour l’instant.</string>
+    <string name="place_pick">Choisir un lieu sur la carte</string>
+    <string name="place_move">Changer le lieu sur la carte</string>
     <string name="place_online_title">Chercher les adresses ?</string>
     <string name="place_online_detail">L’app n’a pas accès à Internet. Elle demande donc au service d’adresses de ton téléphone, le plus souvent celui de Google : les coordonnées du lieu sortent alors du téléphone. Ni tes notes, ni tes textes, ni tes photos.\n\nEnsuite, l’adresse sera cherchée pour chaque nouveau lieu, et pour un ancien seulement si tu le demandes. Tu peux couper cela dans Réglages.</string>
     <string name="place_online_accept">Accepter</string>
@@ -842,4 +844,72 @@
         <item>Énergie</item>
         <item>@string/category_sleep</item>
     </string-array>
+
+    <!-- Carte -->
+    <string name="map_open">Voir la carte</string>
+    <string name="map_title">Carte</string>
+    <string name="map_views">Présentation</string>
+    <string name="map_as_map">Carte</string>
+    <string name="map_as_list">Liste</string>
+    <string name="map_years">Année</string>
+    <string name="map_all_years">Toutes</string>
+    <string name="map_see_all">Voir tous mes lieux</string>
+    <string name="map_description">Carte de tes lieux. « Liste » les donne en texte.</string>
+    <string name="map_empty">Aucun lieu pour l’instant. Il en vient de trois façons : en notant ta journée si tu acceptes d’enregistrer le lieu, avec les photos qui en ont un, ou en le choisissant toi-même dans une journée.</string>
+    <string name="map_close">Fermer</string>
+    <string name="map_open_day">Ouvrir la journée</string>
+    <string name="map_no_score">Pas encore de note ici</string>
+    <string name="map_no_day">Jour inconnu</string>
+    <string name="map_last">Dernière fois : %1$s</string>
+    <string name="map_around">Lieux regroupés, jusqu’à %1$s km autour</string>
+    <string name="map_around_metres">Lieux regroupés, jusqu’à %1$d m autour</string>
+    <plurals name="map_average">
+        <item quantity="one">Moyenne %1$s, sur %2$d jour noté</item>
+        <item quantity="many">Moyenne %1$s, sur %2$d jours notés</item>
+        <item quantity="other">Moyenne %1$s, sur %2$d jours notés</item>
+    </plurals>
+    <plurals name="map_days">
+        <item quantity="one">%1$d jour</item>
+        <item quantity="many">%1$d jours</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
+    <plurals name="map_from_moments">
+        <item quantity="one">Note de ton moment ici</item>
+        <item quantity="many">Moyenne de tes moments ici</item>
+        <item quantity="other">Moyenne de tes moments ici</item>
+    </plurals>
+    <string name="map_osm">© les contributeurs d’OpenStreetMap</string>
+    <string name="map_background">Fond de carte</string>
+    <string name="map_sources">Sources</string>
+    <string name="map_sources_detail">Terres, lacs et frontières : Natural Earth. Villes : geo.api.gouv.fr (Licence Ouverte) et GeoNames (CC BY 4.0). Dessin : MapLibre. Police : Noto Sans.</string>
+
+    <!-- Cartes détaillées -->
+    <string name="region_intro">La carte de base montre les côtes, les pays et les villes. Pour voir aussi les rues, ajoute une carte détaillée de ta région. Elle reste sur ton téléphone et n’entre pas dans tes exports.</string>
+    <string name="region_add">Ajouter un fichier</string>
+    <string name="region_copying">Copie : %1$d %% de %2$s</string>
+    <string name="region_copying_unknown">Copie : %1$s</string>
+    <string name="region_unreadable">Ce fichier ne se lit pas. Télécharge-le à nouveau.</string>
+    <string name="region_not_a_map">Ce fichier n’est pas une carte utilisable, ou il est incomplet. Son nom doit finir par « shortbread-1.0.mbtiles ».</string>
+    <string name="region_no_room">Pas assez de place libre sur le téléphone. Rien n’a été ajouté.</string>
+    <string name="region_delete">Supprimer</string>
+    <string name="region_delete_named">Supprimer %1$s</string>
+    <string name="region_delete_question">Supprimer la carte « %1$s » ?</string>
+    <string name="region_delete_detail">Tes lieux et tes notes ne changent pas. Tu pourras l’ajouter à nouveau.</string>
+    <string name="region_how">Où trouver ce fichier</string>
+    <string name="region_how_page">L’app n’a pas accès à Internet : c’est ton navigateur qui télécharge. Ouvre cette page :</string>
+    <string name="region_address" translatable="false">https://download.geofabrik.de/europe/france.html</string>
+    <string name="region_browser">Ouvrir dans le navigateur</string>
+    <string name="region_no_browser">Aucun navigateur trouvé. Copie l’adresse.</string>
+    <string name="region_how_steps">1. Touche le nom de ta région.\n2. Touche « vector tile package ». Le fichier pèse de 6 à 500 Mo selon la région.\n3. Reviens ici, touche « Ajouter un fichier » et choisis-le dans tes téléchargements.\n4. Une fois la carte ajoutée, tu peux effacer le fichier téléchargé.</string>
+    <string name="region_refused">Le site répond parfois « accès refusé » (403 Forbidden). Attends un peu et réessaie.</string>
+
+    <!-- Choisir un lieu -->
+    <string name="pick_place_title">Choisir le lieu</string>
+    <string name="pick_place_search">Chercher une ville</string>
+    <string name="pick_place_clear">Effacer la recherche</string>
+    <string name="pick_place_none">Aucune ville de ce nom.</string>
+    <string name="pick_place_people">%1$s, %2$s habitants</string>
+    <string name="pick_place_map">Carte à faire glisser sous l’épingle. Au lecteur d’écran, cherche plutôt une ville.</string>
+    <string name="pick_place_nowhere">Loin de toute ville</string>
+    <string name="pick_place_choose">Choisir ce lieu</string>
 </resources>

@@ -53,6 +53,7 @@ import java.time.LocalTime
 @Composable
 fun MomentEditorScreen(
     model: MomentViewModel,
+    onPickPlace: (PlaceTarget) -> Unit,
     /** Commencé dans la petite fenêtre du widget, à reprendre ici. */
     handed: HandedDraft? = null,
     onHandedTaken: () -> Unit = {},
@@ -104,7 +105,7 @@ fun MomentEditorScreen(
         },
         footer = {
             if (!isNew) {
-                PlaceSection(PlaceTarget(model.date, model.id), stored.moment?.place)
+                PlaceTarget(model.date, model.id).let { target -> PlaceSection(target, stored.moment?.place) { onPickPlace(target) } }
                 TextButton(onClick = { confirmingDelete = true }) { Text(stringResource(R.string.moment_delete)) }
             }
         },

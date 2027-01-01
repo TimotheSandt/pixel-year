@@ -104,6 +104,7 @@ fun YearScreen(
     onListTags: () -> Unit,
     onOpenTag: (Long) -> Unit,
     onOpenRecap: (year: Int) -> Unit,
+    onOpenMap: () -> Unit,
     show: Long? = null,
     onShown: () -> Unit = {},
     change: DaysToChange? = null,
@@ -178,7 +179,7 @@ fun YearScreen(
     val adjustments = if (selection == null) emptyList() else adjustments(selection, today, ::select)
 
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(scroll)) {
-        YearHeader(data, today, mode, { mode = it }, { year = it }, oldest = selection?.start?.year)
+        YearHeader(data, today, mode, { mode = it }, { year = it }, oldest = selection?.start?.year, onOpenMap = onOpenMap.takeIf { change == null })
         CategoryChoice(source.categories, category?.id) { categoryId = it }
         if (change == null) TagChoice(source.tags, tag?.id) { tagId = it }
         PixelGrid(
@@ -291,6 +292,7 @@ fun YearScreen(
                 if (data.days.isNotEmpty() || source.periods.isNotEmpty()) {
                     TextButton(onClick = { onOpenRecap(year) }) { Text(stringResource(R.string.recap_open)) }
                 }
+                TextButton(onClick = onOpenMap) { Text(stringResource(R.string.map_open)) }
                 if (source.allPeriods.isNotEmpty()) {
                     TextButton(onClick = onListPeriods) { Text(stringResource(R.string.period_see_all)) }
                 }
@@ -394,6 +396,8 @@ private fun YearHeader(
     onYear: (Int) -> Unit,
     /** Année où commence la sélection en cours : on peut remonter avant elle. */
     oldest: Int?,
+    /** Nul quand l'écran ne sert qu'à changer les jours d'une période. */
+    onOpenMap: (() -> Unit)?,
 ) {
     val size = with(LocalDensity.current) { 62.dp.toSp() }
     Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp)) {
@@ -417,6 +421,9 @@ private fun YearHeader(
                 color = PixelYearTheme.colors.mutedText,
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (onOpenMap != null) {
+                IconButton(onClick = onOpenMap) { Icon(painterResource(R.drawable.ic_map), stringResource(R.string.map_open)) }
+            }
             // On peut remonter d'un an avant la première journée, pour rattraper des jours passés.
             val first = minOf(data.firstYear ?: today.year, oldest ?: today.year, today.year) - 1
             IconButton(onClick = { onYear(data.year - 1) }, enabled = data.year > first) {

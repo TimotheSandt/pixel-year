@@ -5,11 +5,14 @@ import androidx.core.content.edit
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.AddressEntity
 import fr.timothesandt.pixelyear.data.AddressSource
+import fr.timothesandt.pixelyear.data.PlaceSource
 import fr.timothesandt.pixelyear.data.PlaceTarget
 import fr.timothesandt.pixelyear.domain.City
 import fr.timothesandt.pixelyear.domain.CityIndex
+import fr.timothesandt.pixelyear.domain.MapBounds
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.PlaceRules
+import fr.timothesandt.pixelyear.domain.Town
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -84,12 +87,38 @@ class Places(private val app: PixelYearApplication) {
         return true
     }
 
+    /**
+     * La personne choisit elle-même le lieu d'une note, même passée. À l'app, pas à l'écran : se fermer ne l'arrête pas.
+     * Rien si le moment a été supprimé entre-temps.
+     */
+    fun choose(target: PlaceTarget, place: Place): Job = scope.launch {
+        val dao = app.database.placeDao()
+        if (target.momentId != null && !dao.momentExists(target.momentId)) return@launch
+        dao.set(target, Place(place.latitude, place.longitude), PlaceSource.MANUAL)
+        app.widgets.refresh()
+        findAddress(place)
+    }
+
+    /** Retire le lieu d'une note. Une journée qui n'avait que lui disparaît. */
+    suspend fun remove(target: PlaceTarget) {
+        app.database.placeDao().remove(target)
+        if (target.momentId == null) app.database.photoDao().deleteIfEmpty(target.date)
+        app.widgets.refresh()
+    }
+
     private val cities = scope.async(start = CoroutineStart.LAZY) {
         withContext(Dispatchers.IO) { app.assets.open("places.bin").use { CityIndex.read(GZIPInputStream(it)) } }
     }
 
     /** La ville la plus proche, trouvée sur le téléphone. */
     suspend fun cityNear(place: Place): City? = cities.await().let { withContext(Dispatchers.Default) { it.nearest(place) } }
+
+    /** Les villes dont le nom commence ainsi, les plus peuplées d'abord. */
+    suspend fun findTowns(query: String): List<Town> = cities.await().let { withContext(Dispatchers.Default) { it.search(query) } }
+
+    /** Les plus grandes villes d'une zone, pour les écrire sur la carte. */
+    suspend fun townsIn(bounds: MapBounds, limit: Int, accept: (Town) -> Boolean): List<Town> =
+        cities.await().let { withContext(Dispatchers.Default) { it.largest(bounds, limit, accept) } }
 
     private companion object {
         const val ENABLED = "enabled"

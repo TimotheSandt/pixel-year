@@ -1,0 +1,193 @@
+package fr.timothesandt.pixelyear.ui.map
+
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.RectF
+import android.view.View
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.gson.JsonObject
+import fr.timothesandt.pixelyear.domain.MapView
+import fr.timothesandt.pixelyear.domain.Place
+import fr.timothesandt.pixelyear.domain.Town
+import fr.timothesandt.pixelyear.place.Region
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Point
+import org.maplibre.android.maps.MapView as NativeMapView
+
+/** La vraie carte, dessinée par MapLibre à partir de fichiers du téléphone. */
+object MapLibreSurface : MapSurface {
+    @Composable
+    override fun Show(camera: MapCamera, markers: List<Marker>, towns: List<Town>, regions: List<Region>, onTap: (String?) -> Unit, modifier: Modifier) {
+        val context = LocalContext.current
+        val view = remember { create(context, camera.view) }
+        FollowLifecycle(view)
+        var map by remember { mutableStateOf<MapLibreMap?>(null) }
+        var style by remember { mutableStateOf<Style?>(null) }
+        val tapped by rememberUpdatedState(onTap)
+        val reach = 22 * context.resources.displayMetrics.density
+        DisposableEffect(view) {
+            var gone = false
+            view.getMapAsync { ready ->
+                if (gone) return@getMapAsync
+                ready.addOnCameraIdleListener { ready.cameraPosition.toView()?.let(camera::onMoved) }
+                ready.addOnMapClickListener { at ->
+                    val point = ready.projection.toScreenLocation(at)
+                    val around = RectF(point.x - reach, point.y - reach, point.x + reach, point.y + reach)
+                    val nearest = ready.queryRenderedFeatures(around, CIRCLES).minByOrNull { feature ->
+                        val center = feature.geometry() as Point
+                        val drawn = ready.projection.toScreenLocation(LatLng(center.latitude(), center.longitude()))
+                        (drawn.x - point.x) * (drawn.x - point.x) + (drawn.y - point.y) * (drawn.y - point.y)
+                    }
+                    tapped(nearest?.getStringProperty(KEY))
+                    true
+                }
+                map = ready
+            }
+            onDispose { gone = true }
+        }
+        val dark = isSystemInDarkTheme()
+        LaunchedEffect(map, dark, regions) {
+            style = null
+            map?.setStyle(Style.Builder().fromJson(mapStyle(dark, regions))) { style = it }
+        }
+        LaunchedEffect(style, markers) { style?.source(MARKERS)?.setGeoJson(markers.toFeatures()) }
+        LaunchedEffect(style, towns) { style?.source(TOWNS)?.setGeoJson(towns.toTownFeatures()) }
+        LaunchedEffect(map, camera.moves) {
+            val target = camera.view
+            // La première position est déjà dans les options de la vue.
+            if (camera.moves > 0) map?.animateCamera(CameraUpdateFactory.newLatLngZoom(target.center.toLatLng(), target.zoom), MOVE)
+        }
+        AndroidView({ view }, modifier)
+    }
+
+    private fun create(context: Context, start: MapView): NativeMapView {
+        MapLibre.getInstance(context)
+        // L'app n'a aucune permission de réseau : sans ceci, la bibliothèque demande l'état du réseau et s'arrête net.
+        MapLibre.setConnected(false)
+        val options = MapLibreMapOptions.createFromAttributes(context)
+            .camera(CameraPosition.Builder().target(start.center.toLatLng()).zoom(start.zoom).build())
+            // Une vue comme les autres, qui suit les transitions et passe bien sous les panneaux.
+            .textureMode(true)
+            .logoEnabled(false)
+            // Ses liens vers Internet sont remplacés par les mentions de l'écran.
+            .attributionEnabled(false)
+            .compassEnabled(false)
+            .rotateGesturesEnabled(false)
+            .tiltGesturesEnabled(false)
+            .maxZoomPreference(MOST_ZOOM)
+        return NativeMapView(context, options).apply {
+            onCreate(null)
+            // Illisible au lecteur d'écran : la liste dit la même chose.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+    }
+
+    /** Fait vivre la vue avec l'écran, et la détruit avec lui. Sans cela, elle garderait sa mémoire et ses fils. */
+    @Composable
+    private fun FollowLifecycle(view: NativeMapView) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        DisposableEffect(view, lifecycle) {
+            var (started, resumed) = false to false
+            fun pause() {
+                if (resumed) view.onPause()
+                resumed = false
+            }
+            fun stop() {
+                pause()
+                if (started) view.onStop()
+                started = false
+            }
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> if (!started) {
+                        view.onStart()
+                        started = true
+                    }
+                    Lifecycle.Event.ON_RESUME -> if (!resumed) {
+                        view.onResume()
+                        resumed = true
+                    }
+                    Lifecycle.Event.ON_PAUSE -> pause()
+                    Lifecycle.Event.ON_STOP -> stop()
+                    else -> Unit
+                }
+            }
+            val memory = object : ComponentCallbacks2 {
+                override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+                @Deprecated("Remplacé par onTrimMemory", ReplaceWith("onTrimMemory(level)"))
+                override fun onLowMemory() = view.onLowMemory()
+                override fun onTrimMemory(level: Int) {
+                    if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) view.onLowMemory()
+                }
+            }
+            lifecycle.addObserver(observer)
+            view.context.registerComponentCallbacks(memory)
+            onDispose {
+                lifecycle.removeObserver(observer)
+                view.context.unregisterComponentCallbacks(memory)
+                stop()
+                view.onDestroy()
+            }
+        }
+    }
+
+    private fun Style.source(id: String): GeoJsonSource? = if (isFullyLoaded) getSourceAs(id) else null
+    private fun Place.toLatLng() = LatLng(latitude, longitude)
+    private fun CameraPosition.toView(): MapView? = target?.wrap()?.let { MapView(Place(it.latitude, it.longitude), zoom) }
+
+    private fun List<Marker>.toFeatures() = FeatureCollection.fromFeatures(
+        map { marker ->
+            val properties = JsonObject().apply {
+                addProperty(KEY, marker.key)
+                addProperty("count", marker.count)
+                addProperty("color", marker.color.toCss())
+                addProperty("ink", marker.ink.toCss())
+                addProperty("edge", marker.edge.toCss())
+                addProperty("radius", if (marker.count.length > 2) 22 else 18)
+                addProperty("open", marker.open)
+            }
+            Feature.fromGeometry(Point.fromLngLat(marker.place.longitude, marker.place.latitude), properties)
+        },
+    )
+
+    private fun List<Town>.toTownFeatures() = FeatureCollection.fromFeatures(
+        map { town ->
+            val properties = JsonObject().apply {
+                addProperty("name", town.name)
+                addProperty("people", town.people)
+            }
+            Feature.fromGeometry(Point.fromLngLat(town.place.longitude, town.place.latitude), properties)
+        },
+    )
+
+    private fun Int.toCss(): String = "#%06x".format(this and 0xFFFFFF)
+
+    private const val KEY = "key"
+    private const val MOVE = 500
+    private const val MOST_ZOOM = 18.0
+}

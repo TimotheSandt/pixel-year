@@ -53,12 +53,9 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/**
- * Où une note a été donnée. Retirer, ou reprendre le lieu d'une photo de la journée. Rien n'apparaît tant qu'il n'y a
- * ni lieu, ni photo qui en a un.
- */
+/** Où une note a été donnée. Le choisir sur la carte ([onPick]), le retirer, ou reprendre celui d'une photo de la journée. */
 @Composable
-fun PlaceSection(target: PlaceTarget, noted: NotedPlace?) {
+fun PlaceSection(target: PlaceTarget, noted: NotedPlace?, onPick: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val dao = app.database.placeDao()
     val scope = rememberCoroutineScope()
@@ -66,7 +63,6 @@ fun PlaceSection(target: PlaceTarget, noted: NotedPlace?) {
     val place = noted?.place
     // La première qui en a un : la personne peut le retirer s'il ne convient pas.
     val fromPhoto = photos.firstOrNull()?.takeIf { noted?.source != PlaceSource.PHOTO || place == null }
-    if (place == null && fromPhoto == null) return
     Column(Modifier.padding(top = 16.dp)) {
         Text(
             stringResource(R.string.place_title),
@@ -77,12 +73,13 @@ fun PlaceSection(target: PlaceTarget, noted: NotedPlace?) {
         if (place != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PlaceText(noted, place, Modifier.weight(1f))
-                IconButton(onClick = { scope.launch { dao.remove(target) } }) {
+                IconButton(onClick = { scope.launch { app.places.remove(target) } }) {
                     Icon(painterResource(R.drawable.ic_clear), stringResource(R.string.place_remove), Modifier.size(18.dp))
                 }
             }
             PlaceActions(place, noted.accuracy)
         }
+        TextButton(onClick = onPick) { Text(stringResource(if (place == null) R.string.place_pick else R.string.place_move)) }
         fromPhoto?.let { photo ->
             TextButton(onClick = { scope.launch { dao.set(target, Place(photo.latitude, photo.longitude), PlaceSource.PHOTO) } }) {
                 Text(stringResource(R.string.place_from_photo))
@@ -126,14 +123,17 @@ fun rememberPlaceLabel(place: Place, accuracy: Double?): PlaceLabel {
     // Rien avant la réponse de la base : un titre ne doit pas changer sous les yeux.
     val known = names ?: return PlaceLabel()
     val named = PlaceRules.nameAt(known, place, accuracy) { Place(it.latitude, it.longitude) }?.name
-    val near = city?.let { stringResource(R.string.place_near, PlaceRules.of(it.name)) + if (it.country == "FR") "" else ", " + Locale.Builder().setRegion(it.country).build().getDisplayCountry(Locale.FRENCH) }
+    val near = city?.let { stringResource(R.string.place_near, PlaceRules.of(it.name)) + if (it.country == "FR") "" else ", " + countryName(it.country) }
     val title = named ?: address?.text ?: near
     return PlaceLabel(title, (address?.text ?: near).takeIf { it != title }, named, address != null)
 }
 
+/** « Italie » pour « IT ». */
+internal fun countryName(code: String): String = Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.FRENCH)
+
 /** Nommer l'endroit, ou chercher son adresse. */
 @Composable
-private fun PlaceActions(place: Place, accuracy: Double?) {
+internal fun PlaceActions(place: Place, accuracy: Double?) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val scope = rememberCoroutineScope()
     val label = rememberPlaceLabel(place, accuracy)

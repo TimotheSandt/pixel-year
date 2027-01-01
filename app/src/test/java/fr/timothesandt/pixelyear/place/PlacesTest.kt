@@ -178,4 +178,31 @@ class PlacesTest {
         assertEquals("Lyon", runBlocking { app.places.cityNear(lyon) }?.name)
         assertEquals(emptyList<Place>(), finder.asked)
     }
+
+    @Test
+    fun `un lieu choisi a la main cree la journee passee, et la retirer l'efface si elle n'avait que lui`() = runBlocking {
+        val past = today.minusDays(30)
+        app.places.choose(PlaceTarget(past), lyon).join()
+        assertEquals(lyon to PlaceSource.MANUAL, place(past)?.place to place(past)?.source)
+        app.places.remove(PlaceTarget(past))
+        assertFalse(dao.dayExists(past))
+        app.places.remove(PlaceTarget(today))
+        assertTrue("une journée notée reste", dao.dayExists(today))
+        assertEquals(PlaceSource.REMOVED, place()?.source)
+    }
+
+    @Test
+    fun `choisir le lieu d'un moment supprime entre-temps ne fait rien`() = runBlocking {
+        app.places.choose(PlaceTarget(today, 999), lyon).join()
+        assertNull(dao.findMoment(999))
+    }
+
+    @Test
+    fun `choisir un lieu ne cherche son adresse que si c'est permis`() = runBlocking {
+        app.places.choose(PlaceTarget(today), lyon).join()
+        assertEquals(emptyList<Place>(), finder.asked)
+        app.places.setOnline(true)
+        app.places.choose(PlaceTarget(today), lyon).join()
+        assertEquals(listOf(lyon), finder.asked)
+    }
 }
