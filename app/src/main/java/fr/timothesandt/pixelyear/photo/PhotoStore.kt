@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.photo
 
+import android.database.sqlite.SQLiteException
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import android.os.StatFs
@@ -74,6 +75,8 @@ class PhotoStore(private val app: PixelYearApplication) {
 
     /** La copie en cours, s'il y en a une : elle continue même si son écran se ferme. */
     val copying: StateFlow<Copying?> = progress.asStateFlow()
+
+    @Volatile
     private var copy: Job? = null
 
     /** Arrête la copie en cours. Rien de ce qu'elle ajoutait n'est gardé. */
@@ -89,13 +92,24 @@ class PhotoStore(private val app: PixelYearApplication) {
 
     /** Copie [addresses] sur la journée [date]. Renvoie celles qui n'ont pas pu l'être. */
     suspend fun add(date: LocalDate, addresses: List<String>, keepLocation: Boolean = false): Map<String, CopyFailure> =
-        copies(addresses, keepLocation) { copies, _ -> dao.add(copies.map { PhotoEntity(date = date, file = it.name, duration = it.duration) }) }
+        orRefused(addresses) {
+            copies(addresses, keepLocation) { copies, _ -> dao.add(copies.map { PhotoEntity(date = date, file = it.name, duration = it.duration) }) }
+        }
 
     /** Copie [addresses] sur la période [id], déjà enregistrée. Renvoie celles qui n'ont pas pu l'être. */
     suspend fun add(id: Long, addresses: List<String>, keepLocation: Boolean = false): Map<String, CopyFailure> =
-        copies(addresses, keepLocation) { copies, _ ->
-            app.database.periodDao().insertPhotos(copies.map { PeriodPhotoEntity(periodId = id, file = it.name, duration = it.duration) })
+        orRefused(addresses) {
+            copies(addresses, keepLocation) { copies, _ ->
+                app.database.periodDao().insertPhotos(copies.map { PeriodPhotoEntity(periodId = id, file = it.name, duration = it.duration) })
+            }
         }
+
+    /** La base peut refuser à la fin, par exemple si un import a supprimé la période pendant la copie. */
+    private suspend fun orRefused(addresses: List<String>, add: suspend () -> Map<String, CopyFailure>): Map<String, CopyFailure> = try {
+        add()
+    } catch (_: SQLiteException) {
+        addresses.associateWith { CopyFailure.UNREADABLE }
+    }
 
     /**
      * Enregistre [period] avec ses photos et vidéos choisies, en une fois. Si certaines ne peuvent pas être copiées,
@@ -124,9 +138,11 @@ class PhotoStore(private val app: PixelYearApplication) {
         keepLocation: Boolean,
         record: suspend (List<Copy>, Map<String, CopyFailure>) -> Unit,
     ): Map<String, CopyFailure> {
-        val work = scope.async {
+        return scope.async {
             turn.withLock {
                 val done = mutableListOf<Copy>()
+                // Ici, et pas à la demande : une copie qui attend son tour ne doit pas prendre la place de celle en cours.
+                copy = currentCoroutineContext()[Job]
                 try {
                     val size = measure(addresses)
                     if (size.videos > 0 && size.bytes > room()) return@withLock addresses.associateWith { CopyFailure.NO_ROOM }
@@ -147,12 +163,11 @@ class PhotoStore(private val app: PixelYearApplication) {
                     done.forEach { file(it.name).delete() }
                     throw e
                 } finally {
+                    copy = null
                     progress.value = null
                 }
             }
-        }
-        copy = work
-        return work.await()
+        }.await()
     }
 
     private fun copyPhoto(address: String): Copy {

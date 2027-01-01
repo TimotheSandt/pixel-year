@@ -16,6 +16,10 @@ import fr.timothesandt.pixelyear.data.DeletionImpact
 import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -419,6 +423,29 @@ class PhotoStoreTest {
         assertNull(app.photos.copying.value)
         app.videoReader = FakeVideos
         assertEquals("et la suivante marche", 0, add(video()).size)
+    }
+
+    @Test
+    fun `une periode supprimee pendant la copie - l'echec est rendu, sans reste`() {
+        assertEquals(listOf(CopyFailure.UNREADABLE), runBlocking { app.photos.add(99L, listOf(address(image("a.jpg")))) }.values.toList())
+        assertTrue(files().isEmpty())
+    }
+
+    @Test
+    fun `annuler arrete la copie en cours, pas celle qui attend derriere`() {
+        val second = address(image("b.jpg"))
+        var waiting: Deferred<Map<String, CopyFailure>>? = null
+        app.videoReader = object : VideoReader by FakeVideos {
+            override fun duration(file: File): Long? = FakeVideos.duration(file).also {
+                // Demandée pendant la première : elle attend son tour.
+                waiting = CoroutineScope(Dispatchers.Unconfined).async { app.photos.add(day, listOf(second)) }
+                app.photos.cancelCopy()
+            }
+        }
+        assertTrue(runCatching { add(video("1.mp4")) }.exceptionOrNull() is CancellationException)
+        assertEquals(emptyMap<String, CopyFailure>(), runBlocking { checkNotNull(waiting).await() })
+        assertEquals(listOf(null), photos().map { it.duration })
+        assertEquals(1, files().size)
     }
 
     @Test
