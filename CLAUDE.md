@@ -50,6 +50,8 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - Robolectric simule l'API 36 (`robolectric.properties`), pas la 37.
 - Base : tout changement d'entité demande une nouvelle version, une migration dans `data/Migrations.kt` avec un test dans `MigrationTest` et le nouveau schéma versionné dans `app/schemas/`. La CI échoue si le schéma n'est pas à jour.
 - L'heure vient de `PixelYearApplication.now`, jamais de `LocalDate.now()` : les tests la remplacent.
+- « Aujourd'hui » est `app.today()` (ou `app.days`), jamais `now().toLocalDate()` : la journée peut finir jusqu'à 6 h. La date du calendrier ne sert qu'au sommeil, à l'installation, au nom de l'export et à la date d'une photo montrée.
+- Moments : les trier par `afterMidnight` puis par heure (`StoredDay.moments`). Ce champ se calcule par `DayEnd.isAfterMidnight`, avec l'ancien moment quand on en corrige un.
 - Room répond hors du fil de l'interface : dans un test d'écran, attendre le texte avec `waitUntil`.
 - Fichier d'export (`BackupFile`) : tout changement de contenu demande une nouvelle `VERSION`, et l'ancienne doit rester lisible. `org.json` convertit les types en silence : passer par ses lecteurs stricts.
 - Tout nouveau code qui modifie une journée, un seuil ou une catégorie doit appeler `app.widgets.refresh()`.

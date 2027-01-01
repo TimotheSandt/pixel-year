@@ -15,7 +15,8 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Noter et corriger une journée : note, catégories, raison, étoile | `ui/day/EntryEditor.kt`, `DayScreen.kt`, `DayViewModel.kt` | `PixelYearAppTest`, `DayEditorStateTest` |
 | Moments à plusieurs catégories, avec la même saisie que la journée | `ui/day/MomentScreen.kt`, `MomentViewModel.kt` | `PixelYearAppTest`, `DayEditorStateTest` |
 | Clôture : l'estimation est proposée, à valider | `ui/day/ClosingScreen.kt` | `PixelYearAppTest` |
-| Hier non noté, passage de minuit | `TodayScreen` dans `DayScreen.kt` | `PixelYearAppTest` |
+| Fin de la journée réglable, de minuit à 6 h : jour en cours, widgets, rappels, photos, moments de la nuit | `domain/DayEnd.kt`, `PixelYearApplication.today()` | `DayEndTest`, `PixelYearAppTest`, `WidgetsTest`, `RemindersTest`, `PhotoRulesTest`, `SleepWatchTest` |
+| Hier non noté, changement de jour | `TodayScreen` dans `DayScreen.kt` | `PixelYearAppTest` |
 | Rappel vers 21 h 30, une relance le lendemain vers 9 h | `domain/ReminderRules.kt`, `reminder/` | `ReminderRulesTest`, `RemindersTest` |
 | Rappel propre à une catégorie, à son heure, qui ouvre la saisie sur elle | `domain/CategoryReminderRules.kt`, `reminder/CategoryReminders.kt` | `CategoryReminderRulesTest`, `CategoryRemindersTest`, `PixelYearAppTest` |
 | Sommeil au réveil : trouver la nuit, proposer une note | `domain/Sleep.kt` | `SleepTest` |
@@ -80,6 +81,8 @@ Essayé dans l'émulateur Android 15 le 2027-01-01, base version 10 mise à jour
 
 Essayé dans l'émulateur Android 15 le 2027-01-01 depuis le vrai widget posé sur l'accueil : case touchée, fenêtre ouverte, « Moment » choisi puis enregistré, journée rendue à son état d'avant, widget à jour avec l'estimation, et saisie continuée dans l'app en glissant vers le haut.
 
+Essayé dans l'émulateur Android 15 le 2027-01-01, base version 11 mise à jour en version 12 sans perte, journée réglée à 4 h et horloge avancée à la main : le widget posé reste sur la veille à 3 h 59 et change seul à 4 h 00, le rappel du soir arrive à son heure, et le 1er janvier à 1 h un moment va au 31 décembre, après ceux du soir.
+
 ## Choix à connaître
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
 - Sans note globale, la journée est **estimée** : moyenne des catégories notées, où une note de la journée compte double de celle d'un moment. Sans aucune catégorie, moyenne des notes globales des moments. L'estimation n'est jamais enregistrée comme note globale.
@@ -97,7 +100,10 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 depuis le vrai widget posé s
 - Au lecteur d'écran, le curseur avance par pas de 0,5.
 
 - Le rappel d'une catégorie est désactivé par défaut et se règle dans « Rappels par catégorie ». Il part même si la note globale est donnée, mais pas si la catégorie est déjà notée ce jour-là, y compris dans un moment. Il n'a pas de relance.
-- Un rappel réglé entre 0 h et 5 h parle de la journée qui vient de finir.
+- La journée finit à minuit par défaut. Réglée plus tard, jusqu'à 6 h, ce qui est noté avant compte pour la veille : jour en cours, année, jours restants, périodes, widgets et photos proposées. Seulement des heures entières : au passage à l'heure d'hiver, une demi-heure ferait revenir la veille.
+- Changer ce réglage ne déplace rien de déjà noté. Une saisie en cours reste sur son jour. Un moment noté après minuit est enregistré comme tel et reste après ceux du soir.
+- La nuit de sommeil reste toujours sur le jour du réveil, et le nom du fichier d'export garde la date du calendrier.
+- Un rappel réglé entre 0 h et 5 h, ou avant la fin de la journée, parle de la journée qui finit ou vient de finir. Livré en retard, le rappel du soir vaut jusqu'à la fin de la journée.
 - Un import remplace tout : journées, catégories et réglages. Il est vérifié en entier puis confirmé avant d'écrire, et la base ne change pas s'il échoue.
 - Le nom d'une catégorie archivée reste pris : il faut la restaurer ou la supprimer.
 - Supprimer une catégorie efface toutes ses notes. Un moment qui n'avait pas d'autre note disparaît avec son commentaire. Les notes globales, commentaires et étoiles des journées restent.
