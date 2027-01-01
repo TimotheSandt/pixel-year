@@ -78,7 +78,13 @@ import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalTime
 
 @Composable
-fun SettingsScreen(onOpenSleep: () -> Unit, onOpenAi: () -> Unit, onCompletePhotos: () -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(
+    onOpenSleep: () -> Unit,
+    onOpenAddresses: () -> Unit,
+    onCompletePhotos: () -> Unit,
+    onOpenAi: () -> Unit,
+    onBack: () -> Unit,
+) {
     val model = settingsViewModel()
     val settings by model.settings.collectAsStateWithLifecycle()
     val criteria by model.criteria.collectAsStateWithLifecycle()
@@ -99,6 +105,11 @@ fun SettingsScreen(onOpenSleep: () -> Unit, onOpenAi: () -> Unit, onCompletePhot
                 stringResource(R.string.sleep_row_detail),
             ) { Value(stringResource(if (sleep.enabled) R.string.sleep_on else R.string.sleep_off)) }
             PlaceRow()
+            SettingRow(
+                stringResource(R.string.address_files_title),
+                Modifier.clickable(onClick = onOpenAddresses),
+                stringResource(R.string.address_files_row),
+            ) {}
             AddressRow()
             AiRow(onOpenAi)
             CriteriaSection(categories, model)

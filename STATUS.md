@@ -43,6 +43,7 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Lieu des notes, mesuré une fois à l'enregistrement, retiré ou repris d'une photo | `place/Places.kt`, `place/Locator.kt`, `data/PlaceDao.kt`, `ui/place/PlaceParts.kt` | `PlacesTest`, `PlaceScreenTest`, `MigrationTest`, `BackupTest`, `PrivacyTest` |
 | Nom de l'endroit : le sien, l'adresse sur accord, ou la ville la plus proche hors ligne | `domain/PlaceRules.kt`, `domain/CityIndex.kt`, `place/AddressFinder.kt` | `PlaceRulesTest`, `PlacesTest`, `PlaceScreenTest` |
 | IA facultative : les cinq tags les plus probables en haut du choix | `domain/TagRanking.kt`, `ai/LocalAi.kt`, `ai/Embedder.kt`, `ui/ai/AiScreen.kt`, `ui/tag/TagParts.kt` | `TagRankingTest`, `LocalAiTest`, `AiScreenTest` |
+| Adresse exacte hors ligne, d'après un fichier officiel par département | `domain/AddressIndex.kt`, `place/AddressFiles.kt`, `ui/place/AddressFilesScreen.kt` | `AddressIndexTest`, `AddressFilesTest`, `PlaceScreenTest` |
 | Cœur sur les photos favorites de la galerie | `photo/PhotoLibrary.kt`, `ui/photo/PhotoPickScreen.kt` | `PhotoLibraryTest`, `PhotoPickTest` |
 | Vidéos sur une journée ou une période : durée, lecture dans l'app, copie avec progression et annulation | `photo/`, `ui/photo/VideoPlayer.kt` | `PhotoStoreTest`, `PhotoPickTest`, `MigrationTest` |
 | Lieu gardé dans la copie : vidéo identique à l'original, photo réduite avec son lieu et sa date | `openOriginal` dans `photo/PhotoLibrary.kt`, `photo/PhotoFiles.kt` | `PhotoStoreTest`, `PhotoPickTest` |
@@ -109,6 +110,8 @@ Photos introuvables, dans le même émulateur le 2027-01-01, toujours ajoutées 
 Lieu des notes, essayé dans l'émulateur Android 15 le 2027-01-01 avec une position simulée : accord donné après une note, lieu de la journée en 3 secondes, lieu d'un moment aussitôt. Une case du widget touchée alors que l'app est fermée n'a pas de position, Android la refuse ; elle arrive en validant la note. 29 lieux d'anciennes photos rangés tout seuls.
 
 Adresse, essayée le même jour dans le même émulateur, qui a les services de Google : sans permission Internet dans l'app, le service du téléphone répond bien. Rien ne part avant « Accepter » ; l'adresse s'affiche ensuite et reste en base. Pas vérifié : un téléphone sans ce service, et la justesse des adresses.
+
+Adresses hors ligne, essayées le même jour dans le même émulateur avec le vrai fichier du Rhône (12,6 Mo) choisi dans les téléchargements : 353 879 adresses lues en 53 secondes sur un PC chargé, 6,9 Mo gardés, puis l'adresse d'un lieu affichée seule. Pas vérifié : la durée et la mémoire sur un vrai téléphone, et le plus gros département (Nord, 36 Mo).
 
 Ville la plus proche, mesurée sur 7 500 adresses réelles tirées au hasard dans la Base Adresse Nationale (1 500 par département) : la bonne commune dans 88 % des cas dans le Rhône, 89 % en Ille-et-Vilaine, 84 % en Lozère, 80 % à Paris, 74 % en Haute-Corse. Sinon, une commune voisine : l'app écrit donc toujours « Près de ».
 
@@ -194,7 +197,9 @@ IA des tags, mesurée sur PC le 2026-12-31 avec des exemples jamais vus pendant 
 - Lieu d'une note : une seule mesure après l'enregistrement, pour la journée en cours seulement, si la personne l'a accepté. L'accord n'est pas dans l'export. Retiré, un lieu ne revient pas tout seul.
 - Une journée qui n'a qu'un lieu choisi à la main est gardée. Un lieu mesuré ou repris d'une photo ne suffit pas.
 - Un endroit s'appelle par le nom donné par la personne (100 m autour, plus l'imprécision de la mesure, 100 m au plus), sinon par son adresse, sinon par la ville la plus proche. Changer un nom le change partout où il sert.
-- Adresse exacte : demandée au service du téléphone, qui peut l'envoyer à son fournisseur. Coupé au départ. Une fois accepté, les nouveaux lieux sont cherchés ; un ancien, seulement quand on touche « Chercher l'adresse ». Le résultat est gardé et n'est pas redemandé.
+- Adresse exacte hors ligne : la personne télécharge le fichier de son département (Base Adresse Nationale, 1 à 36 Mo) et le donne à l'app, qui n'en garde que l'essentiel. L'adresse vient alors seule, pour tous les lieux à moins de 75 m d'une adresse connue, anciens compris, et passe avant le service du téléphone. Effacer le fichier garde les adresses déjà trouvées. Ces fichiers n'entrent pas dans l'export.
+- Un numéro à partir de 5 000 est un repère de la base pour les lieux sans numéro : il n'est pas montré.
+- Sinon, adresse exacte demandée au service du téléphone, qui peut l'envoyer à son fournisseur. Coupé au départ. Une fois accepté, les nouveaux lieux sont cherchés ; un ancien, seulement quand on touche « Chercher l'adresse ». Le résultat est gardé et n'est pas redemandé.
 - Une proposition refusée, ou un tag retiré à la main, ne revient pas ce jour-là, sauf si un mot nouveau parle du même tag. Supprimer le tag oublie ses refus. Un refus ne crée pas de journée.
 - Un jour d'une période porte aussi son tag dans l'année ; dans la liste, la période compte une seule fois.
 - Maintenir une photo déjà ajoutée, ou « Tout voir », ouvre la grille pour en retirer plusieurs. Une seule confirmation, qui dit aussi si la journée ou la période disparaîtra avec elles. Dans une période pas encore enregistrée, rien n'est copié : pas de confirmation.

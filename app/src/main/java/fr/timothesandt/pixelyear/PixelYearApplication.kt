@@ -14,6 +14,7 @@ import fr.timothesandt.pixelyear.photo.PhotoLibrary
 import fr.timothesandt.pixelyear.photo.PhotoStore
 import fr.timothesandt.pixelyear.photo.SystemVideoReader
 import fr.timothesandt.pixelyear.photo.VideoReader
+import fr.timothesandt.pixelyear.place.AddressFiles
 import fr.timothesandt.pixelyear.place.AddressFinder
 import fr.timothesandt.pixelyear.place.Locator
 import fr.timothesandt.pixelyear.place.PhoneAddressFinder
@@ -50,6 +51,7 @@ class PixelYearApplication : Application() {
     val sleep by lazy { SleepWatch(this) }
     val places by lazy { Places(this) }
     val localAi by lazy { LocalAi(this) }
+    val addressFiles by lazy { AddressFiles(this) }
 
     /** Remplacé dans les tests. */
     @Volatile

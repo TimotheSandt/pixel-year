@@ -13,10 +13,10 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.core.net.toUri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import fr.timothesandt.pixelyear.ui.Destination
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.MediaPlaceEntity
@@ -27,6 +27,7 @@ import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.place.AddressFinder
 import fr.timothesandt.pixelyear.place.Fix
 import fr.timothesandt.pixelyear.place.Locator
+import fr.timothesandt.pixelyear.ui.Destination
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -37,6 +38,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowStatFs
+import java.io.File
 import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
@@ -54,6 +57,7 @@ class PlaceScreenTest {
 
     @Before
     fun setUp() {
+        ShadowStatFs.registerStats(app.filesDir.path, 1_000_000, 500_000, 500_000)
         app.now = { today.atTime(20, 0) }
         app.reminders.markOfferAnswered()
         app.locator = object : Locator {
@@ -145,6 +149,25 @@ class PlaceScreenTest {
         waitFor("1 place Bellecour, 69002 Lyon")
         assertEquals(listOf(lyon), asked)
         waitUntilIdle { !isShown("Chercher l’adresse") }
+    }
+
+    @Test
+    fun `avec le fichier du departement, l'adresse vient seule et le service n'est pas appele`() {
+        placed()
+        val csv = File(app.cacheDir, "a.csv").apply {
+            writeText("numero;rep;nom_voie;code_postal;code_insee;nom_commune;lon;lat\n18;;Rue de la République;69002;69382;Lyon;4.8357;45.7640\n")
+        }
+        launch(Destination.Year)
+        press("Mémorables")
+        press(hasContentDescription("Réglages"))
+        press(hasText("Adresses sans rien envoyer", substring = true))
+        waitFor("Aucune coordonnée ne sort du téléphone")
+        runBlocking { app.addressFiles.import(csv.toUri()).join() }
+        waitFor("Département 69")
+        scenario?.close()
+        launch(Destination.Rate(today))
+        waitFor("18 Rue de la République, 69002 Lyon")
+        assertEquals(emptyList<Place>(), asked)
     }
 
     @Test
