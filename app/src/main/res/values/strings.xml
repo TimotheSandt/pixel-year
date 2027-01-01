@@ -40,49 +40,85 @@
     <string name="category_add_short">Catégorie</string>
     <string name="clear_score">%1$s : effacer la note</string>
     <string name="estimated">estimée</string>
-    <string name="photos">Photos</string>
+    <string name="media">Photos et vidéos</string>
+    <string name="media_both">%1$s et %2$s</string>
+    <plurals name="video_count">
+        <item quantity="one">%1$d vidéo</item>
+        <item quantity="many">%1$d vidéos</item>
+        <item quantity="other">%1$d vidéos</item>
+    </plurals>
+    <string name="media_add">Ajouter %1$s</string>
+    <string name="media_add_size">Ajouter %1$s (%2$s)</string>
+    <string name="media_add_question">Ajouter %1$s ?</string>
+    <string name="media_add_detail">L’app en garde une copie : environ %1$s, pour %2$s libres.</string>
+    <string name="media_no_room">Pas assez de place : il faut environ %1$s, et il reste %2$s utilisables.</string>
+    <string name="media_failed_room">Pas assez de place sur le téléphone. Rien n’a été ajouté.</string>
+    <string name="media_copying">Copie en cours : %1$s %% de %2$s</string>
+    <string name="media_drag_hint">Maintiens une image et glisse pour en choisir plusieurs.</string>
+    <string name="media_also_videos">Proposer aussi les vidéos</string>
+    <string name="media_also_photos">Proposer aussi les photos</string>
+    <string name="video_of">Vidéo %1$s sur %2$s</string>
+    <string name="video_from">Vidéo du %1$s, %2$s</string>
+    <string name="video_play">Lire</string>
+    <string name="video_pause">Mettre en pause</string>
+    <string name="video_position">Position dans la vidéo</string>
+    <string name="video_failed">Cette vidéo ne se lit pas sur ce téléphone.</string>
+    <string name="video_remove">Retirer la vidéo</string>
+    <string name="video_remove_question">Retirer cette vidéo ?</string>
+    <string name="period_media_no_room">Pas assez de place pour les photos et vidéos choisies. Rien n’est encore enregistré.</string>
+    <string name="period_saving">Enregistrement…</string>
+    <string name="export_media_title">Que mettre dans l’export ?</string>
+    <string name="export_media_detail">Sans tes photos ou tes vidéos, l’export ne permettra pas de les retrouver sur un autre téléphone.</string>
+    <string name="export_places">Ce fichier contiendra aussi les lieux où tes photos et vidéos ont été prises. Fais attention à qui tu l’envoies.</string>
+    <string name="export_media_size">Fichier d’environ %1$s</string>
+    <string name="export_media_none">Ni photo ni vidéo</string>
+    <string name="backup_exporting">Export en cours</string>
+    <string name="backup_reading">Lecture du fichier</string>
+    <string name="backup_progress">%1$s sur %2$s</string>
+    <string name="backup_export_cancelled">Export annulé. Le fichier commencé est incomplet : tu peux le supprimer.</string>
+    <string name="backup_file_media">Il contient aussi %1$s.</string>
+    <string name="backup_current_media">Ce que tu as ajouté dans l’app (%1$s) sera effacé. Les originaux restent dans ta galerie.</string>
     <string name="photos_add">Ajouter</string>
-    <string name="photos_add_title">Ajouter des photos</string>
-    <string name="photos_why">Autorise l’accès aux images pour que l’app te propose celles de cette journée et des 7 jours suivants. Elle les lit seulement : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
-    <string name="photos_denied">Accès refusé. Tu peux l’accorder plus tard dans les réglages d’Android, ou choisir tes photos ci-dessous.</string>
-    <string name="photos_allow">Proposer mes photos</string>
-    <string name="photos_partial">Tu ne montres que certaines photos à l’app.</string>
+    <string name="photos_add_title">Ajouter des photos ou des vidéos</string>
+    <string name="photos_why">Autorise l’accès à tes photos et vidéos pour que l’app te propose celles de cette journée et des 7 jours suivants. Elle les lit seulement, avec le lieu de la prise de vue pour le garder dans sa copie : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
+    <string name="photos_denied">Accès refusé. Tu peux l’accorder plus tard dans les réglages d’Android, ou choisir ci-dessous.</string>
+    <string name="photos_allow">Proposer mes photos et vidéos</string>
+    <string name="photos_places_hidden">Android cache le lieu des photos et vidéos : il ne sera pas gardé.</string>
+    <string name="photos_places_allow">Garder le lieu</string>
+    <string name="photos_partial">Tu ne montres que certaines photos et vidéos à l’app.</string>
     <string name="photos_partial_change">Changer</string>
     <string name="photos_same_day">Ce jour-là</string>
     <string name="photos_during">Pendant ces jours</string>
-    <string name="photos_none_during">Aucune photo de ces jours.</string>
-    <string name="photos_searching">Recherche des photos…</string>
-    <string name="photos_why_period">Autorise l’accès aux images pour que l’app te propose celles de ces jours et des 7 jours suivants. Elle les lit seulement : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
+    <string name="photos_none_during">Aucune photo ni vidéo de ces jours.</string>
+    <string name="photos_searching">Recherche en cours…</string>
+    <string name="photos_why_period">Autorise l’accès à tes photos et vidéos pour que l’app te propose celles de ces jours et des 7 jours suivants. Elle les lit seulement, avec le lieu de la prise de vue pour le garder dans sa copie : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
     <string name="photo_favorite">favori</string>
     <string name="photo_remove_period_detail">Elle disparaît de cette période. L’original reste dans ta galerie.</string>
-    <string name="period_photos">Photos de la période</string>
+    <string name="period_photos">Photos et vidéos de la période</string>
     <plurals name="period_photo_count">
         <item quantity="one">%1$d photo</item>
         <item quantity="many">%1$d photos</item>
         <item quantity="other">%1$d photos</item>
     </plurals>
     <plurals name="period_delete_photos">
-        <item quantity="one">%1$d photo ajoutée sera effacée de l’app. L’original reste dans ta galerie.</item>
-        <item quantity="many">%1$d photos ajoutées seront effacées de l’app. Les originaux restent dans ta galerie.</item>
-        <item quantity="other">%1$d photos ajoutées seront effacées de l’app. Les originaux restent dans ta galerie.</item>
+        <item quantity="one">%1$d photo ou vidéo ajoutée sera effacée de l’app. L’original reste dans ta galerie.</item>
+        <item quantity="many">%1$d photos ou vidéos ajoutées seront effacées de l’app. Les originaux restent dans ta galerie.</item>
+        <item quantity="other">%1$d photos ou vidéos ajoutées seront effacées de l’app. Les originaux restent dans ta galerie.</item>
     </plurals>
     <plurals name="period_photos_lost">
-        <item quantity="one">%1$d photo choisie ne se lit plus et a été retirée. Rien n’est encore enregistré.</item>
-        <item quantity="many">%1$d photos choisies ne se lisent plus et ont été retirées. Rien n’est encore enregistré.</item>
-        <item quantity="other">%1$d photos choisies ne se lisent plus et ont été retirées. Rien n’est encore enregistré.</item>
+        <item quantity="one">%1$d photo ou vidéo choisie ne se lit pas et a été retirée. Rien n’est encore enregistré.</item>
+        <item quantity="many">%1$d photos ou vidéos choisies ne se lisent pas et ont été retirées. Rien n’est encore enregistré.</item>
+        <item quantity="other">%1$d photos ou vidéos choisies ne se lisent pas et ont été retirées. Rien n’est encore enregistré.</item>
     </plurals>
-    <string name="photos_none_same_day">Aucune photo de ce jour.</string>
+    <string name="photos_none_same_day">Aucune photo ni vidéo de ce jour.</string>
     <string name="photos_next_days">Les 7 jours suivants</string>
-    <string name="photos_none_next_days">Aucune photo des jours suivants.</string>
-    <string name="photos_other">Choisir une autre photo</string>
+    <string name="photos_none_next_days">Aucune photo ni vidéo des jours suivants.</string>
+    <string name="photos_other">Choisir autre chose</string>
+    <string name="photos_other_no_place">Choisies ainsi, elles n’ont pas leur lieu : Android le cache.</string>
     <string name="photos_adding">Ajout en cours…</string>
-    <plurals name="photos_add_count">
-        <item quantity="one">Ajouter %1$d photo</item>
-        <item quantity="other">Ajouter %1$d photos</item>
-    </plurals>
     <plurals name="photos_failed">
-        <item quantity="one">%1$d photo n’a pas pu être ajoutée.</item>
-        <item quantity="other">%1$d photos n’ont pas pu être ajoutées.</item>
+        <item quantity="one">%1$d photo ou vidéo n’a pas pu être ajoutée.</item>
+        <item quantity="other">%1$d photos ou vidéos n’ont pas pu être ajoutées.</item>
     </plurals>
     <string name="photo_position">Photo %1$s sur %2$s</string>
     <string name="photo_from">Photo du %1$s, %2$s</string>
@@ -96,6 +132,52 @@
     <string name="score_from_period">d’après la période</string>
     <string name="period_without_score">Sans note</string>
     <string name="period_memorable">Période mémorable</string>
+    <string name="tags">Tags</string>
+    <string name="tag">Tag</string>
+    <string name="tag_add">Ajouter un tag</string>
+    <string name="tag_remove">Retirer le tag %1$s</string>
+    <string name="tag_proposed">Proposés d’après ton texte</string>
+    <string name="tag_accept">Ajouter le tag proposé %1$s</string>
+    <string name="tag_refuse">Ne pas proposer %1$s</string>
+    <string name="tag_new">Nouveau tag</string>
+    <string name="tag_search">Chercher ou créer un tag</string>
+    <string name="tag_name">Nom du tag</string>
+    <string name="tag_taken">Ce tag existe déjà.</string>
+    <string name="tag_create">Créer un tag</string>
+    <string name="tag_create_confirm">Créer</string>
+    <string name="tag_create_named">Créer « %1$s »</string>
+    <string name="tag_rename">Renommer le tag</string>
+    <string name="tag_none">Aucun tag pour l’instant. Crée-en un ici, ou en notant une journée.</string>
+    <string name="tag_unused">Pas encore utilisé</string>
+    <string name="tag_days_and_periods">%1$s et %2$s</string>
+    <plurals name="tag_days">
+        <item quantity="one">%1$d journée</item>
+        <item quantity="many">%1$d journées</item>
+        <item quantity="other">%1$d journées</item>
+    </plurals>
+    <plurals name="tag_periods">
+        <item quantity="one">%1$d période</item>
+        <item quantity="many">%1$d périodes</item>
+        <item quantity="other">%1$d périodes</item>
+    </plurals>
+    <string name="tag_show_year">Voir dans l’année</string>
+    <string name="tag_see_all">Voir les tags</string>
+    <string name="tag_see_list">Voir la liste</string>
+    <string name="tag_year_filter">Tag à montrer dans l’année</string>
+    <plurals name="tag_year_days">
+        <item quantity="one">%1$s : %2$d jour cette année</item>
+        <item quantity="many">%1$s : %2$d jours cette année</item>
+        <item quantity="other">%1$s : %2$d jours cette année</item>
+    </plurals>
+    <string name="tag_delete">Supprimer le tag</string>
+    <string name="tag_delete_question">Supprimer « %1$s » ?</string>
+    <string name="tag_delete_uses">Il sera retiré de : %1$s.</string>
+    <plurals name="tag_delete_emptied">
+        <item quantity="one">Dont %1$d période qui n’a rien d’autre : elle sera supprimée en entier.</item>
+        <item quantity="many">Dont %1$d périodes qui n’ont rien d’autre : elles seront supprimées en entier.</item>
+        <item quantity="other">Dont %1$d périodes qui n’ont rien d’autre : elles seront supprimées en entier.</item>
+    </plurals>
+    <string name="tag_delete_detail">Les notes, les textes et les photos restent. Le tag ne pourra pas être récupéré.</string>
     <string name="period_see_all">Voir les périodes</string>
     <string name="period_show">Montrer dans l’année</string>
     <string name="period_change">Modifier</string>
@@ -132,7 +214,7 @@
     <string name="period_save">Enregistrer la période</string>
     <string name="period_save_too_short">Choisis au moins deux jours</string>
     <string name="period_save_future">Pas de jours à venir</string>
-    <string name="period_save_empty">Donne une note ou un texte</string>
+    <string name="period_save_empty">Donne une note, un texte ou un tag</string>
     <string name="period_delete">Supprimer la période</string>
     <string name="period_delete_question">Supprimer cette période ?</string>
     <string name="period_delete_detail">Ses notes et son texte seront effacés. Les notes et commentaires de chaque jour restent.</string>
@@ -145,7 +227,7 @@
     <string name="day_save_without_global">Enregistrer sans note globale</string>
     <string name="day_save_changes">Enregistrer les changements</string>
     <string name="day_saved">Journée enregistrée</string>
-    <string name="day_past_midnight">Minuit est passé : tu notes encore le %1$s.</string>
+    <string name="day_past_midnight">La journée a changé : tu notes encore le %1$s.</string>
     <string name="day_discard">Passer à aujourd’hui sans enregistrer</string>
     <string name="yesterday_open">Hier n’a pas encore de note globale.</string>
     <string name="yesterday_close">Noter hier</string>
@@ -209,6 +291,13 @@
     <string name="memorable_empty_filter">Rien ne correspond à ce filtre.</string>
 
     <string name="settings_title">Réglages</string>
+    <string name="settings_day">Journée</string>
+    <string name="settings_day_end">Fin de la journée</string>
+    <string name="settings_day_end_midnight">Ce que tu notes après minuit compte pour le nouveau jour.</string>
+    <string name="settings_day_end_late">Ce que tu notes avant %1$s compte pour la veille.</string>
+    <string name="settings_day_end_note">Les journées et les moments déjà notés ne bougent pas.</string>
+    <string name="midnight">Minuit</string>
+    <string name="hour">%1$d h</string>
     <string name="settings_reminder">Rappel du soir</string>
     <string name="settings_notifications_off">Notifications bloquées : aucun rappel ne s’affichera.</string>
     <string name="settings_notifications_allow">Autoriser</string>
@@ -302,22 +391,7 @@
         <item quantity="many">Tes %1$d journées enregistrées sur ce téléphone seront effacées.</item>
         <item quantity="other">Tes %1$d journées enregistrées sur ce téléphone seront effacées.</item>
     </plurals>
-    <plurals name="backup_file_photos">
-        <item quantity="one">Il contient aussi %1$d photo.</item>
-        <item quantity="other">Il contient aussi %1$d photos.</item>
-    </plurals>
-    <plurals name="backup_current_photos">
-        <item quantity="one">La photo ajoutée dans l’app (%1$d) sera effacée. L’original reste dans ta galerie.</item>
-        <item quantity="other">Les %1$d photos ajoutées dans l’app seront effacées. Les originaux restent dans ta galerie.</item>
-    </plurals>
-    <string name="export_photos_title">Avec tes photos ?</string>
-    <plurals name="export_photos_detail">
-        <item quantity="one">Tu as ajouté %1$d photo (%2$s). Sans elle, l’export ne permettra pas de la retrouver sur un autre téléphone.</item>
-        <item quantity="other">Tu as ajouté %1$d photos (%2$s). Sans elles, l’export ne permettra pas de les retrouver sur un autre téléphone.</item>
-    </plurals>
-    <string name="export_with_photos">Avec les photos</string>
-    <string name="export_without_photos">Sans</string>
-    <string name="backup_no_space">Pas assez de place sur le téléphone pour les photos de ce fichier. Rien n’a été modifié.</string>
+    <string name="backup_no_space">Pas assez de place sur le téléphone pour les photos et vidéos de ce fichier. Rien n’a été modifié.</string>
     <string name="backup_period">(du %1$s au %2$s)</string>
     <string name="backup_confirm_title">Remplacer tes données ?</string>
     <string name="backup_replace_detail">Tes catégories et tes réglages seront remplacés aussi. Pour garder les données actuelles, annule et exporte-les d’abord.</string>
@@ -330,6 +404,12 @@
     <string name="backup_no_picker">Aucune app de ce téléphone ne permet de choisir un fichier.</string>
 
     <string name="moments_title">Moments du jour</string>
+    <string name="quick_save_as">Enregistrer pour</string>
+    <string name="quick_as_day">Journée</string>
+    <string name="quick_as_moment">Moment</string>
+    <string name="quick_moment_status">Nouveau moment : la journée ne change pas</string>
+    <string name="quick_moment_note_before">La note du widget ira au moment. La journée retrouvera sa note d’avant : %1$s.</string>
+    <string name="quick_moment_note_none">La note du widget ira au moment. La journée redeviendra sans note globale.</string>
     <string name="moment_new">Nouveau moment</string>
     <string name="moment_edit">Modifier le moment</string>
     <string name="moment_edit_action">Modifier</string>
@@ -337,6 +417,8 @@
     <string name="moment_score">Note du moment</string>
     <string name="moment_time">Heure : %1$s</string>
     <string name="moment_time_change">Changer l’heure</string>
+    <string name="after_midnight">Après minuit</string>
+    <string name="moment_after_midnight">Après minuit, compte pour le %1$s</string>
     <string name="moment_add">Noter ce moment</string>
     <string name="moment_save">Enregistrer le moment</string>
     <string name="moment_delete">Supprimer</string>

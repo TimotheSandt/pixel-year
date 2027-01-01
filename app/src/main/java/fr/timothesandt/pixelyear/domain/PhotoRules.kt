@@ -4,7 +4,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** Une photo du téléphone, pas encore ajoutée. [address] sert à l'ouvrir. */
+/** Une photo ou une vidéo du téléphone, pas encore ajoutée. [address] sert à l'ouvrir. */
 data class LibraryPhoto(
     val address: String,
     /** Prise de vue ; souvent absente d'une photo reçue par messagerie. */
@@ -13,7 +13,14 @@ data class LibraryPhoto(
     val addedAt: Instant,
     /** Marquée comme favorite dans la galerie. Seulement montré : l'app n'y change rien. */
     val favorite: Boolean = false,
+    /** Durée d'une vidéo en millisecondes ; nulle pour une photo. */
+    val duration: Long? = null,
+    /** Taille de l'original, en octets. */
+    val size: Long = 0,
 ) {
+    /** Place que prendra la copie : une vidéo est gardée entière, une photo est réduite. */
+    val copySize: Long get() = if (duration != null) size else PhotoRules.copySize(size)
+
     /** Le moment qui compte pour la proposer : la prise de vue, sinon l'arrivée. */
     val moment: Instant get() = takenAt ?: addedAt
 }
@@ -33,6 +40,11 @@ object PhotoRules {
     /** Jours cherchés à la fois : une longue période s'affiche au fur et à mesure. */
     private const val WINDOW = 31L
 
+    /** Une copie de photo pèse rarement plus. */
+    private const val PHOTO_COPY = 1024L * 1024
+
+    fun copySize(original: Long): Long = minOf(original, PHOTO_COPY)
+
     /** Dernier jour proposé pour une période finie le [day], compris. */
     fun lastDay(day: LocalDate): LocalDate = day.plusDays(NEXT_DAYS)
 
@@ -43,8 +55,9 @@ object PhotoRules {
             .map { it to minOf(it.plusDays(WINDOW), end) }.toList()
     }
 
-    fun suggest(photos: List<LibraryPhoto>, first: LocalDate, last: LocalDate, zone: ZoneId): PhotoSuggestions {
-        val byDay = photos.sortedBy { it.moment }.groupBy { it.moment.atZone(zone).toLocalDate() }.toSortedMap()
+    /** Une photo prise avant la fin de journée [end] compte pour la veille. */
+    fun suggest(photos: List<LibraryPhoto>, first: LocalDate, last: LocalDate, zone: ZoneId, end: DayEnd = DayEnd()): PhotoSuggestions {
+        val byDay = photos.sortedBy { it.moment }.groupBy { end.dayOf(it.moment.atZone(zone).toLocalDateTime()) }.toSortedMap()
         return PhotoSuggestions(
             during = byDay.filterKeys { it in first..last },
             nextDays = byDay.filterKeys { it > last && it <= lastDay(last) }.values.flatten(),
