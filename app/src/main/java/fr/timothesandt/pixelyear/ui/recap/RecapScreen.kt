@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -30,10 +29,16 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,6 +108,7 @@ import kotlin.math.roundToInt
 @Composable
 fun RecapScreen(
     year: Int,
+    today: LocalDate,
     onOpenDay: (date: LocalDate, rated: Boolean) -> Unit,
     onOpenPeriod: (PeriodRecord) -> Unit,
     onBack: () -> Unit,
@@ -112,11 +118,14 @@ fun RecapScreen(
     val photos by remember(year) {
         app.database.photoDao().observeBetween(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31))
     }.collectAsStateWithLifecycle(null)
-    val recap by produceState<YearRecap?>(null, source, photos) {
-        val from = source ?: return@produceState
+    val recap by produceState<YearRecap?>(null, source, photos, today) {
+        val from = source?.copy(today = today) ?: return@produceState
         val own = photos ?: return@produceState
         value = withContext(Dispatchers.Default) { YearRecap.of(from, own) }
     }
+
+    // Avant le chargement : sinon perdue au retour.
+    var current by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -136,17 +145,38 @@ fun RecapScreen(
             Muted(stringResource(R.string.recap_empty), Modifier.padding(20.dp))
             return@Column
         }
-        val pager = rememberPagerState { shown.pages.size }
-        HorizontalPager(pager, Modifier.weight(1f), verticalAlignment = Alignment.Top) { index ->
-            Page(shown.pages[index], year, onOpenDay, onOpenPeriod)
+        val pages by rememberUpdatedState(shown.pages)
+        // Au retour d'une journée corrigée, une page a pu apparaître ou disparaître : on retrouve la même, pas le même rang.
+        val pager = remember { PagerState(pages.indexOfFirst { it.key == current }.coerceAtLeast(0)) { pages.size } }
+        LaunchedEffect(pager) { snapshotFlow { pages.getOrNull(pager.settledPage)?.key }.collect { if (it != null) current = it } }
+        HorizontalPager(pager, Modifier.weight(1f), key = { pages[it].key }, verticalAlignment = Alignment.Top) { index ->
+            Page(pages[index], year, onOpenDay, onOpenPeriod)
         }
-        PagerBar(pager)
+        PagerBar(pager, stringResource(pages[pager.currentPage.coerceAtMost(pages.lastIndex)].title))
     }
+}
+
+private val RecapPage.key: String get() = when (this) {
+    is RecapPage.Overview -> "overview"
+    is RecapPage.Months -> "months"
+    is RecapPage.Categories -> "categories"
+    is RecapPage.Tags -> "tags"
+    is RecapPage.Memorables -> "memorables"
+    is RecapPage.Photos -> "photos"
+}
+
+private val RecapPage.title: Int get() = when (this) {
+    is RecapPage.Overview -> R.string.recap_average
+    is RecapPage.Months -> R.string.recap_months
+    is RecapPage.Categories -> R.string.recap_categories
+    is RecapPage.Tags -> R.string.recap_tags
+    is RecapPage.Memorables -> R.string.recap_memorables
+    is RecapPage.Photos -> R.string.recap_photos
 }
 
 /** Où l'on est, et deux boutons pour qui ne peut pas glisser. */
 @Composable
-private fun PagerBar(pager: PagerState) {
+private fun PagerBar(pager: PagerState, title: String) {
     val scope = rememberCoroutineScope()
     if (pager.pageCount < 2) return
     val current = pager.currentPage
@@ -155,16 +185,20 @@ private fun PagerBar(pager: PagerState) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { scope.launch { pager.animateScrollToPage(current - 1) } }, enabled = current > 0) {
+        IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.targetPage - 1) } }, enabled = current > 0) {
             Icon(painterResource(R.drawable.ic_back), stringResource(R.string.recap_previous))
         }
+        val spoken = stringResource(R.string.recap_position_spoken, current + 1, pager.pageCount, title)
         Text(
             stringResource(R.string.recap_position, current + 1, pager.pageCount),
-            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            Modifier.clearAndSetSemantics {
+                contentDescription = spoken
+                liveRegion = LiveRegionMode.Polite
+            },
             color = PixelYearTheme.colors.mutedText,
             style = MaterialTheme.typography.bodyMedium,
         )
-        IconButton(onClick = { scope.launch { pager.animateScrollToPage(current + 1) } }, enabled = current < pager.pageCount - 1) {
+        IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.targetPage + 1) } }, enabled = current < pager.pageCount - 1) {
             Icon(painterResource(R.drawable.ic_forward), stringResource(R.string.recap_next))
         }
     }
@@ -175,7 +209,7 @@ private fun Page(page: RecapPage, year: Int, onOpenDay: (LocalDate, Boolean) -> 
     if (page is RecapPage.Memorables) {
         // Il peut y en avoir des dizaines, chacun avec ses photos.
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            item { Title(R.string.recap_memorables) }
+            item { Title(page.title) }
             items(page.items, key = { keyOf(it.memorable) }) { MemorableRow(it, year, onOpenDay, onOpenPeriod) }
         }
         return
@@ -184,12 +218,13 @@ private fun Page(page: RecapPage, year: Int, onOpenDay: (LocalDate, Boolean) -> 
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        Title(page.title)
         when (page) {
             is RecapPage.Overview -> Overview(page)
             is RecapPage.Months -> Months(page)
             is RecapPage.Categories -> Categories(page)
             is RecapPage.Tags -> Tags(page)
-            is RecapPage.Photos -> Photos(page, onOpenDay)
+            is RecapPage.Photos -> Photos(page, onOpenDay, onOpenPeriod)
             is RecapPage.Memorables -> Unit
         }
     }
@@ -206,7 +241,6 @@ private fun Muted(text: String, modifier: Modifier = Modifier) =
 private fun Overview(page: RecapPage.Overview) {
     val average = page.stats.average.roundToInt()
     val colors = scoreColors(average)
-    Title(R.string.recap_average)
     Column(Modifier.fillMaxWidth().background(colors.background, ButtonShape).padding(20.dp)) {
         BoxWithConstraints { BigScore(average, min(190.dp, maxWidth * 0.55f), colors.ink) }
         Text(moodWord(average), color = colors.ink, style = MaterialTheme.typography.titleLarge)
@@ -215,8 +249,7 @@ private fun Overview(page: RecapPage.Overview) {
     if (page.counted > 1) {
         // Chaque jour noté est une tranche, du plus dur au meilleur.
         val sorted = remember(page) { page.scores.sorted().map { Color(MoodGradient.colorOf(it)) } }
-        val description = stringResource(R.string.recap_spread)
-        Canvas(Modifier.fillMaxWidth().height(36.dp).clip(PixelShape).semantics { contentDescription = description }) {
+        Canvas(Modifier.fillMaxWidth().height(36.dp).clip(PixelShape)) {
             val width = size.width / sorted.size
             sorted.forEachIndexed { i, color -> drawRect(color, Offset(i * width, 0f), Size(width + 1, size.height)) }
         }
@@ -252,7 +285,6 @@ private fun monthName(month: Int, style: TextStyle = TextStyle.FULL): String = M
 @Composable
 private fun Months(page: RecapPage.Months) {
     val recap = page.recap
-    Title(R.string.recap_months)
     Peak(pluralStringResource(R.plurals.recap_best_month, recap.best.size), recap.best)
     Peak(pluralStringResource(R.plurals.recap_worst_month, recap.worst.size), recap.worst)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -312,7 +344,6 @@ private fun MonthBar(month: Int, average: MonthAverage?) {
 
 @Composable
 private fun Categories(page: RecapPage.Categories) {
-    Title(R.string.recap_categories)
     page.evolutions.forEach { (category, evolution) ->
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -348,7 +379,6 @@ private fun Categories(page: RecapPage.Categories) {
 
 @Composable
 private fun Tags(page: RecapPage.Tags) {
-    Title(R.string.recap_tags)
     TagGaps(R.string.recap_tags_better, page.better)
     TagGaps(R.string.recap_tags_worse, page.worse)
     Muted(stringResource(R.string.recap_tags_rule, RecapRules.TAG_DAYS))
@@ -390,12 +420,13 @@ private fun MemorableRow(item: MemorableItem, year: Int, onOpenDay: (LocalDate, 
         is MemorablePeriod -> onOpenPeriod(memorable.record)
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = ::open), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth().clickable(onClickLabel = openLabel(memorable is MemorablePeriod), onClick = ::open), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             ScoreTile(memorable.score, 60.dp, 38.dp)
             Column(Modifier.weight(1f)) {
                 Muted(date)
                 Text(
-                    text?.takeIf { it.isNotBlank() } ?: memorable.score?.let { moodWord(it) } ?: stringResource(R.string.day_not_rated),
+                    text?.takeIf { it.isNotBlank() } ?: memorable.score?.let { moodWord(it) }
+                        ?: stringResource(if (memorable is MemorablePeriod) R.string.period_without_score else R.string.day_not_rated),
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = 8,
                     overflow = TextOverflow.Ellipsis,
@@ -407,15 +438,17 @@ private fun MemorableRow(item: MemorableItem, year: Int, onOpenDay: (LocalDate, 
 }
 
 @Composable
-private fun Photos(page: RecapPage.Photos, onOpenDay: (LocalDate, Boolean) -> Unit) {
-    Title(R.string.recap_photos)
+private fun Photos(page: RecapPage.Photos, onOpenDay: (LocalDate, Boolean) -> Unit, onOpenPeriod: (PeriodRecord) -> Unit) {
     page.photos.chunked(COLUMNS).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { (photo, date) ->
-                val label = date.dayAndMonth()
+            row.forEach { (photo, date, rated, period) ->
+                val label = stringResource(if (photo.duration != null) R.string.recap_video else R.string.recap_photo, date.dayAndMonth())
+                val open = openLabel(period != null)
                 Box(Modifier.weight(1f).aspectRatio(1f)) {
                     BoxWithConstraints {
-                        Thumbnail(ShownPhoto(photo), maxWidth, Modifier.clickable { onOpenDay(date, true) }.semantics { contentDescription = label })
+                        Thumbnail(ShownPhoto(photo), maxWidth, Modifier.clickable(onClickLabel = open) {
+                            if (period != null) onOpenPeriod(period) else onOpenDay(date, rated)
+                        }.semantics { contentDescription = label })
                     }
                 }
             }
@@ -424,5 +457,8 @@ private fun Photos(page: RecapPage.Photos, onOpenDay: (LocalDate, Boolean) -> Un
     }
     if (page.total > page.photos.size) Muted(stringResource(R.string.recap_photos_some, page.photos.size, page.total))
 }
+
+@Composable
+private fun openLabel(period: Boolean) = stringResource(if (period) R.string.recap_open_period else R.string.recap_open_day)
 
 private const val COLUMNS = 3

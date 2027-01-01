@@ -292,10 +292,15 @@
     <string name="recap_open">Voir le récap</string>
     <string name="recap_title">Récap %1$s</string>
     <string name="recap_ongoing">Année en cours, comptée jusqu’au %1$s.</string>
-    <string name="recap_empty">Rien à raconter pour cette année : aucune journée n’est notée.</string>
+    <string name="recap_empty">Pas encore de quoi raconter cette année. Il faut au moins une journée notée.</string>
     <string name="recap_previous">Page précédente</string>
     <string name="recap_next">Page suivante</string>
     <string name="recap_position">%1$d sur %2$d</string>
+    <string name="recap_position_spoken">Page %1$d sur %2$d : %3$s</string>
+    <string name="recap_open_day">Ouvrir la journée</string>
+    <string name="recap_open_period">Ouvrir la période</string>
+    <string name="recap_photo">Photo, %1$s</string>
+    <string name="recap_video">Vidéo, %1$s</string>
     <string name="recap_average">Ta moyenne</string>
     <plurals name="recap_counted_of">
         <item quantity="one">%1$d jour compté sur %2$d.</item>
@@ -350,7 +355,7 @@
     <string name="recap_tags_rule">C’est une coïncidence, pas une explication : le tag n’est pas forcément la cause. Il faut au moins %1$d jours notés avec le tag et autant sans, et un demi-point d’écart.</string>
     <string name="recap_memorables">Ce qui t’a marqué</string>
     <string name="recap_photos">En images</string>
-    <string name="recap_photos_some">%1$d images sur %2$d, prises tout au long de l’année.</string>
+    <string name="recap_photos_some">%1$d photos et vidéos sur %2$d, réparties sur l’année.</string>
     <string name="tags">Tags</string>
     <string name="tag">Tag</string>
     <string name="tag_add">Ajouter un tag</string>

@@ -287,7 +287,8 @@ fun YearScreen(
         Legend()
         if (selection == null) {
             FlowRow(Modifier.padding(start = 8.dp, bottom = 12.dp)) {
-                if (data.days.values.any { it.score != null }) {
+                // Des photos ou une étoile sans note se racontent aussi.
+                if (data.days.isNotEmpty() || source.periods.isNotEmpty()) {
                     TextButton(onClick = { onOpenRecap(year) }) { Text(stringResource(R.string.recap_open)) }
                 }
                 if (source.allPeriods.isNotEmpty()) {

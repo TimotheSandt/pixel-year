@@ -23,10 +23,10 @@ sealed interface RecapPage {
 
 data class MemorableItem(val memorable: Memorable, val photos: List<StoredPhoto>)
 
-/** [date] : celle de la journée, ou le premier jour de la période dans l'année. */
-data class DatedPhoto(val photo: StoredPhoto, val date: LocalDate)
+/** [date] : celle de la journée, ou le premier jour de la période dans l'année. [rated] : la journée a une note à relire. */
+data class DatedPhoto(val photo: StoredPhoto, val date: LocalDate, val rated: Boolean = false, val period: PeriodRecord? = null)
 
-/** L'année racontée avec les mêmes calculs que l'écran Année. [ongoing] : elle n'est pas finie. */
+/** L'année racontée avec les mêmes calculs que l'écran Année. [ongoing] : elle n'est pas finie, le 31 décembre compris. */
 data class YearRecap(val year: Int, val lastDay: LocalDate, val ongoing: Boolean, val pages: List<RecapPage>) {
     companion object {
         /** Assez pour remplir un écran sans tout montrer. */
@@ -48,9 +48,9 @@ data class YearRecap(val year: Int, val lastDay: LocalDate, val ongoing: Boolean
                 categories(source),
                 tags(source, scored),
                 memorables(source, data, photos),
-                photos(source, photos, first),
+                photos(source, data, photos, first),
             )
-            return YearRecap(year, lastDay, ongoing = lastDay < LocalDate.of(year, 12, 31), pages)
+            return YearRecap(year, lastDay, ongoing = source.today.year == year, pages)
         }
 
         private fun categories(source: YearSource): RecapPage? = source.categories.mapNotNull { category ->
@@ -81,9 +81,9 @@ data class YearRecap(val year: Int, val lastDay: LocalDate, val ongoing: Boolean
                 .takeIf { it.isNotEmpty() }?.let(RecapPage::Memorables)
         }
 
-        private fun photos(source: YearSource, photos: List<PhotoEntity>, first: LocalDate): RecapPage? {
-            val all = (photos.map { DatedPhoto(it, it.date) } +
-                source.periods.flatMap { period -> period.photos.sortedBy { it.id }.map { DatedPhoto(it, maxOf(period.period.start, first)) } })
+        private fun photos(source: YearSource, data: YearData, photos: List<PhotoEntity>, first: LocalDate): RecapPage? {
+            val all = (photos.map { DatedPhoto(it, it.date, rated = data.hasNotes(it.date)) } +
+                source.periods.flatMap { period -> period.photos.sortedBy { it.id }.map { DatedPhoto(it, maxOf(period.period.start, first), period = period) } })
                 .sortedBy { it.date }
             return if (all.size < FEWEST_PHOTOS) null else RecapPage.Photos(all.spread(PHOTOS), all.size)
         }

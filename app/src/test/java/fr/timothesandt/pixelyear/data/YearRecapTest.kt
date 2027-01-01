@@ -38,12 +38,12 @@ class YearRecapTest {
     }
 
     @Test
-    fun `annee finie, meme le 31 decembre`() {
+    fun `annee en cours jusqu'au 31 decembre compris, puis finie`() {
         val end = LocalDate.of(2026, 12, 31)
-        assertFalse(recap(source(today = end)).ongoing)
-        assertFalse(recap(source(today = end.plusDays(40))).ongoing)
+        // Le 1er janvier à 1 h, avec une journée qui finit à 4 h, « aujourd'hui » est encore le 31.
+        assertTrue(recap(source(today = end)).ongoing)
+        assertFalse(recap(source(today = end.plusDays(1))).ongoing)
         assertEquals(end, recap(source(today = end.plusDays(40))).lastDay)
-        assertTrue(recap(source(today = end.minusDays(1))).ongoing)
     }
 
     @Test
@@ -91,5 +91,24 @@ class YearRecapTest {
         // Une période commencée l'année d'avant est datée de son premier jour dans l'année.
         val across = recap(source(periods = listOf(period(1, start.minusDays(5), start.plusDays(3), photos = 3))))
         assertEquals(setOf(start), across.page<RecapPage.Photos>().photos.map { it.date }.toSet())
+        assertEquals(setOf(1L), across.page<RecapPage.Photos>().photos.map { it.period?.period?.id }.toSet())
+    }
+
+    @Test
+    fun `une photo sait si sa journee est notee`() {
+        val photos = List(3) { PhotoEntity(it + 1L, today.minusDays(it.toLong()), name(it + 1L)) }
+        val page = recap(source(listOf(day(today, 50), day(today.minusDays(1), null), day(today.minusDays(2), null, work = 40))), photos).page<RecapPage.Photos>()
+        assertEquals("note, rien, estimation", listOf(true, false, true), page.photos.sortedByDescending { it.date }.map { it.rated })
+    }
+
+    @Test
+    fun `une periode a cheval compte dans chaque annee, pour ses jours de cette annee`() {
+        val stage = period(1, LocalDate.of(2025, 12, 30), LocalDate.of(2026, 1, 3), 80, starred = true)
+        val overview = recap(source(periods = listOf(stage))).page<RecapPage.Overview>()
+        assertEquals(3, overview.counted)
+        assertEquals(1, recap(source(periods = listOf(stage))).page<RecapPage.Memorables>().items.size)
+        val before = YearRecap.of(source(periods = listOf(stage)).copy(year = 2025), emptyList())
+        assertEquals(2, before.page<RecapPage.Overview>().counted)
+        assertFalse(before.ongoing)
     }
 }

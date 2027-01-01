@@ -225,6 +225,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             composable("recap/{$YEAR}") { entry ->
                 RecapScreen(
                     year = checkNotNull(entry.arguments?.getString(YEAR)).toInt(),
+                    today = today,
                     onOpenDay = ::open,
                     onOpenPeriod = { navController.navigate(periodRoute(it.period.id, it.period.start)) },
                     onBack = { navController.closeScreen(entry) },
