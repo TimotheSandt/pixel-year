@@ -223,7 +223,8 @@ private fun MapWithPanel(
             TextButton(onClick = ::fit) { Text(stringResource(R.string.map_see_all)) }
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-            if (!regions.isNullOrEmpty()) Attribution(Modifier.align(Alignment.End))
+            // Au-dessus de la barre du téléphone, sauf si le panneau est déjà entre les deux.
+            if (!regions.isNullOrEmpty()) Attribution(Modifier.align(Alignment.End).then(if (shown == null) Modifier.navigationBarsPadding() else Modifier))
             if (shown != null) {
                 Surface(Modifier.fillMaxWidth().heightIn(max = most), color = PixelYearTheme.colors.background, border = BorderStroke(1.dp, PixelYearTheme.colors.line)) {
                     panel(Modifier.fillMaxWidth())

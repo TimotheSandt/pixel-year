@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.ui.map
 
+import androidx.core.graphics.toColorInt
 import fr.timothesandt.pixelyear.domain.MapBounds
 import fr.timothesandt.pixelyear.place.Region
 import org.json.JSONArray
@@ -26,6 +27,9 @@ private val DARK = MapColors(
     sea = "#14202c", land = "#2a2536", green = "#26302c", built = "#353044", border = "#6c6380",
     street = "#3d374c", road = "#575068", rail = "#4b445b", text = "#d3ccdf",
 )
+
+/** En ARGB. */
+fun seaColor(dark: Boolean): Int = (if (dark) DARK else LIGHT).sea.toColorInt()
 
 const val TOWNS = "towns"
 const val MARKERS = "markers"

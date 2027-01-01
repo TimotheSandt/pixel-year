@@ -45,7 +45,8 @@ object MapLibreSurface : MapSurface {
     @Composable
     override fun Show(camera: MapCamera, markers: List<Marker>, towns: List<Town>, regions: List<Region>, onTap: (String?) -> Unit, modifier: Modifier) {
         val context = LocalContext.current
-        val view = remember { create(context, camera.view) }
+        val dark = isSystemInDarkTheme()
+        val view = remember { create(context, camera.view, seaColor(dark)) }
         FollowLifecycle(view)
         var map by remember { mutableStateOf<MapLibreMap?>(null) }
         var style by remember { mutableStateOf<Style?>(null) }
@@ -73,7 +74,6 @@ object MapLibreSurface : MapSurface {
             }
             onDispose { gone = true }
         }
-        val dark = isSystemInDarkTheme()
         LaunchedEffect(map, dark, regions) {
             style = null
             map?.setStyle(Style.Builder().fromJson(mapStyle(dark, regions))) { style = it }
@@ -91,7 +91,7 @@ object MapLibreSurface : MapSurface {
         AndroidView({ view }, modifier)
     }
 
-    private fun create(context: Context, start: MapView): NativeMapView {
+    private fun create(context: Context, start: MapView, sea: Int): NativeMapView {
         MapLibre.getInstance(context)
         // L'app n'a aucune permission de réseau : sans ceci, la bibliothèque demande l'état du réseau et s'arrête net.
         MapLibre.setConnected(false)
@@ -99,6 +99,8 @@ object MapLibreSurface : MapSurface {
             .camera(CameraPosition.Builder().target(start.center.toLatLng()).zoom(start.zoom).build())
             // Une vue comme les autres, qui suit les transitions et passe bien sous les panneaux.
             .textureMode(true)
+            // En attendant le fond : sinon un écran beige, même en sombre.
+            .foregroundLoadColor(sea)
             .logoEnabled(false)
             // Ses liens vers Internet sont remplacés par les mentions de l'écran.
             .attributionEnabled(false)
