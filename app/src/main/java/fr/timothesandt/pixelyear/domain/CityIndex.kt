@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear.domain
 
 import java.io.InputStream
+import java.util.PriorityQueue
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -9,6 +10,9 @@ import kotlin.math.pow
 
 /** [distance] en kilomètres. [country] : code à deux lettres. */
 data class City(val name: String, val country: String, val distance: Double)
+
+/** Une ville trouvée par son nom, ou à écrire sur la carte. [people] en centaines d'habitants. */
+data class Town(val name: String, val country: String, val place: Place, val people: Int)
 
 /**
  * Les villes du monde, pour dire près de laquelle on est sans rien demander à personne. Communes françaises
@@ -53,8 +57,63 @@ class CityIndex private constructor(
             i++
         }
         if (best < 0) return null
-        val end = if (best + 1 < size) starts[best + 1] else text.size
-        return City(String(text, starts[best] + 2, end - starts[best] - 2), String(text, starts[best], 2), bestDistance)
+        return City(nameOf(best), countryOf(best), bestDistance)
+    }
+
+    private fun endOf(city: Int): Int = if (city + 1 < size) starts[city + 1] else text.size
+    private fun nameOf(city: Int): String = String(text, starts[city] + 2, endOf(city) - starts[city] - 2)
+    private fun countryOf(city: Int): String = String(text, starts[city], 2)
+    private fun townAt(city: Int) =
+        Town(nameOf(city), countryOf(city), Place(latitudes[city] / 1000.0, longitudes[city] / 1000.0), people[city])
+
+    /** Tous les noms tels qu'on les cherche, chacun entre deux espaces. Préparés à la première recherche. */
+    private val searchable: Searchable by lazy {
+        val all = StringBuilder(text.size)
+        val begins = IntArray(size)
+        for (city in 0 until size) {
+            begins[city] = all.length
+            all.append(' ').append(searchKey(nameOf(city))).append(' ')
+        }
+        Searchable(all.toString(), begins)
+    }
+
+    private class Searchable(val names: String, val begins: IntArray)
+
+    /**
+     * Les villes dont un mot commence par [query], sans compter accents, majuscules ni traits d'union. Celles qui
+     * s'appellent exactement ainsi d'abord, puis les plus peuplées.
+     */
+    fun search(query: String, limit: Int = 30): List<Town> {
+        val key = searchKey(query)
+        if (key.isEmpty()) return emptyList()
+        val (names, begins) = searchable.names to searchable.begins
+        val found = LinkedHashSet<Int>()
+        var at = names.indexOf(" $key")
+        while (at >= 0) {
+            found += begins.binarySearch(at).let { if (it < 0) -it - 2 else it }
+            at = names.indexOf(" $key", at + 1)
+        }
+        fun isExact(city: Int) = names.startsWith(" $key ", begins[city]) && begins[city] + key.length + 2 == (begins.getOrNull(city + 1) ?: names.length)
+        return found.sortedWith(compareBy({ !isExact(it) }, { -people[it] })).take(limit).map(::townAt)
+    }
+
+    /** Les [limit] plus grandes villes de [bounds] que [accept] garde, pour les écrire sur la carte. */
+    fun largest(bounds: MapBounds, limit: Int, accept: (Town) -> Boolean = { true }): List<Town> {
+        val (south, north) = (bounds.south * 1000).toInt() to (bounds.north * 1000).toInt()
+        val first = latitudes.binarySearch(south).let { if (it < 0) -it - 1 else it }
+        // La plus petite des retenues en tête : elle cède sa place.
+        val best = PriorityQueue<Int>(compareBy { people[it] })
+        var i = first
+        while (i > 0 && i < size && latitudes[i - 1] == latitudes[i]) i--
+        while (i < size && latitudes[i] <= north) {
+            val fits = best.size < limit || people[i] > people[best.element()]
+            if (fits && Place(latitudes[i] / 1000.0, longitudes[i] / 1000.0) in bounds && accept(townAt(i))) {
+                best += i
+                if (best.size > limit) best.remove()
+            }
+            i++
+        }
+        return best.sortedByDescending { people[it] }.map(::townAt)
     }
 
     companion object {
@@ -91,6 +150,12 @@ class CityIndex private constructor(
                 from++
             }
             return CityIndex(numbers[0], numbers[1], numbers[2], starts, text.copyOf(to))
+        }
+
+        /** « Saint-Étienne » et « saint etienne » se cherchent pareil. */
+        private fun searchKey(name: String): String {
+            val plain = if (name.all { it.code < 128 }) name.lowercase() else fold(name)
+            return plain.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ').filter { it.isNotEmpty() }.joinToString(" ")
         }
 
         private const val NEW_LINE = '\n'.code.toByte()
