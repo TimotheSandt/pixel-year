@@ -54,6 +54,7 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - Fichier d'export (`BackupFile`) : tout changement de contenu demande une nouvelle `VERSION`, et l'ancienne doit rester lisible. `org.json` convertit les types en silence : passer par ses lecteurs stricts.
 - Tout nouveau code qui modifie une journée, un seuil ou une catégorie doit appeler `app.widgets.refresh()`.
 - `app.quickNotes` retient les notes venues de la barre du widget, par jour. Tout code qui écrit une note globale choisie par la personne doit appeler `quickNotes.validate(date)`.
+- Un moment venu du widget s'enregistre par `app.widgets.saveQuickMoment`, qui rend aussi à la journée la note d'avant les cases. Un moment de l'app passe par `journal.saveMoment`.
 - Présentation d'un widget : elle dépend de sa taille, pas du modèle choisi dans la liste (`SMALL_WIDTH`). Un texte qui peut manquer de place passe par `TextFit`.
 - Un `PendingIntent` de widget se distingue par son adresse, jamais par ses extras.
 - Test d'écran : un champ de texte dans une fenêtre ne se stabilise jamais avec `w411dp-h891dp` sous Robolectric. Garder la taille par défaut pour ces tests.
