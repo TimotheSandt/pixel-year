@@ -47,9 +47,13 @@ interface PeriodDao : TagNames {
         }
         insertScores(scores.map { (criterionId, score) -> PeriodScoreEntity(id, criterionId, score) })
         if (tags != null) {
-            deleteTags(id)
+            val kept = tags.names.map { tagNamed(it) }.toSet()
+            val removed = tags.refusals.filter { it == removalOf(it.key) }.mapNotNull { findTag(it.key) }.toSet()
+            val before = tagLinks(id)
+            // Posé par un passage pendant la saisie, il n'y est pas encore : seul un tag retiré à la main part.
+            before.filter { it.tagId !in kept && (it.run == null || it.tagId in removed) }.forEach { deleteTag(id, it.tagId) }
+            insertTags((kept - before.map { it.tagId }.toSet()).map { PeriodTagEntity(id, it) })
             deleteRefusals(id)
-            insertTags(tags.names.map { tagNamed(it) }.distinct().map { PeriodTagEntity(id, it) })
             insertRefusals(tags.refusals.map { PeriodTagRefusalEntity(id, it.key, it.evidence) })
         }
         return id
@@ -120,8 +124,11 @@ interface PeriodDao : TagNames {
     @Insert
     suspend fun insertScores(scores: List<PeriodScoreEntity>)
 
-    @Query("DELETE FROM period_tags WHERE period_id = :id")
-    suspend fun deleteTags(id: Long)
+    @Query("SELECT * FROM period_tags WHERE period_id = :id")
+    suspend fun tagLinks(id: Long): List<PeriodTagEntity>
+
+    @Query("DELETE FROM period_tags WHERE period_id = :id AND tag_id = :tagId")
+    suspend fun deleteTag(id: Long, tagId: Long)
 
     @Query("DELETE FROM period_tag_refusals WHERE period_id = :id")
     suspend fun deleteRefusals(id: Long)
@@ -138,13 +145,14 @@ interface PeriodDao : TagNames {
     @Query("DELETE FROM period_photos WHERE id = :id")
     suspend fun deletePhoto(id: Long)
 
-    @Query(
-        """
-        DELETE FROM periods WHERE id = :id AND score IS NULL AND TRIM(COALESCE(text, '')) = ''
-        AND NOT EXISTS (SELECT 1 FROM period_scores WHERE period_id = :id)
-        AND NOT EXISTS (SELECT 1 FROM period_photos WHERE period_id = :id)
-        AND NOT EXISTS (SELECT 1 FROM period_tags WHERE period_id = :id)
-        """,
-    )
+    @Query(DELETE_EMPTY_PERIOD)
     suspend fun deleteIfEmpty(id: Long)
 }
+
+/** Une période où il ne reste vraiment rien. */
+internal const val DELETE_EMPTY_PERIOD = """
+    DELETE FROM periods WHERE id = :id AND score IS NULL AND TRIM(COALESCE(text, '')) = ''
+    AND NOT EXISTS (SELECT 1 FROM period_scores WHERE period_id = :id)
+    AND NOT EXISTS (SELECT 1 FROM period_photos WHERE period_id = :id)
+    AND NOT EXISTS (SELECT 1 FROM period_tags WHERE period_id = :id)
+"""

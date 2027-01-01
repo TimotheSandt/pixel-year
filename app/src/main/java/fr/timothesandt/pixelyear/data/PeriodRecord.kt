@@ -19,6 +19,13 @@ data class PeriodRecord(
         associateBy = Junction(PeriodTagEntity::class, parentColumn = "period_id", entityColumn = "tag_id"),
     )
     val tags: List<TagEntity> = emptyList(),
+    /** Ceux de ses photos. Ils la font retrouver, sans compter pour tous ses jours. */
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "id",
+        associateBy = Junction(PeriodMediaTagView::class, parentColumn = "period_id", entityColumn = "tag_id"),
+    )
+    val mediaTags: List<TagEntity> = emptyList(),
 ) {
     /** Reste-t-il quelque chose à garder ? Des photos seules suffisent une fois la période créée. */
     val hasContent: Boolean get() = value != null || !period.text.isNullOrBlank() || photos.isNotEmpty() || tags.isNotEmpty()

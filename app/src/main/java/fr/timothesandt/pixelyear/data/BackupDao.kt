@@ -27,13 +27,24 @@ data class JournalContent(
     val placeNames: List<PlaceNameEntity> = emptyList(),
     val addresses: List<AddressEntity> = emptyList(),
     val reports: List<YearReportEntity> = emptyList(),
+    val momentTags: List<MomentTagEntity> = emptyList(),
+    val mediaTags: List<MediaTagEntity> = emptyList(),
+    val momentTagRefusals: List<MomentTagRefusalEntity> = emptyList(),
+    val mediaTagRefusals: List<MediaTagRefusalEntity> = emptyList(),
+    /** Sans ce qu'ils lisaient ni ce qu'ils proposaient : voir [BackupFile]. */
+    val tagRuns: List<TagRunEntity> = emptyList(),
 ) {
     /** Les fichiers de toutes les photos, journées et périodes. */
     val photoFiles: List<String> get() = photos.map { it.file } + periodPhotos.map { it.file }
 
     /** Ne garde que les photos acceptées par [keep]. Une période qui n'avait qu'elles disparaît : elle serait vide. */
     fun withPhotos(keep: (String) -> Boolean): JournalContent {
-        val kept = copy(photos = photos.filter { keep(it.file) }, periodPhotos = periodPhotos.filter { keep(it.file) })
+        val kept = copy(
+            photos = photos.filter { keep(it.file) },
+            periodPhotos = periodPhotos.filter { keep(it.file) },
+            mediaTags = mediaTags.filter { keep(it.file) },
+            mediaTagRefusals = mediaTagRefusals.filter { keep(it.file) },
+        )
         val filled = kept.periodScores.map { it.periodId }.toSet() + kept.periodPhotos.map { it.periodId } + periodTags.map { it.periodId }
         return kept.copy(periods = periods.filter { it.score != null || !it.text.isNullOrBlank() || it.id in filled })
     }
@@ -48,6 +59,7 @@ interface BackupDao {
         allPhotos(), allPeriodPhotos(),
         allTags(), allDayTags(), allPeriodTags(), allDayTagRefusals(), allPeriodTagRefusals(),
         allDayPlaces(), allMomentPlaces(), allPlaceNames(), allAddresses(), allReports(),
+        allMomentTags(), allMediaTags(), allMomentTagRefusals(), allMediaTagRefusals(), allTagRuns(),
     )
 
     /** Remplace tout, ou rien si une ligne est refusée. */
@@ -62,6 +74,8 @@ interface BackupDao {
         deleteDays()
         deleteTags()
         deleteDayTagRefusals()
+        deleteMediaTagRefusals()
+        deleteTagRuns()
         deleteMediaInfo()
         deleteMediaSearch()
         deleteMediaPlaces()
@@ -89,6 +103,11 @@ interface BackupDao {
         insertPlaceNames(content.placeNames)
         insertAddresses(content.addresses)
         insertReports(content.reports)
+        insertMomentTags(content.momentTags)
+        insertMediaTags(content.mediaTags)
+        insertMomentTagRefusals(content.momentTagRefusals)
+        insertMediaTagRefusals(content.mediaTagRefusals)
+        insertTagRuns(content.tagRuns)
     }
 
     @Query("SELECT COUNT(*) FROM days")
@@ -175,7 +194,44 @@ interface BackupDao {
     @Insert
     suspend fun insertPeriodTagRefusals(refusals: List<PeriodTagRefusalEntity>)
 
-    /** Emporte aussi les tags posés sur les journées et les périodes. */
+    @Query("SELECT * FROM moment_tags ORDER BY moment_id, tag_id")
+    suspend fun allMomentTags(): List<MomentTagEntity>
+
+    @Query("SELECT * FROM media_tags ORDER BY file, tag_id")
+    suspend fun allMediaTags(): List<MediaTagEntity>
+
+    @Query("SELECT * FROM moment_tag_refusals ORDER BY moment_id, `key`, evidence")
+    suspend fun allMomentTagRefusals(): List<MomentTagRefusalEntity>
+
+    @Query("SELECT * FROM media_tag_refusals ORDER BY file, `key`, evidence")
+    suspend fun allMediaTagRefusals(): List<MediaTagRefusalEntity>
+
+    @Query("SELECT * FROM tag_runs ORDER BY id")
+    suspend fun allTagRuns(): List<TagRunEntity>
+
+    @Insert
+    suspend fun insertMomentTags(tags: List<MomentTagEntity>)
+
+    @Insert
+    suspend fun insertMediaTags(tags: List<MediaTagEntity>)
+
+    @Insert
+    suspend fun insertMomentTagRefusals(refusals: List<MomentTagRefusalEntity>)
+
+    @Insert
+    suspend fun insertMediaTagRefusals(refusals: List<MediaTagRefusalEntity>)
+
+    @Insert
+    suspend fun insertTagRuns(runs: List<TagRunEntity>)
+
+    @Query("DELETE FROM media_tag_refusals")
+    suspend fun deleteMediaTagRefusals()
+
+    /** Emporte aussi ce qu'un passage en cours avait lu et ce qu'il proposait. */
+    @Query("DELETE FROM tag_runs")
+    suspend fun deleteTagRuns()
+
+    /** Emporte aussi les tags posés, où qu'ils soient. */
     @Query("DELETE FROM tags")
     suspend fun deleteTags()
 

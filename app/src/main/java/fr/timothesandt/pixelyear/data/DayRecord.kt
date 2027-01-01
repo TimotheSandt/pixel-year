@@ -13,6 +13,12 @@ data class MomentRecord(
     val scores: List<MomentScoreEntity> = emptyList(),
     @Relation(parentColumn = "id", entityColumn = "moment_id")
     val place: MomentPlaceEntity? = null,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "id",
+        associateBy = Junction(MomentTagEntity::class, parentColumn = "moment_id", entityColumn = "tag_id"),
+    )
+    val tags: List<TagEntity> = emptyList(),
 ) {
     /** Sa note globale, sinon la moyenne de ses catégories. */
     val value: Int? get() = moment.globalScore ?: DayRules.estimate(scores.map { it.score })
@@ -25,10 +31,11 @@ data class DayRecord(
     val scores: List<CriterionScoreEntity> = emptyList(),
     @Relation(entity = MomentEntity::class, parentColumn = "date", entityColumn = "date")
     val moments: List<MomentRecord> = emptyList(),
+    /** Tous ceux qui comptent pour elle : les siens, ceux de ses moments et ceux de ses photos. */
     @Relation(
         parentColumn = "date",
         entityColumn = "id",
-        associateBy = Junction(DayTagEntity::class, parentColumn = "date", entityColumn = "tag_id"),
+        associateBy = Junction(TaggedDayView::class, parentColumn = "date", entityColumn = "tag_id"),
     )
     val tags: List<TagEntity> = emptyList(),
     @Relation(parentColumn = "date", entityColumn = "date")

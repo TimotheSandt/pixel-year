@@ -44,6 +44,11 @@ class MigrationTest {
                     db.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table))
                 }
             }
+            val views = schema.optJSONArray("views")
+            for (i in 0 until (views?.length() ?: 0)) {
+                val view = checkNotNull(views).getJSONObject(i)
+                db.execSQL(view.getString("createSql").replace("\${VIEW_NAME}", view.getString("viewName")))
+            }
             val setup = schema.getJSONArray("setupQueries")
             for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
             db.version = version
@@ -363,6 +368,31 @@ class MigrationTest {
         }
         val content = openCurrent().backupDao().readAll()
         assertEquals(listOf(1, 1, 1, 0), listOf(content.days.size, content.dayPlaces.size, content.placeNames.size, content.reports.size))
+    }
+
+    @Test
+    fun `version 18 - tout reste, et les tags deja la sont ceux de la personne`() = runTest {
+        val name = "00000000-0000-0000-0000-00000000000"
+        createOld(18) {
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO moments VALUES (5, '2026-09-16', '12:30', 60, NULL, 0)")
+            execSQL("INSERT INTO photos VALUES (4, '2026-09-16', '${name}1.jpg', NULL, 0, 5)")
+            execSQL("INSERT INTO periods VALUES (3, '2026-09-10', '2026-09-12', 60, 'Rhume', 1)")
+            execSQL("INSERT INTO tags VALUES (2, 'Sport', 'sport')")
+            execSQL("INSERT INTO day_tags VALUES ('2026-09-16', 2)")
+            execSQL("INSERT INTO period_tags VALUES (3, 2)")
+            execSQL("INSERT INTO day_tag_refusals VALUES ('2026-09-16', 'amis', 'ami')")
+        }
+        val database = openCurrent()
+        val content = database.backupDao().readAll()
+        assertEquals(listOf(TagEntity(2, "Sport")), content.tags)
+        assertEquals(listOf(DayTagEntity(day, 2, fromText = false, run = null)), content.dayTags)
+        assertEquals(listOf(PeriodTagEntity(3, 2, fromText = false, run = null)), content.periodTags)
+        assertEquals(listOf(DayTagRefusalEntity(day, "amis", "ami")), content.dayTagRefusals)
+        assertEquals(listOf(5L), content.photos.map { it.momentId })
+        database.tagDao().add(TagTarget.Media("${name}1.jpg"), "Plage")
+        database.tagDao().add(TagTarget.Moment(5), "Amis")
+        assertEquals(listOf("Amis", "Plage", "Sport"), database.journalDao().observeRecord(day).first()?.tags?.names())
     }
 
     private companion object {

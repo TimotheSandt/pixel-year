@@ -11,6 +11,7 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.AppSettings
 import fr.timothesandt.pixelyear.data.CriterionDao
 import fr.timothesandt.pixelyear.data.JournalDao
+import fr.timothesandt.pixelyear.data.MediaTagEntity
 import fr.timothesandt.pixelyear.data.PeriodDao
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.YearSource
@@ -28,6 +29,7 @@ class YearViewModel(
     criteria: CriterionDao,
     private val periods: PeriodDao,
     settings: Flow<AppSettings>,
+    mediaTags: Flow<List<MediaTagEntity>>,
     today: () -> LocalDate,
     private val onPeriodChanged: (PeriodEntity) -> Unit,
 ) : ViewModel() {
@@ -51,7 +53,7 @@ class YearViewModel(
         periods.observeAll(),
     ) { records, first, all, current, allPeriods ->
         YearSource(year, records, current.thresholds, first?.year, all, allPeriods, today())
-    }
+    }.combine(mediaTags) { source, tags -> source.copy(mediaTags = tags) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 }
 
@@ -68,6 +70,7 @@ fun yearViewModel(year: Int): YearViewModel {
                     criteria = app.database.criterionDao(),
                     periods = app.database.periodDao(),
                     settings = app.settings.settings,
+                    mediaTags = app.database.tagDao().observeMediaTags(),
                     today = app::today,
                     onPeriodChanged = app::onPeriodChanged,
                 )

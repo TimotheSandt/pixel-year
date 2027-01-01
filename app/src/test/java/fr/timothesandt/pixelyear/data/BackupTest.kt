@@ -54,6 +54,15 @@ class BackupTest {
         tagDao().addToDay(first, "Sport")
         tagDao().refuseForDay(first, setOf(TagRefusal("amis", "ami"), TagRefusal("amis", "copain")))
         tagDao().create("Jamais utilisé")
+        photoDao().add(listOf(PhotoEntity(date = first, file = PHOTO, momentId = 2), PhotoEntity(date = first, file = PHOTO.replace('1', '2'))))
+        tagDao().add(TagTarget.Media(PHOTO), "Plage")
+        tagDao().add(TagTarget.Moment(1), "Sport", fromText = true)
+        tagDao().remove(TagTarget.Moment(1), tagDao().create("Voyage"), setOf(TagRefusal("voyage", "valise")))
+        tagDao().remove(TagTarget.Media(PHOTO), tagDao().create("Été"))
+        val run = tagRunDao().insertRun(TagRunEntity(started = first.atTime(21, 0), withAi = true))
+        tagRunDao().record(run, TagTarget.Media(PHOTO), listOf(TagFound("Sport", sure = true), TagFound("Été", sure = true)))
+        tagRunDao().record(run, TagTarget.Day(first), listOf(TagFound("Plage", sure = true)))
+        tagRunDao().settle(run)
         periodDao().save(
             PeriodEntity(start = first.minusDays(2), end = first),
             tags = PeriodTags(listOf("Sport", "Voyage"), setOf(TagRefusal("nature", "plage"))),
@@ -246,6 +255,10 @@ class BackupTest {
                 valid.replace("\"memorable\":false", "\"memorable\":false,\"videos\":[{\"file\":\"../evil.mp4\",\"duration\":5}]"),
             "vidéo parmi les photos" to
                 valid.replace("\"memorable\":false", "\"memorable\":false,\"photos\":[\"00000000-0000-0000-0000-000000000001.mp4\"]"),
+            "tag d'une photo absente" to
+                valid.replace("\"version\":3", "\"version\":17,\"tags\":[{\"id\":1,\"name\":\"Sport\"}],\"mediaTags\":[{\"file\":\"$PHOTO\",\"tag\":1}]"),
+            "tag posé par un passage inconnu" to
+                valid.replace("\"version\":3", "\"version\":17,\"tags\":[{\"id\":1,\"name\":\"Sport\",\"run\":4}]"),
             "photo sans nom" to valid.replace("\"memorable\":false", "\"memorable\":false,\"photos\":[3]"),
             "champ manquant" to valid.replace("\"memorable\":false,", ""),
             "version nulle" to valid.replace("\"version\":3", "\"version\":0"),
@@ -301,5 +314,9 @@ class BackupTest {
     fun `les reglages survivent a la fermeture de l'app`() {
         SettingsStore(context).save(settings)
         assertEquals(settings, SettingsStore(context).settings.value)
+    }
+
+    private companion object {
+        const val PHOTO = "00000000-0000-0000-0000-000000000011.jpg"
     }
 }

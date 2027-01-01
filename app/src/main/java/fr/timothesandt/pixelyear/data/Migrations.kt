@@ -280,3 +280,44 @@ internal object Migration17To18 : Migration(17, 18) {
         db.execSQL("CREATE INDEX `index_photos_moment_id` ON `photos` (`moment_id`)")
     }
 }
+
+/**
+ * Version 19 : tags des moments, des photos et des vidéos, par qui chaque tag a été posé, et les passages de « Créer tous les tags ».
+ * Les tags déjà là sont ceux de la personne.
+ */
+internal object Migration18To19 : Migration(18, 19) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `tags` ADD COLUMN `run_id` INTEGER")
+        listOf("day_tags", "period_tags").forEach { table ->
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `from_text` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `run_id` INTEGER")
+        }
+        fun link(column: String, parent: String) = "FOREIGN KEY(`$column`) REFERENCES $parent ON UPDATE NO ACTION ON DELETE CASCADE"
+        db.execSQL(
+            "CREATE TABLE `moment_tags` (`moment_id` INTEGER NOT NULL, `tag_id` INTEGER NOT NULL, `from_text` INTEGER NOT NULL DEFAULT 0, `run_id` INTEGER, " +
+                "PRIMARY KEY(`moment_id`, `tag_id`), ${link("moment_id", "`moments`(`id`)")}, ${link("tag_id", "`tags`(`id`)")})",
+        )
+        db.execSQL("CREATE TABLE `media_tags` (`file` TEXT NOT NULL, `tag_id` INTEGER NOT NULL, `run_id` INTEGER, PRIMARY KEY(`file`, `tag_id`), ${link("tag_id", "`tags`(`id`)")})")
+        listOf("moment_tags", "media_tags").forEach { db.execSQL("CREATE INDEX `index_${it}_tag_id` ON `$it` (`tag_id`)") }
+        val refusal = "`key` TEXT NOT NULL, `evidence` TEXT NOT NULL"
+        db.execSQL(
+            "CREATE TABLE `moment_tag_refusals` (`moment_id` INTEGER NOT NULL, $refusal, PRIMARY KEY(`moment_id`, `key`, `evidence`), ${link("moment_id", "`moments`(`id`)")})",
+        )
+        db.execSQL("CREATE TABLE `media_tag_refusals` (`file` TEXT NOT NULL, $refusal, PRIMARY KEY(`file`, `key`, `evidence`))")
+        db.execSQL("CREATE TABLE `tag_runs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `started` TEXT NOT NULL, `with_ai` INTEGER NOT NULL, `finished` INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE `tag_run_done` (`run_id` INTEGER NOT NULL, `target` TEXT NOT NULL, PRIMARY KEY(`run_id`, `target`), ${link("run_id", "`tag_runs`(`id`)")})")
+        db.execSQL(
+            "CREATE TABLE `tag_proposals` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `run_id` INTEGER NOT NULL, `name` TEXT NOT NULL, `key` TEXT NOT NULL, " +
+                "`sure` INTEGER NOT NULL, `evidence` TEXT NOT NULL, `date` TEXT, `moment_id` INTEGER, `period_id` INTEGER, `file` TEXT, " +
+                "${link("run_id", "`tag_runs`(`id`)")}, ${link("date", "`days`(`date`)")}, ${link("moment_id", "`moments`(`id`)")}, ${link("period_id", "`periods`(`id`)")})",
+        )
+        listOf("run_id", "date", "moment_id", "period_id", "key").forEach { db.execSQL("CREATE INDEX `index_tag_proposals_$it` ON `tag_proposals` (`$it`)") }
+        // Mot pour mot les requêtes de TaggedDayView et PeriodMediaTagView : Room les compare.
+        db.execSQL(
+            "CREATE VIEW `tagged_days` AS SELECT date, tag_id FROM day_tags " +
+                "UNION SELECT moments.date, tag_id FROM moment_tags JOIN moments ON moments.id = moment_id " +
+                "UNION SELECT photos.date, tag_id FROM media_tags JOIN photos ON photos.file = media_tags.file",
+        )
+        db.execSQL("CREATE VIEW `period_media_tags` AS SELECT DISTINCT period_id, tag_id FROM media_tags JOIN period_photos ON period_photos.file = media_tags.file")
+    }
+}
