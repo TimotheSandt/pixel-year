@@ -141,10 +141,12 @@ object MapRules {
     fun placeOn(zoom: Double, right: Double, down: Double): Place = worldSize(zoom).let { placeAt(right / it, down / it) }
 
     /**
-     * De quoi voir tous les [places] dans un écran de [width] sur [height] dp, en gardant [margin] dp de côté et [above] en haut et en bas. Cherche le
-     * plus petit côté du monde qui les contient, même de part et d'autre du changement de date.
+     * De quoi voir tous les [places] dans un écran de [width] sur [height] dp, en gardant [margin] dp de
+     * côté et [above] en haut et en bas. Cherche le plus petit côté du monde qui les contient, même de part et d'autre du
+     * changement de date. La carte ne recule pas au-delà de [farthest] : si tout ne tient pas, montre la partie où il y en a
+     * le plus, sans couper une tache au bord.
      */
-    fun fit(places: List<Place>, width: Double, height: Double, margin: Double = 48.0, above: Double = margin, closest: Double = 13.0): MapView {
+    fun fit(places: List<Place>, width: Double, height: Double, margin: Double = 48.0, above: Double = margin, farthest: Double = 0.0, closest: Double = 13.0): MapView {
         if (places.isEmpty()) return WORLD_VIEW
         val columns = places.map { x(it.longitude) }.distinct().sorted()
         // Le plus grand vide est ce qu'il ne faut pas montrer : on part juste après lui.
@@ -154,11 +156,19 @@ object MapRules {
         val rows = places.map { y(it.latitude) }
         val (top, bottom) = rows.min() to rows.max()
         fun zoom(room: Double, free: Double, size: Double) = if (size <= 0) closest else log2(max(room - 2 * free, 1.0) / (size * WORLD))
-        return MapView(
-            placeAt(first + wide / 2, (top + bottom) / 2),
-            min(zoom(width, margin, wide), zoom(height, above, bottom - top)).coerceIn(0.0, closest),
-        )
+        val zoom = min(zoom(width, margin, wide), zoom(height, above, bottom - top)).coerceIn(min(farthest, closest), closest)
+        val room = (width - 2 * margin) / worldSize(zoom)
+        if (wide <= room + TINY) return MapView(placeAt(first + wide / 2, (top + bottom) / 2), zoom)
+        val all = places.map { (x(it.longitude) - first).mod(1.0) }
+        val from = all.distinct().maxBy { left -> all.count { it in left..left + room } }
+        val to = all.filter { it in from..from + room }.max()
+        return MapView(placeAt(first + (from + to) / 2, (top + bottom) / 2), zoom)
     }
+
+    /** Le zoom le plus lointain d'une carte de [height] dp de haut : le monde la remplit toujours. */
+    fun farthest(height: Double): Double = max(0.0, log2(height / WORLD))
+
+    private const val TINY = 1e-9
 
     /** Ce que [view] laisse voir dans un écran de [width] sur [height] dp, dont [hidden] dp du bas sont cachés par un panneau. */
     fun bounds(view: MapView, width: Double, height: Double, hidden: Double = 0.0): MapBounds {

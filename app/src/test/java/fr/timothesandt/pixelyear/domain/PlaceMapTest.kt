@@ -137,9 +137,18 @@ class PlaceMapTest {
 
     @Test
     fun `tout voir laisse la place des taches et des noms`() {
-        val places = listOf(Place(-34.6, -58.4), Place(35.0, 135.8), Place(64.1, -21.9), Place(-1.3, 36.8))
+        val places = listOf(Place(-34.6, -58.4), Place(28.6, 77.2), Place(64.1, -21.9), Place(-1.3, 36.8))
         val view = MapRules.fit(places, 411.0, 480.0, 68.0, 44.0)
         places.map { MapRules.onScreen(view, it, 411.0, 480.0) }.forEach { (x, y) -> assertTrue("$x $y", x in 67.0..344.0 && y in 43.0..437.0) }
+    }
+
+    @Test
+    fun `si le monde ne tient pas, la partie ou il y a le plus de jours, entiere`() {
+        val places = List(20) { Place(38.7 + it * 0.1, -9.1) } + Place(35.0, 135.8) + Place(-34.6, -58.4)
+        val view = MapRules.fit(places, 411.0, 480.0, 68.0, 44.0, MapRules.farthest(740.0))
+        assertEquals(0.53, view.zoom, 0.01)
+        val shown = places.map { MapRules.onScreen(view, it, 411.0, 480.0).first }
+        assertTrue("$shown", shown.count { it in 67.0..344.0 } == 21 && shown.none { it in 0.0..40.0 || it in 371.0..411.0 })
     }
 
     @Test

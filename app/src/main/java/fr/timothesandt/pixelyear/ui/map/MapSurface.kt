@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import fr.timothesandt.pixelyear.domain.MapView
 import fr.timothesandt.pixelyear.domain.Place
+import fr.timothesandt.pixelyear.domain.Side
 import fr.timothesandt.pixelyear.domain.Town
 import fr.timothesandt.pixelyear.place.Region
 
@@ -58,9 +59,9 @@ fun rememberMapCamera(initial: MapView): MapCamera = rememberSaveable(saver = Ma
 
 /**
  * Un endroit à peindre : une tache de [usual] dp de rayon au zoom habituel, de la couleur de [score], neutre s'il n'y en a
- * pas. [name] s'écrit à côté s'il y a la place, celui des endroits aux plus nombreux [days] d'abord ; vide, rien ne s'écrit.
+ * pas. [name] s'écrit du côté [side] ; nul, il n'y a pas la place.
  */
-data class MapSpot(val key: String, val place: Place, val days: Int, val name: String, val score: Int?, val usual: Double, val open: Boolean)
+data class MapSpot(val key: String, val place: Place, val days: Int, val name: String, val side: Side?, val score: Int?, val usual: Double, val open: Boolean)
 
 /** Une image à [right] et [down] dp d'un lieu, comptés jusqu'à son centre. */
 data class MapImage(val image: ImageBitmap, val right: Double, val down: Double)

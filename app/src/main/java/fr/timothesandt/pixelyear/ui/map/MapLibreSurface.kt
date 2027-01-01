@@ -41,6 +41,9 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 
+/** Les textes de la carte suivent ceux du téléphone, jusque-là : au-delà ils se cacheraient les uns les autres. */
+internal const val MOST_TEXT = 1.6
+
 /** La vraie carte, dessinée par MapLibre à partir de fichiers du téléphone. */
 object MapLibreSurface : MapSurface {
     @Composable
@@ -196,7 +199,10 @@ object MapLibreSurface : MapSurface {
             val properties = JsonObject().apply {
                 addProperty("days", spot.days)
                 addProperty("usual", spot.usual)
-                if (spot.name.isNotEmpty()) addProperty("name", spot.name)
+                if (spot.name.isNotEmpty() && spot.side != null) {
+                    addProperty("name", spot.name)
+                    addProperty("side", spot.side.name)
+                }
                 if (spot.open) addProperty("open", true)
             }
             Feature.fromGeometry(spot.place.toPoint(), properties)
@@ -237,6 +243,5 @@ object MapLibreSurface : MapSurface {
 
     private const val KEY = "key"
     private const val MOVE = 500
-    private const val MOST_TEXT = 1.6
     private const val MOST_ZOOM = 18.0
 }

@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -68,11 +69,17 @@ import fr.timothesandt.pixelyear.data.decodeInfo
 import fr.timothesandt.pixelyear.data.mapContent
 import fr.timothesandt.pixelyear.domain.MapRules
 import fr.timothesandt.pixelyear.domain.MapView
+import fr.timothesandt.pixelyear.domain.NameLayout
+import fr.timothesandt.pixelyear.domain.NameToPlace
+import fr.timothesandt.pixelyear.domain.Obstacles
 import fr.timothesandt.pixelyear.domain.PaintSpots
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.PlaceGroup
 import fr.timothesandt.pixelyear.domain.PlaceRules
 import fr.timothesandt.pixelyear.domain.Score
+import fr.timothesandt.pixelyear.domain.ScreenBox
+import fr.timothesandt.pixelyear.domain.ScreenPoint
+import fr.timothesandt.pixelyear.domain.Side
 import fr.timothesandt.pixelyear.domain.Town
 import fr.timothesandt.pixelyear.domain.Zone
 import fr.timothesandt.pixelyear.domain.ZoneEntry
@@ -85,6 +92,8 @@ import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.ceil
+import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -323,7 +332,7 @@ private fun MapWithPanels(
             val low = stops[0].value.toDouble()
             // Cadré au-dessus du panneau.
             zoneState.stop = ZoneStop.LOW
-            camera.move(MapRules.shift(MapRules.fit(known, width, height - low, NAME_ROOM, SPOT_ROOM, closest = closest(13.0, known, regions.orEmpty())), low / 2))
+            camera.move(MapRules.shift(MapRules.fit(known, width, height - low, NAME_ROOM, SPOT_ROOM, MapRules.farthest(height), closest(13.0, known, regions.orEmpty())), low / 2))
         }
         // Les régions d'abord : elles disent jusqu'où zoomer.
         LaunchedEffect(regions != null) { if (regions != null && !camera.placed) fit() }
@@ -332,9 +341,10 @@ private fun MapWithPanels(
         val bounds = remember(camera.view, width, height, hidden) { MapRules.bounds(camera.view, width, height, hidden) }
         val zone by produceState<Zone?>(null, content, year, bounds) { value = withContext(Dispatchers.Default) { ZoneRules.inside(content.entries, bounds, year) } }
         val names = names(all, content, camera.view.zoom)
-        val spots = spots(all, names, shown)
-        val quotes = if (shown != null || held != null) emptyList() else quotes(zone, all, content, camera.view, width, height, hidden, today)
-        val picture = remember(spots, quotes, held) { MapPicture(spots, quotes, held) }
+        val quotes = if (shown != null || held != null) Quotes() else quotes(zone, all, content, camera.view, width, height, hidden, today)
+        val sides = sides(all, names, quotes, camera.view, width, height)
+        val spots = spots(all, names, sides, shown)
+        val picture = remember(spots, quotes, held) { MapPicture(spots, quotes.drawn, held) }
         fun reveal(place: Place) = MapRules.reveal(camera.view, place, height, most.value.toDouble()).let { if (it != camera.view) camera.move(it) }
         fun openSpot(key: String?) {
             onOpen(key)
@@ -344,8 +354,7 @@ private fun MapWithPanels(
             app.mapSurface.Show(
                 camera = camera,
                 picture = picture,
-                // Un nom déjà écrit à côté d'une tache ne s'écrit pas deux fois.
-                towns = townsIn(camera, width, height, regions).let { towns -> remember(towns, names) { towns.filter { it.name !in names.written.values } } },
+                towns = freeTowns(townsIn(camera, width, height, regions), names, sides, quotes, camera.view, width, height),
                 regions = regions,
                 touch = MapTouch(
                     onSpot = ::openSpot,
@@ -473,17 +482,56 @@ private fun names(all: List<PlaceGroup>, content: MapContent, zoom: Double): Spo
 }
 
 @Composable
-private fun spots(all: List<PlaceGroup>, names: SpotNames, shown: PlaceGroup?): List<MapSpot> = remember(all, names.written, shown?.key) {
+private fun spots(all: List<PlaceGroup>, names: SpotNames, sides: Map<String, Pair<Side, ScreenBox>>, shown: PlaceGroup?): List<MapSpot> = remember(all, names.written, sides, shown?.key) {
     all.map { group ->
         MapSpot(
             key = group.key,
             place = group.place,
             days = group.days.size,
             name = names.written[group.key].orEmpty(),
+            side = sides[group.key]?.first,
             score = group.average,
             usual = PaintSpots.radius(group.days.size, group.memorable),
             open = group.key == shown?.key,
         )
+    }
+}
+
+/** La place que prend un nom écrit en [size] dp, à peu près : la carte coupe les lignes elle-même. */
+private fun nameSize(name: String, size: Double): Pair<Double, Double> {
+    val long = name.length * size * LETTER
+    val widest = size * NAME_EMS
+    return min(long, widest) to size * LINE * ceil(long / widest)
+}
+
+private const val LETTER = 0.58
+private const val LINE = 1.3
+
+/** Les noms des endroits, chacun du côté où il ne touche ni étiquette, ni pointe, ni autre nom. */
+@Composable
+private fun sides(all: List<PlaceGroup>, names: SpotNames, quotes: Quotes, view: MapView, width: Double, height: Double): Map<String, Pair<Side, ScreenBox>> {
+    val scale = LocalDensity.current.fontScale.toDouble().coerceIn(1.0, MOST_TEXT)
+    return remember(all, names, quotes, view, width, height, scale) {
+        val asked = all.filter { it.key in names.written }.sortedByDescending { it.days.size }.map { group ->
+            val (x, y) = MapRules.onScreen(view, group.place, width, height)
+            val (wide, high) = nameSize(names.written.getValue(group.key), NAME_SIZE * scale)
+            NameToPlace(group.key, ScreenPoint(x, y), PaintSpots.radiusAt(PaintSpots.radius(group.days.size, group.memorable), view.zoom), wide, high)
+        }
+        NameLayout.place(asked, Obstacles(quotes.placed.map { it.box }, quotes.placed))
+    }
+}
+
+/** Les villes du fond, sans celles qu'une tache nomme déjà, ni celles qui toucheraient une étiquette, une pointe ou un nom. */
+@Composable
+private fun freeTowns(towns: List<Town>, names: SpotNames, sides: Map<String, Pair<Side, ScreenBox>>, quotes: Quotes, view: MapView, width: Double, height: Double): List<Town> {
+    val scale = LocalDensity.current.fontScale.toDouble().coerceIn(1.0, MOST_TEXT)
+    return remember(towns, names, sides, quotes, view, width, height, scale) {
+        val obstacles = Obstacles(quotes.placed.map { it.box } + sides.values.map { it.second }, quotes.placed)
+        towns.filter { town ->
+            val (x, y) = MapRules.onScreen(view, town.place, width, height)
+            val (wide, high) = nameSize(town.name, TOWN_SIZE * scale)
+            town.name !in names.written.values && obstacles.leave(ScreenBox(x - wide / 2, y - high / 2, x + wide / 2, y + high / 2))
+        }
     }
 }
 

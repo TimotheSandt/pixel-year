@@ -2,7 +2,9 @@ package fr.timothesandt.pixelyear.ui.map
 
 import androidx.core.graphics.toColorInt
 import fr.timothesandt.pixelyear.domain.MapBounds
+import fr.timothesandt.pixelyear.domain.NameLayout
 import fr.timothesandt.pixelyear.domain.PaintSpots
+import fr.timothesandt.pixelyear.domain.Side
 import fr.timothesandt.pixelyear.place.Region
 import org.json.JSONArray
 import org.json.JSONObject
@@ -62,6 +64,13 @@ const val POINTERS = "pointers"
 
 /** Le premier texte : les taches se posent juste dessous. */
 const val FIRST_TEXT = "sea-names"
+
+/** Le nom d'un endroit : sa taille en dp, et sa largeur la plus grande en nombre de fois cette taille. */
+const val NAME_SIZE = 13.0
+const val NAME_EMS = 9.0
+
+/** Les villes du fond, en dp. */
+const val TOWN_SIZE = 12.0
 
 /** Le zoom où les lieux précis prennent leur propre nom, et où la ville cesse de prêter le sien : d'assez près pour que les endroits d'une ville se séparent. */
 const val CITY_NAME_ZOOM = 9.0
@@ -161,11 +170,13 @@ fun mapStyle(dark: Boolean, regions: List<Region>, textScale: Double = 1.0): Str
 
     sources.put(SPOTS, geoJson(empty()))
     sources.put(QUOTES, geoJson(empty()))
-    // Le nom cherche un côté libre hors de sa tache, et attend qu'on approche s'il n'y en a pas.
-    layers += layer("names", "symbol", SPOTS).put("filter", JSONArray("""["has","name"]""")).text(colors, """["get","name"]""", size(13.0)).apply {
-        getJSONObject("layout").put("text-variable-anchor", JSONArray(listOf("left", "right", "top", "bottom"))).put("text-justify", "auto").put("text-padding", 3)
-            .put("text-max-width", 9).put("symbol-sort-key", JSONArray("""["-",0,["get","days"]]""")).put("text-radial-offset", growing(3.0, size(13.0)))
-        getJSONObject("paint").put("text-halo-width", 1.8)
+    // Le côté est choisi par l'app, qui connaît les étiquettes (`NameLayout`). Un calque par côté.
+    mapOf(Side.RIGHT to "left", Side.LEFT to "right", Side.BOTTOM to "top", Side.TOP to "bottom").forEach { (side, anchor) ->
+        layers += layer("names-$anchor", "symbol", SPOTS).put("filter", JSONArray("""["==",["get","side"],"$side"]""")).text(colors, """["get","name"]""", size(NAME_SIZE)).apply {
+            getJSONObject("layout").put("text-variable-anchor", JSONArray(listOf(anchor))).put("text-justify", "auto").put("text-padding", 1)
+                .put("text-max-width", NAME_EMS).put("symbol-sort-key", JSONArray("""["-",0,["get","days"]]""")).put("text-radial-offset", growing(NameLayout.GAP, size(NAME_SIZE)))
+            getJSONObject("paint").put("text-halo-width", 1.8)
+        }
     }
     // L'endroit ouvert, puis un lieu désigné du doigt, qui n'a pas de tache.
     layers += layer("open", "circle", SPOTS).put("filter", JSONArray("""["has","open"]""")).paint("circle-radius" to growing(5.0, 1.0), "circle-opacity" to 0, "circle-stroke-color" to colors.text, "circle-stroke-width" to 2.5)

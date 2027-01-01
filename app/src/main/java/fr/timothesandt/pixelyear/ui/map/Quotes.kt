@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.createBitmap
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.MapContent
-import fr.timothesandt.pixelyear.domain.Box
 import fr.timothesandt.pixelyear.domain.MapRules
 import fr.timothesandt.pixelyear.domain.MapView
 import fr.timothesandt.pixelyear.domain.PaintSpots
@@ -34,6 +33,7 @@ import fr.timothesandt.pixelyear.domain.PlaceGroup
 import fr.timothesandt.pixelyear.domain.PlacedQuote
 import fr.timothesandt.pixelyear.domain.QuoteLayout
 import fr.timothesandt.pixelyear.domain.QuoteToPlace
+import fr.timothesandt.pixelyear.domain.ScreenBox
 import fr.timothesandt.pixelyear.domain.ScreenOffset
 import fr.timothesandt.pixelyear.domain.ScreenPoint
 import fr.timothesandt.pixelyear.domain.Zone
@@ -72,7 +72,7 @@ private const val BUTTONS_HEIGHT = 126.0
  * quand la carte s'arrête. La carte elle-même les dessine, pour qu'ils suivent leur endroit pendant un mouvement.
  */
 @Composable
-internal fun quotes(zone: Zone?, all: List<PlaceGroup>, content: MapContent, view: MapView, width: Double, height: Double, hidden: Double, today: LocalDate): List<MapQuote> {
+internal fun quotes(zone: Zone?, all: List<PlaceGroup>, content: MapContent, view: MapView, width: Double, height: Double, hidden: Double, today: LocalDate): Quotes {
     val density = LocalDensity.current
     val colors = PixelYearTheme.colors
     val measurer = rememberTextMeasurer(TRIED * 4)
@@ -95,12 +95,12 @@ internal fun quotes(zone: Zone?, all: List<PlaceGroup>, content: MapContent, vie
             val label = labels.getOrPut(entry.key) { drawLabel(entry.text.orEmpty().trim(), feet.getValue(entry.key), lines, measurer, density, colors) }
             QuoteToPlace(entry.key, at(group), radius(group), label.width, label.height)
         }
-        val spots = all.map { group -> at(group).let { Box(it.x, it.y, it.x, it.y).grown(radius(group)) } }.filter { it.right > 0 && it.left < width && it.bottom > 0 && it.top < height }
+        val spots = all.map { group -> at(group).let { ScreenBox(it.x, it.y, it.x, it.y).grown(radius(group)) } }.filter { it.right > 0 && it.left < width && it.bottom > 0 && it.top < height }
         val bottom = height - hidden
-        val buttons = Box(width - BUTTONS_WIDTH, bottom - BUTTONS_HEIGHT, width, bottom)
-        val placed = QuoteLayout.place(asked, Box(EDGE, EDGE, width - EDGE, bottom - EDGE), listOf(buttons), spots, before)
+        val buttons = ScreenBox(width - BUTTONS_WIDTH, bottom - BUTTONS_HEIGHT, width, bottom)
+        val placed = QuoteLayout.place(asked, ScreenBox(EDGE, EDGE, width - EDGE, bottom - EDGE), listOf(buttons), spots, before)
         before.clear()
-        placed.map { quote ->
+        Quotes(placed, placed.map { quote ->
             before[quote.key] = quote.offset
             val label = labels.getValue(quote.key)
             val shape = PlacedShape(quote.offset, label.width, label.height)
@@ -110,9 +110,12 @@ internal fun quotes(zone: Zone?, all: List<PlaceGroup>, content: MapContent, vie
                 label = MapImage(label.image, quote.offset.right + label.width / 2, quote.offset.down + label.height / 2),
                 pointer = pointers.getOrPut(shape) { drawPointer(quote, density, colors) },
             )
-        }
+        })
     }
 }
+
+/** Les étiquettes dessinées, et où elles sont à l'écran. */
+internal class Quotes(val placed: List<PlacedQuote> = emptyList(), val drawn: List<MapQuote> = emptyList())
 
 /** « ★ 16 septembre », « moment, 16 septembre, 12 h 30 ». */
 @Composable
