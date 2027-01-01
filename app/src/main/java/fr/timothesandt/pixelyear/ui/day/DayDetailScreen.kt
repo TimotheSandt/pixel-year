@@ -48,6 +48,7 @@ import fr.timothesandt.pixelyear.ui.components.BigScore
 import fr.timothesandt.pixelyear.ui.components.moodWord
 import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.fullLabel
+import fr.timothesandt.pixelyear.ui.place.PlaceText
 import fr.timothesandt.pixelyear.ui.tag.TagLinks
 import fr.timothesandt.pixelyear.ui.theme.PixelShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
@@ -79,6 +80,14 @@ fun DayDetailScreen(
             if (state.reason.isNotEmpty()) Text(state.reason, style = MaterialTheme.typography.bodyLarge)
             TagLinks(day.record?.tags.orEmpty().sortedBy { it.key }.map { it.id to it.name }, onOpenTag)
             photos()
+            day.record?.place?.let { noted ->
+                noted.place?.let { place ->
+                    Column {
+                        SectionTitle(R.string.place_title)
+                        PlaceText(noted, place)
+                    }
+                }
+            }
             DayPeriods(day.periods, day.allCriteria, model.date.year, onOpenPeriod, onOpenPeriodPhoto, onSelectPeriodPhoto)
             CategoryList(state.categories.filter { it.score != null || it.fromPeriods != null })
             if (state.moments.isNotEmpty()) {

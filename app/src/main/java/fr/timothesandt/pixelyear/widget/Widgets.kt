@@ -77,6 +77,7 @@ class Widgets(private val app: PixelYearApplication) {
             app.quickNotes.record(note)
             app.quickNotes.countGesture(date)
             app.reminders.dismiss(date)
+            app.places.onNoted(date)
             redraw()
         }
     }
@@ -108,13 +109,15 @@ class Widgets(private val app: PixelYearApplication) {
         turn.withLock {
             val journal = app.database.journalDao()
             val note = app.quickNotes.of(moment.date, journal.findDay(moment.date)?.globalScore)
-            if (note == null) {
+            val id = if (note == null) {
                 journal.saveMoment(moment, scores)
             } else {
-                journal.saveMomentInsteadOf(note, moment, scores)
-                app.quickNotes.validate(moment.date)
-                app.quickNotes.countGesture(moment.date)
+                journal.saveMomentInsteadOf(note, moment, scores).also {
+                    app.quickNotes.validate(moment.date)
+                    app.quickNotes.countGesture(moment.date)
+                }
             }
+            app.places.onNoted(moment.date, id)
             redraw()
         }
     }.await()

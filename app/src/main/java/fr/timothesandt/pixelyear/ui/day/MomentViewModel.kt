@@ -75,6 +75,7 @@ class MomentViewModel(
     private val onDaysChanged: () -> Unit,
     private val onCategoriesNoted: (LocalDate, Collection<Long>) -> Unit,
     private val onSaveQuickMoment: suspend (MomentEntity, Map<Long, Int>) -> Unit,
+    private val onNoted: (LocalDate, Long) -> Unit,
 ) : ViewModel() {
     private val holder = DraftHolder(savedState)
     val draft: EntryDraft get() = holder.draft
@@ -125,7 +126,7 @@ class MomentViewModel(
         val moment = state.toMoment(date, time, afterMidnight, if (stored.value?.moment == null) 0 else id)
         val scores = state.scores
         viewModelScope.launch {
-            if (savedState[FROM_WIDGET] ?: false) onSaveQuickMoment(moment, scores) else journal.saveMoment(moment, scores)
+            if (savedState[FROM_WIDGET] ?: false) onSaveQuickMoment(moment, scores) else journal.saveMoment(moment, scores).let { onNoted(date, it) }
             onCategoriesNoted(date, scores.keys)
             onDaysChanged()
             onSaved()
@@ -162,6 +163,7 @@ fun momentViewModel(date: LocalDate, id: Long): MomentViewModel {
                     onDaysChanged = app.widgets::refresh,
                     onCategoriesNoted = app.categoryReminders::dismiss,
                     onSaveQuickMoment = app.widgets::saveQuickMoment,
+                    onNoted = { day, id -> app.places.onNoted(day, id) },
                 )
             }
         },

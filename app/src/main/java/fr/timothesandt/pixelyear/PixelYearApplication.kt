@@ -13,6 +13,9 @@ import fr.timothesandt.pixelyear.photo.PhotoLibrary
 import fr.timothesandt.pixelyear.photo.PhotoStore
 import fr.timothesandt.pixelyear.photo.SystemVideoReader
 import fr.timothesandt.pixelyear.photo.VideoReader
+import fr.timothesandt.pixelyear.place.Locator
+import fr.timothesandt.pixelyear.place.Places
+import fr.timothesandt.pixelyear.place.SystemLocator
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.reminder.Reminders
 import fr.timothesandt.pixelyear.sleep.HealthConnectSource
@@ -42,6 +45,11 @@ class PixelYearApplication : Application() {
     val photos by lazy { PhotoStore(this) }
     val photoCompleter by lazy { PhotoCompleter(this) }
     val sleep by lazy { SleepWatch(this) }
+    val places by lazy { Places(this) }
+
+    /** Remplacé dans les tests. */
+    @Volatile
+    var locator: Locator = SystemLocator(this)
     val widgets by lazy { Widgets(this) }
 
     /** Remplacée dans les tests. */

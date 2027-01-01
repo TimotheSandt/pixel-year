@@ -22,6 +22,8 @@ data class JournalContent(
     val periodTags: List<PeriodTagEntity> = emptyList(),
     val dayTagRefusals: List<DayTagRefusalEntity> = emptyList(),
     val periodTagRefusals: List<PeriodTagRefusalEntity> = emptyList(),
+    val dayPlaces: List<DayPlaceEntity> = emptyList(),
+    val momentPlaces: List<MomentPlaceEntity> = emptyList(),
 ) {
     /** Les fichiers de toutes les photos, journées et périodes. */
     val photoFiles: List<String> get() = photos.map { it.file } + periodPhotos.map { it.file }
@@ -42,6 +44,7 @@ interface BackupDao {
         allPeriods(), allPeriodScores(),
         allPhotos(), allPeriodPhotos(),
         allTags(), allDayTags(), allPeriodTags(), allDayTagRefusals(), allPeriodTagRefusals(),
+        allDayPlaces(), allMomentPlaces(),
     )
 
     /** Remplace tout, ou rien si une ligne est refusée. */
@@ -58,6 +61,7 @@ interface BackupDao {
         deleteDayTagRefusals()
         deleteMediaInfo()
         deleteMediaSearch()
+        deleteMediaPlaces()
         deleteCriteria()
         insertCriteria(content.criteria)
         insertDays(content.days)
@@ -74,6 +78,8 @@ interface BackupDao {
         insertPeriodTags(content.periodTags)
         insertDayTagRefusals(content.dayTagRefusals)
         insertPeriodTagRefusals(content.periodTagRefusals)
+        insertDayPlaces(content.dayPlaces)
+        insertMomentPlaces(content.momentPlaces)
     }
 
     @Query("SELECT COUNT(*) FROM days")
@@ -163,6 +169,21 @@ interface BackupDao {
     /** Emporte aussi les tags posés sur les journées et les périodes. */
     @Query("DELETE FROM tags")
     suspend fun deleteTags()
+
+    @Query("SELECT * FROM day_places ORDER BY date")
+    suspend fun allDayPlaces(): List<DayPlaceEntity>
+
+    @Query("SELECT * FROM moment_places ORDER BY moment_id")
+    suspend fun allMomentPlaces(): List<MomentPlaceEntity>
+
+    @Insert
+    suspend fun insertDayPlaces(places: List<DayPlaceEntity>)
+
+    @Insert
+    suspend fun insertMomentPlaces(places: List<MomentPlaceEntity>)
+
+    @Query("DELETE FROM media_places")
+    suspend fun deleteMediaPlaces()
 
     @Query("DELETE FROM media_search")
     suspend fun deleteMediaSearch()

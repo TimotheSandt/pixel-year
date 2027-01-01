@@ -6,6 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import fr.timothesandt.pixelyear.domain.PeriodRules
+import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.Score
 import java.time.LocalDate
 import java.time.LocalTime
@@ -229,3 +230,67 @@ data class MediaSearchEntity(
     /** Adresses des candidats dans la galerie, une par ligne. */
     val candidates: String = "",
 )
+
+/** D'où vient le lieu d'une note. */
+enum class PlaceSource {
+    /** Mesuré en enregistrant la note. */
+    AUTOMATIC,
+
+    /** Repris d'une photo de la journée. */
+    PHOTO,
+
+    /** Choisi par la personne. */
+    MANUAL,
+
+    /** Retiré par la personne : plus rien d'automatique ne doit revenir. Sans coordonnées. */
+    REMOVED,
+}
+
+/** Le lieu d'une note, de journée ou de moment. */
+interface NotedPlace {
+    val latitude: Double?
+    val longitude: Double?
+
+    /** Rayon de l'erreur, en mètres ; nul si on ne le sait pas. */
+    val accuracy: Double?
+    val source: PlaceSource
+    val place: Place? get() = Place.of(latitude, longitude)
+}
+
+@Entity(
+    tableName = "day_places",
+    foreignKeys = [ForeignKey(DayEntity::class, ["date"], ["date"], onDelete = ForeignKey.CASCADE)],
+)
+data class DayPlaceEntity(
+    @PrimaryKey val date: LocalDate,
+    override val latitude: Double?,
+    override val longitude: Double?,
+    override val accuracy: Double?,
+    override val source: PlaceSource,
+) : NotedPlace {
+    init {
+        requirePlace(this)
+    }
+}
+
+@Entity(
+    tableName = "moment_places",
+    foreignKeys = [ForeignKey(MomentEntity::class, ["id"], ["moment_id"], onDelete = ForeignKey.CASCADE)],
+)
+data class MomentPlaceEntity(
+    @PrimaryKey @ColumnInfo(name = "moment_id") val momentId: Long,
+    override val latitude: Double?,
+    override val longitude: Double?,
+    override val accuracy: Double?,
+    override val source: PlaceSource,
+) : NotedPlace {
+    init {
+        requirePlace(this)
+    }
+}
+
+/** Le lieu d'une photo ou d'une vidéo, tiré de ses informations pour pouvoir chercher par endroit. */
+@Entity(tableName = "media_places")
+data class MediaPlaceEntity(@PrimaryKey val file: String, val latitude: Double, val longitude: Double)
+
+private fun requirePlace(noted: NotedPlace) = require((noted.place != null) == (noted.source != PlaceSource.REMOVED)) { "Lieu refusé" }

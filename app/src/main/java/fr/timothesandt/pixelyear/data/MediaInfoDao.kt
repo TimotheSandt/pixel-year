@@ -16,7 +16,20 @@ interface MediaInfoDao {
 
     suspend fun find(file: String): MediaInfo? = fieldsOf(file)?.let(::decodeInfo)
 
-    suspend fun save(file: String, info: MediaInfo) = put(MediaInfoEntity(file, info.encode()))
+    suspend fun save(file: String, info: MediaInfo) {
+        put(MediaInfoEntity(file, info.encode()))
+        info.place?.let { putPlace(MediaPlaceEntity(file, it.latitude, it.longitude)) }
+    }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putPlace(place: MediaPlaceEntity)
+
+    /** Photos et vidéos dont on n'a pas rangé le lieu, parce qu'elles n'en ont pas ou datent d'avant. */
+    @Query("SELECT file FROM (SELECT file FROM photos UNION ALL SELECT file FROM period_photos) WHERE file NOT IN (SELECT file FROM media_places)")
+    suspend fun withoutPlace(): List<String>
+
+    @Query("DELETE FROM media_places WHERE file NOT IN (SELECT file FROM photos UNION ALL SELECT file FROM period_photos)")
+    suspend fun deleteOrphanPlaces()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(info: MediaInfoEntity)

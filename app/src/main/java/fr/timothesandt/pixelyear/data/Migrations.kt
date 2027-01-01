@@ -237,3 +237,19 @@ internal object Migration13To14 : Migration(13, 14) {
         db.execSQL("CREATE TABLE `media_search` (`file` TEXT NOT NULL, `state` TEXT NOT NULL, `candidates` TEXT NOT NULL, PRIMARY KEY(`file`))")
     }
 }
+
+/** Version 15 : le lieu des notes, et celui des photos et vidéos. */
+internal object Migration14To15 : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        val noted = "`latitude` REAL, `longitude` REAL, `accuracy` REAL, `source` TEXT NOT NULL"
+        db.execSQL(
+            "CREATE TABLE `day_places` (`date` TEXT NOT NULL, $noted, PRIMARY KEY(`date`), " +
+                "FOREIGN KEY(`date`) REFERENCES `days`(`date`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL(
+            "CREATE TABLE `moment_places` (`moment_id` INTEGER NOT NULL, $noted, PRIMARY KEY(`moment_id`), " +
+                "FOREIGN KEY(`moment_id`) REFERENCES `moments`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL("CREATE TABLE `media_places` (`file` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, PRIMARY KEY(`file`))")
+    }
+}

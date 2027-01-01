@@ -70,6 +70,7 @@ import fr.timothesandt.pixelyear.ui.components.ScoreColors
 import fr.timothesandt.pixelyear.ui.components.TimeDialog
 import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.label
+import fr.timothesandt.pixelyear.ui.place.rememberPlaceSwitch
 import fr.timothesandt.pixelyear.ui.theme.PixelShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalTime
@@ -95,6 +96,7 @@ fun SettingsScreen(onOpenSleep: () -> Unit, onCompletePhotos: () -> Unit, onBack
                 Modifier.clickable(onClick = onOpenSleep),
                 stringResource(R.string.sleep_row_detail),
             ) { Value(stringResource(if (sleep.enabled) R.string.sleep_on else R.string.sleep_off)) }
+            PlaceRow()
             CriteriaSection(categories, model)
             ThresholdSection(settings.thresholds, model::setThresholds)
             BackupSection(model)
@@ -139,6 +141,22 @@ internal fun SettingRow(
 @Composable
 internal fun Value(text: String) =
     Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+
+@Composable
+private fun PlaceRow() {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    val enabled by app.places.enabled.collectAsStateWithLifecycle()
+    var allowed by remember { mutableStateOf(app.locator.isAllowed()) }
+    // L'accord se change dans les réglages d'Android.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = app.locator.isAllowed() }
+    val switch = rememberPlaceSwitch { allowed = app.locator.isAllowed() }
+    val blocked = enabled && !allowed
+    SettingRow(
+        title = stringResource(R.string.settings_place),
+        detail = stringResource(if (blocked) R.string.settings_place_denied else R.string.settings_place_detail),
+        modifier = Modifier.toggleable(enabled && allowed, role = Role.Switch) { switch(it) },
+    ) { Switch(enabled && allowed, onCheckedChange = null) }
+}
 
 /** Seulement s'il reste d'anciennes photos à compléter ou à reconnaître. */
 @Composable

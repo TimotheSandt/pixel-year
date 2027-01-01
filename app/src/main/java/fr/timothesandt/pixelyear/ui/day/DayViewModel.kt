@@ -44,6 +44,7 @@ class DayViewModel(
     private val onDaysChanged: () -> Unit,
     private val onCategoriesNoted: (LocalDate, Collection<Long>) -> Unit,
     private val onSaveMoment: suspend (MomentEntity, Map<Long, Int>) -> Unit,
+    private val onNoted: (LocalDate) -> Unit = {},
 ) : ViewModel() {
     private val holder = DraftHolder(savedState)
     val draft: EntryDraft get() = holder.draft
@@ -180,6 +181,7 @@ class DayViewModel(
             val before = stored.first { it != null }?.record?.day
             val reason = (saving.reason ?: before?.reason)?.trim()?.ifEmpty { null }
             journal.saveDay(date, global, reason, scores)
+            onNoted(date)
             if (global != null || validates) quickNotes.validate(date)
             if (global != null) onClosed(date)
             onCategoriesNoted(date, scores.keys)
@@ -231,6 +233,7 @@ fun dayViewModel(
                         app.sleep.dismiss(day, categories)
                     },
                     onSaveMoment = app.widgets::saveQuickMoment,
+                    onNoted = { app.places.onNoted(it) },
                 )
             }
         },

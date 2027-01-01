@@ -177,6 +177,19 @@
     <string name="complete_candidate">Dans ta galerie, n° %1$d</string>
     <string name="complete_this_one">C’est elle</string>
     <string name="complete_none">Aucune</string>
+    <string name="place_title">Lieu</string>
+    <string name="place_remove">Retirer le lieu</string>
+    <string name="place_from_photo">Reprendre le lieu d’une photo</string>
+    <string name="place_origin_automatic">Enregistré avec la note</string>
+    <string name="place_origin_photo">D’après une photo</string>
+    <string name="place_origin_manual">Choisi par toi</string>
+    <string name="place_accuracy">à %1$d m près</string>
+    <string name="place_offer">Garder aussi le lieu où tu donnes tes notes ? Une seule mesure quand tu enregistres, jamais de suivi, et rien ne quitte ton téléphone.</string>
+    <string name="place_offer_yes">Oui</string>
+    <string name="place_offer_no">Non merci</string>
+    <string name="settings_place">Lieu des notes</string>
+    <string name="settings_place_detail">Une mesure quand tu notes la journée en cours, jamais de suivi.</string>
+    <string name="settings_place_denied">Android refuse la position à l’app. Touche pour l’autoriser.</string>
     <string name="info_open">Infos</string>
     <string name="info_title">Informations</string>
     <string name="info_all">Toutes les informations</string>
@@ -524,7 +537,7 @@
     <string name="settings_high">Note haute à partir de</string>
     <string name="settings_low">Note basse jusqu’à</string>
     <string name="settings_data">Tes données</string>
-    <string name="settings_data_detail">Tout reste sur ce téléphone. L’app n’a pas de compte et pas d’accès à Internet. Exporte tes données avant de changer de téléphone.</string>
+    <string name="settings_data_detail">Tout reste sur ce téléphone. L’app n’a pas de compte et pas d’accès à Internet. L’export contient aussi les lieux de tes notes. Exporte tes données avant de changer de téléphone.</string>
     <string name="settings_export">Exporter</string>
     <string name="settings_import">Importer</string>
 

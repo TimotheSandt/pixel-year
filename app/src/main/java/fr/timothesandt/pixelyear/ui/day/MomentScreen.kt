@@ -32,6 +32,7 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.MomentRecord
+import fr.timothesandt.pixelyear.data.PlaceTarget
 import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.ui.components.BackButton
@@ -42,6 +43,7 @@ import fr.timothesandt.pixelyear.ui.components.TimeDialog
 import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.label
+import fr.timothesandt.pixelyear.ui.place.PlaceSection
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -102,6 +104,7 @@ fun MomentEditorScreen(
         },
         footer = {
             if (!isNew) {
+                PlaceSection(PlaceTarget(model.date, model.id), stored.moment?.place)
                 TextButton(onClick = { confirmingDelete = true }) { Text(stringResource(R.string.moment_delete)) }
             }
         },

@@ -45,9 +45,11 @@ import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.data.PeriodRecord
+import fr.timothesandt.pixelyear.data.PlaceTarget
 import fr.timothesandt.pixelyear.data.QuickNote
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.photo.PhotoCompleter
+import fr.timothesandt.pixelyear.place.Places
 import fr.timothesandt.pixelyear.reminder.Reminders
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.components.BigButton
@@ -59,6 +61,8 @@ import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.period.PeriodCard
 import fr.timothesandt.pixelyear.ui.photo.PhotoStrip
 import fr.timothesandt.pixelyear.ui.photo.ShownPhoto
+import fr.timothesandt.pixelyear.ui.place.PlaceSection
+import fr.timothesandt.pixelyear.ui.place.rememberPlaceSwitch
 import fr.timothesandt.pixelyear.ui.tag.DayTagSection
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
@@ -183,12 +187,16 @@ fun DayEditorScreen(
             notice()
             stored.quickNote?.let { QuickNoteNotice(it, model::validateQuickNote, model::undoQuickNote) }
             // En haut : plus bas, elle serait hors de l'écran et personne ne la verrait.
-            if (state.closed && !state.dirty) ReminderOffer(app.reminders, settings.reminder.evening)
+            if (state.closed && !state.dirty) {
+                // Une question à la fois.
+                if (app.reminders.shouldOffer()) ReminderOffer(app.reminders, settings.reminder.evening) else PlaceOffer(app.places, model.date)
+            }
         },
         footer = {
             // Les moments racontent aussi la journée.
             DayTagSection(model.date, (listOf(state.reason) + state.moments.mapNotNull { it.moment.reason }).joinToString("\n"))
             photos(model.date)
+            PlaceSection(PlaceTarget(model.date), stored.record?.place)
             DayPeriods(stored.periods, stored.allCriteria, model.date.year, onOpenPeriod, onOpenPeriodPhoto, onSelectPeriodPhoto)
             MomentList(state.moments, stored.allCriteria) { onOpenMoment(model.date, it) }
         },
@@ -308,6 +316,22 @@ internal fun SaveButton(
             enabled = false,
             colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.mutedText),
         )
+    }
+}
+
+/** Proposé une fois, après une journée enregistrée. Ensuite, c'est dans les réglages. */
+@Composable
+private fun PlaceOffer(places: Places, date: LocalDate) {
+    var answered by remember { mutableStateOf(places.wasAnswered) }
+    val switch = rememberPlaceSwitch {
+        answered = true
+        // La note qui vient d'amener la question mérite aussi son lieu.
+        places.onNoted(date)
+    }
+    if (answered) return
+    Notice(stringResource(R.string.place_offer)) {
+        TextButton(onClick = { switch(true) }) { Text(stringResource(R.string.place_offer_yes)) }
+        TextButton(onClick = { switch(false) }) { Text(stringResource(R.string.place_offer_no)) }
     }
 }
 

@@ -1,14 +1,17 @@
 package fr.timothesandt.pixelyear.photo
 
+import android.content.Context
 import android.database.sqlite.SQLiteException
 import android.graphics.Bitmap
 import android.os.StatFs
 import android.provider.OpenableColumns
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.room.withTransaction
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.Backup
 import fr.timothesandt.pixelyear.data.BackupArchive
+import fr.timothesandt.pixelyear.data.MediaPlaceEntity
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.PeriodPhotoEntity
 import fr.timothesandt.pixelyear.data.PeriodTags
@@ -271,6 +274,7 @@ class PhotoStore(private val app: PixelYearApplication) {
     private suspend fun forgetRemoved() {
         app.database.mediaInfoDao().deleteOrphans()
         app.database.mediaSearchDao().deleteOrphans()
+        app.database.mediaInfoDao().deleteOrphanPlaces()
     }
 
     /** Place que prennent ces copies, en octets. */
@@ -331,8 +335,7 @@ class PhotoStore(private val app: PixelYearApplication) {
      * une vidéo est entière, une photo réduite n'a au mieux que sa date et son lieu.
      */
     suspend fun describe(photo: StoredPhoto): MediaDescription = withContext(Dispatchers.IO) {
-        val copy = file(photo)
-        val own = if (photo.duration != null) app.videoReader.fields(copy) else MediaInfoReader.imageFields { copy.inputStream() }
+        val own = fieldsOfCopy(photo.file)
         val inCopy = MediaInfo.of(own)
         val original = app.database.mediaInfoDao().find(photo.file)
         MediaDescription(
@@ -361,7 +364,31 @@ class PhotoStore(private val app: PixelYearApplication) {
      * Efface les fichiers sans journée ni période, et les restes d'une copie ou d'un import interrompus. Une seule
      * fois par lancement : après une rotation, un import peut attendre sa confirmation.
      */
-    fun sweep(): Job = scope.launch { if (!swept.getAndSet(true)) exclusive { sweepNow() } }
+    fun sweep(): Job = scope.launch {
+        if (swept.getAndSet(true)) return@launch
+        exclusive { sweepNow() }
+        if (!preferences.getBoolean(PLACES_READ, false)) readPlaces()
+    }
+
+    private val preferences = app.getSharedPreferences("photos", Context.MODE_PRIVATE)
+
+    /**
+     * Range le lieu des photos et vidéos gardées avant que la base ait une place pour lui. Une fois suffit : toute
+     * nouvelle photo range le sien en entrant. Sans hâte, une par une : rien ne l'attend.
+     */
+    private suspend fun readPlaces() {
+        val dao = app.database.mediaInfoDao()
+        dao.withoutPlace().forEach { name ->
+            currentCoroutineContext().ensureActive()
+            val place = (dao.find(name) ?: MediaInfo.of(fieldsOfCopy(name))).place ?: return@forEach
+            dao.putPlace(MediaPlaceEntity(name, place.latitude, place.longitude))
+        }
+        dao.deleteOrphanPlaces()
+        preferences.edit { putBoolean(PLACES_READ, true) }
+    }
+
+    private fun fieldsOfCopy(name: String): Map<String, String?> =
+        if (BackupArchive.isVideoName(name)) app.videoReader.fields(file(name)) else MediaInfoReader.imageFields { file(name).inputStream() }
 
     private suspend fun sweepNow() {
         forgetRemoved()
@@ -415,6 +442,8 @@ class PhotoStore(private val app: PixelYearApplication) {
             throw e
         }
         sweepNow()
+        // Un ancien export n'a pas rangé les lieux.
+        scope.launch { readPlaces() }
     }
 
     /**
@@ -439,6 +468,7 @@ class PhotoStore(private val app: PixelYearApplication) {
 
     private companion object {
         const val STAGING = "import-"
+        const val PLACES_READ = "places_read"
 
         /** Dans une copie réduite, ces champs parlent d'elle et pas de l'original. */
         val COPY_ONLY = setOf(MediaInfo.Key.WIDTH, MediaInfo.Key.HEIGHT, "ImageWidth", "ImageLength", "PixelXDimension", "PixelYDimension", "Orientation", "LightSource")

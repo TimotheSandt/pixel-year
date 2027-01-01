@@ -31,10 +31,11 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
  * Version 11 : tags, et propositions refusées.
  * Version 12 : fin de la journée, et moments d'après minuit.
  * Version 13 : photos et vidéos ajoutées sans les informations de l'original. Ces informations sont à côté, dans l'archive.
+ * Version 14 : lieu des journées et des moments.
  * Toutes se lisent.
  */
 object BackupFile {
-    const val VERSION = 13
+    const val VERSION = 14
     private const val FORMAT = "pixel-year"
 
     fun write(backup: Backup): String {
@@ -50,6 +51,8 @@ object BackupFile {
         val periodTags = content.periodTags.groupBy({ it.periodId }, { it.tagId })
         val dayRefusals = content.dayTagRefusals.groupBy({ it.date }, { TagRefusal(it.key, it.evidence) })
         val periodRefusals = content.periodTagRefusals.groupBy({ it.periodId }, { TagRefusal(it.key, it.evidence) })
+        val dayPlaces = content.dayPlaces.associateBy { it.date }
+        val momentPlaces = content.momentPlaces.associateBy { it.momentId }
         return JSONObject()
             .put("format", FORMAT)
             .put("version", VERSION)
@@ -88,6 +91,7 @@ object BackupFile {
                             },
                         )
                         .putMedia(photos[day.date].orEmpty())
+                        .putPlace(dayPlaces[day.date])
                         .putTags(dayTags[day.date].orEmpty(), dayRefusals[day.date].orEmpty())
                         .put("erased", refusals[day.date].orEmpty().toJson { JSONObject().put("criterion", it.criterionId) })
                         .put(
@@ -96,6 +100,7 @@ object BackupFile {
                                 JSONObject()
                                     .put("time", it.time.toString())
                                     .put("afterMidnight", it.afterMidnight)
+                                    .putPlace(momentPlaces[it.id])
                                     .putOpt("score", it.globalScore)
                                     .putOpt("reason", it.reason)
                                     .put(
@@ -177,6 +182,8 @@ object BackupFile {
         val dayRefusals = mutableListOf<DayTagRefusalEntity>()
         val periodRefusals = mutableListOf<PeriodTagRefusalEntity>()
 
+        val dayPlaces = mutableListOf<DayPlaceEntity>()
+        val momentPlaces = mutableListOf<MomentPlaceEntity>()
         val scores = mutableListOf<CriterionScoreEntity>()
         val moments = mutableListOf<MomentEntity>()
         val momentScores = mutableListOf<MomentScoreEntity>()
@@ -193,6 +200,7 @@ object BackupFile {
                 )
             }
             photos += day.media().map { (name, duration) -> PhotoEntity(date = date, file = name, duration = duration, toComplete = isToComplete(name)) }
+            day.place()?.let { (latitude, longitude, accuracy, source) -> dayPlaces += DayPlaceEntity(date, latitude, longitude, accuracy, source) }
             dayTags += day.tags().map { DayTagEntity(date, it) }
             dayRefusals += day.refusedTags().map { DayTagRefusalEntity(date, it.key, it.evidence) }
             refusals += day.optional("erased") { key -> getJSONArray(key) }?.map {
@@ -219,6 +227,7 @@ object BackupFile {
                 )
                 check(moment.globalScore != null || own.isNotEmpty()) { "Moment sans note" }
                 moments += moment
+                it.place()?.let { (latitude, longitude, accuracy, source) -> momentPlaces += MomentPlaceEntity(id, latitude, longitude, accuracy, source) }
                 momentScores += own
             }
             DayEntity(
@@ -270,7 +279,7 @@ object BackupFile {
         return Backup(
             JournalContent(
                 criteria, days, scores, moments, momentScores, refusals, periods, periodScores, photos, periodPhotos,
-                tags, dayTags, periodTags, dayRefusals, periodRefusals,
+                tags, dayTags, periodTags, dayRefusals, periodRefusals, dayPlaces, momentPlaces,
             ),
             AppSettings(
                 ReminderSettings(LocalTime.parse(settings.text("reminderTime")), settings.bool("reminderFollowUp")),
@@ -314,6 +323,20 @@ object BackupFile {
     private fun JSONObject.putTags(tags: List<Long>, refusals: List<TagRefusal>): JSONObject =
         put("tags", tags.toJson { JSONObject().put("tag", it) })
             .put("refusedTags", refusals.toJson { JSONObject().put("name", it.key).put("evidence", it.evidence) })
+
+    private fun JSONObject.putPlace(noted: NotedPlace?): JSONObject = if (noted == null) this else put(
+        "place",
+        JSONObject().putOpt("latitude", noted.latitude).putOpt("longitude", noted.longitude).putOpt("accuracy", noted.accuracy)
+            .put("source", noted.source.name),
+    )
+
+    private data class ReadPlace(val latitude: Double?, val longitude: Double?, val accuracy: Double?, val source: PlaceSource)
+
+    private fun JSONObject.place(): ReadPlace? = optional("place") { key -> getJSONObject(key) }?.run {
+        fun number(key: String) = optional(key) { (get(it) as? Number)?.toDouble() ?: throw BackupException.Invalid("« $it » doit être un nombre") }
+        val source = text("source").let { name -> PlaceSource.entries.find { it.name == name } } ?: throw BackupException.Invalid("Origine de lieu inconnue")
+        ReadPlace(number("latitude"), number("longitude"), number("accuracy"), source)
+    }
 
     private fun JSONObject.refusedTags(): Set<TagRefusal> =
         optional("refusedTags") { key -> getJSONArray(key) }?.map { TagRefusal(it.text("name"), it.text("evidence")) }.orEmpty().toSet()
