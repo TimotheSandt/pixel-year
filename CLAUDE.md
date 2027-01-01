@@ -70,4 +70,6 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - Photos : toute écriture ou suppression passe par `app.photos` (`PhotoStore`), qui garde base et fichiers ensemble. Supprimer une ligne sans lui laisse un fichier, enlevé au lancement suivant par `sweep()`. Un nom de fichier lu dans une archive n'est jamais utilisé sans être validé.
 - Écrans de photos : communs aux journées et aux périodes par `PhotoSource`. Supprimer une période passe par `app.photos.removePeriod`, l'enregistrer avec des photos par `savePeriod`. Une nouvelle table de photos doit entrer dans `PhotoDao.files()`, sinon `sweep()` effacerait ses fichiers.
 - Images : toujours lues hors du fil de l'interface et réduites (`PhotoFiles`), jamais en taille réelle.
-- La clé de signature de debug change d'une machine à l'autre : passer de l'APK de la CI à celui du PC demande de désinstaller, ce qui efface les données.
+- Clé de signature : la release et les APK du PC de Timothe ont la même, sa clé de debug (empreinte dans `.github/scripts/check-apk.sh`), et se remplacent sans perte. L'APK de debug de la CI a une autre clé : passer de l'un à l'autre demande de désinstaller, ce qui efface les données. Perdre ou changer cette clé aurait le même effet.
+- `release.yml` : seul un tag `v*` le lance, et lui seul peut lire la clé, dans l'environnement GitHub `release`. Ne jamais ajouter la clé à `ci.yml`, qui tourne sur des PR de n'importe qui. Actions épinglées par commit, pas de cache Gradle.
+- Seul Timothe crée les tags et les releases.

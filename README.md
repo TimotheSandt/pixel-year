@@ -16,6 +16,16 @@ JDK 21 et Android SDK (plateforme 37.2) nécessaires.
 
 L'APK est dans `app/build/outputs/apk/debug/app-debug.apk`.
 
+## Publier une version
+
+Fusionner `dev` dans `main`, puis créer sur `main` un tag qui correspond à `versionName` (`v1`, `v1.0` et `v1.0.0` valent tous 1.0.0) :
+
+```bash
+git fetch origin && git tag v1 origin/main && git push origin v1
+```
+
+GitHub teste, compile, signe et publie alors `pixel-year-1.0.0.apk` ([release.yml](.github/workflows/release.yml)). Avant la version suivante, augmenter `versionCode` et `versionName` dans `app/build.gradle.kts`.
+
 ## Polices
 
 [Onest](https://github.com/googlefonts/onest) et [Jersey 10](https://github.com/scfried/soft-type-jersey), sous licence SIL OFL 1.1. Les licences sont dans `app/src/main/assets/licenses/`.

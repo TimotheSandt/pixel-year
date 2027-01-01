@@ -46,6 +46,7 @@ Vérifié le 2026-12-31 sur Linux, JDK 21.
 | Ouverture depuis un widget ou une notification, puis passage d'un onglet à l'autre | `ui/Destination.kt`, `ui/PixelYearApp.kt` | `PixelYearAppTest`, `TabsTest` |
 | Thème clair et sombre, polices | `ui/theme/` | captures Robolectric relues à la main, pas de test |
 | Permissions : notifications, redémarrage, lecture du sommeil et lecture en arrière-plan, lecture des images, rien d'autre ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
+| Release signée et publiée par GitHub quand un tag `v*` est créé | `.github/workflows/release.yml`, `.github/scripts/`, `app/build.gradle.kts` | scripts et APK essayés en local, voir « Non vérifié » |
 
 Essayé aussi dans un émulateur Android 15 (Pixel 6), le 2026-12-30 : noter et enregistrer, accepter les notifications, recevoir le rappel du soir et ouvrir la journée depuis celui-ci, importer un fichier de 356 journées avec le sélecteur d'Android, afficher l'année, poser les widgets Année, Bilan et Dernier jour mémorable, passer minuit le 31 décembre.
 
@@ -62,6 +63,8 @@ Essayé dans l'émulateur Android 15 le 2026-12-31, base version 6 mise à jour 
 Essayé dans l'émulateur Android 15 le 2026-12-31, base mise à jour en version 8 sans perte, avec des images de test : accès refusé, partiel puis total, sélecteur d'Android sans accès, photo tournée avec position GPS remise à l'endroit et sans position, photo reçue plus tard, photo en grand, retrait, jour sans note, export en archive, archive abîmée refusée sans rien changer, import complet.
 
 Essayé dans l'émulateur Android 15 le 2026-12-31, base version 8 mise à jour en version 9 sans perte, avec des images de test : photos d'une période proposées par jour, favoris, période abandonnée, enregistrée puis supprimée, carte, détail d'un jour, liste, nettoyage au lancement, export et import, 1 500 photos dans une période de 299 jours.
+
+Essayé dans l'émulateur Android 15 le 2026-12-31 : APK release 1.0.0 installé par-dessus l'APK de debug 0.1.0. Base, photos et réglages identiques (sommes de contrôle), widgets toujours posés, accès conservés. App, note depuis le widget puis « Annuler », et rappel essayés ensuite.
 
 ## Choix à connaître
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
@@ -133,9 +136,10 @@ Essayé dans l'émulateur Android 15 le 2026-12-31, base version 8 mise à jour 
 - Heures, phases et titre des nuits ne sont ni enregistrés ni exportés. Le réglage n'est pas exporté : l'accord ne vaut que pour un téléphone.
 
 ## Manque
-- Pas de build de release ni de clé de signature stable.
+- Rien n'avertit dans l'app qu'une nouvelle version existe : elle n'a pas accès à Internet.
 
 ## Non vérifié
+- Le workflow de release : il ne peut tourner qu'avec un vrai tag. Les contrôles du tag et de l'APK ont été essayés en local, avec un mauvais tag, une mauvaise version et un commit hors de `main`.
 - Un vrai téléphone.
 - Fluidité : l'émulateur, sans carte graphique, était trop lent pour en juger.
 - Android 8 (API 26) et Android 17 (API 37).

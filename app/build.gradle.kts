@@ -16,8 +16,26 @@ android {
         applicationId = "fr.timothesandt.pixelyear"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
+    }
+
+    // Clé de la release, donnée par l'environnement (voir release.yml). Sans elle, l'APK release reste non signé.
+    val keystore = providers.environmentVariable("PIXEL_YEAR_KEYSTORE").orNull
+    if (keystore != null) {
+        fun required(name: String) = providers.environmentVariable(name).orNull ?: error("$name manque pour signer la release")
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = required("PIXEL_YEAR_KEYSTORE_PASSWORD")
+            keyAlias = required("PIXEL_YEAR_KEY_ALIAS")
+            keyPassword = required("PIXEL_YEAR_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.findByName("release")
+        }
     }
 
     buildFeatures {

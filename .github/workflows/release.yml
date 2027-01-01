@@ -1,0 +1,118 @@
+name: Release
+
+# Un tag v… posé sur main compile, signe et publie l'app. Aucun autre déclencheur : la clé n'est lisible que d'ici.
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+# Pas de cache Gradle : ce qu'une autre exécution a écrit ne doit pas entrer dans un APK signé.
+# Actions épinglées par commit : un tag d'action peut être déplacé.
+jobs:
+  check:
+    name: Tag, tests, lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # pour savoir si le tag est dans main
+          persist-credentials: false
+
+      - name: Tag in main, same version as the app
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(.github/scripts/check-tag.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Unit tests and lint
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug --continue --console=plain
+
+      - name: Room schema committed
+        run: test -z "$(git status --porcelain app/schemas)" || { git status --short app/schemas; exit 1; }
+
+  sign:
+    name: Signed APK
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PIXEL_YEAR_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "Le secret PIXEL_YEAR_KEYSTORE_BASE64 manque dans l'environnement release" >&2; exit 1; }
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+
+      - name: Build
+        # Alias et mots de passe publics, les mêmes pour toutes les clés de debug d'Android : le secret est la clé.
+        env:
+          PIXEL_YEAR_KEYSTORE: ${{ runner.temp }}/release.keystore
+          PIXEL_YEAR_KEYSTORE_PASSWORD: android
+          PIXEL_YEAR_KEY_ALIAS: androiddebugkey
+          PIXEL_YEAR_KEY_PASSWORD: android
+        run: ./gradlew :app:assembleRelease --no-daemon --console=plain
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
+
+      - name: Certificate, version, permissions
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          .github/scripts/check-apk.sh app/build/outputs/apk/release/app-release.apk "$VERSION"
+          mv app/build/outputs/apk/release/app-release.apk "pixel-year-$VERSION.apk"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-apk
+          path: pixel-year-*.apk
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: GitHub release
+    needs: [check, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # seul endroit qui peut écrire, et il n'a pas la clé
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-apk
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: gh release create "$TAG" "pixel-year-$VERSION.apk" --verify-tag --title "Pixel Year $VERSION" --generate-notes
