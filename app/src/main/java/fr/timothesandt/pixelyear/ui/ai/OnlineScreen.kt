@@ -62,7 +62,7 @@ fun OnlineScreen(onBack: () -> Unit) {
     // Jamais `rememberTextFieldState`, qui se sauve : Android écrirait la clé, en clair, dans l'état de l'écran.
     val typed = remember(setup.service) { TextFieldState() }
     val key = typed.text.toString()
-    var saved by remember(setup.service) { mutableStateOf(false) }
+    var saved by remember(setup.service) { mutableStateOf<Boolean?>(null) }
     val checked = OnlineFormat.address(address)
     val isKeyFine = key.isBlank() || OnlineFormat.isKey(key.trim())
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
@@ -87,15 +87,15 @@ fun OnlineScreen(onBack: () -> Unit) {
             if (setup.service == OnlineService.COMPATIBLE) {
                 Field(address, R.string.online_address, KeyboardType.Uri, R.string.online_address_wrong.takeIf { address.isNotBlank() && checked == null }) {
                     address = it
-                    saved = false
+                    saved = null
                 }
                 Muted(R.string.online_address_detail)
             }
             Field(model, R.string.online_model, KeyboardType.Ascii) {
                 model = it
-                saved = false
+                saved = null
             }
-            if (setup.service == OnlineService.CLAUDE) Muted(R.string.online_model_claude)
+            if (setup.service == OnlineService.CLAUDE) Muted(stringResource(R.string.online_model_claude, OnlineFormat.CLAUDE_MODEL, OnlineFormat.CLAUDE_CHEAPER))
             setup.keyEnding?.let { ending ->
                 Text(
                     if (ending.isEmpty()) stringResource(R.string.online_key_kept) else stringResource(R.string.online_key_kept_ending, ending),
@@ -118,14 +118,13 @@ fun OnlineScreen(onBack: () -> Unit) {
             BigButton(
                 stringResource(R.string.online_save),
                 {
-                    writer.save(checkNotNull(checked), model, key)
+                    saved = writer.save(checkNotNull(checked), model, key)
                     address = checked
                     typed.clearText()
-                    saved = true
                 },
                 enabled = checked != null && model.isNotBlank() && isKeyFine,
             )
-            if (saved && key.isEmpty()) Text(stringResource(R.string.online_saved), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
+            if (saved != null && key.isEmpty()) Text(stringResource(if (saved == true) R.string.online_saved else R.string.online_error_vault), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
             Muted(R.string.online_key_safe)
         }
     }
@@ -143,4 +142,7 @@ private fun Field(value: String, label: Int, keyboard: KeyboardType, error: Int?
 )
 
 @Composable
-private fun Muted(text: Int) = Text(stringResource(text), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
+private fun Muted(text: Int) = Muted(stringResource(text))
+
+@Composable
+private fun Muted(text: String) = Text(text, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)

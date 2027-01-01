@@ -46,8 +46,8 @@ class LiteRtWriter(context: Context, model: File) : Writer {
     override fun close() = engine.close()
 
     companion object {
-        private const val TEMPERATURE = 0.7
-        private const val LONGEST = 200
+        private const val TEMPERATURE = 0.6
+        private const val LONGEST = 120
 
         /** Fichiers de travail du moteur, près de 1 Go : Android peut les effacer, il les refait. */
         fun folder(context: Context) = File(context.cacheDir, "writer")

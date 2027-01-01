@@ -395,6 +395,33 @@ class MigrationTest {
         assertEquals(listOf("Amis", "Plage", "Sport"), database.journalDao().observeRecord(day).first()?.tags?.names())
     }
 
+    @Test
+    fun `version 17 - photos et moments restent, sans lien, puis une photo se range dans un moment`() = runTest {
+        val name = "00000000-0000-0000-0000-00000000000"
+        createOld(17) {
+            criteria("Travail")
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO moments VALUES (5, '2026-09-16', '12:30', 60, 'Midi', 0)")
+            execSQL("INSERT INTO moment_scores VALUES (5, 1, 40)")
+            execSQL("INSERT INTO photos VALUES (4, '2026-09-16', '${name}1.jpg', NULL, 1)")
+            execSQL("INSERT INTO photos VALUES (6, '2026-09-16', '${name}2.mp4', 1500, 0)")
+            execSQL("INSERT INTO media_info VALUES ('${name}2.mp4', '{}')")
+            execSQL("INSERT INTO year_reports VALUES (2025, 'Une année.', 'APP', '2026-01-01', 0)")
+        }
+        val database = openCurrent()
+        val photos = listOf(PhotoEntity(4, day, "${name}1.jpg", toComplete = true), PhotoEntity(6, day, "${name}2.mp4", 1_500))
+        val content = database.backupDao().readAll()
+        assertEquals(photos, content.photos)
+        assertEquals(listOf(MomentEntity(5, day, LocalTime.of(12, 30), 60, "Midi")), content.moments)
+        assertEquals(listOf(1, 1, 1), listOf(content.days.size, content.momentScores.size, content.reports.size))
+        assertEquals("{}", database.mediaInfoDao().fieldsOf("${name}2.mp4"))
+
+        database.photoDao().putIn(listOf(6), 5)
+        assertEquals(listOf(null, 5L), database.photoDao().all().map { it.momentId })
+        database.journalDao().deleteMoment(5)
+        assertEquals("la journée les garde", photos, database.photoDao().all())
+    }
+
     private companion object {
         const val NAME = "migration-test.db"
     }

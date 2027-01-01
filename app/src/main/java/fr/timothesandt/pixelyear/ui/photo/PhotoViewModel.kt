@@ -15,7 +15,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.timothesandt.pixelyear.PixelYearApplication
-import fr.timothesandt.pixelyear.data.MomentEntity
+import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.domain.LibraryPhoto
 import fr.timothesandt.pixelyear.domain.PhotoRules
 import fr.timothesandt.pixelyear.domain.PhotoSuggestions
@@ -191,7 +191,7 @@ class PhotoViewModel(val source: PhotoSource, private val app: PixelYearApplicat
         }
     }
 
-    val moments: StateFlow<List<MomentEntity>> = source.moments.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val moments: StateFlow<List<MomentRecord>> = source.moments.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun putIn(photos: List<ShownPhoto>, moment: Long?) {
         viewModelScope.launch { source.putIn(photos, moment) }

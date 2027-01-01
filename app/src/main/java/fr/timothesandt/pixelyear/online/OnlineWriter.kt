@@ -6,8 +6,11 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.report.Reports
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -17,8 +20,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.net.ConnectException
 import java.net.SocketTimeoutException
-import javax.net.ssl.SSLException
+import java.net.UnknownHostException
 
 /** Le rapport écrit par un service en ligne, avec la clé de la personne. Rien ne part sans [send], et [send] que d'un bouton. */
 class OnlineWriter(private val app: PixelYearApplication) {
@@ -59,18 +63,25 @@ class OnlineWriter(private val app: PixelYearApplication) {
 
     /**
      * Garde ce qui a été saisi. [address] : déjà vérifiée par [OnlineFormat.address]. [key] vide : garder l'ancienne, sauf si
-     * l'adresse change de serveur, pour qu'une clé n'aille jamais ailleurs que là où la personne l'a destinée.
+     * l'adresse change de serveur, pour qu'une clé n'aille jamais ailleurs que là où la personne l'a destinée. Faux si le
+     * téléphone n'a pas pu la chiffrer : elle n'est alors pas gardée.
      */
-    fun save(address: String, model: String, key: String) {
+    fun save(address: String, model: String, key: String): Boolean {
         val before = setup.value
         val service = before.service
         if (service == OnlineService.COMPATIBLE) {
-            if (before.address.isNotEmpty() && OnlineTarget(service, before.address, "").host != OnlineTarget(service, address, "").host) vault.delete(service)
+            if (before.address.isNotEmpty() && OnlineTarget(service, before.address, "").server != OnlineTarget(service, address, "").server) vault.delete(service)
             preferences.edit { putString(ADDRESS, address) }
         }
         preferences.edit { putString(MODEL + service, model.trim()) }
-        if (key.isNotBlank()) vault.save(service, key.trim())
+        val kept = try {
+            if (key.isNotBlank()) vault.save(service, key.trim())
+            true
+        } catch (_: KeyVaultException) {
+            false
+        }
         chosen.value = read(service)
+        return kept
     }
 
     fun forgetKey() {
@@ -82,7 +93,8 @@ class OnlineWriter(private val app: PixelYearApplication) {
     fun send(year: Int, text: String, target: OnlineTarget): Job {
         work?.takeIf { !it.isCompleted }?.let { return it }
         current.value = State.Sending(year)
-        return scope.launch {
+        // Retenu avant de commencer : annuler tout de suite marche aussi.
+        return scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val answer = ask(text, target)
                 ensureActive()
@@ -92,11 +104,18 @@ class OnlineWriter(private val app: PixelYearApplication) {
                 current.value = State.Idle()
                 throw e
             }
-        }.also { work = it }
+        }.also {
+            work = it
+            it.start()
+        }
     }
 
     private fun ask(text: String, target: OnlineTarget): OnlineAnswer {
-        val key = vault.read(target.service)
+        val key = try {
+            vault.read(target.service)
+        } catch (_: KeyVaultException) {
+            return OnlineAnswer.Failed(OnlineFailure.VAULT)
+        }
         if (key == null && target.service == OnlineService.CLAUDE) {
             chosen.value = read(setup.value.service)
             return OnlineAnswer.Failed(OnlineFailure.NO_KEY)
@@ -106,10 +125,18 @@ class OnlineWriter(private val app: PixelYearApplication) {
             OnlineFormat.read(target, reply.status, reply.body)
         } catch (_: SocketTimeoutException) {
             OnlineAnswer.Failed(OnlineFailure.TIMEOUT)
-        } catch (_: SSLException) {
+        } catch (_: SSLHandshakeException) {
+            // Avant le premier octet : rien n'est parti.
             OnlineAnswer.Failed(OnlineFailure.NOT_SECURE)
-        } catch (_: IOException) {
+        } catch (_: SSLPeerUnverifiedException) {
+            OnlineAnswer.Failed(OnlineFailure.NOT_SECURE)
+        } catch (_: UnknownHostException) {
             OnlineAnswer.Failed(OnlineFailure.NO_NETWORK)
+        } catch (_: ConnectException) {
+            OnlineAnswer.Failed(OnlineFailure.NO_NETWORK)
+        } catch (_: IOException) {
+            // Coupé en route : impossible de savoir si le service a tout reçu.
+            OnlineAnswer.Failed(OnlineFailure.INTERRUPTED)
         }
     }
 

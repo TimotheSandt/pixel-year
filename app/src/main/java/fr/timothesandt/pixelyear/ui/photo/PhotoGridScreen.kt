@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,9 +20,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,8 +57,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.ui.components.BackButton
+import fr.timothesandt.pixelyear.ui.components.Chip
+import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 
 /**
@@ -69,11 +77,22 @@ fun PhotoGridScreen(model: PhotoViewModel, title: String, first: Int?, onOpen: (
     var removing by rememberSaveable { mutableStateOf(false) }
     var moving by rememberSaveable { mutableStateOf(false) }
     val moments by model.moments.collectAsStateWithLifecycle()
+    var wanted by rememberSaveable { mutableLongStateOf(ALL) }
     val photos = loaded ?: return
+    // Sans photo de moment, il n'y a rien à trier.
+    val filtering = photos.any { it.moment != null }
+    fun visible(of: Long) = when {
+        !filtering || of == ALL -> photos
+        of == DAY_ONLY -> photos.filter { it.moment == null }
+        else -> photos.filter { it.moment?.moment?.id == of }
+    }
+    // Un moment supprimé n'a plus de pastille.
+    val filter = wanted.takeIf { it <= ALL || moments.any { record -> record.moment.id == it } } ?: ALL
+    val shown = visible(filter)
     LaunchedEffect(photos.isEmpty()) { if (photos.isEmpty()) onBack() }
     LaunchedEffect(Unit) { if (kept == null) kept = listOfNotNull(first?.let(photos::getOrNull)?.key) }
     // Retirée ailleurs, une image ne doit pas rester choisie en secret.
-    val chosen = kept.orEmpty().filter { key -> photos.any { it.key == key } }
+    val chosen = kept.orEmpty().filter { key -> shown.any { it.key == key } }
     val selecting = chosen.isNotEmpty()
     val picked = photos.filter { it.key in chosen }
     val grid = rememberLazyGridState()
@@ -99,8 +118,8 @@ fun PhotoGridScreen(model: PhotoViewModel, title: String, first: Int?, onOpen: (
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (selecting && chosen.size < photos.size) {
-                TextButton(onClick = { kept = photos.map { it.key } }) { Text(stringResource(R.string.media_select_all)) }
+            if (selecting && chosen.size < shown.size) {
+                TextButton(onClick = { kept = shown.map { it.key } }) { Text(stringResource(R.string.media_select_all)) }
             }
         }
         if (!selecting) {
@@ -111,15 +130,29 @@ fun PhotoGridScreen(model: PhotoViewModel, title: String, first: Int?, onOpen: (
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
+        if (filtering) {
+            MomentFilter(moments, filter) { of ->
+                // Ce qui ne se voit plus n'est plus choisi.
+                kept = chosen.filter { key -> visible(of).any { it.key == key } }
+                wanted = of
+            }
+        }
         LazyVerticalGrid(
             GridCells.Adaptive(104.dp),
-            Modifier.weight(1f).padding(horizontal = 16.dp).dragSelect(grid, photos.map { it.key }, chosen, enabled = true) { kept = it },
+            Modifier.weight(1f).padding(horizontal = 16.dp).dragSelect(grid, shown.map { it.key }, chosen, enabled = true) { kept = it },
             state = grid,
             contentPadding = PaddingValues(vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            itemsIndexed(photos, key = { _, photo -> photo.key }) { index, photo ->
+            if (shown.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(stringResource(R.string.media_filter_empty), Modifier.padding(4.dp), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            items(shown, key = { it.key }) { photo ->
+                // Sa place parmi toutes : c'est ainsi qu'elle s'ouvre en grand.
+                val index = photos.indexOf(photo)
                 val toggle = { kept = if (photo.key in chosen) chosen - photo.key else chosen + photo.key }
                 Cell(photo, positionLabel(photo, index, photos.size), photo.key in chosen, selecting, toggle) { onOpen(index) }
             }
@@ -196,5 +229,22 @@ private fun Cell(photo: ShownPhoto, label: String, chosen: Boolean, selecting: B
                 contentAlignment = Alignment.Center,
             ) { Spacer(Modifier.size(10.dp).background(colors.background, CircleShape)) }
         }
+    }
+}
+
+/** Aucun moment n'a ces identifiants. */
+private const val ALL = 0L
+private const val DAY_ONLY = -1L
+
+/** Tout, ce qui n'est dans aucun moment, ou un seul moment. Défile de côté s'il y en a beaucoup. */
+@Composable
+private fun MomentFilter(moments: List<MomentRecord>, filter: Long, onFilter: (Long) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Chip(stringResource(R.string.media_filter_all), filter == ALL) { onFilter(ALL) }
+        Chip(stringResource(R.string.media_filter_day), filter == DAY_ONLY) { onFilter(DAY_ONLY) }
+        moments.forEach { record -> Chip(record.moment.time.label(), filter == record.moment.id) { onFilter(record.moment.id) } }
     }
 }

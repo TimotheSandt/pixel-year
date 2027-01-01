@@ -2,7 +2,10 @@ package fr.timothesandt.pixelyear.data
 
 import fr.timothesandt.pixelyear.domain.French
 import fr.timothesandt.pixelyear.domain.MonthAverage
+import fr.timothesandt.pixelyear.domain.PlaceRules
+import fr.timothesandt.pixelyear.domain.RecapRules
 import fr.timothesandt.pixelyear.domain.Score
+import fr.timothesandt.pixelyear.domain.Slice
 import fr.timothesandt.pixelyear.domain.Streak
 import fr.timothesandt.pixelyear.domain.TagGap
 import fr.timothesandt.pixelyear.domain.Trend
@@ -24,7 +27,10 @@ fun RecapPage.story(): Story = when (this) {
     is RecapPage.Overview -> overview(this)
     is RecapPage.Months -> Story(months(this))
     is RecapPage.Categories -> Story(categories(this))
+    is RecapPage.Rhythm -> Story(rhythm(this))
     is RecapPage.Tags -> Story(tags(this))
+    is RecapPage.TagPortraits -> Story(portraits(this))
+    is RecapPage.Places -> Story(places(this))
     is RecapPage.Memorables -> Story(memorables(this))
     is RecapPage.Photos -> Story(listOf("Tu as gardé ${French.count(total, "photo ou vidéo", "photos et vidéos")} de cette année."))
 }
@@ -92,6 +98,50 @@ private fun tags(page: RecapPage.Tags): List<String> = buildList {
         "Les journées avec « ${pair.first.name} » ont en moyenne ${French.points(abs(pair.second.gap))} de $way que les autres."
     page.better.firstOrNull()?.let { add(told(it, "plus")) }
     page.worse.firstOrNull()?.let { add(told(it, "moins")) }
+}
+
+private fun portraits(page: RecapPage.TagPortraits): List<String> = buildList {
+    val most = page.portraits.filter { it.days == page.portraits.first().days }
+    add(
+        when (most.size) {
+            1 -> "Ton tag le plus présent est « ${most.single().tag.name} », avec ${most.single().days} jours."
+            in 2..3 -> "Tes tags les plus présents sont ${French.list(most.map { "« ${it.tag.name} »" })}, avec ${most.first().days} jours chacun."
+            else -> "${most.size} tags sont aussi présents les uns que les autres, avec ${most.first().days} jours chacun."
+        },
+    )
+    page.portraits.mapNotNull { portrait -> portrait.shift?.let { portrait to it } }.maxByOrNull { (_, it) -> abs(it.after - it.before) }?.let { (portrait, _) ->
+        add("« ${portrait.tag.name} » est celui qui a le plus changé : ${portrait.shiftText()}.")
+    }
+}
+
+/** Nul si ce tag est resté à peu près aussi fréquent. */
+fun TagPortrait.shiftText(): String? = shift?.let {
+    "${French.count(it.before, "jour")} dans la première moitié de tes journées notées, puis ${it.after} dans la seconde"
+}
+
+private fun rhythm(page: RecapPage.Rhythm): List<String> = buildList {
+    page.weekdays?.let { week ->
+        val high = week.high?.let { "le ${French.weekday(it.key)}" to it }
+        val low = week.low?.let { "le ${French.weekday(it.key)}" to it }
+        add(standOut(high, low) ?: "Aucun jour de la semaine ne se détache nettement des autres.")
+    }
+    page.parts?.let { day ->
+        standOut(day.high?.let { French.part(it.key) to it }, day.low?.let { French.part(it.key) to it })?.let { add("Pour tes moments : " + it.replaceFirstChar(Char::lowercase)) }
+    }
+}
+
+private fun standOut(high: Pair<String, Slice<*>>?, low: Pair<String, Slice<*>>?): String? = when {
+    high != null && low != null -> "${French.sentence(high.first)} est nettement mieux noté que le reste (${Score.format(high.second.average)}), et ${low.first} nettement moins bien (${Score.format(low.second.average)})."
+    high != null -> "${French.sentence(high.first)} est nettement mieux noté que le reste, avec ${Score.format(high.second.average)}."
+    low != null -> "${French.sentence(low.first)} est nettement moins bien noté que le reste, avec ${Score.format(low.second.average)}."
+    else -> null
+}
+
+private fun places(page: RecapPage.Places): List<String> {
+    val (most, next) = page.cities
+    val more = page.cities.size - 2
+    val tail = if (more > 0) " ${French.count(more, "autre ville revient", "autres villes reviennent")} sur au moins ${RecapRules.SLICE_DAYS} jours." else ""
+    return listOf("Tes journées notées se sont surtout passées près ${PlaceRules.of(most.key)} (${most.days} jours), puis près ${PlaceRules.of(next.key)} (${next.days}).$tail")
 }
 
 private fun memorables(page: RecapPage.Memorables): List<String> {
