@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Vérifie l'APK avant de le publier : certificat attendu, version, non débogable, pas d'accès à Internet.
+# check-apk.sh <apk> <version>
+set -euo pipefail
+
+apk=$1
+version=$2
+# Certificat des APK déjà installés. Public : il ne permet pas de signer. Un autre empêcherait la mise à jour.
+expected=1cd5dbe36ba67d2a06f1b9072100a322853cc980d386755a26946b455d45f5d5
+
+tools=$(find "${ANDROID_HOME:?ANDROID_HOME manque}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+certificates=$("$tools/apksigner" verify --print-certs "$apk" | sed -nE 's/^.*certificate SHA-256 digest: ([0-9a-f]+)$/\1/p' | sort -u)
+[[ "$certificates" == "$expected" ]] || { echo "Certificat inattendu : ${certificates:-aucun}" >&2; exit 1; }
+
+badging=$("$tools/aapt2" dump badging "$apk")
+grep -qF "versionName='$version'" <<< "$badging" || { echo "L'APK n'est pas en version $version" >&2; exit 1; }
+if grep -q "^application-debuggable" <<< "$badging"; then echo "L'APK est débogable" >&2; exit 1; fi
+if grep -qF "'android.permission.INTERNET'" <<< "$badging"; then echo "L'APK demande l'accès à Internet" >&2; exit 1; fi
+echo "APK vérifié : $version, certificat attendu"
