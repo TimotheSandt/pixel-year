@@ -439,20 +439,22 @@ private fun MemorableRow(item: MemorableItem, year: Int, onOpenDay: (LocalDate, 
 
 @Composable
 private fun Photos(page: RecapPage.Photos, onOpenDay: (LocalDate, Boolean) -> Unit, onOpenPeriod: (PeriodRecord) -> Unit) {
-    page.photos.chunked(COLUMNS).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { (photo, date, rated, period) ->
-                val label = stringResource(if (photo.duration != null) R.string.recap_video else R.string.recap_photo, date.dayAndMonth())
-                val open = openLabel(period != null)
-                Box(Modifier.weight(1f).aspectRatio(1f)) {
-                    BoxWithConstraints {
-                        Thumbnail(ShownPhoto(photo), maxWidth, Modifier.clickable(onClickLabel = open) {
-                            if (period != null) onOpenPeriod(period) else onOpenDay(date, rated)
-                        }.semantics { contentDescription = label })
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        page.photos.chunked(COLUMNS).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (photo, date, rated, period) ->
+                    val label = stringResource(if (photo.duration != null) R.string.recap_video else R.string.recap_photo, date.dayAndMonth())
+                    val open = openLabel(period != null)
+                    Box(Modifier.weight(1f).aspectRatio(1f)) {
+                        BoxWithConstraints {
+                            Thumbnail(ShownPhoto(photo), maxWidth, Modifier.clickable(onClickLabel = open) {
+                                if (period != null) onOpenPeriod(period) else onOpenDay(date, rated)
+                            }.semantics { contentDescription = label })
+                        }
                     }
                 }
+                repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
             }
-            repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
     if (page.total > page.photos.size) Muted(stringResource(R.string.recap_photos_some, "${page.photos.size}", "${page.total}"))
