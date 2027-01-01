@@ -1070,6 +1070,11 @@
     <string name="pick_place_nowhere">Loin de toute ville</string>
     <string name="pick_place_choose">Choisir ce lieu</string>
     <string name="photo_of_moment">, moment de %1$s</string>
+    <string name="photo_of_moment_score">, noté %1$s</string>
+    <string name="photo_of_moment_estimate">, estimé à %1$s</string>
+    <string name="media_filter_all">Tout</string>
+    <string name="media_filter_day">Journée</string>
+    <string name="media_filter_empty">Aucune photo ni vidéo ici.</string>
     <string name="photo_in_day">Dans la journée</string>
     <string name="photo_in_moment">Dans le moment de %1$s, et dans la journée</string>
     <string name="photo_move">Ranger dans…</string>

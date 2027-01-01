@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -155,7 +156,7 @@ class MomentPhotosTest {
         assertEquals(listOf(today to moment), stored().map { it.date to it.momentId })
         back()
         // Dans la journée, la photo dit à quel moment elle appartient.
-        waitForDescription("Photo 1 sur 1, moment de 14:30")
+        waitForDescription("Photo 1 sur 1, moment de 14:30, noté 6,0")
         waitForDescription("1 photo")
     }
 
@@ -180,7 +181,7 @@ class MomentPhotosTest {
         waitForDescription("Photo 1 sur 1")
         back()
         waitFor("1 moment noté")
-        waitForDescription("Photo 1 sur 1, moment de 20:00")
+        waitForDescription("Photo 1 sur 1, moment de 20:00, noté 7,0")
         assertEquals(1, moments().size)
         assertEquals(listOf<Long?>(moments().single().id), stored().map { it.momentId })
     }
@@ -235,7 +236,7 @@ class MomentPhotosTest {
         press("Tout sélectionner")
         press("Ranger")
         pressInDialog("14:30 · Parc")
-        waitForDescription("Photo 3 sur 3, moment de 14:30")
+        waitForDescription("Photo 3 sur 3, moment de 14:30, noté 6,0")
         assertEquals(List(3) { moment }, stored().map { it.momentId })
         back()
         waitFor("Parc")
@@ -282,5 +283,63 @@ class MomentPhotosTest {
         waitFor("Modifier le moment")
         assertEquals(1, moments().size)
         assertTrue(File(app.filesDir, "photos").list().orEmpty().isEmpty())
+    }
+
+    private fun choose(filter: String) {
+        press(filter)
+        waitUntilIdle { compose.onAllNodes(hasText(filter) and isSelected()).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun isShown(description: String) = compose.onAllNodes(hasContentDescription(description)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun `filtrer les photos de la journee par moment - la selection ne garde que ce qui se voit`() {
+        val criterion = runBlocking { app.database.criterionDao().observeActive().first() }.first().id
+        // Sans note globale : sa valeur est estimée d'après ses catégories.
+        val estimated = runBlocking { app.database.journalDao().saveMoment(MomentEntity(date = today, time = LocalTime.of(9, 15)), mapOf(criterion to 40)) }
+        val noted = saveMoment(14, "Parc")
+        add(estimated, "a.jpg")
+        add(noted, "b.jpg")
+        launch()
+        press("Tout voir")
+        val first = "Photo 1 sur 2, moment de 09:15, estimé à 4,0"
+        val second = "Photo 2 sur 2, moment de 14:30, noté 6,0"
+        waitForDescription(first)
+        waitForDescription(second)
+        compose.onNodeWithContentDescription(first).performSemanticsAction(SemanticsActions.OnLongClick)
+        press("Tout sélectionner")
+        waitFor("2 photos")
+
+        choose("14:30")
+        waitFor("1 photo")
+        assertTrue(!isShown(first) && isShown(second))
+        choose("Tout")
+        waitForDescription(first)
+        waitFor("1 photo")
+
+        choose("Journée")
+        waitFor("Aucune photo ni vidéo ici.")
+        waitFor("Maintiens une image")
+        choose("09:15")
+        // Vidé en rangeant sa photo ailleurs, puis ouvert à la bonne place.
+        compose.onNodeWithContentDescription(first).performSemanticsAction(SemanticsActions.OnLongClick)
+        press("Ranger")
+        pressInDialog("La journée seulement")
+        waitFor("Aucune photo ni vidéo ici.")
+        assertEquals(listOf(null, noted), stored().map { it.momentId })
+        choose("14:30")
+        pressDescribed(second)
+        waitFor("Dans le moment de 14:30, et dans la journée")
+    }
+
+    @Test
+    fun `sans photo de moment, aucun filtre`() {
+        saveMoment(14, "Parc")
+        add(null, "a.jpg", "b.jpg")
+        launch()
+        press("Tout voir")
+        waitFor("Maintiens une image")
+        waitForDescription("Photo 2 sur 2")
+        compose.onNode(hasText("Journée") and hasClickAction()).assertDoesNotExist()
     }
 }
