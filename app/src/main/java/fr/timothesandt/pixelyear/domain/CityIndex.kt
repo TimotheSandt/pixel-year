@@ -66,13 +66,18 @@ class CityIndex private constructor(
     private fun townAt(city: Int) =
         Town(nameOf(city), countryOf(city), Place(latitudes[city] / 1000.0, longitudes[city] / 1000.0), people[city])
 
-    /** Tous les noms tels qu'on les cherche, chacun entre deux espaces. Préparés à la première recherche. */
+    /** Prépare la recherche avant la première lettre : elle demande de relire tous les noms. */
+    fun prepare() {
+        searchable
+    }
+
+    /** Tous les noms tels qu'on les cherche, chacun entre deux espaces. */
     private val searchable: Searchable by lazy {
         val all = StringBuilder(text.size)
         val begins = IntArray(size)
         for (city in 0 until size) {
             begins[city] = all.length
-            all.append(' ').append(searchKey(nameOf(city))).append(' ')
+            all.append(' ').appendKey(nameOf(city)).append(' ')
         }
         Searchable(all.toString(), begins)
     }
@@ -84,7 +89,7 @@ class CityIndex private constructor(
      * s'appellent exactement ainsi d'abord, puis les plus peuplées.
      */
     fun search(query: String, limit: Int = 30): List<Town> {
-        val key = searchKey(query)
+        val key = StringBuilder().appendKey(query).toString()
         if (key.isEmpty()) return emptyList()
         val (names, begins) = searchable.names to searchable.begins
         val found = LinkedHashSet<Int>()
@@ -153,10 +158,27 @@ class CityIndex private constructor(
         }
 
         /** « Saint-Étienne » et « saint etienne » se cherchent pareil. */
-        private fun searchKey(name: String): String {
-            val plain = if (name.all { it.code < 128 }) name.lowercase() else fold(name)
-            return plain.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ').filter { it.isNotEmpty() }.joinToString(" ")
+        private fun StringBuilder.appendKey(name: String): StringBuilder {
+            val start = length
+            var gap = false
+            for (letter in name) {
+                val plain = plain(letter)
+                when {
+                    plain == " " -> gap = length > start
+                    plain.isNotEmpty() -> {
+                        if (gap) append(' ')
+                        gap = false
+                        append(plain)
+                    }
+                }
+            }
+            return this
         }
+
+        /** Gardé par lettre : sans cela, les 250 000 noms prendraient des secondes. Un accent séparé de sa lettre disparaît. */
+        private val PLAIN = arrayOfNulls<String>(Char.MAX_VALUE.code + 1)
+        private fun plain(letter: Char): String = PLAIN[letter.code]
+            ?: fold(letter.toString()).let { if (it.all(Char::isLetterOrDigit)) it else " " }.also { PLAIN[letter.code] = it }
 
         private const val NEW_LINE = '\n'.code.toByte()
         private const val TAB = '\t'.code.toByte()

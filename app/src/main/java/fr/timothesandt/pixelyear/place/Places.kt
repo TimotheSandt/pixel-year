@@ -113,6 +113,8 @@ class Places(private val app: PixelYearApplication) {
     /** La ville la plus proche, trouvée sur le téléphone. */
     suspend fun cityNear(place: Place): City? = cities.await().let { withContext(Dispatchers.Default) { it.nearest(place) } }
 
+    suspend fun prepareSearch() = cities.await().let { withContext(Dispatchers.Default) { it.prepare() } }
+
     /** Les villes dont le nom commence ainsi, les plus peuplées d'abord. */
     suspend fun findTowns(query: String): List<Town> = cities.await().let { withContext(Dispatchers.Default) { it.search(query) } }
 

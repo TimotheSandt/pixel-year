@@ -111,7 +111,7 @@ class PlaceMapTest {
         val counts = (0..MapRules.MAX_LEVEL).map { groups(traces, level = it).size }
         assertEquals(1, counts.first())
         assertEquals(200, counts.last())
-        counts.zipWithNext { far, near -> assertTrue("$counts", near >= far * 0.9) }
+        assertTrue("$counts", counts.zipWithNext().all { (far, near) -> near >= far * 0.9 })
     }
 
     @Test
@@ -163,6 +163,12 @@ class PlaceMapTest {
 
     @Test
     fun `chercher une ville sans accents, majuscules ni tirets`() {
+        cities.size
+        val start = System.nanoTime()
+        cities.prepare()
+        val spent = (System.nanoTime() - start) / 1_000_000
+        println("recherche prête en $spent ms")
+        assertTrue("$spent ms", spent < 3_000)
         fun names(query: String) = cities.search(query).map { it.name to it.country }
         assertEquals("Lyon" to "FR", names("lyon").first())
         assertEquals("Paris" to "FR", names(" PARIS ").first())

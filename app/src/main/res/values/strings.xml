@@ -898,7 +898,7 @@
     <string name="region_address" translatable="false">https://download.geofabrik.de/europe/france.html</string>
     <string name="region_browser">Ouvrir dans le navigateur</string>
     <string name="region_no_browser">Aucun navigateur trouvé. Copie l’adresse.</string>
-    <string name="region_how_steps">1. Touche le nom de ta région.\n2. Touche « vector tile package ». Le fichier pèse de 6 à 500 Mo selon la région.\n3. Reviens ici, touche « Ajouter un fichier » et choisis-le dans tes téléchargements.\n4. Une fois la carte ajoutée, tu peux effacer le fichier téléchargé.</string>
+    <string name="region_how_steps">1. Touche le nom de ta région.\n2. Touche « vector tile package ». Le fichier pèse de quelques Mo à environ 500 Mo selon la région.\n3. Reviens ici, touche « Ajouter un fichier » et choisis-le dans tes téléchargements.\n4. Une fois la carte ajoutée, tu peux effacer le fichier téléchargé.</string>
     <string name="region_refused">Le site répond parfois « accès refusé » (403 Forbidden). Attends un peu et réessaie.</string>
 
     <!-- Choisir un lieu -->

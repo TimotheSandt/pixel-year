@@ -73,6 +73,7 @@ fun PickPlaceScreen(target: PlaceTarget, onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         app.regions.load()
         if (!camera.placed) camera.move(startOf(app, target))
+        app.places.prepareSearch()
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         BackHeader(R.string.pick_place_title, onBack)

@@ -129,5 +129,5 @@ private fun rectangles(all: List<MapBounds>) = JSONObject().put("type", "Feature
     ),
 )
 
-/** Les polices de l'app ne dessinent que l'alphabet latin : un seul autre caractère empêcherait d'écrire les villes voisines. */
+/** La police de la carte ne dessine que l'alphabet latin : dans un autre, il ne resterait que des morceaux du nom. */
 fun isWritable(name: String): Boolean = name.all { it.code < 0x400 || it.code in 0x1E00..0x1EFF || it.code in 0x2000..0x20FF }
