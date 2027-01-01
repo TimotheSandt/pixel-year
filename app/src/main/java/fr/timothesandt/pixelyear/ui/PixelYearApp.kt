@@ -64,6 +64,7 @@ import fr.timothesandt.pixelyear.ui.period.PeriodListScreen
 import fr.timothesandt.pixelyear.ui.period.PeriodScreen
 import fr.timothesandt.pixelyear.ui.period.PeriodViewModel
 import fr.timothesandt.pixelyear.ui.period.periodViewModel
+import fr.timothesandt.pixelyear.ui.photo.CompletePhotosScreen
 import fr.timothesandt.pixelyear.ui.photo.PeriodPhotoSource
 import fr.timothesandt.pixelyear.ui.photo.PhotoGridScreen
 import fr.timothesandt.pixelyear.ui.photo.PhotoPickScreen
@@ -123,6 +124,7 @@ private fun tagRoute(id: Long) = "tag/$id"
 private fun daysRoute(start: LocalDate, end: LocalDate) = "days/$start/$end"
 private const val SETTINGS = "settings"
 private const val SLEEP = "sleep"
+private const val COMPLETE_PHOTOS = "complete-photos"
 private const val SLEEP_DATA = "sleep/data"
 
 /** [destination] vient d'une notification ou d'un widget ; [onOpened] confirme qu'elle a été suivie. */
@@ -172,6 +174,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     // Celle d'une journée passée s'ouvre dans son propre écran.
                     handed = handed?.takeIf { it.date == today && it.moment == null },
                     onHandedTaken = { handed = null },
+                    onCompletePhotos = { navController.navigate(COMPLETE_PHOTOS) },
                 )
             }
             // Une journée notée se relit d'abord ; les autres s'ouvrent directement pour être notées.
@@ -230,8 +233,12 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 )
             }
             composable(SETTINGS) { entry ->
-                SettingsScreen(onOpenSleep = { navController.navigate(SLEEP) }) { navController.closeScreen(entry) }
+                SettingsScreen(
+                    onOpenSleep = { navController.navigate(SLEEP) },
+                    onCompletePhotos = { navController.navigate(COMPLETE_PHOTOS) },
+                ) { navController.closeScreen(entry) }
             }
+            composable(COMPLETE_PHOTOS) { entry -> CompletePhotosScreen(today) { navController.closeScreen(entry) } }
             composable(SLEEP) { entry ->
                 SleepScreen(onOpenData = { navController.navigate(SLEEP_DATA) }) { navController.closeScreen(entry) }
             }

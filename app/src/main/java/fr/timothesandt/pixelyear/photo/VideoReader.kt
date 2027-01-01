@@ -19,6 +19,9 @@ interface VideoReader {
     /** Tout ce que la vidéo dit d'elle-même, sous les noms de `MediaInfo`. Vide si elle ne se lit pas. */
     fun fields(file: File): Map<String, String?>
 
+    /** Le lieu que dit l'original à [address], si la personne accepte que l'app le lise. */
+    fun place(context: Context, address: Uri): Place?
+
     /** Une image du début, droite, dont le plus grand côté fait [side] au plus. */
     fun poster(file: File, side: Int): Bitmap?
     fun poster(context: Context, address: Uri, side: Int): Bitmap?
@@ -36,6 +39,10 @@ object SystemVideoReader : VideoReader {
         reading({ it.setDataSource(context, address) }) { frame(it, side) }
 
     override fun fields(file: File): Map<String, String?> = general(file) + tracks(file)
+
+    override fun place(context: Context, address: Uri): Place? = reading({ it.setDataSource(context, originalAddress(context, address)) }) {
+        it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)?.let(Place::ofIso6709)
+    }
 
     private fun general(file: File): Map<String, String?> = reading({ it.setDataSource(file.path) }) { retriever ->
         fun read(key: Int) = retriever.extractMetadata(key)

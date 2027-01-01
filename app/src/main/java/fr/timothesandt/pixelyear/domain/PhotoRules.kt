@@ -17,6 +17,8 @@ data class LibraryPhoto(
     val duration: Long? = null,
     /** Taille de l'original, en octets. */
     val size: Long = 0,
+    /** Dimensions annoncées par la galerie, sans dire si elle est tournée. Nulles si elle ne les connaît pas. */
+    val dimensions: Pair<Int, Int>? = null,
 ) {
     /** Place que prendra la copie : une vidéo est gardée entière, une photo est réduite. */
     val copySize: Long get() = if (duration != null) size else PhotoRules.copySize(size)

@@ -162,7 +162,7 @@ class PhotoStore(private val app: PixelYearApplication) {
                             record(done, failures)
                             done.forEach { app.database.mediaInfoDao().save(it.name, it.info) }
                             // Rien n'a été enregistré si une période attend que la personne sache ce qui manque.
-                            app.database.mediaInfoDao().deleteOrphans()
+                            forgetRemoved()
                         }
                     }
                     failures
@@ -260,12 +260,18 @@ class PhotoStore(private val app: PixelYearApplication) {
         app.database.withTransaction {
             dao.remove(photos.filterIsInstance<PhotoEntity>())
             app.database.periodDao().removePhotos(photos.filterIsInstance<PeriodPhotoEntity>())
-            app.database.mediaInfoDao().deleteOrphans()
+            forgetRemoved()
         }
         photos.forEach { erase(it.file) }
     }
 
     suspend fun remove(photo: StoredPhoto) = remove(listOf(photo))
+
+    /** Ce qu'on savait de photos qui n'existent plus. Dans la transaction qui les retire. */
+    private suspend fun forgetRemoved() {
+        app.database.mediaInfoDao().deleteOrphans()
+        app.database.mediaSearchDao().deleteOrphans()
+    }
 
     /** Place que prennent ces copies, en octets. */
     suspend fun sizeOf(photos: List<StoredPhoto>): Long = withContext(Dispatchers.IO) { photos.sumOf { file(it).length() } }
@@ -276,7 +282,7 @@ class PhotoStore(private val app: PixelYearApplication) {
         val photos = periods.observePhotos(id).first()
         app.database.withTransaction {
             periods.delete(id)
-            app.database.mediaInfoDao().deleteOrphans()
+            forgetRemoved()
         }
         photos.forEach { erase(it.file) }
     }
@@ -358,7 +364,7 @@ class PhotoStore(private val app: PixelYearApplication) {
     fun sweep(): Job = scope.launch { if (!swept.getAndSet(true)) exclusive { sweepNow() } }
 
     private suspend fun sweepNow() {
-        app.database.mediaInfoDao().deleteOrphans()
+        forgetRemoved()
         val known = dao.files().toSet()
         folder.listFiles().orEmpty().filter { it.name !in known }.forEach { it.delete() }
         posters.listFiles().orEmpty().filter { it.name.removeSuffix(".jpg") !in known }.forEach { it.delete() }

@@ -211,3 +211,21 @@ private fun requireMedia(media: StoredPhoto) {
  */
 @Entity(tableName = "media_info")
 data class MediaInfoEntity(@PrimaryKey val file: String, val fields: String)
+
+enum class SearchState {
+    /** Des candidats ressemblent, aucun n'est certain. */
+    TO_CHOOSE,
+    NOT_FOUND,
+
+    /** La personne ne veut plus qu'on la cherche. */
+    IGNORED,
+}
+
+/** Où en est la recherche de l'original d'une copie [file] à compléter. Sans ligne, elle n'a pas encore été cherchée. */
+@Entity(tableName = "media_search")
+data class MediaSearchEntity(
+    @PrimaryKey val file: String,
+    val state: SearchState,
+    /** Adresses des candidats dans la galerie, une par ligne. */
+    val candidates: String = "",
+)

@@ -13,6 +13,7 @@ import fr.timothesandt.pixelyear.domain.PhotoRules
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 
 /** Lecture et réduction des images. À appeler hors du fil de l'interface. */
 object PhotoFiles {
@@ -47,6 +48,15 @@ object PhotoFiles {
      * Rien d'autre ne passe, pas même l'appareil. L'original n'est que lu.
      */
     fun copy(context: Context, address: Uri, target: File) {
+        target.outputStream().use { reduce(context, address, it) }
+        keepPlaceAndDate(context, address, target)
+    }
+
+    /**
+     * La réduction elle-même. Elle sert aussi à reconnaître l'original d'une ancienne copie : la changer, même un
+     * peu, rendrait toutes ces recherches douteuses.
+     */
+    fun reduce(context: Context, address: Uri, output: OutputStream) {
         val image = read(context, address, LONGEST)
         // Un JPEG n'a pas de transparence : sans fond, elle deviendrait noire.
         val opaque = if (!image.hasAlpha()) {
@@ -59,10 +69,7 @@ object PhotoFiles {
                 }
             }
         }
-        target.outputStream().use {
-            if (!opaque.compress(Bitmap.CompressFormat.JPEG, QUALITY, it)) throw IOException("Copie impossible")
-        }
-        keepPlaceAndDate(context, address, target)
+        if (!opaque.compress(Bitmap.CompressFormat.JPEG, QUALITY, output)) throw IOException("Copie impossible")
     }
 
     private fun keepPlaceAndDate(context: Context, address: Uri, target: File) {

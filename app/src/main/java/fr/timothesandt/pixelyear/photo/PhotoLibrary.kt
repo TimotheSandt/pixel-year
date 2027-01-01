@@ -97,6 +97,8 @@ class MediaStoreLibrary(private val context: Context) : PhotoLibrary {
             TAKEN,
             ADDED,
             MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.WIDTH,
+            MediaStore.MediaColumns.HEIGHT,
             DURATION.takeIf { video },
             FAVORITE.takeIf { sdk >= Build.VERSION_CODES.R },
         ).toTypedArray()
@@ -113,6 +115,7 @@ class MediaStoreLibrary(private val context: Context) : PhotoLibrary {
                             takenAt = cursor.getLong(1).takeIf { it > 0 }?.let(Instant::ofEpochMilli),
                             addedAt = Instant.ofEpochSecond(cursor.getLong(2)),
                             size = cursor.getLong(3),
+                            dimensions = (cursor.getInt(4) to cursor.getInt(5)).takeIf { (width, height) -> width > 0 && height > 0 },
                             duration = if (duration >= 0) cursor.getLong(duration) else null,
                             favorite = favorite >= 0 && cursor.getInt(favorite) == 1,
                         ),
@@ -156,15 +159,24 @@ private fun canReadPlaces(context: Context): Boolean = Build.VERSION.SDK_INT < B
  */
 internal fun openOriginal(context: Context, address: Uri): InputStream {
     val resolver = context.contentResolver
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && address.authority == MediaStore.AUTHORITY && canReadPlaces(context)) {
+    val original = originalAddress(context, address)
+    if (original != address) {
         try {
-            resolver.openInputStream(MediaStore.setRequireOriginal(address))?.let { return it }
+            resolver.openInputStream(original)?.let { return it }
         } catch (_: Exception) {
             // Adresse du sélecteur d'Android, ou accès retiré entre-temps.
         }
     }
     return resolver.openInputStream(address) ?: throw IOException("Pas de flux")
 }
+
+/** L'adresse qui demande à Android de ne rien cacher, ou [address] si cela ne sert à rien. */
+internal fun originalAddress(context: Context, address: Uri): Uri =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && address.authority == MediaStore.AUTHORITY && canReadPlaces(context)) {
+        MediaStore.setRequireOriginal(address)
+    } else {
+        address
+    }
 
 /** [address] désigne-t-elle une vidéo ? Le nom ne sert que si le téléphone ne dit rien. */
 fun isVideo(context: Context, address: Uri): Boolean {

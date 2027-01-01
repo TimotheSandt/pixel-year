@@ -8,6 +8,7 @@ import fr.timothesandt.pixelyear.data.SettingsStore
 import fr.timothesandt.pixelyear.domain.KeywordTags
 import fr.timothesandt.pixelyear.domain.TagSource
 import fr.timothesandt.pixelyear.photo.MediaStoreLibrary
+import fr.timothesandt.pixelyear.photo.PhotoCompleter
 import fr.timothesandt.pixelyear.photo.PhotoLibrary
 import fr.timothesandt.pixelyear.photo.PhotoStore
 import fr.timothesandt.pixelyear.photo.SystemVideoReader
@@ -39,6 +40,7 @@ class PixelYearApplication : Application() {
     val reminders by lazy { Reminders(this) }
     val categoryReminders by lazy { CategoryReminders(this) }
     val photos by lazy { PhotoStore(this) }
+    val photoCompleter by lazy { PhotoCompleter(this) }
     val sleep by lazy { SleepWatch(this) }
     val widgets by lazy { Widgets(this) }
 

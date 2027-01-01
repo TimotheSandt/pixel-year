@@ -57,6 +57,7 @@ interface BackupDao {
         deleteTags()
         deleteDayTagRefusals()
         deleteMediaInfo()
+        deleteMediaSearch()
         deleteCriteria()
         insertCriteria(content.criteria)
         insertDays(content.days)
@@ -162,6 +163,9 @@ interface BackupDao {
     /** Emporte aussi les tags posés sur les journées et les périodes. */
     @Query("DELETE FROM tags")
     suspend fun deleteTags()
+
+    @Query("DELETE FROM media_search")
+    suspend fun deleteMediaSearch()
 
     @Query("DELETE FROM media_info")
     suspend fun deleteMediaInfo()

@@ -38,12 +38,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -56,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
+import fr.timothesandt.pixelyear.data.SearchState
 import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ReminderSettings
@@ -72,7 +75,7 @@ import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalTime
 
 @Composable
-fun SettingsScreen(onOpenSleep: () -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(onOpenSleep: () -> Unit, onCompletePhotos: () -> Unit, onBack: () -> Unit) {
     val model = settingsViewModel()
     val settings by model.settings.collectAsStateWithLifecycle()
     val criteria by model.criteria.collectAsStateWithLifecycle()
@@ -95,6 +98,7 @@ fun SettingsScreen(onOpenSleep: () -> Unit, onBack: () -> Unit) {
             CriteriaSection(categories, model)
             ThresholdSection(settings.thresholds, model::setThresholds)
             BackupSection(model)
+            CompletePhotosRow(onCompletePhotos)
             Spacer(Modifier.size(24.dp))
         }
     }
@@ -135,6 +139,20 @@ internal fun SettingRow(
 @Composable
 internal fun Value(text: String) =
     Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+
+/** Seulement s'il reste d'anciennes photos à compléter ou à reconnaître. */
+@Composable
+private fun CompletePhotosRow(onOpen: () -> Unit) {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    val remaining by remember { app.photoCompleter.remaining }.collectAsStateWithLifecycle(emptyList())
+    val count = remaining.count { it.state != SearchState.IGNORED }
+    if (count == 0) return
+    SettingRow(
+        stringResource(R.string.complete_row),
+        Modifier.clickable(onClick = onOpen),
+        pluralStringResource(R.plurals.complete_row_detail, count, count),
+    ) {}
+}
 
 /** Jusqu'à quelle heure on est encore la veille. */
 @Composable

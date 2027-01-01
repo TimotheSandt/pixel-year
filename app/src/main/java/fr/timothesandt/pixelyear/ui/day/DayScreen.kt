@@ -47,6 +47,7 @@ import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.data.QuickNote
 import fr.timothesandt.pixelyear.domain.Score
+import fr.timothesandt.pixelyear.photo.PhotoCompleter
 import fr.timothesandt.pixelyear.reminder.Reminders
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.components.BigButton
@@ -79,6 +80,7 @@ fun TodayScreen(
     onFocused: () -> Unit,
     handed: HandedDraft?,
     onHandedTaken: () -> Unit,
+    onCompletePhotos: () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     var shownText by rememberSaveable { mutableStateOf(today.toString()) }
@@ -102,6 +104,8 @@ fun TodayScreen(
                     },
                 ) { Text(stringResource(R.string.yesterday_close)) }
             }
+        } else {
+            CompletePhotosOffer(app.photoCompleter, onCompletePhotos)
         }
     }
 }
@@ -304,6 +308,28 @@ internal fun SaveButton(
             enabled = false,
             colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.mutedText),
         )
+    }
+}
+
+/** Proposé une fois après la mise à jour. Ensuite, c'est dans les réglages. */
+@Composable
+private fun CompletePhotosOffer(completer: PhotoCompleter, onOpen: () -> Unit) {
+    var offered by remember { mutableStateOf(completer.wasOffered) }
+    val remaining by remember { completer.remaining }.collectAsStateWithLifecycle(emptyList())
+    val count = remaining.count { it.state == null }
+    if (offered || count == 0) return
+    fun answered() {
+        completer.markOffered()
+        offered = true
+    }
+    Notice(pluralStringResource(R.plurals.complete_offer, count, count)) {
+        TextButton(
+            onClick = {
+                answered()
+                onOpen()
+            },
+        ) { Text(stringResource(R.string.complete_offer_open)) }
+        TextButton(onClick = ::answered) { Text(stringResource(R.string.complete_offer_later)) }
     }
 }
 

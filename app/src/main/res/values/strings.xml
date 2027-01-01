@@ -132,6 +132,51 @@
     <string name="media_remove_detail">Seules les copies gardées par l’app sont retirées. Ta galerie n’est pas touchée. Si un original n’y est plus, sa copie sera perdue.</string>
     <string name="media_remove_day_vanishes">Cette journée n’a rien d’autre : elle disparaîtra aussi.</string>
     <string name="media_remove_period_vanishes">Cette période n’a rien d’autre : elle disparaîtra aussi.</string>
+    <string name="complete_title">Compléter mes photos</string>
+    <string name="complete_row">Compléter mes anciennes photos</string>
+    <plurals name="complete_waiting">
+        <item quantity="one">%1$d photo ou vidéo à compléter</item>
+        <item quantity="many">%1$d photos ou vidéos à compléter</item>
+        <item quantity="other">%1$d photos ou vidéos à compléter</item>
+    </plurals>
+    <plurals name="complete_row_detail">
+        <item quantity="one">%1$d ajoutée sans sa date, son lieu ni ses réglages</item>
+        <item quantity="many">%1$d ajoutées sans leur date, leur lieu ni leurs réglages</item>
+        <item quantity="other">%1$d ajoutées sans leur date, leur lieu ni leurs réglages</item>
+    </plurals>
+    <plurals name="complete_offer">
+        <item quantity="one">%1$d photo ou vidéo a été ajoutée sans ses informations (date, appareil, lieu). L’app peut les retrouver dans ta galerie.</item>
+        <item quantity="many">%1$d photos ou vidéos ont été ajoutées sans leurs informations (date, appareil, lieu). L’app peut les retrouver dans ta galerie.</item>
+        <item quantity="other">%1$d photos ou vidéos ont été ajoutées sans leurs informations (date, appareil, lieu). L’app peut les retrouver dans ta galerie.</item>
+    </plurals>
+    <string name="complete_offer_open">Voir</string>
+    <string name="complete_offer_later">Plus tard</string>
+    <string name="complete_why">L’app cherche l’original de chacune dans ta galerie pour reprendre sa date, son lieu et ses réglages. L’image gardée ne change pas, et rien n’est repris au moindre doute.</string>
+    <string name="complete_access">Il faut pouvoir lire toutes tes photos et leur lieu.</string>
+    <string name="complete_partial">Tu ne montres que certaines photos à l’app : les autres ne seront pas trouvées.</string>
+    <string name="complete_start">Chercher</string>
+    <string name="complete_running">Recherche : %1$d sur %2$d</string>
+    <string name="complete_running_detail">Tu peux quitter cet écran. Si l’app se ferme, la recherche reprendra là où elle en était.</string>
+    <string name="complete_pause">Arrêter</string>
+    <string name="complete_done">Tout est complété.</string>
+    <plurals name="complete_not_found">
+        <item quantity="one">%1$d photo introuvable</item>
+        <item quantity="many">%1$d photos introuvables</item>
+        <item quantity="other">%1$d photos introuvables</item>
+    </plurals>
+    <string name="complete_not_found_detail">L’original a peut-être été supprimé, retouché ou rangé à une autre date. La copie reste dans l’app.</string>
+    <string name="complete_everywhere">Chercher dans toute la galerie</string>
+    <string name="complete_ignore">Ne plus les chercher</string>
+    <plurals name="complete_choose">
+        <item quantity="one">%1$d photo à reconnaître</item>
+        <item quantity="many">%1$d photos à reconnaître</item>
+        <item quantity="other">%1$d photos à reconnaître</item>
+    </plurals>
+    <string name="complete_choose_detail">Ces photos se ressemblent, mais l’app n’est pas certaine. Choisis l’original si tu le reconnais.</string>
+    <string name="complete_copy">Dans l’app, %1$s</string>
+    <string name="complete_candidate">Dans ta galerie, n° %1$d</string>
+    <string name="complete_this_one">C’est elle</string>
+    <string name="complete_none">Aucune</string>
     <string name="info_open">Infos</string>
     <string name="info_title">Informations</string>
     <string name="info_all">Toutes les informations</string>

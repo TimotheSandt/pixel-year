@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.core.graphics.createBitmap
+import fr.timothesandt.pixelyear.domain.Place
 import java.io.File
 import java.nio.ByteBuffer
 
@@ -17,6 +18,7 @@ object FakeVideos : VideoReader {
         "Width" to "1920", "Height" to "1080", "Rotation" to "90", "Duration" to "$LENGTH", "VideoCodec" to "H.265", "FrameRate" to "29.97",
         "VideoDate" to "20260916T123000.000Z", "Latitude" to "48.8584", "Longitude" to "2.2945",
     )
+    override fun place(context: Context, address: Uri): Place? = Place(48.8584, 2.2945)
     override fun poster(file: File, side: Int): Bitmap? = createBitmap(32, 18).takeIf { duration(file) != null }
     override fun poster(context: Context, address: Uri, side: Int): Bitmap = createBitmap(32, 18)
 

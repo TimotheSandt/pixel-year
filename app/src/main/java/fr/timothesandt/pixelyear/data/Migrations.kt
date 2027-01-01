@@ -230,3 +230,10 @@ internal object Migration12To13 : Migration(12, 13) {
         }
     }
 }
+
+/** Version 14 : où en est la recherche des originaux pour les anciennes copies. */
+internal object Migration13To14 : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE `media_search` (`file` TEXT NOT NULL, `state` TEXT NOT NULL, `candidates` TEXT NOT NULL, PRIMARY KEY(`file`))")
+    }
+}
