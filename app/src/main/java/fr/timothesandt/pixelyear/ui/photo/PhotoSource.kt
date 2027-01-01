@@ -1,7 +1,7 @@
 package fr.timothesandt.pixelyear.ui.photo
 
 import fr.timothesandt.pixelyear.PixelYearApplication
-import fr.timothesandt.pixelyear.data.MomentEntity
+import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.data.PeriodPhotoEntity
 import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.data.StoredPhoto
@@ -16,7 +16,7 @@ import java.time.LocalDate
  * Une photo ou une vidéo à l'écran : [stored] si l'app en a sa copie, sinon [key] est son adresse dans le téléphone.
  * [moment] : celui où elle est rangée, quand l'écran montre toute la journée.
  */
-data class ShownPhoto(val key: String, val isVideo: Boolean, val stored: StoredPhoto? = null, val moment: MomentEntity? = null) {
+data class ShownPhoto(val key: String, val isVideo: Boolean, val stored: StoredPhoto? = null, val moment: MomentRecord? = null) {
     constructor(stored: StoredPhoto) : this(stored.file, stored.duration != null, stored)
 }
 
@@ -32,7 +32,7 @@ interface PhotoSource {
     suspend fun remove(photos: List<ShownPhoto>)
 
     /** Les moments où l'on peut ranger une photo d'ici. Vide pour une période. */
-    val moments: Flow<List<MomentEntity>> get() = flowOf(emptyList())
+    val moments: Flow<List<MomentRecord>> get() = flowOf(emptyList())
     suspend fun putIn(photos: List<ShownPhoto>, moment: Long?) = Unit
 
     /** La journée ou la période disparaîtrait-elle en perdant toutes ses photos ? */
@@ -45,7 +45,7 @@ class DayPhotoSource(private val app: PixelYearApplication, date: LocalDate) : P
     override val isPeriod = false
     override val moments = app.momentsOf(date)
     override val photos = combine(app.database.photoDao().observe(date), moments) { all, moments ->
-        all.map { photo: PhotoEntity -> ShownPhoto(photo).copy(moment = moments.find { it.id == photo.momentId }) }
+        all.map { photo: PhotoEntity -> ShownPhoto(photo).copy(moment = moments.find { it.moment.id == photo.momentId }) }
     }
     override suspend fun putIn(photos: List<ShownPhoto>, moment: Long?) = app.putIn(photos, moment)
     override suspend fun add(addresses: List<String>) = app.photos.add(first, addresses)
@@ -68,8 +68,8 @@ class MomentPhotoSource(private val app: PixelYearApplication, date: LocalDate, 
     override suspend fun hasOnlyPhotos() = false
 }
 
-private fun PixelYearApplication.momentsOf(date: LocalDate): Flow<List<MomentEntity>> =
-    database.journalDao().observeRecord(date).map { record -> record?.moments.orEmpty().map { it.moment }.sortedWith(compareBy({ it.afterMidnight }, { it.time })) }
+private fun PixelYearApplication.momentsOf(date: LocalDate): Flow<List<MomentRecord>> =
+    database.journalDao().observeRecord(date).map { record -> record?.moments.orEmpty().sortedWith(compareBy({ it.moment.afterMidnight }, { it.moment.time })) }
 
 private suspend fun PixelYearApplication.putIn(photos: List<ShownPhoto>, moment: Long?) =
     database.photoDao().putIn(photos.mapNotNull { it.stored?.id }, moment)

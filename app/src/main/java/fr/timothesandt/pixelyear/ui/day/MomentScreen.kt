@@ -153,10 +153,11 @@ fun MomentEditorScreen(
         }
     }
     if (confirmingDelete) {
+        val kept by remember(model.id) { app.database.photoDao().observeMoment(model.id) }.collectAsStateWithLifecycle(emptyList())
         AlertDialog(
             onDismissRequest = { confirmingDelete = false },
             title = { Text(stringResource(R.string.moment_delete_question)) },
-            text = { Text(stringResource(R.string.moment_delete_detail)) },
+            text = if (kept.isEmpty()) null else ({ Text(stringResource(R.string.moment_delete_detail)) }),
             confirmButton = {
                 TextButton(onClick = { model.delete(onBack) }) { Text(stringResource(R.string.moment_delete)) }
             },

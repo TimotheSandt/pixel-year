@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,8 +57,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
-import fr.timothesandt.pixelyear.data.MomentEntity
+import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.data.StoredPhoto
+import fr.timothesandt.pixelyear.domain.MoodGradient
+import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 
@@ -93,20 +96,27 @@ fun PhotoSection(model: PhotoViewModel, onAdd: () -> Unit, onOpen: (Int) -> Unit
     val loaded by model.photos.collectAsStateWithLifecycle()
     val photos = loaded ?: return
     Column {
-        Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        // En grand texte, les boutons passent dessous : le titre tient toujours sur une ligne.
+        FlowRow(
+            Modifier.fillMaxWidth().padding(top = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 stringResource(R.string.media),
-                Modifier.weight(1f).semantics { heading() },
+                Modifier.semantics { heading() },
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
             )
-            if (photos.size > 1) {
-                TextButton(onClick = { onAll(null) }) { Text(stringResource(R.string.media_all), style = MaterialTheme.typography.bodyMedium) }
-            }
-            TextButton(onClick = onAdd) {
-                Icon(painterResource(R.drawable.ic_add), null, Modifier.size(16.dp))
-                Spacer(Modifier.size(6.dp))
-                Text(stringResource(R.string.photos_add), style = MaterialTheme.typography.bodyMedium)
+            FlowRow {
+                if (photos.size > 1) {
+                    TextButton(onClick = { onAll(null) }) { Text(stringResource(R.string.media_all), style = MaterialTheme.typography.bodyMedium) }
+                }
+                TextButton(onClick = onAdd) {
+                    Icon(painterResource(R.drawable.ic_add), null, Modifier.size(16.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text(stringResource(R.string.photos_add), style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
         CopyProgress()
@@ -129,17 +139,18 @@ fun PhotoStrip(photos: List<ShownPhoto>, onSelect: ((Int) -> Unit)? = null, onOp
     }
 }
 
-/** Les premières photos d'une période, pour la reconnaître, et combien il en reste. */
+/** Les premières photos d'une période ou d'un moment, pour le reconnaître, et combien il en reste. À la ligne si la place manque. */
 @Composable
 fun PhotoPreview(photos: List<StoredPhoto>, modifier: Modifier = Modifier) {
     val videos = photos.count { it.duration != null }
     val description = mediaCount(photos.size - videos, videos)
-    Row(
+    FlowRow(
         modifier.clearAndSetSemantics { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        photos.sortedBy { it.id }.take(PREVIEW).forEach { Thumbnail(ShownPhoto(it), 52.dp) }
+        photos.sortedBy { it.id }.take(PREVIEW).forEach { Thumbnail(ShownPhoto(it), 52.dp, showLength = false) }
         if (photos.size > PREVIEW) {
             Text("+${photos.size - PREVIEW}", color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
         }
@@ -147,7 +158,7 @@ fun PhotoPreview(photos: List<StoredPhoto>, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun Thumbnail(photo: ShownPhoto, size: Dp, modifier: Modifier = Modifier) {
+internal fun Thumbnail(photo: ShownPhoto, size: Dp, modifier: Modifier = Modifier, showLength: Boolean = true) {
     val store = (LocalContext.current.applicationContext as PixelYearApplication).photos
     BoxWithConstraints(Modifier.size(size)) {
         Photo(
@@ -156,7 +167,7 @@ internal fun Thumbnail(photo: ShownPhoto, size: Dp, modifier: Modifier = Modifie
             Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).background(PixelYearTheme.colors.surface).then(modifier),
             isVideo = photo.isVideo,
         )
-        if (photo.isVideo) VideoMark(photo.stored?.duration, Modifier.align(Alignment.BottomEnd))
+        if (photo.isVideo) VideoMark(photo.stored?.duration?.takeIf { showLength }, Modifier.align(Alignment.BottomEnd))
         photo.moment?.let { MomentMark(it, Modifier.align(Alignment.TopEnd)) }
     }
 }
@@ -177,29 +188,35 @@ internal fun VideoMark(duration: Long?, modifier: Modifier = Modifier) {
     }
 }
 
-/** L'heure du moment où la photo est rangée. */
+/** L'heure du moment où la photo est rangée, et la couleur de sa note. [positionLabel] la dit déjà au lecteur d'écran. */
 @Composable
-private fun MomentMark(moment: MomentEntity, modifier: Modifier = Modifier) = Text(
-    moment.time.label(),
-    modifier.padding(4.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 2.dp),
-    color = Color.White,
-    style = MaterialTheme.typography.labelSmall,
-)
+private fun MomentMark(moment: MomentRecord, modifier: Modifier = Modifier) = Row(
+    modifier.padding(4.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 2.dp).clearAndSetSemantics {},
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    moment.value?.let { Spacer(Modifier.size(9.dp).background(Color(MoodGradient.colorOf(it)), RoundedCornerShape(2.dp))) }
+    Text(moment.moment.time.label(), color = Color.White, style = MaterialTheme.typography.labelSmall)
+}
 
 @Composable
 internal fun positionLabel(photo: ShownPhoto, index: Int, count: Int): String =
     stringResource(if (photo.isVideo) R.string.video_of else R.string.photo_position, "${index + 1}", "$count") +
-        photo.moment?.let { stringResource(R.string.photo_of_moment, it.time.label()) }.orEmpty()
+        photo.moment?.let { record ->
+            stringResource(R.string.photo_of_moment, record.moment.time.label()) + record.value?.let {
+                stringResource(if (record.moment.globalScore == null) R.string.photo_of_moment_estimate else R.string.photo_of_moment_score, Score.format(it))
+            }.orEmpty()
+        }.orEmpty()
 
 /** Ranger des photos dans un moment, ou dans la journée seulement. [current] : là où elles sont, si c'est le même endroit. */
 @Composable
-internal fun MomentChoice(moments: List<MomentEntity>, current: Long?, onDismiss: () -> Unit, onChoose: (Long?) -> Unit) {
+internal fun MomentChoice(moments: List<MomentRecord>, current: Long?, onDismiss: () -> Unit, onChoose: (Long?) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.photo_move)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-                (listOf(null) + moments).forEach { moment ->
+                (listOf(null) + moments.map { it.moment }).forEach { moment ->
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(moment?.id == current, role = Role.RadioButton) { onChoose(moment?.id) },
                         verticalAlignment = Alignment.CenterVertically,

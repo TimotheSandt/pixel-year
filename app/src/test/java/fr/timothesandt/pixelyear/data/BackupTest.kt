@@ -195,6 +195,27 @@ class BackupTest {
         assertEquals(listOf(false, true), read(13, ",\"mediaToComplete\":[\"${names(2)}\"]"))
     }
 
+    @Test
+    fun `photos d'un moment - sans lien dans un ancien export, et refusees si elles sont incoherentes`() {
+        fun name(n: Int) = "\"00000000-0000-0000-0000-00000000000$n.jpg\""
+        fun read(version: Int, first: String?, second: String = "[]") = BackupFile.read(
+            valid.replace("\"version\":3", "\"version\":$version")
+                .replaceFirst("\"memorable\":false", "\"memorable\":false,\"photos\":[${name(1)},${name(2)}]")
+                .replaceFirst("{\"time\":\"08:40\",", "{\"time\":\"20:00\",\"score\":5,\"criteria\":[],\"media\":$second},{\"time\":\"08:40\",${first?.let { "\"media\":$it," }.orEmpty()}"),
+        ).content.photos.map { it.momentId }
+        assertEquals(listOf<Long?>(null, null), read(15, null))
+        assertEquals(listOf(2L, null), read(16, "[${name(1)}]"))
+        assertEquals(listOf(2L, 1L), read(16, "[${name(1)}]", "[${name(2)}]"))
+        listOf(
+            "[${name(3)}]" to "[]",
+            "[${name(1)}]" to "[${name(1)}]",
+            "[${name(1)},${name(1)}]" to "[]",
+            "[\"../evil.jpg\"]" to "[]",
+            "[3]" to "[]",
+            name(1) to "[]",
+        ).forEach { (first, second) -> assertThrows("$first $second", BackupException.Invalid::class.java) { read(16, first, second) } }
+    }
+
     private fun withPeriods(periods: String) = valid.replaceFirst("\"days\":", "\"periods\":[$periods],\"days\":")
 
     @Test

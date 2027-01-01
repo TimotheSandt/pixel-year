@@ -90,7 +90,7 @@ fun PhotoScreen(model: PhotoViewModel, title: String, first: Int, onPickOriginal
             }
             val stored = photos[index].stored
             if (moments.isNotEmpty() && stored is PhotoEntity) {
-                val moment = moments.find { it.id == stored.momentId }
+                val moment = moments.find { it.moment.id == stored.momentId }?.moment
                 Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         if (moment == null) stringResource(R.string.photo_in_day) else stringResource(R.string.photo_in_moment, moment.time.label()),
