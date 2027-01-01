@@ -1,6 +1,6 @@
 # État du projet
 
-Vérifié le 2026-12-31 sur Linux, JDK 21.
+Vérifié le 2027-01-01 sur Linux, JDK 21.
 
 ## Fait et prouvé
 
@@ -15,7 +15,8 @@ Vérifié le 2026-12-31 sur Linux, JDK 21.
 | Noter et corriger une journée : note, catégories, raison, étoile | `ui/day/EntryEditor.kt`, `DayScreen.kt`, `DayViewModel.kt` | `PixelYearAppTest`, `DayEditorStateTest` |
 | Moments à plusieurs catégories, avec la même saisie que la journée | `ui/day/MomentScreen.kt`, `MomentViewModel.kt` | `PixelYearAppTest`, `DayEditorStateTest` |
 | Clôture : l'estimation est proposée, à valider | `ui/day/ClosingScreen.kt` | `PixelYearAppTest` |
-| Hier non noté, passage de minuit | `TodayScreen` dans `DayScreen.kt` | `PixelYearAppTest` |
+| Fin de la journée réglable, de minuit à 6 h : jour en cours, widgets, rappels, photos, moments de la nuit | `domain/DayEnd.kt`, `PixelYearApplication.today()` | `DayEndTest`, `PixelYearAppTest`, `WidgetsTest`, `RemindersTest`, `PhotoRulesTest`, `SleepWatchTest` |
+| Hier non noté, changement de jour | `TodayScreen` dans `DayScreen.kt` | `PixelYearAppTest` |
 | Rappel vers 21 h 30, une relance le lendemain vers 9 h | `domain/ReminderRules.kt`, `reminder/` | `ReminderRulesTest`, `RemindersTest` |
 | Rappel propre à une catégorie, à son heure, qui ouvre la saisie sur elle | `domain/CategoryReminderRules.kt`, `reminder/CategoryReminders.kt` | `CategoryReminderRulesTest`, `CategoryRemindersTest`, `PixelYearAppTest` |
 | Sommeil au réveil : trouver la nuit, proposer une note | `domain/Sleep.kt` | `SleepTest` |
@@ -34,18 +35,27 @@ Vérifié le 2026-12-31 sur Linux, JDK 21.
 | Suppression définitive d'une catégorie, avec ce qu'elle efface | `CriterionDao.deleteForever`, `data/DeletionImpact.kt`, `ui/settings/SettingsDialogs.kt` | `DatabaseTest`, `CategoryRemindersTest`, `BackupTest`, `PixelYearAppTest` |
 | Photos d'une journée : celles du jour, puis des 7 jours suivants, ou choix sans accès | `domain/PhotoRules.kt`, `photo/`, `ui/photo/` | `PhotoRulesTest`, `PhotoPickTest`, `PixelYearAppTest` |
 | Photos d'une période, par jour puis les 7 jours suivants, copiées à l'enregistrement | `ui/photo/PhotoSource.kt`, `photo/PhotoStore.kt`, `ui/period/` | `PhotoPickTest`, `PhotoStoreTest`, `MigrationTest` |
+| Retirer plusieurs photos et vidéos d'un coup, depuis une grille | `ui/photo/PhotoGridScreen.kt`, `PhotoStore.remove` | `PhotoStoreTest`, `PhotoPickTest` |
+| Informations de l'original gardées à l'ajout et montrées en glissant vers le haut | `domain/MediaInfo.kt`, `photo/MediaInfoReader.kt`, `data/MediaInfoDao.kt`, `ui/photo/MediaInfoSheet.kt` | `MediaInfoTest`, `PhotoStoreTest`, `PhotoPickTest`, `MigrationTest`, `BackupTest` |
+| Retrouver dans la galerie l'original des photos ajoutées sans leurs informations | `domain/PhotoMatch.kt`, `photo/PhotoCompleter.kt`, `data/MediaSearchDao.kt`, `ui/photo/CompletePhotosScreen.kt` | `PhotoMatchTest`, `PhotoCompleterTest`, `MigrationTest`, `PixelYearAppTest`, mesure ci-dessous |
 | Cœur sur les photos favorites de la galerie | `photo/PhotoLibrary.kt`, `ui/photo/PhotoPickScreen.kt` | `PhotoLibraryTest`, `PhotoPickTest` |
-| Copies privées des photos : réduites, à l'endroit, sans position, sans fichier oublié | `photo/PhotoFiles.kt`, `photo/PhotoStore.kt`, `data/PhotoDao.kt` | `PhotoStoreTest`, `MigrationTest` |
-| Export avec les photos (archive ZIP) ou sans, et import | `data/BackupArchive.kt`, `ui/settings/` | `BackupTest`, `PhotoStoreTest`, `PixelYearAppTest` |
+| Vidéos sur une journée ou une période : durée, lecture dans l'app, copie avec progression et annulation | `photo/`, `ui/photo/VideoPlayer.kt` | `PhotoStoreTest`, `PhotoPickTest`, `MigrationTest` |
+| Lieu gardé dans la copie : vidéo identique à l'original, photo réduite avec son lieu et sa date | `openOriginal` dans `photo/PhotoLibrary.kt`, `photo/PhotoFiles.kt` | `PhotoStoreTest`, `PhotoPickTest` |
+| Maintenir et glisser pour choisir plusieurs photos et vidéos | `domain/RangeSelection.kt`, `ui/photo/DragSelect.kt` | `RangeSelectionTest`, `PhotoPickTest` |
+| Tags d'une journée ou d'une période : poser, créer, renommer, supprimer, retrouver en liste et dans l'année | `data/Tags.kt`, `data/TagDao.kt`, `ui/tag/` | `TagDataTest`, `TagScreenTest`, `MigrationTest`, `BackupTest` |
+| Tags proposés d'après le texte : mots-clés, accents, pluriels, négations, refus retenu | `domain/KeywordTags.kt`, `domain/Tags.kt` | `KeywordTagsTest`, `TagScreenTest` |
+| Copies privées des photos : réduites, à l'endroit, sans fichier oublié | `photo/PhotoFiles.kt`, `photo/PhotoStore.kt`, `data/PhotoDao.kt` | `PhotoStoreTest`, `MigrationTest` |
+| Export avec ou sans les photos, avec ou sans les vidéos (archive ZIP), et import | `data/BackupArchive.kt`, `ui/settings/` | `BackupTest`, `PhotoStoreTest`, `PixelYearAppTest` |
 | Export et import JSON | `data/BackupFile.kt`, `data/BackupDao.kt` | `BackupTest`, `PixelYearAppTest` |
 | Widgets : année, bilan, jours restants, dernier jour mémorable | `widget/`, `res/layout/widget_*.xml` | `WidgetDataTest`, `WidgetsTest`, captures relues à la main |
 | Widget « Aujourd'hui » : lire la journée, étoile, petite fenêtre de saisie | `widget/WidgetViews.kt`, `ui/quick/` | `WidgetsTest`, `QuickEntryTest` |
+| Petite fenêtre du widget : enregistrer pour la journée ou en moment | `ui/quick/QuickEntry.kt`, `DayViewModel.saveAs`, `OwnReason`, `Widgets.saveQuickMoment` | `QuickEntryTest`, `OwnReasonTest`, `PixelYearAppTest` |
 | Widgets en 2 × 2, présentation selon la taille | `widget/TodayView.kt`, `widget/TextFit.kt`, `res/layout/widget_*_small.xml` | `TodayPresentationTest`, `WidgetsTest`, captures relues à la main |
 | Note rapide depuis le widget, et « Annuler » | `JournalDao.quickRate`, `Widgets.quickRate`, `data/QuickNoteStore.kt` | `DatabaseTest`, `WidgetsTest`, `QuickNoteSyncTest`, `QuickEntryTest`, `PixelYearAppTest` |
 | Petite fenêtre : glisser vers le haut ouvre l'app avec la saisie, vers le bas ferme | `ui/quick/SheetSwipe.kt`, `PixelYearApplication.handedDraft` | `SheetSwipeTest`, `QuickEntryTest`, `PixelYearAppTest` |
 | Ouverture depuis un widget ou une notification, puis passage d'un onglet à l'autre | `ui/Destination.kt`, `ui/PixelYearApp.kt` | `PixelYearAppTest`, `TabsTest` |
 | Thème clair et sombre, polices | `ui/theme/` | captures Robolectric relues à la main, pas de test |
-| Permissions : notifications, redémarrage, lecture du sommeil et lecture en arrière-plan, lecture des images, rien d'autre ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
+| Permissions : notifications, redémarrage, lecture du sommeil et lecture en arrière-plan, lecture des images et des vidéos, rien d'autre ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
 | Release signée et publiée par GitHub quand un tag `v*` est créé | `.github/workflows/release.yml`, `.github/scripts/`, `app/build.gradle.kts` | scripts et APK essayés en local, voir « Non vérifié » |
 
 Essayé aussi dans un émulateur Android 15 (Pixel 6), le 2026-12-30 : noter et enregistrer, accepter les notifications, recevoir le rappel du soir et ouvrir la journée depuis celui-ci, importer un fichier de 356 journées avec le sélecteur d'Android, afficher l'année, poser les widgets Année, Bilan et Dernier jour mémorable, passer minuit le 31 décembre.
@@ -66,6 +76,24 @@ Essayé dans l'émulateur Android 15 le 2026-12-31, base version 8 mise à jour 
 
 Essayé dans l'émulateur Android 15 le 2026-12-31 : APK release 1.0.0 installé par-dessus l'APK de debug 0.1.0. Base, photos et réglages identiques (sommes de contrôle), widgets toujours posés, accès conservés. App, note depuis le widget puis « Annuler », et rappel essayés ensuite.
 
+Essayé dans l'émulateur Android 15 le 2026-12-31, installée par-dessus la v1 publiée sur GitHub, sans perte, avec des vidéos de test : accès aux vidéos demandé en plus de celui des photos, accès partiel, choix sans accès, glissement d'une section à l'autre, copie de 428 Mo annulée puis coupée par l'arrêt de l'app, lecture d'une vidéo tournée, export de 434 Mo et import. Une archive de 4,9 Go a été écrite et relue par Android avec 8 Mo de mémoire.
+
+Essayé dans un émulateur Android 15 neuf le 2027-01-01, par-dessus la v1 publiée : accès aux photos déjà donné conservé, lieu accepté en plus d'un toucher, vidéo copiée identique à l'original octet pour octet, photo copiée avec ses coordonnées, puis les mêmes par le sélecteur d'Android, sans lieu.
+
+Essayé dans l'émulateur Android 15 le 2027-01-01, base version 10 mise à jour en version 11 sans perte : tag créé depuis une journée, propositions avec et sans négation, tags dans l'année et en liste, confirmation de suppression, thème sombre et texte à 180 %.
+
+Essayé dans l'émulateur Android 15 le 2027-01-01 depuis le vrai widget posé sur l'accueil : case touchée, fenêtre ouverte, « Moment » choisi puis enregistré, journée rendue à son état d'avant, widget à jour avec l'estimation, et saisie continuée dans l'app en glissant vers le haut.
+
+Essayé dans l'émulateur Android 15 le 2027-01-01, base version 11 mise à jour en version 12 sans perte, journée réglée à 4 h et horloge avancée à la main : le widget posé reste sur la veille à 3 h 59 et change seul à 4 h 00, le rappel du soir arrive à son heure, et le 1er janvier à 1 h un moment va au 31 décembre, après ceux du soir.
+
+Essayé dans l'émulateur Android 15 le 2027-01-01, base version 12 mise à jour en version 13 sans perte : photo avec les réglages d'un appareil et vidéo avec son lieu, panneau de l'essentiel, liste complète, et photo ajoutée par la v1 annoncée comme non conservée.
+
+Recherche des originaux mesurée dans l'émulateur Android 15 le 2027-01-01, sur 32 images fabriquées, ajoutées une fois par la v1 publiée et une fois par l'APK de la PR 22, puis 42 leurres. Résultat identique les deux fois : 23 retrouvées et toutes justes, 7 laissées au choix de la personne, 2 introuvables, aucune erreur, 20 secondes.
+- Retrouvées : 10 ordinaires, 8 dans une rafale (dont 4 où seul le grain change), 2 doublons, 1 plus petite que la copie, 1 reçue par messagerie, 1 capture d'écran parmi 4 presque identiques.
+- Au choix : 4 dont l'original est supprimé mais pas sa voisine de rafale, 1 retouchée, 1 recompressée, 1 présente deux fois avec des informations différentes.
+- Introuvables : 1 recadrée, ce qui est voulu, et 1 image transparente, qu'on devrait retrouver.
+- Pas mesuré : vraies photos, HEIC, photos HDR, et un téléphone mis à jour vers un autre Android entre l'ajout et la recherche.
+
 ## Choix à connaître
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
 - Sans note globale, la journée est **estimée** : moyenne des catégories notées, où une note de la journée compte double de celle d'un moment. Sans aucune catégorie, moyenne des notes globales des moments. L'estimation n'est jamais enregistrée comme note globale.
@@ -83,7 +111,10 @@ Essayé dans l'émulateur Android 15 le 2026-12-31 : APK release 1.0.0 installé
 - Au lecteur d'écran, le curseur avance par pas de 0,5.
 
 - Le rappel d'une catégorie est désactivé par défaut et se règle dans « Rappels par catégorie ». Il part même si la note globale est donnée, mais pas si la catégorie est déjà notée ce jour-là, y compris dans un moment. Il n'a pas de relance.
-- Un rappel réglé entre 0 h et 5 h parle de la journée qui vient de finir.
+- La journée finit à minuit par défaut. Réglée plus tard, jusqu'à 6 h, ce qui est noté avant compte pour la veille : jour en cours, année, jours restants, périodes, widgets et photos proposées. Seulement des heures entières : au passage à l'heure d'hiver, une demi-heure ferait revenir la veille.
+- Changer ce réglage ne déplace rien de déjà noté. Une saisie en cours reste sur son jour. Un moment noté après minuit est enregistré comme tel et reste après ceux du soir.
+- La nuit de sommeil reste toujours sur le jour du réveil, et le nom du fichier d'export garde la date du calendrier.
+- Un rappel réglé entre 0 h et 5 h, ou avant la fin de la journée, parle de la journée qui finit ou vient de finir. Livré en retard, le rappel du soir vaut jusqu'à la fin de la journée.
 - Un import remplace tout : journées, catégories et réglages. Il est vérifié en entier puis confirmé avant d'écrire, et la base ne change pas s'il échoue.
 - Le nom d'une catégorie archivée reste pris : il faut la restaurer ou la supprimer.
 - Supprimer une catégorie efface toutes ses notes. Un moment qui n'avait pas d'autre note disparaît avec son commentaire. Les notes globales, commentaires et étoiles des journées restent.
@@ -102,6 +133,8 @@ Essayé dans l'émulateur Android 15 le 2026-12-31 : APK release 1.0.0 installé
 - L'export ne dit pas qu'une note vient du widget : elle y est une note normale. Un import efface cette information.
 - Le widget « Aujourd'hui » montre deux catégories au plus, puis le nombre des autres ; aucune en 2 × 2.
 - « Aujourd'hui » et « Bilan » ont une entrée 2 × 2 dans la liste des widgets. « Année » se réduit à la main : un mois par colonne, un jour par ligne, sans repères.
+- La petite fenêtre enregistre pour la journée par défaut, ou en moment. Le moment reçoit seulement ce qui vient d'y être écrit : le texte et les notes que la journée avait déjà restent à elle. Changer d'avis ne perd rien.
+- Une note des cases encore « à valider » passe au moment s'il est choisi, et la journée retrouve sa note d'avant, en une seule fois à l'enregistrement. L'étoile reste celle de la journée, et n'est donc pas montrée pour un moment.
 - Dans cette fenêtre, toucher à côté, glisser vers le bas ou revenir en arrière ferme, sauf si une saisie n'est pas enregistrée. La croix abandonne la saisie.
 - Glisser vers le haut continue dans l'app. La saisie suit, toujours pas enregistrée ; elle l'emporte champ par champ sur celle que l'app avait en cours pour ce jour.
 - Le widget Année passe à trois bandes de quatre mois quand il est assez haut.
@@ -119,12 +152,33 @@ Essayé dans l'émulateur Android 15 le 2026-12-31 : APK release 1.0.0 installé
 - Chaque jour couvert compte dans la moyenne. La plus haute et la plus basse journée sont cherchées parmi les jours notés un par un, sauf s'il n'y en a aucun. Une période ne rend pas ses jours mémorables ; l'étoile, si.
 - Une photo appartient à une journée. Rien n'est ajouté sans la choisir. Sa date est celle de la prise de vue, sinon celle de son arrivée sur le téléphone : une photo reçue plus tard sans date apparaît donc dans les 7 jours suivants.
 - L'accès aux images est demandé au premier ajout, en lecture seule. Refusé, le sélecteur d'Android reste disponible. Partiel, l'app ne propose que les photos accordées.
-- L'app garde sa propre copie, de 2048 pixels au plus, sans position ni autres informations. L'original n'est jamais modifié ni supprimé, et le supprimer de la galerie ne change rien dans l'app.
+- L'app garde sa propre copie, de 2048 pixels au plus, avec son lieu et sa date de prise de vue. Ses autres informations sont à part, dans la base. L'original n'est jamais modifié ni supprimé, et le supprimer de la galerie ne change rien dans l'app.
 - Un jour qui n'a que des photos est gardé, sans note. Il disparaît avec sa dernière photo.
-- L'export avec photos est une archive ZIP, sans photos un fichier JSON comme avant. Un import remplace tout, photos comprises : importer un export sans photos les efface, et l'app le dit avant de confirmer.
+- L'export avec photos ou vidéos est une archive ZIP, sinon un fichier JSON comme avant. Un import remplace tout, photos comprises : importer un export sans photos les efface, et l'app le dit avant de confirmer.
+- Une vidéo est gardée entière, telle quelle : sa taille se dit avant, et la place libre compte toute la sélection. Une photo, elle, est réduite.
+- Le lieu des photos et vidéos est gardé dans la copie de l'app depuis la version qui suit la v1 (demande de Timothe du 1er janvier 2027). Il est montré dans les informations de la photo, et nulle part ailleurs. L'export avec photos ou vidéos le contient, et l'app le dit avant.
+- Android cache le lieu tant que la personne ne l'accepte pas (`ACCESS_MEDIA_LOCATION`, demandé à l'ajout avec l'accès aux photos). Refusé, l'ajout marche pareil sans le lieu, et une ligne le dit.
+- Le sélecteur d'Android cache toujours le lieu, photo comme vidéo, même avec cet accord : constaté le 2027-01-01 dans l'émulateur Android 15. L'app le dit à côté du bouton.
+- Les photos ajoutées avec la v1 n'ont pas de lieu, et rien ne permet de le retrouver : il faut les retirer et les ajouter à nouveau.
+- Annuler une copie ne garde rien de ce qu'elle ajoutait. Quitter l'écran ne l'arrête pas ; fermer l'app l'arrête, et le reste est effacé au lancement suivant.
+- Un tag de journée est enregistré tout de suite, comme l'étoile, et ne clôt pas la journée. Ceux d'une période attendent son enregistrement. Un tag seul suffit à garder une journée ou une période.
+- « Été » et « ete » sont le même tag. Renommer garde tout ; supprimer retire le tag partout, avec les périodes qui n'avaient que lui, annoncées avant.
+- Les tags proposés viennent de mots-clés écrits dans l'app et du nom des tags existants. Rien ne s'ajoute sans un toucher. Il n'y a pas d'IA.
+- Une négation dans la même phrase bloque la proposition, et dans le doute rien n'est proposé : « plus de sport » peut vouloir dire deux choses contraires.
+- Une proposition refusée, ou un tag retiré à la main, ne revient pas ce jour-là, sauf si un mot nouveau parle du même tag. Supprimer le tag oublie ses refus. Un refus ne crée pas de journée.
+- Un jour d'une période porte aussi son tag dans l'année ; dans la liste, la période compte une seule fois.
+- Maintenir une photo déjà ajoutée, ou « Tout voir », ouvre la grille pour en retirer plusieurs. Une seule confirmation, qui dit aussi si la journée ou la période disparaîtra avec elles. Dans une période pas encore enregistrée, rien n'est copié : pas de confirmation.
+- À l'ajout, l'app garde tous les champs EXIF lisibles de l'original, son nom, sa taille et ses dimensions, et pour une vidéo ses formats, sa cadence et son débit. Les données propres au fabricant sont signalées par leur taille, pas gardées. 24 000 caractères au plus par photo.
+- Une copie réduite n'est jamais présentée comme l'original : les deux résolutions ont chacune leur nom. Une valeur absente ou incompréhensible n'est pas montrée dans l'essentiel.
+- Copies de la v1 : les pixels seulement. Copies des APK d'essai d'avant la version 13 de la base : date et lieu en plus. Toutes sont marquées « à compléter » dans la base, et aucune nouvelle ne l'est jamais. Une vidéo, copiée entière, dit elle-même presque tout.
+- L'export avec photos ou vidéos contient aussi ces informations, et l'app le dit avant.
+- Compléter les anciennes photos : l'app refait la réduction de chaque candidat et exige la même image, aux octets près hors informations. Le moindre écart va au choix de la personne. L'image gardée n'est jamais remplacée.
+- Seules les photos d'avant la base version 13 sont cherchées, une seule fois, et sur demande. Proposé une fois dans Aujourd'hui, puis dans les réglages tant qu'il en reste. « Ne plus les chercher » est définitif.
+- On cherche autour de la date gardée dans la copie, puis autour de la journée ou de la période (45 jours avant, 90 après), et dans toute la galerie seulement si la personne le demande.
+- Une ancienne vidéo se complète d'après sa propre copie. La galerie ne sert que si son lieu manque.
 - Les photos d'une période lui appartiennent, pas à ses jours : changer ses jours les garde, la supprimer les efface de l'app. Le détail d'un jour les montre à part.
 - Pour une nouvelle période, les photos choisies ne sont copiées qu'à l'enregistrement. Si l'une ne se lit plus, rien n'est enregistré et l'app le dit.
-- Une période a besoin d'une note ou d'un texte pour être créée. Ensuite, des photos seules suffisent à la garder, par exemple après la suppression d'une catégorie. Elle disparaît quand il ne lui reste rien, et n'est pas dans un export sans photos.
+- Une période a besoin d'une note, d'un texte ou d'un tag pour être créée. Ensuite, des photos seules suffisent à la garder, par exemple après la suppression d'une catégorie. Elle disparaît quand il ne lui reste rien, et n'est pas dans un export sans photos.
 - Le cœur vient du champ « favori » d'Android (`IS_FAVORITE`, Android 11 et après). L'app le lit seulement, et l'ordre des photos n'en dépend pas.
 - « Sommeil au réveil » est désactivé au départ. Désactivé, Santé Connect n'est jamais appelé.
 - La nuit est la période de sommeil la plus longue qui finit ce jour-là, d'au moins 3 heures et finie depuis 15 minutes. Une seule source : deux applications qui décrivent la même nuit ne s'ajoutent pas.
@@ -146,6 +200,7 @@ Essayé dans l'émulateur Android 15 le 2026-12-31 : APK release 1.0.0 installé
 - Rappels en veille profonde, avec l'économie de batterie ou après un vrai redémarrage.
 - Export avec le vrai sélecteur de fichiers, widget Jours restants posé.
 - Lecteur d'écran.
+- Une vraie vidéo de téléphone : les vidéos de test viennent de ffmpeg. La lecture HDR n'a pas pu être essayée, l'émulateur ne sait pas décoder ce format.
 - Favoris : la documentation d'Android ne demande aucun autre accès pour les lire, mais rien ne dit si la galerie OnePlus ou Google Photos remplissent ce champ. À essayer sur le téléphone.
 - Photos au format HEIC ou d'un compte Google Photos, et Android 12 et avant pour l'accès aux images.
 - Une vraie montre : on ne sait pas si OHealth écrit les phases, ni quand il envoie la nuit. La page « Ce que Santé Connect donne » sert à le vérifier.

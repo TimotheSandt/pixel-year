@@ -50,12 +50,16 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - Robolectric simule l'API 36 (`robolectric.properties`), pas la 37.
 - Base : tout changement d'entité demande une nouvelle version, une migration dans `data/Migrations.kt` avec un test dans `MigrationTest` et le nouveau schéma versionné dans `app/schemas/`. La CI échoue si le schéma n'est pas à jour.
 - L'heure vient de `PixelYearApplication.now`, jamais de `LocalDate.now()` : les tests la remplacent.
+- « Aujourd'hui » est `app.today()` (ou `app.days`), jamais `now().toLocalDate()` : la journée peut finir jusqu'à 6 h. La date du calendrier ne sert qu'au sommeil, à l'installation, au nom de l'export et à la date d'une photo montrée.
+- Moments : les trier par `afterMidnight` puis par heure (`StoredDay.moments`). Ce champ se calcule par `DayEnd.isAfterMidnight`, avec l'ancien moment quand on en corrige un.
 - Room répond hors du fil de l'interface : dans un test d'écran, attendre le texte avec `waitUntil`.
 - Fichier d'export (`BackupFile`) : tout changement de contenu demande une nouvelle `VERSION`, et l'ancienne doit rester lisible. `org.json` convertit les types en silence : passer par ses lecteurs stricts.
 - Tout nouveau code qui modifie une journée, un seuil ou une catégorie doit appeler `app.widgets.refresh()`.
 - `app.quickNotes` retient les notes venues de la barre du widget, par jour. Tout code qui écrit une note globale choisie par la personne doit appeler `quickNotes.validate(date)`.
+- Un moment venu du widget s'enregistre par `app.widgets.saveQuickMoment`, qui rend aussi à la journée la note d'avant les cases. Un moment de l'app passe par `journal.saveMoment`.
 - Présentation d'un widget : elle dépend de sa taille, pas du modèle choisi dans la liste (`SMALL_WIDTH`). Un texte qui peut manquer de place passe par `TextFit`.
 - Un `PendingIntent` de widget se distingue par son adresse, jamais par ses extras.
+- Test d'écran : un champ de texte dans une fenêtre ne se stabilise jamais avec `w411dp-h891dp` sous Robolectric. Garder la taille par défaut pour ces tests.
 - Mise en page de widget : seulement les vues acceptées par `RemoteViews` (pas de `Space`, `View` ni Compose). Couleurs par ressources `widget_*`, pour suivre le thème sans mise à jour.
 - Alarmes : Android remplace deux `PendingIntent` qui ne diffèrent que par leurs extras. Chaque catégorie a donc sa propre adresse (`pixelyear:category/<id>`). Tout code qui change les catégories ou leurs heures appelle `app.categoryReminders.sync()`.
 - Pas de Glance ni de WorkManager : ils ajoutent des permissions (`PrivacyTest` échouerait).
@@ -68,7 +72,14 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - `YearScreen` : tout état à garder d'une année à l'autre se déclare avant `loaded ?: return`, sinon il est perdu au chargement.
 - La valeur d'une journée se lit par `daySummaries(records, periods)` (note globale, sinon moyenne des périodes, sinon estimation), et ses catégories par `completedDays(...)`, qui ajoutent aussi les jours couverts sans rien d'enregistré. `DayRecord.summary()` et `categoryValue()` sans `PeriodValues` ignorent les périodes. Pour proposer une note à enregistrer, utiliser `ownEstimate`, jamais une valeur venue d'une période. `DayEntity.globalScore` seul ne sert qu'à savoir si elle est close.
 - Photos : toute écriture ou suppression passe par `app.photos` (`PhotoStore`), qui garde base et fichiers ensemble. Supprimer une ligne sans lui laisse un fichier, enlevé au lancement suivant par `sweep()`. Un nom de fichier lu dans une archive n'est jamais utilisé sans être validé.
+- Vidéos : mêmes tables et mêmes écrans que les photos, `duration` non nul. Une vidéo est copiée telle quelle. Un original se lit par `openOriginal`, jamais par `openInputStream` : sinon Android efface le lieu, ou laisse des zéros dans une photo. `VideoReader` se remplace dans les tests (`FakeVideos`), et Robolectric annonce un téléphone plein sans `ShadowStatFs.registerStats`.
+- Pas de Media3 ni ExoPlayer : ils ajoutent `ACCESS_NETWORK_STATE`. Le lecteur est celui d'Android.
+- Informations d'une photo : tout vient d'un fichier étranger. Elles passent par `MediaInfo.of`, qui les borne, et se lisent par ses propriétés, qui rendent nul ce qui n'a pas de sens. Table `media_info`, sans lien : toute suppression de photo appelle `deleteOrphans()` dans la même transaction (`PhotoStore` le fait).
+- `toComplete` n'est vrai que pour les photos d'avant la base version 13, ou venues d'un ancien export. Ne jamais le mettre sur une nouvelle photo.
+- `PhotoFiles.reduce` sert aussi de preuve pour retrouver l'original d'une ancienne copie (`PhotoCompleter`) : changer la taille, la qualité ou la façon de réduire rendrait toutes ces recherches douteuses.
 - Écrans de photos : communs aux journées et aux périodes par `PhotoSource`. Supprimer une période passe par `app.photos.removePeriod`, l'enregistrer avec des photos par `savePeriod`. Une nouvelle table de photos doit entrer dans `PhotoDao.files()`, sinon `sweep()` effacerait ses fichiers.
+- Tags : la base les retrouve par `TagRules.key` (sans accents ni majuscules). Les propositions viennent de `app.tagSource` (`TagSource`) : une autre source se branche là, sans toucher aux écrans. Dans `KeywordTags`, tout mot qui change de sens sans accent (« mère », « mer ») se cherche avec son voisin.
+- Une règle « il ne reste rien » (journée ou période vide) existe en SQL à plusieurs endroits (`DELETE_EMPTY_DAY`, `PeriodDao`, `CriterionDao`, `TagDao`) et dans `PeriodRecord.hasContent` : tout nouveau contenu doit entrer dans chacune.
 - Images : toujours lues hors du fil de l'interface et réduites (`PhotoFiles`), jamais en taille réelle.
 - Clé de signature : la release et les APK du PC de Timothe ont la même, sa clé de debug (empreinte dans `.github/scripts/check-apk.sh`), et se remplacent sans perte. L'APK de debug de la CI a une autre clé : passer de l'un à l'autre demande de désinstaller, ce qui efface les données. Perdre ou changer cette clé aurait le même effet.
 - `release.yml` : seul un tag `v*` le lance, et lui seul peut lire la clé, dans l'environnement GitHub `release`. Ne jamais ajouter la clé à `ci.yml`, qui tourne sur des PR de n'importe qui. Actions épinglées par commit, pas de cache Gradle.

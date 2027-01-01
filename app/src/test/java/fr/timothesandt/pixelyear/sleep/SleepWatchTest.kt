@@ -9,6 +9,7 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.CriterionScoreEntity
 import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.SleepSettings
+import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.reminder.ReminderReceiver
 import fr.timothesandt.pixelyear.sleep.SleepWatch.Reading
 import kotlinx.coroutines.flow.first
@@ -72,6 +73,17 @@ class SleepWatchTest {
         app.getSystemService(NotificationManager::class.java).cancelAll()
         check()
         assertTrue(shown().isEmpty())
+    }
+
+    @Test
+    fun `reveil avant la fin de la journee - la nuit reste sur le jour du reveil`() {
+        app.settings.save(app.settings.settings.value.copy(dayEnd = DayEnd(6)))
+        source.nights = listOf(night(day.atTime(0, 30), day.atTime(5, 10)))
+        app.now = { day.atTime(5, 30) }
+        assertEquals("pour tout le reste, c'est encore la veille", day.minusDays(1), app.today())
+        check()
+        assertEquals(day, score()!!.date)
+        assertEquals(1, shown().size)
     }
 
     @Test

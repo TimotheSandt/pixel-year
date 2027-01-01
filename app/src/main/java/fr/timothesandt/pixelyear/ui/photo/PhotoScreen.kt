@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear.ui.photo
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,11 +25,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -49,6 +52,7 @@ fun PhotoScreen(model: PhotoViewModel, title: String, first: Int, onBack: () -> 
     LaunchedEffect(photos.isEmpty()) { if (photos.isEmpty()) onBack() }
     if (photos.isEmpty()) return
     var removing by rememberSaveable { mutableStateOf(false) }
+    var describing by rememberSaveable { mutableStateOf(false) }
     val pager = rememberPagerState(first.coerceIn(photos.indices)) { photos.size }
     val index = pager.currentPage.coerceAtMost(photos.lastIndex)
 
@@ -60,32 +64,53 @@ fun PhotoScreen(model: PhotoViewModel, title: String, first: Int, onBack: () -> 
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.bodyMedium)
                     if (photos.size > 1) {
-                        Text(stringResource(R.string.photo_position, "${index + 1}", "${photos.size}"), style = MaterialTheme.typography.bodySmall)
+                        Text(positionLabel(photos[index], index, photos.size), style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                IconButton(onClick = { describing = true }) { Icon(painterResource(R.drawable.ic_info), stringResource(R.string.info_open), Modifier.size(22.dp)) }
                 IconButton(onClick = { removing = true }) {
-                    Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.photo_remove), Modifier.size(22.dp))
+                    Icon(painterResource(R.drawable.ic_delete), stringResource(if (photos[index].isVideo) R.string.video_remove else R.string.photo_remove), Modifier.size(22.dp))
                 }
             }
-            HorizontalPager(pager, Modifier.weight(1f), key = { photos[it].key }) { page ->
-                Large(photos[page], model, stringResource(R.string.photo_position, "${page + 1}", "${photos.size}"))
+            HorizontalPager(pager, Modifier.weight(1f).swipesUp { describing = true }, key = { photos[it].key }) { page ->
+                val photo = photos[page]
+                val label = positionLabel(photo, page, photos.size)
+                // Une seule vidéo à la fois : celle qu'on regarde. Les autres montrent leur image fixe.
+                if (photo.isVideo && page == pager.settledPage) {
+                    VideoPlayer(model.addressOf(photo), label, Modifier.fillMaxSize())
+                } else {
+                    Large(photo, model, label)
+                }
             }
         }
     }
+    if (describing) MediaInfoSheet(model, photos[index]) { describing = false }
     if (removing) {
         AlertDialog(
             onDismissRequest = { removing = false },
-            title = { Text(stringResource(R.string.photo_remove_question)) },
+            title = { Text(stringResource(if (photos[index].isVideo) R.string.video_remove_question else R.string.photo_remove_question)) },
             text = { Text(stringResource(if (model.source.isPeriod) R.string.photo_remove_period_detail else R.string.photo_remove_detail)) },
             confirmButton = {
-                TextButton(onClick = { model.remove(photos[index]) { removing = false } }) {
-                    Text(stringResource(R.string.photo_remove))
+                TextButton(onClick = { model.remove(listOf(photos[index])) { removing = false } }) {
+                    Text(stringResource(if (photos[index].isVideo) R.string.video_remove else R.string.photo_remove))
                 }
             },
             dismissButton = { TextButton(onClick = { removing = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
+
+/** Glisser vers le haut, sans gêner le passage d'une image à l'autre, qui se fait de côté. */
+@Composable
+private fun Modifier.swipesUp(onUp: () -> Unit): Modifier {
+    val up by rememberUpdatedState(onUp)
+    return pointerInput(Unit) {
+        var moved = 0f
+        detectVerticalDragGestures(onDragStart = { moved = 0f }, onDragEnd = { if (moved < -SWIPE.toPx()) up() }) { _, by -> moved += by }
+    }
+}
+
+private val SWIPE = 48.dp
 
 @Composable
 private fun Large(photo: ShownPhoto, model: PhotoViewModel, label: String) {

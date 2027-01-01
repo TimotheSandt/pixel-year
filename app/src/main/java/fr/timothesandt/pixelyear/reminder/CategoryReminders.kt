@@ -35,6 +35,7 @@ class CategoryReminders(private val app: PixelYearApplication) {
     private val preferences = app.getSharedPreferences("category_reminders", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val turn = Mutex()
+    private val dayEnd get() = app.settings.settings.value.dayEnd
 
     enum class Sync {
         /** À l'ouverture de l'app : ne touche pas à une alarme déjà en attente. */
@@ -58,11 +59,11 @@ class CategoryReminders(private val app: PixelYearApplication) {
                 val time = category.reminderTime ?: return@forEach
                 if (mode == Sync.MISSING_ONLY && pending(category.id, PendingIntent.FLAG_NO_CREATE) != null) return@forEach
                 val overdue = if (mode == Sync.CATCH_UP) {
-                    CategoryReminderRules.overdue(app.now(), time, sentFor(category.id))
+                    CategoryReminderRules.overdue(app.now(), time, sentFor(category.id), dayEnd)
                 } else {
                     null
                 }
-                schedule(category.id, overdue ?: CategoryReminderRules.next(app.now(), time), time)
+                schedule(category.id, overdue ?: CategoryReminderRules.next(app.now(), time, dayEnd), time)
             }
             preferences.edit { putStringSet(SCHEDULED, wanted.map { "${it.id}" }.toSet()) }
         }
@@ -75,7 +76,7 @@ class CategoryReminders(private val app: PixelYearApplication) {
             val time = category?.reminderTime
             if (category == null || time == null || category.archived) return@withLock
             // Programmé d'abord : un échec plus bas ne doit pas arrêter les rappels suivants.
-            schedule(categoryId, CategoryReminderRules.next(app.now(), time), time)
+            schedule(categoryId, CategoryReminderRules.next(app.now(), time, dayEnd), time)
             // La nuit a la priorité : une dernière lecture, et ce rappel seulement si elle manque.
             if (app.sleep.concerns(categoryId)) app.sleep.check(SleepWatch.Reading.BACKGROUND).join()
             val answered = app.sleep.concerns(categoryId) && app.sleep.hasAsked(day)
@@ -86,6 +87,7 @@ class CategoryReminders(private val app: PixelYearApplication) {
                 noted = answered || app.database.journalDao().observeRecord(day).first()?.categoryValue(categoryId) != null,
                 firstDay = app.firstDay,
                 sentFor = sentFor(categoryId),
+                end = dayEnd,
             )
             if (!notify || !notifications.areNotificationsEnabled()) return@withLock
             preferences.edit { putString(sentKey(categoryId), day.toString()) }
@@ -126,7 +128,7 @@ class CategoryReminders(private val app: PixelYearApplication) {
 
     private fun schedule(categoryId: Long, day: LocalDate, time: LocalTime) {
         val pending = checkNotNull(pending(categoryId, PendingIntent.FLAG_UPDATE_CURRENT, day))
-        val at = eveningOf(day, time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val at = eveningOf(day, time, dayEnd).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         alarms.setWindow(AlarmManager.RTC_WAKEUP, at, Reminders.WINDOW.toMillis(), pending)
     }
 
@@ -143,7 +145,7 @@ class CategoryReminders(private val app: PixelYearApplication) {
                 CHANNEL, app.getString(R.string.category_reminder_channel), NotificationManager.IMPORTANCE_DEFAULT,
             ),
         )
-        val text = if (day == app.now().toLocalDate()) {
+        val text = if (day == app.today()) {
             R.string.category_reminder_today
         } else {
             R.string.category_reminder_yesterday

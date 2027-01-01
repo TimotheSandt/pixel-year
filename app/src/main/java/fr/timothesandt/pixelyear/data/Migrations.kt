@@ -166,3 +166,74 @@ internal object Migration8To9 : Migration(8, 9) {
         db.execSQL("CREATE UNIQUE INDEX `index_period_photos_file` ON `period_photos` (`file`)")
     }
 }
+
+/** Version 10 : des vidéos à côté des photos, avec leur durée. */
+internal object Migration9To10 : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `photos` ADD COLUMN `duration_ms` INTEGER")
+        db.execSQL("ALTER TABLE `period_photos` ADD COLUMN `duration_ms` INTEGER")
+    }
+}
+
+/** Version 11 : les tags, ceux des journées et des périodes, et les propositions refusées. */
+internal object Migration10To11 : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE `tags` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `key` TEXT NOT NULL)")
+        db.execSQL("CREATE UNIQUE INDEX `index_tags_key` ON `tags` (`key`)")
+        owners.forEach { (owner, column, type, parent) ->
+            val link = "FOREIGN KEY(`$column`) REFERENCES $parent ON UPDATE NO ACTION ON DELETE CASCADE"
+            // Un refus ne tient pas à sa journée : il ne doit pas en créer une vide.
+            val refusalLink = if (owner == "period") ", $link" else ""
+            db.execSQL(
+                """
+                CREATE TABLE `${owner}_tags` (
+                    `$column` $type NOT NULL, `tag_id` INTEGER NOT NULL, PRIMARY KEY(`$column`, `tag_id`), $link,
+                    FOREIGN KEY(`tag_id`) REFERENCES `tags`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent(),
+            )
+            db.execSQL("CREATE INDEX `index_${owner}_tags_tag_id` ON `${owner}_tags` (`tag_id`)")
+            db.execSQL(
+                """
+                CREATE TABLE `${owner}_tag_refusals` (
+                    `$column` $type NOT NULL, `key` TEXT NOT NULL, `evidence` TEXT NOT NULL,
+                    PRIMARY KEY(`$column`, `key`, `evidence`)$refusalLink
+                )
+                """.trimIndent(),
+            )
+        }
+    }
+
+    private val owners = listOf(
+        listOf("day", "date", "TEXT", "`days`(`date`)"),
+        listOf("period", "period_id", "INTEGER", "`periods`(`id`)"),
+    )
+}
+
+/** Version 12 : un moment noté après minuit, mais avant la fin de sa journée. */
+internal object Migration11To12 : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `moments` ADD COLUMN `after_midnight` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/**
+ * Version 13 : les informations de l'original. Les photos et vidéos déjà là ont été copiées sans elles :
+ * elles seules sont à compléter.
+ */
+internal object Migration12To13 : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE `media_info` (`file` TEXT NOT NULL, `fields` TEXT NOT NULL, PRIMARY KEY(`file`))")
+        listOf("photos", "period_photos").forEach { table ->
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `to_complete` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE `$table` SET `to_complete` = 1")
+        }
+    }
+}
+
+/** Version 14 : où en est la recherche des originaux pour les anciennes copies. */
+internal object Migration13To14 : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE `media_search` (`file` TEXT NOT NULL, `state` TEXT NOT NULL, `candidates` TEXT NOT NULL, PRIMARY KEY(`file`))")
+    }
+}
