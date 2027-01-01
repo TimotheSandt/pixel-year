@@ -31,7 +31,8 @@ Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui
 - `photo/` : lecture de la galerie derrière `PhotoLibrary`, copies privées dans `PhotoStore`. Ses règles sont dans `domain/PhotoRules.kt`.
 - `place/` : position mesurée une fois derrière `Locator`, villes et adresses dans `Places`. Ses règles sont dans `domain/PlaceRules.kt` et `domain/CityIndex.kt`.
 - `ui/map/` : la carte. MapLibre n'est connu que de `MapLibreSurface.kt`, derrière `MapSurface` (`app.mapSurface`, remplacée dans les tests). Les regroupements sont dans `domain/PlaceMap.kt`, les données dans `data/MapContent.kt`, les cartes détaillées dans `place/Regions.kt`.
-- `ai/` : modèle local facultatif derrière `Embedder`. Le classement est dans `domain/TagRanking.kt`.
+- `ai/` : modèles locaux facultatifs, derrière `Embedder` (tags) et `Writer` (rapport). `ModelFile` garde et vérifie le fichier de chacun. Le classement des tags est dans `domain/TagRanking.kt`.
+- `report/` : le rapport d'une année écrit par une IA. `Reports` tient le choix et la réponse à relire, `PhoneWriter` fait écrire l'IA du téléphone. À part du récap, qui marche toujours sans elle.
 - `widget/` : écran d'accueil, en `RemoteViews`. Données dans `WidgetData`, images dans `WidgetImages`.
 - `data/RecapStory.kt` : les phrases du récap, écrites en Kotlin parce qu'elles s'accordent. Seule exception à « textes dans `strings.xml` ».
 - `ui/` : Compose. Textes dans `strings.xml`, couleurs par `PixelYearTheme.colors`, couleurs des notes par `MoodGradient`.
@@ -93,6 +94,10 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - `assets/map/` : Natural Earth, terres au 1:10m et lacs et frontières au 1:50m, simplifiés à 0,022° partout. Un polygone par objet, et non un seul objet pour tout, pour que chaque case de la carte n'ait que les siens à découper. Polices : plages de Noto Sans au format de MapLibre ; une plage absente ne gêne que ses propres lettres.
 - Le lieu d'une note choisi ou retiré par la personne passe par `Places.choose` et `Places.remove`, jamais par `PlaceDao` seul : une journée vide resterait.
 - IA : `assets/tag_vectors.bin` ne vaut que pour la révision du modèle et les phrases de `LocalAi`. Changer l'un demande de refaire l'autre (`essai-tags-ia/scripts/actif.py`, hors du dépôt) et `tag_ranking.bin` des tests. Le modèle prend 1 Go de mémoire : toujours le fermer.
+- Rapport : aucune réponse d'une IA n'entre dans la base sans que la personne l'ait relue. Elle attend dans `Reports.incoming`, jamais dans un écran, qui peut exister deux fois.
+- L'IA du téléphone ne reçoit jamais un texte de la personne : seulement des phrases justes de l'app, dont les nombres, dates et noms sont entre crochets (`PageFacts`). `PageCheck` refuse la page au premier mot imprévu, et l'app garde ses phrases. Ces trois fichiers (`PageFacts`, `PagePrompt`, `PageCheck`) ont été mesurés ensemble, hors du dépôt (`essai-recap-ia/v2`) : en changer un demande de refaire la mesure.
+- `\b` et `\w` ne comptent pas les accents de la même façon sur Android et dans les tests : écrire les classes en toutes lettres (`PageCheck`).
+- L'alias `ReceiveReport` du manifeste fait apparaître Pixel Year dans le partage des autres apps. `Reports.setWriter` l'allume seulement pour « Mon app d'IA ».
 - L'APK n'a que les architectures des téléphones (`abiFilters`). Dans l'émulateur d'un PC, construire avec `-Pemulateur`, sinon l'installation est refusée. En 32 bits, ni l'IA ni la carte n'ont leur code natif : passer par `LocalAi.isSupported` et `app.mapSurface`.
 - Tags : la base les retrouve par `TagRules.key` (sans accents ni majuscules). Les propositions viennent de `app.tagSource` (`TagSource`) : une autre source se branche là, sans toucher aux écrans. Dans `KeywordTags`, tout mot qui change de sens sans accent (« mère », « mer ») se cherche avec son voisin.
 - Une règle « il ne reste rien » (journée ou période vide) existe en SQL à plusieurs endroits (`DELETE_EMPTY_DAY`, `PeriodDao`, `CriterionDao`, `TagDao`) et dans `PeriodRecord.hasContent` : tout nouveau contenu doit entrer dans chacune.

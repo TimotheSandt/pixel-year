@@ -31,6 +31,8 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Année par catégorie, avec ses propres statistiques | `data/YearData.kt`, `ui/year/YearScreen.kt` | `YearSourceTest`, `PixelYearAppTest` |
 | Récap de l'année en pages : moyenne, mois, catégories, tags, mémorables, images | `domain/Recap.kt`, `data/YearRecap.kt`, `ui/recap/RecapScreen.kt` | `RecapTest`, `YearRecapTest`, `RecapScreenTest` |
 | Récap raconté : phrases écrites par l'app, et textes de la personne cités mot pour mot | `data/RecapStory.kt`, `domain/French.kt`, `domain/Recap.kt` | `RecapStoryTest`, `RecapScreenTest` |
+| Rapport d'une année par « mon app d'IA » : choix de ce qui part, texte montré en entier, partage, réponse collée ou partagée, relue avant d'être gardée, corrigée, effacée, exportée | `data/ReportRequest.kt`, `report/Reports.kt`, `data/ReportDao.kt`, `ui/report/ReportScreen.kt` | `ReportRequestTest`, `ReportScreenTest`, `MigrationTest`, `BackupTest` |
+| Rapport écrit par l'IA du téléphone, page par page, relu par l'app, phrases de l'app en cas de doute | `report/PhoneWriter.kt`, `report/PageFacts.kt`, `report/PagePrompt.kt`, `report/PageCheck.kt`, `ai/Writer.kt`, `ai/ModelFile.kt` | `PhoneWriterTest` avec une fausse IA, `PageCheckTest`, `PageFactsTest`, `ReportScreenTest`, mesures ci-dessous |
 | Relire et corriger un jour, y compris un jour passé jamais noté | `ui/day/DayDetailScreen.kt` | `PixelYearAppTest` |
 | Jours et périodes mémorables, filtres, tri retenu, records de l'année | `data/MemorableDays.kt`, `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
 | Réglages : rappel, relance, catégories, seuils | `ui/settings/`, `data/Settings.kt` | `PixelYearAppTest`, `ReminderRulesTest`, `BackupTest` |

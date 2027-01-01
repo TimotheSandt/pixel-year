@@ -217,11 +217,16 @@ class ReportScreenTest {
         press(hasContentDescription("Retour"))
         waitFor("Elle peut se tromper.")
         press("Écrire le rapport")
-        waitFor("Relis-le avant de le garder")
+        waitFor("pas encore assez de journées")
+        runBlocking { app.database.journalDao().saveDay(today.minusDays(1), 20, null) }
+        waitUntilIdle {
+            if (isShown("Écrire le rapport")) press("Écrire le rapport")
+            isShown("Relis-le avant de le garder")
+        }
         assertNull("rien avant l'accord", report())
         press("Garder ce rapport")
         waitFor("Écrit par l’IA du téléphone, le 16 septembre 2026")
         assertEquals(ReportAuthor.PHONE, report()?.author)
-        assertTrue(report()!!.text.endsWith("« Mot intime »"))
+        assertTrue(report()!!.text, "« Mot intime »" in report()!!.text)
     }
 }

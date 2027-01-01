@@ -22,10 +22,11 @@ enum class PageKind { OVERVIEW, MONTHS, CATEGORIES, TAGS, MEMORABLES }
  * Ce que l'IA du téléphone reçoit d'une page : des phrases déjà justes, dont tout ce qui peut devenir faux (nombres, dates,
  * noms) est entre crochets. Elle doit recopier ces blocs sans y toucher. Les textes de la personne n'y sont jamais.
  *
- * [meaning] : ce que dit chaque bloc, 1 pour haut ou en hausse, -1 pour bas ou en baisse, 0 sinon.
+ * [meaning] : ce que dit chaque bloc. 1 haut, -1 bas, 2 en hausse, -2 en baisse, 3 et -3 les deux à la fois, 0 stable, nul s'il ne
+ * dit ni l'un ni l'autre.
  * [required] : les blocs sans lesquels la page ne dit plus l'essentiel.
  */
-data class PageFacts(val kind: PageKind, val sentences: List<String>, val meaning: Map<String, Int>, val required: List<String>)
+data class PageFacts(val kind: PageKind, val sentences: List<String>, val meaning: Map<String, Int?>, val required: List<String>)
 
 /** Nul si cette page n'a rien à confier : elle garde alors les phrases de l'app. */
 fun RecapPage.facts(recap: YearRecap): PageFacts? = when (this) {
@@ -39,9 +40,9 @@ fun RecapPage.facts(recap: YearRecap): PageFacts? = when (this) {
 
 private class Facts(private val kind: PageKind) {
     private val sentences = mutableListOf<String>()
-    private val meaning = linkedMapOf<String, Int>()
+    private val meaning = linkedMapOf<String, Int?>()
 
-    private fun block(text: String, means: Int = 0): String {
+    private fun block(text: String, means: Int? = null): String {
         meaning[text] = means
         return "[$text]"
     }
@@ -59,8 +60,8 @@ private class Facts(private val kind: PageKind) {
         if (scores.size >= ENOUGH) {
             val before = checkNotNull(DayRules.mean(scores.take(scores.size / 2)))
             val after = checkNotNull(DayRules.mean(scores.drop(scores.size / 2)))
-            if (after - before >= RecapRules.GAP) sentences += "La seconde moitié de tes journées est mieux notée que la première ${block("${Score.format(before)} puis ${Score.format(after)}", 1)}."
-            if (before - after >= RecapRules.GAP) sentences += "La seconde moitié de tes journées est moins bien notée que la première ${block("${Score.format(before)} puis ${Score.format(after)}", -1)}."
+            if (after - before >= RecapRules.GAP) sentences += "La seconde moitié de tes journées est mieux notée que la première ${block("${Score.format(before)} puis ${Score.format(after)}", 3)}."
+            if (before - after >= RecapRules.GAP) sentences += "La seconde moitié de tes journées est moins bien notée que la première ${block("${Score.format(before)} puis ${Score.format(after)}", -3)}."
             val mean = scores.average()
             val spread = sqrt(scores.sumOf { (it - mean).pow(2) } / scores.size)
             if (spread >= 20) {
@@ -92,9 +93,9 @@ private class Facts(private val kind: PageKind) {
             val (from, to) = pair ?: return
             if ((to.average - from.average) * means < RecapRules.GAP) return
             val between = "${French.of(French.month(from.month))} (${Score.format(from.average)}) à ${French.month(to.month)} (${Score.format(to.average)})"
-            sentences += "La plus forte $way d’un mois à l’autre va ${block(between, means)}."
+            sentences += "C’est ${block(between, 2 * means)} que ta moyenne $way le plus."
         }
-        jump(jumps.maxByOrNull { (a, b) -> b.average - a.average }, "hausse", 1)
+        jump(jumps.maxByOrNull { (a, b) -> b.average - a.average }, "monte", 1)
         jump(jumps.minByOrNull { (a, b) -> b.average - a.average }, "baisse", -1)
         return result(required)
     }
@@ -102,8 +103,8 @@ private class Facts(private val kind: PageKind) {
     fun categories(page: RecapPage.Categories): PageFacts {
         page.evolutions.forEach { (category, it) ->
             val means = when (it.trend) {
-                Trend.UP -> 1
-                Trend.DOWN -> -1
+                Trend.UP -> 3
+                Trend.DOWN -> -3
                 Trend.STEADY -> 0
             }
             val way = when (it.trend) {

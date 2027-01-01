@@ -42,6 +42,9 @@ class PhoneWriter(private val app: PixelYearApplication) {
     }
 
     enum class Failure {
+        /** Trop peu de journées : aucune page n'a deux phrases à relier. */
+        TOO_LITTLE,
+
         /** Aucune page n'a passé la relecture. */
         NOTHING_SURE,
         BROKEN,
@@ -61,7 +64,11 @@ class PhoneWriter(private val app: PixelYearApplication) {
 
     /** Continue si la personne quitte l'écran : le rapport l'attend ensuite dans [Reports.incoming]. */
     fun write(recap: YearRecap): Job {
-        work?.takeIf { it.isActive }?.let { return it }
+        work?.takeIf { !it.isCompleted }?.let { return it }
+        if (recap.pages.none { page -> page.facts(recap)?.let { PagePrompt.of(it, 0) } != null }) {
+            current.value = State.Idle(Failure.TOO_LITTLE)
+            return Job().apply { complete() }
+        }
         current.value = State.Writing(recap.year, 0, recap.pages.size)
         return scope.launch {
             try {
@@ -102,9 +109,12 @@ class PhoneWriter(private val app: PixelYearApplication) {
     }
 
     private suspend fun attempt(writer: Writer, facts: PageFacts): String? {
+        // « Refaire » ne redonne pas toujours les mêmes débuts.
+        val first = Random.nextInt(0, 3)
         repeat(ATTEMPTS) { attempt ->
             currentCoroutineContext().ensureActive()
-            val text = writer.write(PagePrompt.rules(facts), PagePrompt.message(facts, attempt), seed = Random.nextInt(1, Int.MAX_VALUE))
+            val prompt = PagePrompt.of(facts, first + attempt) ?: return null
+            val text = prompt.complete(writer.write(prompt.rules, prompt.message, seed = Random.nextInt(1, Int.MAX_VALUE)))
             if (PageCheck.accepts(text, facts)) return text.replace("[", "").replace("]", "")
         }
         return null

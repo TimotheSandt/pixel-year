@@ -263,6 +263,7 @@
     <string name="report_phone_write">Écrire le rapport</string>
     <string name="report_phone_writing">L’IA écrit… %1$d page(s) sur %2$d</string>
     <string name="report_phone_leave">Tu peux quitter cet écran, mais garde Pixel Year ouverte.</string>
+    <string name="report_phone_little">Il n’y a pas encore assez de journées pour que l’IA ait quelque chose à raconter.</string>
     <string name="report_phone_nothing">L’IA n’a rien écrit d’assez sûr. Le récap de l’app reste là. Tu peux réessayer.</string>
     <string name="report_phone_broken">L’IA s’est arrêtée, peut-être par manque de mémoire. Ferme d’autres apps, puis réessaie.</string>
     <string name="writer_title">IA du téléphone pour le rapport</string>
