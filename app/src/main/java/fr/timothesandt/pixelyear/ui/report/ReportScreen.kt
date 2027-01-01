@@ -142,7 +142,14 @@ private fun Muted(@StringRes text: Int) = Text(stringResource(text), color = Pix
 private fun Written(report: YearReportEntity, onCorrect: () -> Unit, onDelete: () -> Unit, onRedo: (() -> Unit)?) {
     var deleting by rememberSaveable { mutableStateOf(false) }
     val date = "${report.writtenOn.dayAndMonth()} ${report.writtenOn.year}"
-    val author = stringResource(if (report.author == ReportAuthor.APP) R.string.report_by_app else R.string.report_by_phone, date)
+    val author = stringResource(
+        when (report.author) {
+            ReportAuthor.PHONE -> R.string.report_by_phone
+            ReportAuthor.APP -> R.string.report_by_app
+            ReportAuthor.API -> R.string.report_by_api
+        },
+        date,
+    )
     Text(
         author + if (report.edited) stringResource(R.string.report_edited) else "",
         Modifier.background(PixelYearTheme.colors.surface, ButtonShape).padding(horizontal = 12.dp, vertical = 6.dp),
