@@ -8,12 +8,29 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.log10
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /**
  * Un lieu trouvé par son nom. [alias] : l'autre nom qui a répondu, s'il ne s'appelle pas ainsi chez nous. [near] : la
- * grande ville voisine, pour un quartier ou pour départager deux homonymes.
+ * grande ville voisine, pour un quartier ou pour départager deux homonymes. [days] : les journées notées là.
  */
-data class FoundTown(val town: Town, val region: String?, val alias: String? = null, val isQuarter: Boolean = false, val near: String? = null)
+data class FoundTown(
+    val town: Town,
+    val region: String?,
+    val alias: String? = null,
+    val isQuarter: Boolean = false,
+    val near: String? = null,
+    val days: Int = 0,
+) {
+    /** Jusqu'où s'étend le lieu, en mètres, à peu près : GeoNames n'en donne que le centre et les habitants. */
+    val reach: Double get() = if (isQuarter) QUARTER_REACH else TOWN_REACH + sqrt(town.people * 100.0) * PER_ROOT
+
+    private companion object {
+        const val QUARTER_REACH = 1500.0
+        const val TOWN_REACH = 2500.0
+        const val PER_ROOT = 5.0
+    }
+}
 
 /** Ce qui fait passer un lieu devant les autres : près de [around], ou là où la personne est déjà allée. */
 class SearchContext(val around: Place? = null, used: List<Place> = emptyList()) {

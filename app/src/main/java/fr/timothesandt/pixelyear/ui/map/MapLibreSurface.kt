@@ -3,7 +3,10 @@ package fr.timothesandt.pixelyear.ui.map
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Paint
 import android.graphics.RectF
+import android.util.DisplayMetrics
 import android.view.View
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
@@ -19,6 +22,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.applyCanvas
+import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -26,20 +31,23 @@ import com.google.gson.JsonObject
 import fr.timothesandt.pixelyear.domain.MapRules
 import fr.timothesandt.pixelyear.domain.MapView
 import fr.timothesandt.pixelyear.domain.Place
+import fr.timothesandt.pixelyear.domain.PointSize
 import fr.timothesandt.pixelyear.domain.Town
 import fr.timothesandt.pixelyear.place.Region
+import java.util.Locale
+import kotlin.math.roundToInt
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
+import org.maplibre.android.maps.MapView as NativeMapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
-import org.maplibre.android.maps.MapView as NativeMapView
 
 /** La vraie carte, dessinée par MapLibre à partir de fichiers du téléphone. */
 object MapLibreSurface : MapSurface {
@@ -57,7 +65,7 @@ object MapLibreSurface : MapSurface {
         val held by rememberUpdatedState(onHold)
         // Au-delà, les noms se cacheraient les uns les autres.
         val textScale = LocalDensity.current.fontScale.toDouble().coerceIn(1.0, MapRules.MOST_SIZE)
-        val reach = with(LocalDensity.current) { TOUCH.toPx() }
+        val reach = with(LocalDensity.current) { PointSize.TOUCH.dp.toPx() / 2 }
         DisposableEffect(view) {
             var gone = false
             view.getMapAsync { ready ->
@@ -70,7 +78,7 @@ object MapLibreSurface : MapSurface {
                 ready.addOnMapClickListener { at ->
                     val point = ready.projection.toScreenLocation(at)
                     val around = RectF(point.x - reach, point.y - reach, point.x + reach, point.y + reach)
-                    val nearest = ready.queryRenderedFeatures(around, CIRCLES).minByOrNull { feature ->
+                    val nearest = ready.queryRenderedFeatures(around, POINTS).minByOrNull { feature ->
                         val center = feature.geometry() as Point
                         val drawn = ready.projection.toScreenLocation(LatLng(center.latitude(), center.longitude()))
                         (drawn.x - point.x) * (drawn.x - point.x) + (drawn.y - point.y) * (drawn.y - point.y)
@@ -94,7 +102,11 @@ object MapLibreSurface : MapSurface {
             style = null
             map?.setStyle(Style.Builder().fromJson(mapStyle(dark, regions, textScale))) { style = it }
         }
-        LaunchedEffect(style, markers) { style?.source(MARKERS)?.setGeoJson(markers.toFeatures()) }
+        LaunchedEffect(style, markers) {
+            val ready = style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
+            markers.distinctBy { it.icon }.forEach { if (ready.getImage(it.icon) == null) ready.addImage(it.icon, draw(it, context.resources.displayMetrics)) }
+            ready.source(MARKERS)?.setGeoJson(markers.toFeatures())
+        }
         LaunchedEffect(style, towns) { style?.source(TOWNS)?.setGeoJson(towns.toTownFeatures()) }
         LaunchedEffect(map, camera.moves) {
             val ready = map
@@ -191,13 +203,11 @@ object MapLibreSurface : MapSurface {
         map { marker ->
             val properties = JsonObject().apply {
                 addProperty(KEY, marker.key)
-                addProperty("count", marker.count)
-                addProperty("color", marker.color.toCss())
-                addProperty("ink", marker.ink.toCss())
-                addProperty("edge", marker.edge.toCss())
+                addProperty("days", marker.days)
+                addProperty("icon", marker.icon)
+                if (marker.name.isNotEmpty()) addProperty("name", marker.name)
                 addProperty("score", marker.score)
-                addProperty("radius", marker.radius)
-                addProperty("open", marker.open)
+                addProperty("side", marker.side)
             }
             Feature.fromGeometry(Point.fromLngLat(marker.place.longitude, marker.place.latitude), properties)
         },
@@ -213,10 +223,25 @@ object MapLibreSurface : MapSurface {
         },
     )
 
-    private fun Int.toCss(): String = "#%06x".format(this and 0xFFFFFF)
+    private val Marker.icon: String get() = "%08x-%08x-%.1f-%b".format(Locale.ROOT, color, edge, side, open)
 
-    /** Autour du doigt, pour qu'un petit rond se touche aussi bien qu'un bouton. */
-    private val TOUCH = 22.dp
+    /** Un pixel de l'année, avec son bord, plus épais si l'endroit est ouvert. */
+    private fun draw(marker: Marker, screen: DisplayMetrics): Bitmap {
+        val edge = (if (marker.open) PointSize.EDGE * 2 else PointSize.EDGE) * screen.density
+        val side = marker.side * screen.density
+        val whole = (side + 2 * edge).roundToInt()
+        return createBitmap(whole, whole).applyCanvas {
+            val corner = (side * CORNER).toFloat()
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            paint.color = marker.edge
+            drawRoundRect(0f, 0f, whole.toFloat(), whole.toFloat(), corner + edge.toFloat(), corner + edge.toFloat(), paint)
+            paint.color = marker.color
+            drawRoundRect(edge.toFloat(), edge.toFloat(), (edge + side).toFloat(), (edge + side).toFloat(), corner, corner, paint)
+        }.apply { density = screen.densityDpi }
+    }
+
+    /** Arrondi des coins, en part du côté : celui des pixels de l'année. */
+    private const val CORNER = 0.25
     private const val KEY = "key"
     private const val MOVE = 500
     private const val MOST_ZOOM = 18.0

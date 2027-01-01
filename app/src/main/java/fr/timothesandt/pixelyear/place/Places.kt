@@ -147,9 +147,10 @@ class Places(private val app: PixelYearApplication) {
     /** Les villes et quartiers qui s'appellent ainsi ou presque : près de [around] et déjà visités d'abord, puis les plus grands. */
     suspend fun findTowns(query: String, around: Place? = null): List<FoundTown> {
         val index = searching().await()
-        val used = app.database.placeDao().noted().map { Place(it.latitude, it.longitude) }
+        val noted = app.database.placeDao().noted().map { it.date to Place(it.latitude, it.longitude) }
         return withContext(Dispatchers.Default) {
-            index.search(query, SearchContext(around, used)) { code -> Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.FRENCH) }
+            index.search(query, SearchContext(around, noted.map { it.second })) { code -> Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.FRENCH) }
+                .map { found -> found.copy(days = noted.filter { PlaceRules.distance(it.second, found.town.place) <= found.reach }.distinctBy { it.first }.size) }
         }
     }
 
@@ -160,6 +161,9 @@ class Places(private val app: PixelYearApplication) {
         val noted = dao.noted().map { it.date to Place(it.latitude, it.longitude) }
         return withContext(Dispatchers.Default) { PlaceRules.known(names, noted) }
     }
+
+    /** Où est le téléphone, parce que la personne vient de le demander. Une seule mesure ; nul sans accord ou sans réponse. */
+    suspend fun here(): Place? = if (app.locator.isAllowed()) withTimeoutOrNull(WAIT) { app.locator.current() }?.place else null
 
     private val lastChange = MutableStateFlow<PlaceChange?>(null)
 

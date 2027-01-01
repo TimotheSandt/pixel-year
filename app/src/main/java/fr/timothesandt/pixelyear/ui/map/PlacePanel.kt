@@ -1,7 +1,10 @@
 package fr.timothesandt.pixelyear.ui.map
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -31,6 +34,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -49,12 +54,14 @@ import fr.timothesandt.pixelyear.domain.PlaceRules
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.ui.components.ScoreTile
 import fr.timothesandt.pixelyear.ui.components.moodWord
+import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.photo.PhotoStrip
 import fr.timothesandt.pixelyear.ui.photo.ShownPhoto
 import fr.timothesandt.pixelyear.ui.photo.mediaCount
 import fr.timothesandt.pixelyear.ui.place.PlaceActions
 import fr.timothesandt.pixelyear.ui.place.rememberPlaceLabel
+import fr.timothesandt.pixelyear.ui.theme.PixelShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
 import java.util.Locale
@@ -132,6 +139,7 @@ private fun PanelSummary(group: PlaceGroup, edit: PlaceEdit) {
                 Muted(counts(group))
             }
         }
+        if (group.days.size > 1) ScorePixels(group.days)
         // Un nom ne vaut que tout près : pour un rond plus large, il faut zoomer d'abord.
         if (group.spread <= PlaceRules.NAME_RADIUS) {
             PlaceActions(group.place, group.accuracy) { if (group.notes.isNotEmpty()) EditButtons(group, edit) }
@@ -140,6 +148,27 @@ private fun PanelSummary(group: PlaceGroup, edit: PlaceEdit) {
         }
     }
 }
+
+/** Les notes d'ici, une par jour, comme dans l'année : de la plus ancienne à la plus récente, autant que la largeur en montre. */
+@Composable
+private fun ScorePixels(days: List<DayHere>) {
+    val none = stringResource(R.string.day_not_rated)
+    val description = stringResource(R.string.map_pixels, days.take(SPOKEN).reversed().joinToString(" ; ") { it.score?.let(Score::format) ?: none })
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp).clearAndSetSemantics { contentDescription = description }) {
+        val count = ((maxWidth + PIXEL_GAP) / (PIXEL + PIXEL_GAP)).toInt()
+        Row(horizontalArrangement = Arrangement.spacedBy(PIXEL_GAP)) {
+            days.take(count).reversed().forEach { day ->
+                Box(Modifier.size(PIXEL).background(day.score?.let { scoreColors(it).background } ?: PixelYearTheme.colors.futureDay, PixelShape))
+            }
+        }
+    }
+}
+
+private val PIXEL = 12.dp
+private val PIXEL_GAP = 2.dp
+
+/** Au lecteur d'écran, les dernières seulement : la liste des journées suit. */
+private const val SPOKEN = 10
 
 @Composable
 private fun EditButtons(group: PlaceGroup, edit: PlaceEdit) {

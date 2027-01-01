@@ -1,10 +1,11 @@
 package fr.timothesandt.pixelyear.ui.map
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,9 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,15 +40,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,15 +71,15 @@ import fr.timothesandt.pixelyear.domain.MoodGradient
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.PlaceGroup
 import fr.timothesandt.pixelyear.domain.PlaceRules
+import fr.timothesandt.pixelyear.domain.PointSize
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.Town
 import fr.timothesandt.pixelyear.domain.Trace
 import fr.timothesandt.pixelyear.place.Region
-import fr.timothesandt.pixelyear.ui.components.BackHeader
-import fr.timothesandt.pixelyear.ui.components.Chip
-import fr.timothesandt.pixelyear.ui.components.scoreColors
+import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.place.PlaceUndo
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
+import fr.timothesandt.pixelyear.ui.theme.DarkPixelYearColors
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
 import java.time.ZoneId
@@ -138,6 +141,7 @@ fun MapScreen(
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     // Un lieu montré d'un appui long, et un endroit dont on corrige le point.
     var held by rememberSaveable(stateSaver = HeldSaver) { mutableStateOf<Place?>(null) }
+    var searching by rememberSaveable { mutableStateOf(false) }
     var correcting by rememberSaveable { mutableStateOf<String?>(null) }
     val toCorrect = correcting?.let { key -> loaded?.let { content -> groups(remember(content, chosenYear) { content.tracesOf(chosenYear) }, content, MapRules.levelOf(key)) }?.all?.find { it.key == key } }
     if (toCorrect != null) {
@@ -148,21 +152,22 @@ fun MapScreen(
         }
         return
     }
+    if (searching) {
+        SearchPlaces(camera.view.center.takeIf { camera.placed && camera.view.zoom > FAR }, { searching = false }) { place, zoom ->
+            searching = false
+            asList = false
+            opened = null
+            held = place
+            camera.move(MapView(place, closest(zoom, listOf(place), regions.orEmpty())))
+        }
+        return
+    }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        BackHeader(R.string.map_title, onBack) {
-            if (loaded?.traces?.isNotEmpty() == true) {
-                TextButton(onClick = {
-                    asList = !asList
-                    opened = null
-                    held = null
-                }) { Text(stringResource(if (asList) R.string.map_open else R.string.map_as_list)) }
-            }
-            IconButton(onClick = onBackground) { Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.map_background)) }
-        }
-        val content = loaded ?: return@Column
         // Une année qui n'a plus rien, après un import par exemple, ramène à toutes.
-        val year = chosenYear?.takeIf { it in content.years }
+        val year = chosenYear?.takeIf { it in loaded?.years.orEmpty() }
+        MapHeader(loaded?.years.orEmpty(), year, onBack, { searching = true }) { chosenYear = it }
+        val content = loaded ?: return@Column
         val traces = remember(content, year) { content.tracesOf(year) }
         // Le panneau garde le regroupement du moment où il s'est ouvert, même si on zoome ensuite.
         val around = opened?.let { groups(traces, content, MapRules.levelOf(it)) }
@@ -171,7 +176,6 @@ fun MapScreen(
         LaunchedEffect(around, opened) { if (around != null && around.isCurrent && shown == null) opened = null }
         BackHandler(shown != null) { opened = null }
         BackHandler(held != null) { held = null }
-        Years(content.years, year) { chosenYear = it }
         PlaceUndo(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         val edit = PlaceEdit(onCorrect = { correcting = opened }, others = { rememberOthers(shown, traces, content) }) { to ->
             shown?.let { app.places.moveAll(it.notes, to, it.place, keepName = it.files.isNotEmpty()) }
@@ -185,9 +189,17 @@ fun MapScreen(
                 style = MaterialTheme.typography.bodyMedium,
             )
             asList && shown != null -> PlacePanel(shown, content, today, edit, { opened = null }, onOpenDay, onOpenMedia, Modifier.fillMaxSize())
-            asList -> PlaceList(groups(traces, content, MapRules.LIST_LEVEL)?.all.orEmpty(), today) { opened = it }
+            asList -> Column {
+                val all = groups(traces, content, MapRules.LIST_LEVEL)?.all.orEmpty()
+                PlaceList(all, today, Modifier.weight(1f)) { opened = it }
+                BottomBar(all, R.string.map_open) { asList = false }
+            }
             else -> MapWithPanel(
-                camera, traces, content, regions, shown, held,
+                camera, traces, content, regions, shown, held, onBackground,
+                onList = {
+                    asList = true
+                    held = null
+                },
                 onOpen = {
                     opened = it
                     held = null
@@ -234,24 +246,72 @@ private fun groups(traces: List<Trace>, content: MapContent, level: Int): Groups
     val size = markerSize()
     val asked = listOf(traces, content, level, size)
     val ready by produceState<Pair<Any, List<PlaceGroup>>?>(null, traces, content, level, size) {
-        value = asked to withContext(Dispatchers.Default) { MapRules.groups(traces, content.values, level, content.names, size) }
+        value = asked to withContext(Dispatchers.Default) { MapRules.groups(traces, content.values, level, content.names.keys.toList(), size) }
     }
     return ready?.let { (of, all) -> remember(ready, asked) { Groups(all, of == asked) } }
 }
 
+/** Retour, recherche et année : tout ce qui choisit quoi montrer. */
 @Composable
-private fun Years(years: List<Int>, year: Int?, onYear: (Int?) -> Unit) {
-    if (years.size < 2) return
-    val label = stringResource(R.string.map_years)
+private fun MapHeader(years: List<Int>, year: Int?, onBack: () -> Unit, onSearch: () -> Unit, onYear: (Int?) -> Unit) {
+    val colors = PixelYearTheme.colors
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp).selectableGroup()
-            .semantics { contentDescription = label },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Chip(stringResource(R.string.map_all_years), year == null) { onYear(null) }
-        years.forEach { Chip("$it", it == year) { onYear(it) } }
+        BackButton(onBack)
+        Surface(onClick = onSearch, modifier = Modifier.weight(1f), shape = ButtonShape, color = colors.surface, border = BorderStroke(1.dp, colors.line)) {
+            Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), tint = colors.mutedText)
+                Text(stringResource(R.string.map_search), color = colors.mutedText, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (years.size > 1) YearMenu(years, year, onYear)
     }
 }
+
+@Composable
+private fun YearMenu(years: List<Int>, year: Int?, onYear: (Int?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.map_years)
+    val all = stringResource(R.string.map_all_years)
+    Box {
+        TextButton(onClick = { open = true }, Modifier.semantics { stateDescription = label }) { Text(year?.toString() ?: all, maxLines = 1) }
+        DropdownMenu(open, { open = false }) {
+            (listOf(null) + years).forEach { choice ->
+                DropdownMenuItem({ Text(choice?.toString() ?: all, fontWeight = if (choice == year) FontWeight.Bold else FontWeight.Normal) }, {
+                    open = false
+                    onYear(choice)
+                })
+            }
+        }
+    }
+}
+
+/** « 19 endroits, 289 jours placés », et de quoi passer de la carte à la liste. */
+@Composable
+private fun BottomBar(places: List<PlaceGroup>, @StringRes other: Int, onOther: () -> Unit) {
+    val days = remember(places) { places.flatMap { group -> group.days.map { it.date } }.distinct().size }
+    Surface(color = PixelYearTheme.colors.background) {
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                pluralStringResource(R.plurals.map_places, places.size, places.size) + ", " + pluralStringResource(R.plurals.map_placed_days, days, days),
+                Modifier.weight(1f),
+                color = PixelYearTheme.colors.mutedText,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            TextButton(onClick = onOther) { Text(stringResource(other)) }
+        }
+    }
+}
+
+/** Un bouton posé sur la carte. */
+@Composable
+private fun MapButton(@DrawableRes icon: Int, @StringRes text: Int, onClick: () -> Unit) =
+    Surface(shape = ButtonShape, color = PixelYearTheme.colors.surface, border = BorderStroke(1.dp, PixelYearTheme.colors.line)) {
+        IconButton(onClick = onClick) { Icon(painterResource(icon), stringResource(text), Modifier.size(22.dp)) }
+    }
 
 @Composable
 private fun MapWithPanel(
@@ -261,6 +321,8 @@ private fun MapWithPanel(
     regions: List<Region>?,
     shown: PlaceGroup?,
     held: Place?,
+    onBackground: () -> Unit,
+    onList: () -> Unit,
     onOpen: (String?) -> Unit,
     onHold: (Place) -> Unit,
     panel: @Composable (Modifier) -> Unit,
@@ -276,14 +338,16 @@ private fun MapWithPanel(
         // Les régions d'abord : elles disent jusqu'où zoomer.
         LaunchedEffect(regions != null) { if (regions != null && !camera.placed) fit() }
         val groups = groups(traces, content, MapRules.levelOf(camera.view.zoom))?.all.orEmpty()
-        val markers = markers(groups, shown) + listOfNotNull(held?.let { heldMarker(it) })
+        val labels = labels(groups, content, MapRules.levelOf(camera.view.zoom))
+        val markers = markers(groups, labels, shown) + listOfNotNull(held?.let { heldMarker(it) })
         // Rien avant d'avoir lu les régions et cadré les lieux : la carte ne se dessine qu'une fois.
         if (regions != null && camera.placed) {
             Described(R.string.map_description) {
                 app.mapSurface.Show(
                     camera = camera,
                     markers = markers,
-                    towns = townsIn(camera, width, height, regions),
+                    // Un nom déjà écrit à côté d'un point ne s'écrit pas deux fois.
+                    towns = townsIn(camera, width, height, regions).let { all -> remember(all, labels) { all.filter { it.name !in labels.values } } },
                     regions = regions,
                     onTap = { key ->
                         if (key == HELD) return@Show
@@ -299,14 +363,16 @@ private fun MapWithPanel(
                 )
             }
         }
-        Surface(Modifier.align(Alignment.TopEnd).padding(10.dp), shape = ButtonShape, color = PixelYearTheme.colors.surface, border = BorderStroke(1.dp, PixelYearTheme.colors.line)) {
-            TextButton(onClick = ::fit) { Text(stringResource(R.string.map_see_all)) }
-        }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-            // Au-dessus de la barre du téléphone, sauf si le panneau est déjà entre les deux.
-            if (!regions.isNullOrEmpty()) Attribution(Modifier.align(Alignment.End).then(if (shown == null && held == null) Modifier.navigationBarsPadding() else Modifier))
             if (shown == null && held == null) {
-                Legend(Modifier.padding(10.dp).navigationBarsPadding())
+                Column(Modifier.align(Alignment.End).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MapButton(R.drawable.ic_layers, R.string.map_background, onBackground)
+                    MapButton(R.drawable.ic_fit, R.string.map_see_all, ::fit)
+                }
+            }
+            if (!regions.isNullOrEmpty()) Attribution(Modifier.align(Alignment.End))
+            if (shown == null && held == null) {
+                BottomBar(groups(traces, content, MapRules.LIST_LEVEL)?.all.orEmpty(), R.string.map_as_list, onList)
             } else {
                 Surface(Modifier.fillMaxWidth().heightIn(max = most), color = PixelYearTheme.colors.background, border = BorderStroke(1.dp, PixelYearTheme.colors.line)) {
                     panel(Modifier.fillMaxWidth())
@@ -333,22 +399,6 @@ fun Described(@StringRes text: Int, map: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().semantics { contentDescription = description }) { map() }
 }
 
-/** Ce que disent la couleur d'un point et le nombre qu'il porte. */
-@Composable
-private fun Legend(modifier: Modifier) = Surface(modifier, shape = ButtonShape, color = PixelYearTheme.colors.background.copy(alpha = 0.92f), border = BorderStroke(1.dp, PixelYearTheme.colors.line)) {
-    Row(
-        Modifier.padding(horizontal = 12.dp, vertical = 7.dp).semantics(mergeDescendants = true) {},
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val style = MaterialTheme.typography.labelSmall
-        Text("0", style = style)
-        Box(Modifier.size(72.dp, 10.dp).background(Brush.horizontalGradient(MoodGradient.stops.map { Color(it) }), RoundedCornerShape(5.dp)))
-        Text("10", style = style)
-        Text(stringResource(R.string.map_legend), Modifier.padding(start = 4.dp), color = PixelYearTheme.colors.mutedText, style = style)
-    }
-}
-
 /** Mention exigée par la licence d'OpenStreetMap, dès qu'une carte détaillée peut se voir. */
 @Composable
 fun Attribution(modifier: Modifier = Modifier) = Surface(modifier, color = PixelYearTheme.colors.background.copy(alpha = 0.8f)) {
@@ -364,32 +414,50 @@ fun Attribution(modifier: Modifier = Modifier) = Surface(modifier, color = Pixel
 @Composable
 private fun heldMarker(place: Place): Marker {
     val colors = PixelYearTheme.colors
-    return Marker(HELD, place, "", "", MapRules.radius(2), colors.background.toArgb(), colors.text.toArgb(), colors.text.toArgb(), open = true)
+    return Marker(HELD, place, 0, "", "", PointSize.side(PointSize.BIG), colors.background.toArgb(), colors.text.toArgb(), open = true)
 }
 
 private const val HELD = "held"
 
+/**
+ * Les noms à écrire à côté des points, par leur clé : celui que la personne a donné, sinon, vu de loin, la ville, une
+ * seule fois et pour l'endroit le plus fréquenté. De près, dix points d'une même ville n'en portent pas dix fois le nom.
+ */
 @Composable
-private fun markers(groups: List<PlaceGroup>, shown: PlaceGroup?): List<Marker> {
-    val edge = PixelYearTheme.colors.background.toArgb()
-    val neutral = PixelYearTheme.colors.mutedText.toArgb()
-    val openEdge = PixelYearTheme.colors.text.toArgb()
+private fun labels(groups: List<PlaceGroup>, content: MapContent, level: Int): Map<String, String> {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    val labels by produceState(emptyMap<String, String>(), groups, content) {
+        val used = HashSet<String>()
+        value = buildMap {
+            groups.sortedByDescending { it.days.size }.forEach { group ->
+                val own = content.names[group.place]
+                val name = own ?: if (level < MapRules.levelOf(SCORE_ZOOM)) app.places.cityNear(group.place)?.name else null
+                if (name != null && isWritable(name) && (used.add(name) || own != null)) put(group.key, name)
+            }
+        }
+    }
+    return labels
+}
+
+@Composable
+private fun markers(groups: List<PlaceGroup>, labels: Map<String, String>, shown: PlaceGroup?): List<Marker> {
+    val colors = PixelYearTheme.colors
+    // Le contraire du fond : blanc la nuit, presque noir le jour.
+    val edge = if (isSystemInDarkTheme()) Color.White.toArgb() else DarkPixelYearColors.background.toArgb()
+    val neutral = colors.mutedText.toArgb()
     val size = markerSize()
-    val colors = groups.associate { it.key to it.average?.let { score -> scoreColors(score) } }
-    return remember(groups, shown?.key, edge, size) {
+    return remember(groups, labels, shown?.key, edge, size) {
         groups.map { group ->
-            val color = colors[group.key]
-            val open = group.key == shown?.key
             Marker(
                 key = group.key,
                 place = group.marker,
-                count = if (group.days.size < 2) "" else "${group.days.size}",
+                days = group.days.size,
+                name = labels[group.key].orEmpty(),
                 score = group.average?.let(Score::format).orEmpty(),
-                radius = MapRules.radius(group.days.size) * size,
-                color = color?.background?.toArgb() ?: neutral,
-                ink = color?.ink?.toArgb() ?: edge,
-                edge = if (open) openEdge else edge,
-                open = open,
+                side = PointSize.side(group.days.size) * size,
+                color = group.average?.let(MoodGradient::colorOf) ?: neutral,
+                edge = edge,
+                open = group.key == shown?.key,
             )
         }
     }
@@ -415,10 +483,9 @@ private const val TOWN_COUNT = 60
 private const val REGION_TOWNS = 8.0
 
 @Composable
-private fun PlaceList(groups: List<PlaceGroup>, today: LocalDate, onOpen: (String) -> Unit) {
+private fun PlaceList(groups: List<PlaceGroup>, today: LocalDate, modifier: Modifier, onOpen: (String) -> Unit) {
     val sorted = remember(groups) { groups.sortedWith(compareByDescending<PlaceGroup> { it.days.size }.thenByDescending { it.days.firstOrNull()?.date }) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+    LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
         items(sorted, key = { it.key }) { group -> PlaceRow(group, today) { onOpen(group.key) } }
-        item { Box(Modifier.navigationBarsPadding()) }
     }
 }

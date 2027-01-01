@@ -981,14 +981,25 @@
     <!-- Carte -->
     <string name="map_open">Voir la carte</string>
     <string name="map_title">Carte</string>
-    <string name="map_as_list">Voir en liste</string>
+    <string name="map_as_list">Voir la liste</string>
     <string name="map_years">Année</string>
     <string name="map_all_years">Toutes</string>
     <string name="map_see_all">Voir tous mes lieux</string>
-    <string name="map_description">Carte de tes lieux. « Voir en liste » les donne en texte.</string>
+    <string name="map_description">Carte de tes lieux. « Voir la liste » les donne en texte.</string>
     <string name="map_empty">Aucun lieu pour l’instant. Il en vient de trois façons : en notant ta journée si tu acceptes d’enregistrer le lieu, avec les photos qui en ont un, ou en le choisissant toi-même dans une journée.</string>
     <string name="map_unsupported">Ce téléphone ne peut pas dessiner la carte. Tes lieux se voient en liste, et tu peux toujours en choisir un en cherchant une ville.</string>
-    <string name="map_legend">Dans un point : ses jours</string>
+    <string name="map_search">Chercher un lieu</string>
+    <string name="map_pixels">Dernières notes ici, de la plus ancienne à la plus récente : %1$s</string>
+    <plurals name="map_places">
+        <item quantity="one">%1$d endroit</item>
+        <item quantity="many">%1$d endroits</item>
+        <item quantity="other">%1$d endroits</item>
+    </plurals>
+    <plurals name="map_placed_days">
+        <item quantity="one">%1$d jour placé</item>
+        <item quantity="many">%1$d jours placés</item>
+        <item quantity="other">%1$d jours placés</item>
+    </plurals>
     <string name="map_close">Fermer</string>
     <string name="map_open_day">Ouvrir la journée</string>
     <string name="map_zoom_to_edit">Approche la carte pour nommer ou corriger un seul de ces endroits.</string>
@@ -1015,7 +1026,7 @@
     <string name="map_osm">© les contributeurs d’OpenStreetMap</string>
     <string name="map_background">Fond de carte</string>
     <string name="map_sources">Sources</string>
-    <string name="map_sources_detail">Relief, végétation, mers, rivières, frontières et noms de pays : Natural Earth (domaine public). Villes et quartiers : GeoNames (CC BY 4.0) et geo.api.gouv.fr (Licence Ouverte). Dessin : MapLibre. Police : Noto Sans.</string>
+    <string name="map_sources_detail">Relief, végétation, mers, rivières, frontières et noms de pays : Natural Earth (domaine public). Altitudes : ETOPO 2022, NOAA (domaine public). Villes et quartiers : GeoNames (CC BY 4.0) et geo.api.gouv.fr (Licence Ouverte). Dessin : MapLibre. Police : Noto Sans.</string>
 
     <!-- Cartes détaillées -->
     <string name="region_intro">La carte de base montre le relief, les côtes, les pays et les villes. Pour voir aussi les rues, ajoute une carte détaillée de ta région, dans n’importe quel pays. Elle reste sur ton téléphone et n’entre pas dans tes exports.</string>
@@ -1039,19 +1050,30 @@
 
     <!-- Choisir un lieu -->
     <string name="pick_place_title">Choisir le lieu</string>
-    <string name="pick_place_search">Ville, quartier, mon lieu ou coordonnées</string>
+    <string name="pick_place_search">Chercher un lieu</string>
     <string name="pick_place_clear">Effacer la recherche</string>
     <string name="pick_place_none">Aucun lieu de ce nom. Essaie une ville voisine, ou colle des coordonnées.</string>
     <string name="pick_place_people">%1$s habitants</string>
     <string name="pick_place_map">Carte à faire glisser sous l’épingle. Un appui long y pose l’épingle. Au lecteur d’écran, cherche plutôt un lieu par son nom.</string>
-    <string name="pick_place_photos">Photos du jour</string>
+    <string name="pick_place_photos">Comme mes photos de ce jour</string>
     <string name="pick_place_mine">Mes lieux</string>
     <string name="pick_place_recent">Récents</string>
     <string name="pick_place_towns">Villes et quartiers</string>
+    <string name="pick_place_more">Plus de résultats</string>
+    <string name="pick_place_here">Là où je suis</string>
+    <string name="pick_place_here_searching">Une seule mesure, en cours…</string>
+    <string name="pick_place_here_missing">Le téléphone n’a pas trouvé sa position. Réessaie dehors, ou cherche par nom.</string>
+    <string name="settings_place_denied_short">Android refuse la position à l’app.</string>
+    <string name="pick_place_on_map">Placer sur la carte</string>
+    <plurals name="pick_place_days">
+        <item quantity="one">%1$d jour noté là</item>
+        <item quantity="many">%1$d jours notés là</item>
+        <item quantity="other">%1$d jours notés là</item>
+    </plurals>
     <string name="pick_place_coordinates">Coordonnées</string>
     <string name="pick_place_quarter">Quartier près %1$s</string>
     <string name="pick_place_quarter_alone">Quartier</string>
-    <string name="pick_place_hint">Écris le nom d’une ville ou d’un quartier, même avec une faute, ou colle des coordonnées ou le lien d’une autre carte. Ferme pour viser sur la carte.</string>
+    <string name="pick_place_hint">Tu peux aussi coller des coordonnées, ou le lien d’une autre app de cartes.</string>
     <string name="pick_place_nowhere">Loin de toute ville</string>
     <string name="pick_place_choose">Choisir ce lieu</string>
 </resources>

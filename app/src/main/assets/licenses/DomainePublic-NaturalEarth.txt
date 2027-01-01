@@ -4,3 +4,6 @@ Domaine public : https://www.naturalearthdata.com/about/terms-of-use/
 Fichiers : map/relief.pmtiles (Natural Earth II avec relief ombré, 1:10m), map/fond.pmtiles (mers, profondeurs, lacs,
 rivières, villes, frontières et limites de régions, 1:10m), map/pays.json et map/noms-mers.json (noms français).
 Données simplifiées et découpées en carreaux.
+
+map/relief-nuit.pmtiles : altitudes ETOPO 2022 (NOAA National Centers for Environmental Information,
+https://doi.org/10.25921/fd45-gt74), domaine public, avec le relief ombré de Natural Earth.

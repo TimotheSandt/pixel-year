@@ -2,7 +2,7 @@ package fr.timothesandt.pixelyear.ui.map
 
 import androidx.core.graphics.toColorInt
 import fr.timothesandt.pixelyear.domain.MapBounds
-import fr.timothesandt.pixelyear.domain.MapRules
+import fr.timothesandt.pixelyear.domain.PointSize
 import fr.timothesandt.pixelyear.place.Region
 import org.json.JSONArray
 import org.json.JSONObject
@@ -34,10 +34,8 @@ private class MapColors(
     val country: String,
     val seaText: String,
     val halo: String,
-    /** Autour du contour d'un point, pour qu'il se détache aussi d'un fond de la couleur du contour. */
-    val shade: String,
-    /** L'image du relief n'existe qu'en clair : en sombre, elle est assombrie au dessin. */
-    val relief: Map<String, Any>,
+    /** Le fichier d'images du relief. */
+    val relief: String,
 )
 
 private val LIGHT = MapColors(
@@ -45,16 +43,14 @@ private val LIGHT = MapColors(
     forest = "#bfdbae", grass = "#d6e8bd", field = "#f1edd3", sand = "#f4e6bd", rock = "#dcd8d1", wet = "#cfe5d9",
     town = "#e6dfe6", works = "#dfd9e2", building = "#d2c8d5", border = "#7d6f90", inner = "#9d93ab",
     street = "#ffffff", road = "#fde3a1", motorway = "#f7bd7c", roadEdge = "#c9bcae", rail = "#a99fb4",
-    text = "#2b2438", country = "#5a4a70", seaText = "#3d6c8f", halo = "#ffffff", shade = "#1d1829",
-    relief = mapOf("raster-saturation" to 0.08, "raster-contrast" to 0.04),
+    text = "#2b2438", country = "#5a4a70", seaText = "#3d6c8f", halo = "#ffffff", relief = "relief",
 )
 private val DARK = MapColors(
-    seas = listOf("#17324a", "#132b41", "#102438", "#0d1e30"), coast = "#3f6483", river = "#2f5a7a", land = "#2c352f",
-    forest = "#26392d", grass = "#2f3f31", field = "#373629", sand = "#453e2c", rock = "#3a3740", wet = "#253b38",
-    town = "#37323f", works = "#332f3c", building = "#474051", border = "#a294b8", inner = "#75698a",
-    street = "#4f485d", road = "#7c6a45", motorway = "#94683f", roadEdge = "#1d1926", rail = "#625873",
-    text = "#f1ecf7", country = "#d4c6e8", seaText = "#8fb9d8", halo = "#15121d", shade = "#f6f2fa",
-    relief = mapOf("raster-brightness-max" to 0.4, "raster-saturation" to -0.15, "raster-contrast" to 0.1),
+    seas = listOf("#22315f", "#1d2a54", "#182348", "#141b3c"), coast = "#5b6ea6", river = "#4a62a0", land = "#2c4a48",
+    forest = "#25443a", grass = "#33523f", field = "#46503f", sand = "#5d5745", rock = "#5a5d55", wet = "#2a4a52",
+    town = "#454a5c", works = "#3e4356", building = "#5a5a72", border = "#cfc6e2", inner = "#8f8ba8",
+    street = "#66697f", road = "#8f7d55", motorway = "#b07f4c", roadEdge = "#1c2336", rail = "#7d7a95",
+    text = "#f6f2fa", country = "#ddd2f0", seaText = "#a9bbea", halo = "#17141f", relief = "relief-nuit",
 )
 
 /** En ARGB. */
@@ -62,9 +58,9 @@ fun seaColor(dark: Boolean): Int = (if (dark) DARK else LIGHT).seas.first().toCo
 
 const val TOWNS = "towns"
 const val MARKERS = "markers"
-const val CIRCLES = "circles"
+const val POINTS = "points"
 
-/** Le zoom où la note s'écrit sous son point : d'assez près pour que les endroits d'une ville se séparent. */
+/** Le zoom où la note s'écrit à côté de chaque point, et où les villes cessent de prêter leur nom : d'assez près pour que les endroits d'une ville se séparent. */
 const val SCORE_ZOOM = 9.0
 
 /**
@@ -74,13 +70,13 @@ const val SCORE_ZOOM = 9.0
 fun mapStyle(dark: Boolean, regions: List<Region>, textScale: Double = 1.0): String {
     val colors = if (dark) DARK else LIGHT
     val sources = JSONObject()
-        .put("relief", JSONObject().put("type", "raster").put("url", "pmtiles://asset://map/relief.pmtiles").put("tileSize", 512))
+        .put("relief", JSONObject().put("type", "raster").put("url", "pmtiles://asset://map/${colors.relief}.pmtiles").put("tileSize", 512))
         .put("base", JSONObject().put("type", "vector").put("url", "pmtiles://asset://map/fond.pmtiles"))
         .put("countries", geoJson("asset://map/pays.json"))
         .put("sea-names", geoJson("asset://map/noms-mers.json"))
     val layers = mutableListOf(
         JSONObject().put("id", "back").put("type", "background").put("paint", JSONObject().put("background-color", colors.land)),
-        layer("relief", "raster", "relief").put("paint", JSONObject(colors.relief).put("raster-fade-duration", 0)),
+        layer("relief", "raster", "relief").paint("raster-fade-duration" to 0),
     )
     fun base(id: String, from: String, type: String, minZoom: Double, vararg paint: Pair<String, Any>): JSONObject =
         layer(id, type, "base").put("source-layer", from).put("minzoom", minZoom).paint(*paint).also { layers += it }
@@ -162,24 +158,20 @@ fun mapStyle(dark: Boolean, regions: List<Region>, textScale: Double = 1.0): Str
     }
 
     sources.put(MARKERS, geoJson(empty()))
-    fun grown(by: Double) = JSONArray("""["+",["get","radius"],["case",["get","open"],${by + 1.5},$by]]""")
-    layers += layer("shades", "circle", MARKERS).paint("circle-color" to colors.shade, "circle-opacity" to 0.55, "circle-radius" to grown(MapRules.EDGE + 1))
-    layers += layer(CIRCLES, "circle", MARKERS).paint(
-        "circle-color" to JSONArray("""["get","color"]"""),
-        "circle-radius" to JSONArray("""["get","radius"]"""),
-        "circle-stroke-color" to JSONArray("""["get","edge"]"""),
-        "circle-stroke-width" to JSONArray("""["case",["get","open"],${MapRules.EDGE + 1.5},${MapRules.EDGE}]"""),
-    )
-    // La note cherche un côté libre, et attend qu'on approche s'il n'y en a pas.
-    layers += layer("scores", "symbol", MARKERS).put("minzoom", SCORE_ZOOM).text(colors, """["get","score"]""", size(13.0)).apply {
-        getJSONObject("layout").put("text-variable-anchor", JSONArray(listOf("top", "right", "left", "bottom"))).put("text-justify", "auto").put("text-padding", 1)
-            .put("text-radial-offset", JSONArray("""["/",["+",["get","radius"],${MapRules.EDGE + 2}],${size(13.0)}]"""))
-        getJSONObject("paint").put("text-halo-width", 2.0)
+    // Le nom et la note cherchent un côté libre, et attendent qu'on approche s'il n'y en a pas. Dessous, mais placés après
+    // les points : ils n'en couvrent donc aucun.
+    val score = """["get","score"],{"text-font":["literal",["Jersey10"]],"font-scale":1.5}"""
+    fun beside(id: String, field: String, named: Boolean) = layer(id, "symbol", MARKERS).text(colors, field, size(12.0)).apply {
+        put("filter", JSONArray(if (named) """["has","name"]""" else """["!",["has","name"]]"""))
+        getJSONObject("layout").put("text-variable-anchor", JSONArray(listOf("left", "right", "top", "bottom"))).put("text-justify", "auto").put("text-padding", 2)
+            .put("text-line-height", 1.1).put("text-max-width", 9).put("symbol-sort-key", JSONArray("""["-",0,["get","days"]]"""))
+            .put("text-radial-offset", JSONArray("""["/",["+",["/",["get","side"],2],${PointSize.EDGE + 3}],${size(12.0)}]"""))
+        getJSONObject("paint").put("text-halo-width", 1.8)
     }
-    layers += layer("counts", "symbol", MARKERS).text(colors, """["get","count"]""", size(11.0)).apply {
-        getJSONObject("layout").put("text-allow-overlap", true).put("text-padding", 0)
-        put("paint", JSONObject().put("text-color", JSONArray("""["get","ink"]""")))
-    }
+    layers += beside("scores", """["format",$score]""", named = false).put("minzoom", SCORE_ZOOM)
+    layers += beside("names", """["format",["get","name"],{},"\n",{},$score]""", named = true)
+    layers += layer(POINTS, "symbol", MARKERS).put("layout", JSONObject()
+        .put("icon-image", JSONArray("""["get","icon"]""")).put("icon-allow-overlap", true).put("icon-padding", 1).put("symbol-sort-key", JSONArray("""["get","days"]""")))
     return JSONObject().put("version", 8).put("glyphs", "asset://map/fonts/{fontstack}/{range}.pbf").put("sources", sources).put("layers", JSONArray(layers)).toString()
 }
 

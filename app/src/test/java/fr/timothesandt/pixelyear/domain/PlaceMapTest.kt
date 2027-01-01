@@ -8,7 +8,7 @@ import java.io.File
 import java.time.LocalDate
 import java.util.zip.GZIPInputStream
 import kotlin.math.PI
-import kotlin.math.hypot
+import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.tan
@@ -115,7 +115,7 @@ class PlaceMapTest {
     private fun gap(a: Place, b: Place, level: Int): Double {
         val world = 512 * 2.0.pow(level / 4.0)
         fun y(it: Place) = ln(tan(PI / 4 + Math.toRadians(it.latitude) / 2)) / (2 * PI)
-        return hypot((a.longitude - b.longitude) / 360, y(a) - y(b)) * world
+        return maxOf(abs(a.longitude - b.longitude) / 360, abs(y(a) - y(b))) * world
     }
 
     @Test
@@ -124,14 +124,14 @@ class PlaceMapTest {
         val town = List(150) { Trace(Place(48.0 + random.nextDouble(-0.05, 0.05), 11.0 + random.nextDouble(-0.08, 0.08)), day(it % 90L)) }
         for (size in listOf(1.0, 1.6)) for (level in 20..MapRules.MAX_LEVEL step 3) {
             val found = MapRules.groups(town, emptyMap(), level, size = size)
-            fun reach(group: PlaceGroup) = (MapRules.radius(group.days.size) + MapRules.EDGE) * size
+            fun reach(group: PlaceGroup) = PointSize.reach(group.days.size) * size
             for (i in found.indices) for (j in 0 until i) {
                 val apart = gap(found[i].marker, found[j].marker, level)
                 assertTrue("$apart dp au palier $level", apart >= reach(found[i]) + reach(found[j]) - 1e-6)
             }
         }
         val pair = listOf(Trace(Place(0.0, 0.0), day(0)), Trace(Place(0.0, 0.1), day(1)))
-        // 0,1 degré : 2,3 dp au zoom 4, puis 18,6 dp au zoom 7. Deux petits points se touchent sous 16 dp.
+        // 0,1 degré : 2,3 dp au zoom 4, puis 18,6 dp au zoom 7. Deux petits points se touchent sous 15 dp.
         assertEquals(1, groups(pair, level = 16).size)
         assertEquals(1, groups(pair, level = 26).size)
         assertEquals(2, groups(pair, level = 28).size)

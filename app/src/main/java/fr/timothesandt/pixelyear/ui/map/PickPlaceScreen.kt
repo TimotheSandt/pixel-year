@@ -14,11 +14,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,8 +35,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.PixelYearApplication
@@ -51,7 +46,6 @@ import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.ui.components.BackHeader
 import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.place.rememberPlaceLabel
-import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
 import kotlinx.coroutines.flow.filterNotNull
@@ -100,30 +94,22 @@ fun PickPlace(@StringRes title: Int, start: suspend () -> MapView, date: LocalDa
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         BackHeader(title, onBack)
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it.take(LONGEST_QUERY) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            label = { Text(stringResource(R.string.pick_place_search)) },
-            trailingIcon = {
-                if (query.isNotEmpty() || focused) {
-                    IconButton(onClick = {
-                        if (query.isEmpty()) focus.clearFocus()
-                        query = ""
-                    }) { Icon(painterResource(R.drawable.ic_clear), stringResource(R.string.pick_place_clear), Modifier.size(18.dp)) }
-                }
+        SearchField(
+            query, { query = it },
+            showClear = query.isNotEmpty() || focused,
+            onClear = {
+                if (query.isEmpty()) focus.clearFocus()
+                query = ""
             },
-            singleLine = true,
-            shape = ButtonShape,
-            interactionSource = typing,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Search),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            typing,
         )
-        if (query.isNotBlank()) {
-            SearchResults(query, camera.view.center.takeIf { camera.placed && camera.view.zoom > FAR }, Modifier.weight(1f), ::show)
-            return@Column
-        }
-        if (focused) {
-            KnownPlaces(date, Modifier.weight(1f), ::show)
+        if (query.isNotBlank() || focused) {
+            val around = camera.view.center.takeIf { camera.placed && camera.view.zoom > FAR }
+            PlaceChoices(query, date, around, Modifier.weight(1f), ::show) {
+                query = ""
+                focus.clearFocus()
+            }
             return@Column
         }
         // Rien tant qu'on ne sait pas d'où partir : la carte sauterait, et le bouton choisirait un lieu au hasard.
@@ -182,7 +168,5 @@ internal const val TOWN_ZOOM = 12.0
 private const val AREA_ZOOM = 9.0
 
 /** De plus loin, le centre de la carte ne dit rien de là où l'on cherche. */
-private const val FAR = 4.0
+internal const val FAR = 4.0
 
-/** De quoi coller le lien d'une autre app de cartes. */
-private const val LONGEST_QUERY = 1000

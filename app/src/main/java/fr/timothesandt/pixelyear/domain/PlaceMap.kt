@@ -81,6 +81,33 @@ data class MapBounds(val south: Double, val west: Double, val north: Double, val
         if (west <= east) place.longitude in west..east else place.longitude >= west || place.longitude <= east
 }
 
+/**
+ * Le dessin d'un point : un carré arrondi, comme les pixels de l'année. En dp. À changer ici seulement, la carte et le
+ * regroupement suivent.
+ */
+object PointSize {
+    private const val FEW = 11.0
+    private const val SOME = 15.0
+    const val MANY = 20.0
+    private const val FEW_DAYS = 3
+    private const val SOME_DAYS = 20
+
+    /** Le bord, qui sépare un point du fond et de ses voisins. */
+    const val EDGE = 2.0
+
+    /** Un nombre de jours qui donne le plus grand point. */
+    const val BIG = SOME_DAYS + 1
+
+    /** Ce que le doigt touche, même autour d'un petit point. */
+    const val TOUCH = 48.0
+
+    /** Côté d'un point, sans son bord. */
+    fun side(days: Int): Double = if (days <= FEW_DAYS) FEW else if (days <= SOME_DAYS) SOME else MANY
+
+    /** De son centre à son bord, compris. */
+    fun reach(days: Int): Double = side(days) / 2 + EDGE
+}
+
 /** Un endroit à grouper : ses traces, et où poser son point. */
 private class Spot(val x: Double, val y: Double, val place: Place, val traces: List<Trace>, val named: Boolean) {
     val days: Int = traces.mapNotNull { it.date }.distinct().size
@@ -100,25 +127,11 @@ object MapRules {
     /** Pour la liste : des endroits d'environ 100 à 200 m. */
     const val LIST_LEVEL = 14 * STEPS
 
-    /** Rayons d'un point en dp, sans son contour : une seule journée, plusieurs (leur nombre s'y écrit), cent et plus. */
-    private const val ONE = 6.0
-    private const val SEVERAL = 9.5
-    private const val HUNDREDS = 12.0
-
-    /** Le contour, qui sépare un point du fond et de ses voisins. */
-    const val EDGE = 2.0
-
     /** Deux mesures plus proches que cela, en mètres, sont le même endroit : un téléphone ne fait pas mieux. */
     private const val SAME_PLACE = 25.0
 
     /** Les points et les textes de la carte suivent la taille de texte du téléphone, jusque-là. */
     const val MOST_SIZE = 1.6
-
-    fun radius(days: Int): Double = when {
-        days <= 1 -> ONE
-        days < 100 -> SEVERAL
-        else -> HUNDREDS
-    }
 
     /** Tour de la Terre, en mètres. */
     private const val EQUATOR = 40_075_017.0
@@ -154,7 +167,8 @@ object MapRules {
      */
     fun groups(traces: List<Trace>, values: Map<LocalDate, Int>, level: Int, names: List<Place> = emptyList(), size: Double = 1.0): List<PlaceGroup> {
         val dp = 1 / (WORLD * 2.0.pow(level.toDouble() / STEPS))
-        return join(spots(traces, names), 2 * (HUNDREDS + EDGE) * size * dp) { a, b -> (radius(a.days) + radius(b.days) + 2 * EDGE) * size * dp }
+        // Des carrés se touchent quand ils sont proches dans les deux sens à la fois.
+        return join(spots(traces, names), (PointSize.MANY + 2 * PointSize.EDGE) * size * dp, { x, y -> max(abs(x), abs(y)) }) { a, b -> (PointSize.reach(a.days) + PointSize.reach(b.days)) * size * dp }
             .map { PlaceGroup("$level/${PlaceRules.spot(it.place)}", it.place.run { copy(latitude = latitude.coerceIn(-MOST_LATITUDE, MOST_LATITUDE)) }, it.traces, values, it.named) }
     }
 
@@ -168,14 +182,14 @@ object MapRules {
         }
         fun metres(latitude: Double) = SAME_PLACE / (EQUATOR * cos(Math.toRadians(min(abs(latitude), MOST_LATITUDE))))
         val widest = exact.maxOfOrNull { metres(it.place.latitude) } ?: return named
-        return named + join(exact, widest) { a, b -> metres(max(abs(a.place.latitude), abs(b.place.latitude))) }
+        return named + join(exact, widest, ::hypot) { a, b -> metres(max(abs(a.place.latitude), abs(b.place.latitude))) }
     }
 
     /**
      * Réunit les voisins plus proches que [reach], autour du plus fréquenté, qui garde sa place. Recommence tant qu'il en
      * reste : un point grandit avec ses journées, et peut alors en toucher un autre. [most] : la plus grande portée.
      */
-    private fun join(all: List<Spot>, most: Double, reach: (Spot, Spot) -> Double): List<Spot> {
+    private fun join(all: List<Spot>, most: Double, gap: (Double, Double) -> Double, reach: (Spot, Spot) -> Double): List<Spot> {
         // Un nombre entier de cases : elles se rejoignent au changement de date.
         val count = floor(1 / most).toInt().coerceIn(1, 1 shl 30)
         fun column(spot: Spot) = (spot.x * count).toInt().mod(count)
@@ -192,7 +206,7 @@ object MapRules {
                 if (!taken.add(spot)) return@mapNotNull null
                 val columns = (-1..1).map { (column(spot) + it).mod(count) }.distinct()
                 val joined = columns.flatMap { column -> (-1..1).flatMap { free[cell(column, row(spot) + it)].orEmpty() } }
-                    .filter { it !in taken && hypot(turn(spot.x, it.x), it.y - spot.y) < reach(spot, it) }
+                    .filter { it !in taken && gap(turn(spot.x, it.x), it.y - spot.y) < reach(spot, it) }
                 if (joined.isEmpty()) return@mapNotNull spot
                 taken += joined
                 Spot(spot.x, spot.y, spot.place, spot.traces + joined.flatMap { it.traces }, named = false)

@@ -56,10 +56,10 @@ class MapCamera(initial: MapView, placed: Boolean = false) {
 fun rememberMapCamera(initial: MapView): MapCamera = rememberSaveable(saver = MapCamera.Saver) { MapCamera(initial) }
 
 /**
- * Un point à dessiner. Couleurs en ARGB. [count] : ses journées, vide s'il n'y en a pas plus d'une. [score] : sa note ou
- * sa moyenne, écrite à côté d'assez près ; vide si rien n'est noté. [radius] en dp, sans le contour.
+ * Un point à dessiner, un carré de [side] dp sans son bord. Couleurs en ARGB. [name] et [score] s'écrivent à côté s'il y a
+ * la place, ceux des endroits aux plus nombreux [days] d'abord ; vides, rien ne s'écrit.
  */
-data class Marker(val key: String, val place: Place, val count: String, val score: String, val radius: Double, val color: Int, val ink: Int, val edge: Int, val open: Boolean)
+data class Marker(val key: String, val place: Place, val days: Int, val name: String, val score: String, val side: Double, val color: Int, val edge: Int, val open: Boolean)
 
 /** La carte elle-même. Tout le reste des écrans ne connaît qu'elle, et marche sans code natif. */
 interface MapSurface {
