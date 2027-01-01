@@ -21,7 +21,7 @@ Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui
 - Aucun écran qui fait semblant : ce qui n'existe pas est annoncé comme tel.
 - Bug : branche `fix/`, test qui échoue d'abord.
 - Santé Connect : lecture du sommeil seulement. Jamais d'écriture, même pour un essai : utiliser une app de test à part. Rien de brut dans la base ni l'export.
-- Internet seulement pour l'IA par API, sur action de la personne (accord de Timothe, 2027-01-01) : ni sauvegarde cloud, ni statistiques, ni téléchargement, ni requête au démarrage ou en arrière-plan. `online/Gateway.kt` est la seule porte, `NetworkRulesTest` le vérifie ; toujours HTTPS. Toute autre permission fait échouer `PrivacyTest`, `ACCESS_NETWORK_STATE` compris.
+- Internet seulement pour l'IA par API et les fichiers demandés par « Télécharger », sur action de la personne (accord de Timothe, 2027-01-01) : ni sauvegarde cloud, ni statistiques, ni téléchargement en avance ou de mise à jour, ni requête au démarrage. Deux portes : `online/Gateway.kt` pour le rapport, `download/Fetcher.kt` pour les fichiers, limité à `huggingface.co`, `download.geofabrik.de` et `adresse.data.gouv.fr` (`DownloadRules`). `NetworkRulesTest` le vérifie ; toujours HTTPS. Toute autre permission fait échouer `PrivacyTest`, `ACCESS_NETWORK_STATE` compris.
 - La clé d'API ne se montre, ne s'exporte et ne se journalise jamais (`KeyVault`). Le message d'erreur d'un service non plus : il peut en recopier un bout.
 - Autre exception à « rien ne sort du téléphone » : l'option « Adresses des lieux », coupée au départ. `AddressFinder` ne s'appelle que par `Places.findAddress`, qui vérifie l'accord (`PlacesTest`).
 
@@ -35,6 +35,7 @@ Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui
 - `ui/map/` : la carte. MapLibre n'est connu que de `MapLibreSurface.kt`, derrière `MapSurface` (`app.mapSurface`, remplacée dans les tests). Les regroupements sont dans `domain/PlaceMap.kt`, les données dans `data/MapContent.kt`, les cartes détaillées dans `place/Regions.kt`.
 - `online/` : le rapport écrit par un service en ligne. `OnlineFormat` ne connaît pas le réseau et `OnlineWriter` n'appelle `Gateway` que depuis un bouton. Un autre service se branche dans `OnlineFormat`.
 - `ai/` : modèles locaux facultatifs, derrière `Embedder` (tags) et `Writer` (rapport). `ModelFile` garde et vérifie le fichier de chacun. Le classement des tags est dans `domain/TagRanking.kt`.
+- `download/` : les fichiers pris d'un toucher, par le téléchargeur d'Android (`PhoneFetcher`, aucune permission de plus). `Downloads` suit, puis donne le fichier à son `Installer` (`ModelFile`, `Regions`, `AddressFiles`), qui vérifie et range. Ce qu'on peut prendre est dans `assets/downloads/`.
 - `report/` : le rapport d'une année écrit par une IA. `Reports` tient le choix et la réponse à relire, `PhoneWriter` fait écrire l'IA du téléphone. À part du récap, qui marche toujours sans elle.
 - `widget/` : écran d'accueil, en `RemoteViews`. Données dans `WidgetData`, images dans `WidgetImages`.
 - `data/RecapStory.kt` : les phrases du récap, écrites en Kotlin parce qu'elles s'accordent. Seule exception à « textes dans `strings.xml` ».
@@ -92,6 +93,8 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - Les coordonnées sont la référence. Un nom (`place_names`) vaut par la distance, une adresse (`addresses`) par `PlaceRules.spot` : ni l'un ni l'autre n'est rangé avec la note. Écrire le lieu d'une photo passe par `MediaInfoDao.save` ou `PhotoStore.readPlace`.
 - `AddressFiles` : un fichier par département dans `filesDir/addresses`, au format d'`AddressIndex`. Changer ce format demande de changer `MARK` : les anciens fichiers seront ignorés, à redonner.
 - `assets/places.bin` : trié par latitude, format décrit dans `CityIndex`. Le refaire demande de garder ce tri.
+- Téléchargements : Android n'écrit que dans le dossier externe de l'app. `Mover` déplace ensuite par morceaux, sans jamais deux exemplaires entiers, et un rangement coupé se reprend : ne pas effacer les fichiers `.range` ni `telecharge`. L'installation attend que l'app soit ouverte (`Downloads.resume`).
+- `assets/downloads/*.tsv` : tailles relevées le 2027-01-01, annoncées comme approximatives. Une carte de plus de 6 Go n'y est pas.
 - Carte : MapLibre n'a pas à se servir d'Internet. Son client HTTP est remplacé par `NO_NETWORK`, qui refuse tout, et sa permission de lire l'état du réseau est retirée dans le manifeste. Sans `MapLibre.setConnected(false)` juste après `getInstance`, elle plante. Une mise à jour peut en ajouter d'autres : `PrivacyTest` le dira.
 - Carte : pas de code natif sous Robolectric. Un test qui ouvre la carte remplace d'abord `app.mapSurface` (`MapScreenTest`).
 - Carte : la vue native meurt avec l'écran. Tout ce qu'il faut garder est dans `MapCamera` ou en `rememberSaveable`, déclaré avant le chargement.

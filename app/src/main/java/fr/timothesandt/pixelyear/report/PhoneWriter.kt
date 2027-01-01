@@ -162,7 +162,7 @@ class PhoneWriter(private val app: PixelYearApplication) {
 
         /** Gemma 4 E2B (Apache 2.0), celui de la mesure. Révision fixée. */
         val MODEL = KnownModel(
-            FILE, PAGE, "$PAGE/resolve/c6a1202a829ddd234650c1adaebfa7215c935c8b/$FILE?download=true",
+            "ia-rapport", "IA du rapport", FILE, PAGE, "$PAGE/resolve/c6a1202a829ddd234650c1adaebfa7215c935c8b/$FILE?download=true",
             bytes = 2_481_831_936, sha256 = "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415", working = 900_000_000,
         )
     }

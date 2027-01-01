@@ -9,6 +9,8 @@ import fr.timothesandt.pixelyear.data.QuickNoteStore
 import fr.timothesandt.pixelyear.data.SettingsStore
 import fr.timothesandt.pixelyear.domain.KeywordTags
 import fr.timothesandt.pixelyear.domain.TagSource
+import fr.timothesandt.pixelyear.download.DownloadLists
+import fr.timothesandt.pixelyear.download.Downloads
 import fr.timothesandt.pixelyear.online.OnlineWriter
 import fr.timothesandt.pixelyear.photo.MediaStoreLibrary
 import fr.timothesandt.pixelyear.photo.PhotoCompleter
@@ -65,6 +67,8 @@ class PixelYearApplication : Application() {
     val onlineWriter by lazy { OnlineWriter(this) }
     val addressFiles by lazy { AddressFiles(this) }
     val regions by lazy { Regions(this) }
+    val downloadLists by lazy { DownloadLists(this) }
+    val downloads by lazy { Downloads(this) }
 
     /** La carte à l'écran. Remplacée dans les tests : la vraie a besoin de code natif. */
     @Volatile

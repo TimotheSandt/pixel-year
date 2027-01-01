@@ -357,14 +357,9 @@
     <string name="ai_what">L’IA lit tes textes et regarde tes photos pour trouver leurs tags. Elle te montre les cinq plus probables quand tu en choisis un, et elle peut tout parcourir avec « Créer tous les tags ». Tout se passe sur ton téléphone.</string>
     <string name="ai_limits">Elle se trompe souvent, surtout avec « pas de… ». Dans le choix d’un tag, elle n’ajoute rien. Dans « Créer tous les tags », elle pose seulement ce dont elle est assez sûre, le marque « IA », et te demande pour le reste. Elle prend environ 1 Go de mémoire pendant qu’elle travaille.</string>
     <string name="ai_unsupported">Ce téléphone ne peut pas la faire tourner.</string>
-    <string name="ai_step_download">1. Télécharge son fichier avec ton navigateur (%1$s, sans compte). De préférence en Wi-Fi.</string>
-    <string name="ai_download">Ouvrir le téléchargement</string>
-    <string name="ai_no_browser">Aucun navigateur ne répond. Voici la page :</string>
-    <string name="ai_step_choose">2. Choisis-le ensuite ici. Il s’appelle « %1$s ». L’app en garde sa copie : tu pourras effacer celui des téléchargements.</string>
-    <string name="ai_choose">Choisir le fichier</string>
     <string name="ai_importing">Copie et vérification : %1$d %%</string>
     <string name="ai_wrong_file">Ce n’est pas le bon fichier, ou il est incomplet.</string>
-    <string name="ai_no_room">Il n’y a pas assez de place sur le téléphone : il faut %1$s libres, en plus du fichier téléchargé.</string>
+    <string name="ai_no_room">Il n’y a pas assez de place sur le téléphone : il faut %1$s libres, en plus du fichier que tu as déjà.</string>
     <string name="ai_unreadable">Ce fichier n’a pas pu être lu.</string>
     <string name="ai_ready">L’IA est prête.</string>
     <string name="ai_ready_detail">Touche « Tag » sur une journée ou une période : ses idées arrivent en haut de la liste. Chaque photo est regardée une seule fois.</string>
@@ -388,10 +383,6 @@
     </plurals>
     <string name="address_files_delete">Effacer le département %1$s</string>
     <string name="address_files_reading">Lecture du fichier… Quelques dizaines de secondes.</string>
-    <string name="address_files_download">1. Ouvre la page officielle et télécharge le fichier du département : « adresses-69.csv.gz » pour le Rhône. Entre 1 et 36 Mo, sans compte.</string>
-    <string name="address_files_open">Ouvrir la page</string>
-    <string name="address_files_then">2. Choisis ce fichier ici. L’app en garde l’essentiel : tu pourras effacer celui des téléchargements.</string>
-    <string name="address_files_choose">Choisir le fichier</string>
     <string name="address_files_wrong">Ce n’est pas un fichier d’adresses. Prends celui qui s’appelle « adresses-… .csv.gz ».</string>
     <string name="address_files_too_many">Ce fichier est trop gros. Prends celui d’un seul département, pas de toute la France.</string>
     <string name="address_files_no_room">Il n’y a pas assez de place sur le téléphone.</string>
@@ -1125,7 +1116,6 @@
 
     <!-- Cartes détaillées -->
     <string name="region_intro">La carte de base montre les côtes, les pays et les villes. Pour voir aussi les rues, ajoute une carte détaillée de ta région, dans n’importe quel pays. Elle reste sur ton téléphone et n’entre pas dans tes exports.</string>
-    <string name="region_add">Ajouter un fichier</string>
     <string name="region_copying">Copie : %1$d %% de %2$s</string>
     <string name="region_copying_unknown">Copie : %1$s</string>
     <string name="region_unreadable">Ce fichier ne se lit pas. Télécharge-le à nouveau.</string>
@@ -1135,13 +1125,6 @@
     <string name="region_delete_named">Supprimer %1$s</string>
     <string name="region_delete_question">Supprimer la carte « %1$s » ?</string>
     <string name="region_delete_detail">Tes lieux et tes notes ne changent pas. Tu pourras l’ajouter à nouveau.</string>
-    <string name="region_how">Où trouver ce fichier</string>
-    <string name="region_how_page">L’app ne télécharge rien : c’est ton navigateur qui le fait. Ouvre cette page :</string>
-    <string name="region_address" translatable="false">https://download.geofabrik.de/</string>
-    <string name="region_browser">Ouvrir dans le navigateur</string>
-    <string name="region_no_browser">Aucun navigateur trouvé. Copie l’adresse.</string>
-    <string name="region_how_steps">1. Touche ton continent, puis ton pays, puis ta région s’il y en a. Le site est en anglais.\n2. Touche « vector tile package ». Sa taille va de quelques Mo à plusieurs centaines. Un grand pays ne le propose que par région, et quelques pays ne l’ont pas.\n3. Reviens ici, touche « Ajouter un fichier » et choisis-le dans tes téléchargements.\n4. Une fois la carte ajoutée, tu peux effacer le fichier téléchargé.</string>
-    <string name="region_refused">Le site répond parfois « accès refusé » (403 Forbidden). Attends un peu et réessaie.</string>
 
     <!-- Choisir un lieu -->
     <string name="pick_place_title">Choisir le lieu</string>
@@ -1176,4 +1159,30 @@
     <string name="memorable_moment_of">Moment de %1$s, %2$s</string>
     <string name="moment_memorable">Moment mémorable</string>
     <string name="moment_memorable_detail">Ta journée ne le devient pas pour autant.</string>
+
+    <!-- Téléchargements -->
+    <string name="download_from">%1$s, depuis %2$s. Sans compte, et rien de toi n’est envoyé.</string>
+    <string name="download_about">Environ %1$s</string>
+    <string name="download_free">Place libre : %1$s.</string>
+    <string name="download_needs">Il manque de la place : il faut %1$s libres.</string>
+    <string name="download_mobile">Utiliser aussi les données mobiles</string>
+    <string name="download_start">Télécharger</string>
+    <string name="download_again">Réessayer</string>
+    <string name="download_running">%1$s sur %2$s, %3$d %%</string>
+    <string name="download_leave">Tu peux quitter cet écran ou l’app : ça continue. L’installation se fait quand l’app est ouverte.</string>
+    <string name="download_waits_wifi">En attente du Wi-Fi.</string>
+    <string name="download_waits_network">En attente du réseau. Ça reprendra tout seul.</string>
+    <string name="download_installing">Vérification et installation…</string>
+    <string name="download_no_room">Il n’y a plus assez de place sur le téléphone. Rien n’a été gardé.</string>
+    <string name="download_site">Le site n’a pas donné le fichier. Attends un peu et réessaie.</string>
+    <string name="download_interrupted">Le téléchargement s’est arrêté. Rien n’a été gardé.</string>
+    <string name="download_wrong">Le fichier reçu est abîmé ou n’est pas le bon. Il a été effacé.</string>
+    <string name="download_unavailable">Le gestionnaire de téléchargements du téléphone est désactivé. Réactive-le dans les réglages d’Android.</string>
+    <string name="download_have">J’ai déjà le fichier</string>
+    <string name="download_not_found">Aucun résultat.</string>
+    <string name="download_more">Écris quelques lettres de plus pour voir les autres.</string>
+    <string name="region_search">Pays ou région</string>
+    <string name="region_checked">Ces cartes changent chaque jour et le site ne donne pas de quoi prouver qu’elles sont intactes : l’app vérifie que c’est bien une carte lisible.</string>
+    <string name="address_files_search">Département : nom ou numéro</string>
+    <string name="address_files_checked">Ces fichiers changent chaque jour et le site ne donne pas de quoi prouver qu’ils sont intacts : l’app vérifie qu’ils se lisent en entier.</string>
 </resources>

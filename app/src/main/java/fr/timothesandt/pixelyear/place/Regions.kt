@@ -7,8 +7,13 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.content.edit
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.domain.DetailedMap
+import fr.timothesandt.pixelyear.domain.DownloadRules
 import fr.timothesandt.pixelyear.domain.MapBounds
 import fr.timothesandt.pixelyear.domain.RegionRules
+import fr.timothesandt.pixelyear.download.DownloadFailure
+import fr.timothesandt.pixelyear.download.Installer
+import fr.timothesandt.pixelyear.download.Mover
 import fr.timothesandt.pixelyear.photo.Copying
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -37,10 +42,10 @@ data class Region(val file: File, val name: String, val bytes: Long, val bounds:
 enum class RegionFailure { UNREADABLE, NOT_A_MAP, NO_ROOM }
 
 /**
- * Les cartes détaillées que la personne a téléchargées elle-même, au format MBTiles et au schéma Shortbread. Copiées
+ * Les cartes détaillées que la personne a demandées, au format MBTiles et au schéma Shortbread. Copiées
  * dans l'app, car la carte ne sait pas lire l'adresse d'un autre dossier. Jamais dans l'export.
  */
-class Regions(private val app: PixelYearApplication) {
+class Regions(private val app: PixelYearApplication) : Installer {
     private val folder = File(app.filesDir, "regions")
     private val names = app.getSharedPreferences("regions", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -65,7 +70,8 @@ class Regions(private val app: PixelYearApplication) {
     private fun loadNow() {
         if (state.value != null) return
         val files = folder.listFiles().orEmpty()
-        files.filter { it.extension != EXTENSION }.forEach { it.delete() }
+        // Sauf un téléchargement dont le rangement a été coupé : il sera repris.
+        files.filter { it.extension != EXTENSION && it.extension != MOVING }.forEach { it.delete() }
         state.value = files.filter { it.extension == EXTENSION }.mapNotNull(::read).sortedBy { it.name }
     }
 
@@ -114,16 +120,9 @@ class Regions(private val app: PixelYearApplication) {
         try {
             val input = app.contentResolver.openInputStream(from) ?: return RegionFailure.UNREADABLE
             input.use { copyTo(part, it, size)?.let { refused -> return refused } }
-            val kept = File(folder, "${part.nameWithoutExtension}.$EXTENSION")
-            if (read(part) == null || !part.renameTo(kept)) return RegionFailure.NOT_A_MAP
             // À défaut, certaines applications mettent le nom du fichier dans son adresse.
             val named = shown ?: from.lastPathSegment?.takeIf { it.endsWith(".$EXTENSION") }
-            names.edit { putString(kept.name, named?.let(RegionRules::nameOf)) }
-            val added = checkNotNull(read(kept))
-            // La même région, téléchargée à nouveau, remplace l'ancienne.
-            state.value.orEmpty().filter { it.name == added.name }.forEach(::erase)
-            state.value = (state.value.orEmpty() + added).sortedBy { it.name }
-            return null
+            return if (keep(part, named?.let(RegionRules::nameOf))) null else RegionFailure.NOT_A_MAP
         } catch (_: FileNotFoundException) {
             return RegionFailure.UNREADABLE
         } catch (_: IOException) {
@@ -133,6 +132,30 @@ class Regions(private val app: PixelYearApplication) {
         } finally {
             part.delete()
         }
+    }
+
+    /** Garde [part] sous le nom [name] si c'est bien une carte. */
+    private fun keep(part: File, name: String?): Boolean {
+        val kept = File(folder, "${UUID.randomUUID()}.$EXTENSION")
+        if (read(part) == null || !part.renameTo(kept)) return false
+        names.edit { putString(kept.name, name) }
+        val added = checkNotNull(read(kept))
+        // La même région, prise à nouveau, remplace l'ancienne.
+        state.value.orEmpty().filter { it.name == added.name }.forEach(::erase)
+        state.value = (state.value.orEmpty() + added).sortedBy { it.name }
+        return true
+    }
+
+    override fun owns(id: String): Boolean = id.startsWith(DetailedMap.PREFIX)
+
+    /** Sans empreinte publiée pour ces fichiers, c'est leur contenu qui est vérifié. */
+    override suspend fun install(id: String, file: File): DownloadFailure? = turn.withLock {
+        loadNow()
+        folder.mkdirs()
+        val part = File(folder, "${RegionRules.fileNameOf(id)}.$MOVING")
+        Mover.move(file, part, DownloadRules.PIECE)
+        val name = app.downloadLists.maps.find { it.id == id }?.name
+        if (keep(part, name)) null else DownloadFailure.WRONG_FILE.also { part.delete() }
     }
 
     /** S'arrête dès le début si ce n'est pas le bon format, et avant de remplir le téléphone si la taille était inconnue. */
@@ -198,6 +221,7 @@ class Regions(private val app: PixelYearApplication) {
 
     private companion object {
         const val EXTENSION = "mbtiles"
+        const val MOVING = "range"
         const val BUFFER = 1 shl 20
     }
 }

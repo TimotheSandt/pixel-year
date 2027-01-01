@@ -34,7 +34,8 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Rapport d'une année par « mon app d'IA » : choix de ce qui part, texte montré en entier, partage, réponse collée ou partagée, relue avant d'être gardée, corrigée, effacée, exportée | `data/ReportRequest.kt`, `report/Reports.kt`, `data/ReportDao.kt`, `ui/report/ReportScreen.kt` | `ReportRequestTest`, `ReportScreenTest`, `MigrationTest`, `BackupTest` |
 | Rapport écrit en partie par l'IA du téléphone (moyenne et tags), relu par l'app, phrases de l'app pour le reste et en cas de doute | `report/PhoneWriter.kt`, `report/PageFacts.kt`, `report/PagePrompt.kt`, `report/PageCheck.kt`, `ai/Writer.kt`, `ai/ModelFile.kt` | `PhoneWriterTest` avec une fausse IA, `PageCheckTest`, `PageFactsTest`, `ReportScreenTest`, mesures ci-dessous |
 | Rapport écrit par un service en ligne (Claude, ou format d'OpenAI) : texte, destinataire, coût et conservation montrés avant l'envoi, clé chiffrée, erreurs expliquées | `online/`, `ui/ai/OnlineScreen.kt`, `ui/report/ReportScreen.kt` | `OnlineFormatTest`, `OnlineWriterTest` avec un faux serveur local, `ReportScreenTest` |
-| Une seule porte vers Internet, rien en clair, aucune connexion de la carte | `online/Gateway.kt`, `network_security_config.xml`, `ui/map/MapLibreSurface.kt` | `NetworkRulesTest`, `PrivacyTest` |
+| Télécharger d'un toucher, dans l'app : taille, place et origine avant ; Wi-Fi seul au départ ; avancement, annulation, suivi après fermeture ; contrôle et rangement sans deux exemplaires | `download/`, `domain/DownloadRules.kt`, `domain/DownloadLists.kt`, `ui/components/DownloadPart.kt` | `DownloadsTest`, `MoverTest`, `MapScreenTest`, `NetworkRulesTest` |
+| Deux portes vers Internet, rien en clair, aucune connexion de la carte | `online/Gateway.kt`, `download/Fetcher.kt`, `network_security_config.xml`, `ui/map/MapLibreSurface.kt` | `NetworkRulesTest`, `PrivacyTest` |
 | Relire et corriger un jour, y compris un jour passé jamais noté | `ui/day/DayDetailScreen.kt` | `PixelYearAppTest` |
 | Jours, moments et périodes mémorables, filtres par sorte et par raison, tri retenu, records de l'année | `data/MemorableDays.kt`, `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
 | Moment mémorable sans sa journée, et l'inverse : dans son éditeur et dans la petite fenêtre du widget | `MomentEntity.memorable`, `ui/day/MomentScreen.kt`, `ui/quick/QuickEntry.kt` | `PixelYearAppTest`, `QuickEntryTest`, `MigrationTest`, `BackupTest` |
@@ -72,7 +73,7 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Petite fenêtre : glisser vers le haut ouvre l'app avec la saisie, vers le bas ferme | `ui/quick/SheetSwipe.kt`, `PixelYearApplication.handedDraft` | `SheetSwipeTest`, `QuickEntryTest`, `PixelYearAppTest` |
 | Ouverture depuis un widget ou une notification, puis passage d'un onglet à l'autre | `ui/Destination.kt`, `ui/PixelYearApp.kt` | `PixelYearAppTest`, `TabsTest` |
 | Thème clair et sombre, polices | `ui/theme/` | captures Robolectric relues à la main, pas de test |
-| Permissions : notifications, redémarrage, lecture du sommeil et lecture en arrière-plan, lecture des images et des vidéos avec leur lieu, et position pendant l'usage. Internet pour le seul rapport en ligne, jamais l'état du réseau ni la position en arrière-plan ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
+| Permissions : notifications, redémarrage, lecture du sommeil et lecture en arrière-plan, lecture des images et des vidéos avec leur lieu, et position pendant l'usage. Internet pour le rapport en ligne et les fichiers demandés, jamais l'état du réseau ni la position en arrière-plan ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
 | Release signée et publiée par GitHub quand un tag `v*` est créé | `.github/workflows/release.yml`, `.github/scripts/`, `app/build.gradle.kts` | scripts et APK essayés en local, voir « Non vérifié » |
 
 Essayé aussi dans un émulateur Android 15 (Pixel 6), le 2026-12-30 : noter et enregistrer, accepter les notifications, recevoir le rappel du soir et ouvrir la journée depuis celui-ci, importer un fichier de 356 journées avec le sélecteur d'Android, afficher l'année, poser les widgets Année, Bilan et Dernier jour mémorable, passer minuit le 31 décembre.
@@ -165,7 +166,7 @@ Photos d'un moment, essayées dans l'émulateur Android 15 le 2027-01-01 avec de
 - Un moment n'est mémorable que par son étoile, jamais par sa seule note : une note extrême ne rend mémorable que la journée. Dans la petite fenêtre du widget, l'étoile est celle de ce qu'on enregistre : tout de suite pour la journée, avec le reste pour un moment.
 - Les phrases du récap ne disent que ce que les chiffres de la page disent déjà : ni cause, ni conseil, ni jugement. Une journée est « bonne » à partir de 7. Les mots de la personne sont cités tels quels, à part, entre guillemets : ceux de la meilleure journée et de la plus dure, et chaque moment marquant.
 - L'IA des tags ne fait que proposer un ordre, seulement quand on ouvre le choix d'un tag. Elle n'ajoute rien et ne tourne jamais en arrière-plan. Six photos au plus par journée.
-- Son fichier (388 Mo) est téléchargé par la personne dans son navigateur, puis vérifié octet pour octet : un autre modèle donnerait des vecteurs sans rapport. Ni lui ni ses calculs n'entrent dans l'export.
+- Son fichier (388 Mo) se télécharge dans l'app, puis est vérifié par son empreinte : un autre modèle donnerait des vecteurs sans rapport. Ni lui ni ses calculs n'entrent dans l'export.
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
 - Sans note globale, la journée est **estimée** : moyenne des catégories notées, où une note de la journée compte double de celle d'un moment. Sans aucune catégorie, moyenne des notes globales des moments. L'estimation n'est jamais enregistrée comme note globale.
 - L'estimation compte dans l'année, les moyennes, les records, les jours mémorables et les widgets. La journée reste ouverte : le rappel est envoyé et la note globale demandée.
@@ -247,7 +248,7 @@ Photos d'un moment, essayées dans l'émulateur Android 15 le 2027-01-01 avec de
 - Lieu d'une note : une seule mesure après l'enregistrement, pour la journée en cours seulement, si la personne l'a accepté. L'accord n'est pas dans l'export. Retiré, un lieu ne revient pas tout seul.
 - Une journée qui n'a qu'un lieu choisi à la main est gardée. Un lieu mesuré ou repris d'une photo ne suffit pas.
 - Un endroit s'appelle par le nom donné par la personne (100 m autour, plus l'imprécision de la mesure, 100 m au plus), sinon par son adresse, sinon par la ville la plus proche. Changer un nom le change partout où il sert.
-- Adresse exacte hors ligne : la personne télécharge le fichier de son département (Base Adresse Nationale, 1 à 36 Mo) et le donne à l'app, qui n'en garde que l'essentiel. L'adresse vient alors seule, pour tous les lieux à moins de 75 m d'une adresse connue, anciens compris, et passe avant le service du téléphone. Effacer le fichier garde les adresses déjà trouvées. Ces fichiers n'entrent pas dans l'export.
+- Adresse exacte hors ligne : la personne choisit son département, l'app télécharge le fichier (Base Adresse Nationale, 1 à 36 Mo) et n'en garde que l'essentiel. L'adresse vient alors seule, pour tous les lieux à moins de 75 m d'une adresse connue, anciens compris, et passe avant le service du téléphone. Effacer le fichier garde les adresses déjà trouvées. Ces fichiers n'entrent pas dans l'export.
 - Un numéro à partir de 5 000 est un repère de la base pour les lieux sans numéro : il n'est pas montré.
 - Sinon, adresse exacte demandée au service du téléphone, qui peut l'envoyer à son fournisseur. Coupé au départ. Une fois accepté, les nouveaux lieux sont cherchés ; un ancien, seulement quand on touche « Chercher l'adresse ». Le résultat est gardé et n'est pas redemandé.
 - La carte s'ouvre depuis l'écran Année, par son icône ou « Voir la carte ». Pas de quatrième onglet : la barre en a trois, et un texte agrandi y est déjà réduit pour tenir.
@@ -257,7 +258,7 @@ Photos d'un moment, essayées dans l'émulateur Android 15 le 2027-01-01 avec de
 - La liste regroupe à environ 200 m, quel que soit le zoom de la carte.
 - Le lieu d'une photo ne se change pas à la main : l'export ne garde que celui de l'original, et un import effacerait donc le changement. On peut déplacer la journée ou le moment.
 - Retirer le lieu choisi à la main d'une journée qui n'avait que lui efface cette journée.
-- Cartes détaillées : au format MBTiles et au schéma Shortbread, celui de Geofabrik. L'app ne télécharge rien : elle donne l'adresse, et la passe au navigateur si on le demande. Elles ne sont pas dans l'export. Son catalogue du 1er janvier 2027 en propose 356, dans le monde entier ; quelques pays n'en ont pas.
+- Cartes détaillées : au format MBTiles et au schéma Shortbread, celui de Geofabrik. On cherche un pays ou une région, et l'app la télécharge. Rien n'est proposé de soi-même. Elles ne sont pas dans l'export. Son catalogue du 1er janvier 2027 en propose 356, dans le monde entier ; quelques pays n'en ont pas.
 - La police de la carte dessine les alphabets latin, grec et cyrillique. Sur une carte détaillée, un nom dans un autre alphabet est écrit en anglais si le fichier le donne.
 - L'APK n'a le code natif de la carte et de l'IA que pour les téléphones 64 bits. Un téléphone 32 bits garde tout le reste, la liste des lieux comprise, et l'app lui dit ce qui manque.
 - Le fond inclus a la même précision partout dans le monde. Sans aucun lieu connu, le choix d'un lieu part du monde entier.
@@ -289,8 +290,11 @@ Photos d'un moment, essayées dans l'émulateur Android 15 le 2027-01-01 avec de
 - Sans lecture en arrière-plan (refusée, ou Android 13 et avant), la nuit n'est lue qu'en ouvrant l'app, sans notification.
 - Heures, phases et titre des nuits ne sont ni enregistrés ni exportés. Le réglage n'est pas exporté : l'accord ne vaut que pour un téléphone.
 
+- Téléchargements : les deux IA ont une empreinte fixe, écrite dans l'app. Les cartes et les adresses changent chaque jour et leurs sites ne publient pas d'empreinte : l'app vérifie la connexion chiffrée, puis le contenu (carte lisible, département attendu, compression intacte). Un fichier bien formé mais faux chez la source ne se verrait pas.
+- Le téléchargeur d'Android reprend seul après une coupure ou un redémarrage, et montre sa notification. L'installation se fait quand l'app est ouverte : sans service ni WorkManager, rien ne tourne autrement.
+
 ## Manque
-- Rien n'avertit dans l'app qu'une nouvelle version existe : Internet ne sert qu'au rapport écrit en ligne.
+- Rien n'avertit dans l'app qu'une nouvelle version existe : Internet ne sert qu'au rapport écrit en ligne et aux fichiers demandés.
 - IA par API : un modèle sur un ordinateur de la maison demande du HTTPS. Le HTTP en clair est interdit, et la permission d'accès au réseau local d'Android 17 n'est pas demandée : sans elle, l'appel finit en délai dépassé. Pas de réponse au fil de l'eau : on attend le texte entier.
 
 ## Non vérifié

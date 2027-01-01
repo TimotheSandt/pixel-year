@@ -148,7 +148,7 @@ class LocalAi(private val app: PixelYearApplication) {
 
         /** EmbeddingGemma 2, textes et images (Apache 2.0). Révision fixée : une autre demanderait de refaire `tag_vectors.bin`. */
         val MODEL = KnownModel(
-            FILE, PAGE, "$PAGE/resolve/538e6574db281b4fe17993a3212f10c73bd678c6/$FILE?download=true",
+            "ia-tags", "IA des tags", FILE, PAGE, "$PAGE/resolve/538e6574db281b4fe17993a3212f10c73bd678c6/$FILE?download=true",
             bytes = 387_710_976, sha256 = "92dcbea108899e5d6e30d919b0744f90d9967e80c67a4ab5503ac16d54f62eb0", working = 400_000_000,
         )
 

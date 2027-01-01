@@ -1,6 +1,5 @@
 package fr.timothesandt.pixelyear.ui.map
 
-import android.content.Intent
 import android.net.Uri
 import android.os.Looper
 import androidx.compose.foundation.layout.Box
@@ -31,6 +30,9 @@ import fr.timothesandt.pixelyear.domain.MapView
 import fr.timothesandt.pixelyear.domain.MoodGradient
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.Town
+import fr.timothesandt.pixelyear.download.FakeFetcher
+import fr.timothesandt.pixelyear.download.Fetched
+import fr.timothesandt.pixelyear.download.Waiting
 import fr.timothesandt.pixelyear.place.Region
 import fr.timothesandt.pixelyear.place.mapFile
 import fr.timothesandt.pixelyear.ui.Destination
@@ -373,11 +375,10 @@ class MapScreenTest {
         waitUntilIdle { surface.markers.isNotEmpty() }
         assertTrue(!isShown("OpenStreetMap"))
         press(hasContentDescription("Fond de carte"))
-        waitFor("https://download.geofabrik.de/")
-        waitFor("accès refusé")
+        waitFor("Pays ou région")
         waitFor("Natural Earth")
         runBlocking { app.regions.add(Uri.fromFile(mapFile(app))).join() }
-        waitFor("Ajouter un fichier")
+        waitFor("J’ai déjà le fichier")
         waitUntilIdle { compose.onAllNodes(hasContentDescription("Supprimer", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         back()
         waitFor("© les contributeurs d’OpenStreetMap")
@@ -393,17 +394,35 @@ class MapScreenTest {
     }
 
     @Test
-    fun `un fichier refuse le dit, et le lien passe l'adresse au navigateur`() {
+    fun `un fichier refuse le dit`() {
         openMap()
         press(hasContentDescription("Fond de carte"))
-        waitFor("Ajouter un fichier")
+        waitFor("J’ai déjà le fichier")
         runBlocking { app.regions.add(Uri.fromFile(java.io.File(app.cacheDir, "page.html").apply { writeText("<html>403 Forbidden") })).join() }
         waitFor("n’est pas une carte utilisable")
-        press("Ouvrir dans le navigateur")
-        var sent: Intent? = null
-        waitUntilIdle { shadowOf(app).nextStartedActivity.also { if (it != null) sent = it } != null || sent != null }
-        assertEquals(Intent.ACTION_VIEW, sent?.action)
-        assertEquals("https://download.geofabrik.de/", sent?.dataString)
         assertNull(surface.regions.firstOrNull())
+    }
+
+    @Test
+    fun `chercher une carte, la telecharger sans quitter l'app, puis la voir`() {
+        val fetcher = FakeFetcher()
+        app.downloads.fetcher = fetcher
+        app.downloads.pause = 5
+        app.downloads.free = { 10_000_000_000 }
+        openMap()
+        press(hasContentDescription("Fond de carte"))
+        waitFor("Pays ou région")
+        assertTrue("aucune carte n'est proposée d'elle-même", !isShown("Mayotte"))
+        compose.onNode(hasSetTextAction()).performTextReplacement("mayotte")
+        press("Mayotte")
+        waitFor("download.geofabrik.de")
+        assertEquals("rien avant le toucher", 0, fetcher.asked.size)
+        press("Télécharger")
+        waitFor("Tu peux quitter cet écran")
+        fetcher.now[1] = Fetched.Running(1_000, 4_000, Waiting.WIFI)
+        waitFor("25 %")
+        waitFor("En attente du Wi-Fi")
+        fetcher.finish(1, mapFile(app))
+        waitUntilIdle { app.regions.all.value!!.singleOrNull()?.name == "Mayotte" }
     }
 }

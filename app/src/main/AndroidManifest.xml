@@ -28,8 +28,9 @@
         android:name="android.hardware.location"
         android:required="false" />
 
-    <!-- Seulement pour le rapport écrit par un service en ligne, avec la clé de la personne et quand elle touche « Envoyer ».
-         Coupé au départ. Une seule porte, `online/Gateway.kt` (`NetworkRulesTest`) ; rien en clair (`network_security_config`). -->
+    <!-- Deux usages, jamais sans un toucher : le rapport écrit par un service en ligne (`online/Gateway.kt`, coupé au départ), et
+         les fichiers demandés par « Télécharger » (`download/Fetcher.kt`, sites de `domain/DownloadRules.kt`).
+         `NetworkRulesTest` garde ces deux portes ; rien en clair (`network_security_config`). -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Demandées par la bibliothèque de la carte, qui n'en a pas besoin : tout ce qu'elle montre est sur le téléphone.
