@@ -848,13 +848,11 @@
     <!-- Carte -->
     <string name="map_open">Voir la carte</string>
     <string name="map_title">Carte</string>
-    <string name="map_views">Présentation</string>
-    <string name="map_as_map">Carte</string>
-    <string name="map_as_list">Liste</string>
+    <string name="map_as_list">Voir en liste</string>
     <string name="map_years">Année</string>
     <string name="map_all_years">Toutes</string>
     <string name="map_see_all">Voir tous mes lieux</string>
-    <string name="map_description">Carte de tes lieux. « Liste » les donne en texte.</string>
+    <string name="map_description">Carte de tes lieux. « Voir en liste » les donne en texte.</string>
     <string name="map_empty">Aucun lieu pour l’instant. Il en vient de trois façons : en notant ta journée si tu acceptes d’enregistrer le lieu, avec les photos qui en ont un, ou en le choisissant toi-même dans une journée.</string>
     <string name="map_close">Fermer</string>
     <string name="map_open_day">Ouvrir la journée</string>

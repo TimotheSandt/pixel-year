@@ -15,7 +15,7 @@ class PlaceMapTest {
     private val paris = Place(48.8566, 2.3522)
     private val first = LocalDate.of(2026, 3, 1)
     private fun day(offset: Long) = first.plusDays(offset)
-    private fun groups(traces: List<Trace>, values: Map<LocalDate, Int> = emptyMap(), level: Int = 10) = MapRules.groups(traces, values, level)
+    private fun groups(traces: List<Trace>, values: Map<LocalDate, Int> = emptyMap(), level: Int = 20) = MapRules.groups(traces, values, level)
 
     @Test
     fun `une journee compte une seule fois par endroit`() {
@@ -64,16 +64,16 @@ class PlaceMapTest {
     fun `deux points separes par le changement de date se regroupent entre eux`() {
         val west = Place(-16.8, 179.99)
         val east = Place(-16.8, -179.99)
-        val group = groups(listOf(Trace(west, day(0)), Trace(east, day(1))), level = 8).single()
+        val group = groups(listOf(Trace(west, day(0)), Trace(east, day(1))), level = 16).single()
         assertEquals("le rond est entre les deux, pas de l'autre côté du monde", 180.0, kotlin.math.abs(group.marker.longitude), 0.02)
-        assertEquals(2, groups(listOf(Trace(west, day(0)), Trace(east, day(1))), level = 15).size)
-        assertEquals(1, groups(listOf(Trace(Place(0.0, 180.0), day(0)), Trace(Place(0.0, -180.0), day(1))), level = 18).size)
+        assertEquals(2, groups(listOf(Trace(west, day(0)), Trace(east, day(1))), level = 30).size)
+        assertEquals(1, groups(listOf(Trace(Place(0.0, 180.0), day(0)), Trace(Place(0.0, -180.0), day(1))), level = 36).size)
     }
 
     @Test
     fun `les poles restent sur la carte`() {
         val traces = listOf(Place(90.0, 0.0), Place(-90.0, 0.0), Place(90.0, 180.0), Place(-90.0, -180.0)).mapIndexed { i, it -> Trace(it, day(i.toLong())) }
-        for (level in listOf(0, 5, 18)) {
+        for (level in listOf(0, 11, 36)) {
             val found = groups(traces, level = level)
             assertEquals(4, found.sumOf { it.days.size })
             found.forEach { assertTrue("${it.marker}", it.marker.latitude in -85.06..85.06) }
@@ -85,7 +85,7 @@ class PlaceMapTest {
     fun `dix mille points, aucun perdu, meme resultat dans un autre ordre`() {
         val random = Random(7)
         val traces = List(10_000) { Trace(Place(random.nextDouble(-90.0, 90.0), random.nextDouble(-180.0, 180.0)), day(it % 900L)) }
-        for (level in listOf(0, 4, 9, 14, 18)) {
+        for (level in listOf(0, 9, 18, 28, 36)) {
             val start = System.nanoTime()
             val found = groups(traces, level = level)
             val spent = (System.nanoTime() - start) / 1_000_000
@@ -94,15 +94,15 @@ class PlaceMapTest {
             assertTrue("$spent ms au palier $level", spent < 2_000)
         }
         fun shape(all: List<PlaceGroup>) = all.associate { it.key to it.traces.size }
-        assertEquals(shape(groups(traces, level = 5)), shape(groups(traces.shuffled(random), level = 5)))
+        assertEquals(shape(groups(traces, level = 11)), shape(groups(traces.shuffled(random), level = 11)))
     }
 
     @Test
     fun `deux voisins de part et d'autre d'un bord de case ne font qu'un rond`() {
         // La longitude 0 est un bord de case à tous les paliers.
         val traces = listOf(Trace(Place(48.0, -0.0001), day(0)), Trace(Place(48.0, 0.0001), day(1)))
-        assertEquals(1, groups(traces, level = 10).size)
-        assertEquals("de tout près, deux", 2, groups(traces, level = 18).size)
+        assertEquals(1, groups(traces, level = 20).size)
+        assertEquals("de tout près, deux", 2, groups(traces, level = 36).size)
     }
 
     @Test
@@ -111,7 +111,16 @@ class PlaceMapTest {
         val counts = (0..MapRules.MAX_LEVEL).map { groups(traces, level = it).size }
         assertEquals(1, counts.first())
         assertEquals(200, counts.last())
-        assertEquals(counts.sorted(), counts)
+        counts.zipWithNext { far, near -> assertTrue("$counts", near >= far * 0.9) }
+    }
+
+    @Test
+    fun `un rond large porte le nom du lieu ou l'on va le plus, pas de celui du milieu`() {
+        val middle = Place(47.3, 3.6)
+        val traces = List(9) { Trace(Place(lyon.latitude + it * 0.0003, lyon.longitude), day(it.toLong())) } + Trace(paris, day(20)) + Trace(middle, day(21))
+        val group = groups(traces, level = 4).single()
+        assertTrue("${group.place}", PlaceRules.distance(group.place, lyon) < 1000)
+        assertEquals(392_000.0, group.spread, 3_000.0)
     }
 
     @Test

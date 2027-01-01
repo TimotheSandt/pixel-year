@@ -10,6 +10,7 @@ import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sinh
 import kotlin.math.tan
 
@@ -45,16 +46,25 @@ class PlaceGroup(val key: String, val marker: Place, val traces: List<Trace>, va
     val files: Set<String> = traces.mapNotNull { it.file }.toSet()
 
     private val main: Trace by lazy {
-        val visits = traces.groupingBy { it.place }.eachCount()
-        traces.minWith(compareBy({ -visits.getValue(it.place) }, { PlaceRules.distance(it.place, marker) }))
+        // Un rond large couvre plusieurs villes : celle où l'on est allé le plus lui donne son nom, pas celle du milieu.
+        val busiest = traces.groupBy { (it.place.latitude * PER_DEGREE).roundToInt() to (it.place.longitude * PER_DEGREE).roundToInt() }
+            .values.minWith(compareBy({ -it.size }, { PlaceRules.distance(it.first().place, marker) }))
+        val visits = busiest.groupingBy { it.place }.eachCount()
+        val middle = Place(busiest.map { it.place.latitude }.average(), busiest.map { it.place.longitude }.average())
+        busiest.minWith(compareBy({ -visits.getValue(it.place) }, { PlaceRules.distance(it.place, middle) }))
     }
 
-    /** Un vrai lieu du groupe, pour le nommer : le plus fréquent, sinon le plus central. */
+    /** Un vrai lieu du groupe, pour le nommer : le plus fréquent, là où il y en a le plus. */
     val place: Place get() = main.place
     val accuracy: Double? get() = main.accuracy
 
     /** Jusqu'où va le groupe autour de [place], en mètres. */
     val spread: Double by lazy { traces.maxOf { PlaceRules.distance(place, it.place) } }
+
+    private companion object {
+        /** Des carrés d’environ un kilomètre. */
+        const val PER_DEGREE = 100
+    }
 }
 
 /** Ce que la carte montre : son centre et son zoom, comme MapLibre les compte (le monde fait 512 dp au zoom 0). */
@@ -68,27 +78,29 @@ data class MapBounds(val south: Double, val west: Double, val north: Double, val
 
 /**
  * Ranger des lieux en ronds, et cadrer la carte. Les cases sont posées sur le monde et non sur l'écran : déplacer la
- * carte ne change aucun rond, seul le zoom le fait, par paliers entiers.
+ * carte ne change aucun rond, seul le zoom le fait, par demi-paliers.
  */
 object MapRules {
     private const val WORLD = 512.0
 
-    /** Côté d'une case, en dp, au début du palier. Le double juste avant le suivant. */
+    /** Côté d'une case, en dp, au début d'un palier. Il grandit de moitié avant le suivant. */
     private const val CELL = 64
-    private const val CELLS = WORLD.toInt() / CELL
 
     /** Deux cases voisines dont les centres sont plus près que cela n'en font qu'une, en part de case. */
     private const val TOO_CLOSE = 0.75
-    const val MAX_LEVEL = 18
+
+    /** Un palier tous les demi-zooms. */
+    private const val STEPS = 2
+    const val MAX_LEVEL = 18 * STEPS
 
     /** Pour la liste : des endroits d'environ 200 m en France. */
-    const val LIST_LEVEL = 14
+    const val LIST_LEVEL = 14 * STEPS
 
     /** Au-delà, la projection de Mercator part à l'infini. */
     private const val MOST_LATITUDE = 85.0511
     val WORLD_VIEW = MapView(Place(46.6, 2.4), 4.0)
 
-    fun levelOf(zoom: Double): Int = floor(zoom).toInt().coerceIn(0, MAX_LEVEL)
+    fun levelOf(zoom: Double): Int = floor(zoom * STEPS).toInt().coerceIn(0, MAX_LEVEL)
 
     private fun x(longitude: Double): Double = ((longitude + 180) / 360).mod(1.0)
     private fun y(latitude: Double): Double {
@@ -111,7 +123,8 @@ object MapRules {
 
     /** Les ronds à montrer au palier [level]. [values] : la valeur de chaque journée notée. */
     fun groups(traces: List<Trace>, values: Map<LocalDate, Int>, level: Int): List<PlaceGroup> {
-        val count = CELLS shl level
+        // Un nombre entier de cases : elles se rejoignent au changement de date.
+        val count = (WORLD / CELL * 2.0.pow(level.toDouble() / STEPS)).roundToInt()
         val cells = traces.groupBy { trace ->
             val column = (x(trace.place.longitude) * count).toInt().mod(count)
             column to (y(trace.place.latitude) * count).toInt().coerceAtMost(count - 1)

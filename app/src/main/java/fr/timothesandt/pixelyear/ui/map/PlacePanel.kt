@@ -65,32 +65,40 @@ fun PlacePanel(
     val media = remember(group, content) {
         group.files.mapNotNull { content.media[it] }.sortedWith(compareByDescending<MapMedia> { it.date }.thenBy { it.index })
     }
-    LazyColumn(modifier, contentPadding = PaddingValues(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 16.dp)) {
-        item { PanelHeader(group, onClose) }
-        if (media.isNotEmpty()) {
-            item {
-                Column(Modifier.padding(vertical = 8.dp)) { PhotoStrip(media.map { ShownPhoto(it.photo) }) { onOpenMedia(media[it]) } }
+    Column(modifier) {
+        PanelTitle(group, onClose)
+        LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 12.dp, bottom = 16.dp)) {
+            item { PanelSummary(group) }
+            if (media.isNotEmpty()) {
+                item {
+                    Column(Modifier.padding(vertical = 8.dp)) { PhotoStrip(media.map { ShownPhoto(it.photo) }) { onOpenMedia(media[it]) } }
+                }
             }
+            items(group.days, key = { "${it.date}" }) { day ->
+                DayHereRow(day, content, today) { onOpenDay(day.date, content.values[day.date] != null) }
+            }
+            item { Column(Modifier.navigationBarsPadding()) {} }
         }
-        items(group.days, key = { "${it.date}" }) { day ->
-            DayHereRow(day, content, today) { onOpenDay(day.date, content.values[day.date] != null) }
+    }
+}
+
+/** Ne défile pas : de quoi fermer reste toujours sous la main. */
+@Composable
+private fun PanelTitle(group: PlaceGroup, onClose: () -> Unit) {
+    val label = rememberPlaceLabel(group.place, group.accuracy)
+    Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
+            Text(label.title ?: group.place.format(), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            label.address?.let { Muted(it) }
+            around(group)?.let { Muted(it) }
         }
-        item { Column(Modifier.navigationBarsPadding()) {} }
+        IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_clear), stringResource(R.string.map_close), Modifier.size(20.dp)) }
     }
 }
 
 @Composable
-private fun PanelHeader(group: PlaceGroup, onClose: () -> Unit) {
-    val label = rememberPlaceLabel(group.place, group.accuracy)
+private fun PanelSummary(group: PlaceGroup) {
     Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
-                Text(label.title ?: group.place.format(), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                label.address?.let { Muted(it) }
-                around(group)?.let { Muted(it) }
-            }
-            IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_clear), stringResource(R.string.map_close), Modifier.size(20.dp)) }
-        }
         Row(
             Modifier.padding(top = 8.dp).semantics(mergeDescendants = true) {},
             horizontalArrangement = Arrangement.spacedBy(12.dp),

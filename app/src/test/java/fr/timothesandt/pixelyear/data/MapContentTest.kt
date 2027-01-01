@@ -30,7 +30,7 @@ class MapContentTest {
         dayEnd: DayEnd = DayEnd(),
     ) = mapContent(records, periods, photos, places, infos, dayEnd, today, ZoneId.of("Europe/Paris"))
 
-    private fun MapContent.averages(year: Int? = null) = MapRules.groups(tracesOf(year), values, 10).associate { it.place to it.average }
+    private fun MapContent.averages(year: Int? = null) = MapRules.groups(tracesOf(year), values, 20).associate { it.place to it.average }
     private fun takenOn(text: String) = MediaInfo.of(mapOf("DateTimeOriginal" to text))
 
     @Test

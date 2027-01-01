@@ -138,7 +138,7 @@ class MapScreenTest {
         assertEquals(MoodGradient.colorOf(30), surface.markers.single { it.count == "1" }.color)
         val view = MapView(Place(46.0, 4.5), 7.5)
         move(view)
-        waitUntilIdle { surface.markers.any { it.key.startsWith("7/") } }
+        waitUntilIdle { surface.markers.any { it.key.startsWith("15/") } }
         tap(surface.markers.single { it.count == "2" }.key)
         waitFor("Moyenne 7,0, sur 2 jours notés")
         waitFor("Près de Lyon")
@@ -162,7 +162,7 @@ class MapScreenTest {
         waitUntilIdle { surface.markers.isNotEmpty() }
         val view = MapView(Place(45.9, 4.9), 9.0)
         move(view)
-        waitUntilIdle { surface.markers.any { it.key.startsWith("9/") } }
+        waitUntilIdle { surface.markers.any { it.key.startsWith("18/") } }
         tap(surface.markers.single().key)
         waitFor("Moyenne 8,0")
         val seen = surface.camera.view
@@ -180,7 +180,7 @@ class MapScreenTest {
         tap(surface.markers.single { it.color == MoodGradient.colorOf(80) }.key)
         waitFor("Moyenne 8,0")
         move(MapView(Place(47.0, 3.5), 8.2))
-        waitUntilIdle { surface.markers.size == 2 && surface.markers.all { it.key.startsWith("8/") } }
+        waitUntilIdle { surface.markers.size == 2 && surface.markers.all { it.key.startsWith("16/") } }
         tap(surface.markers.single { it.color == MoodGradient.colorOf(20) }.key)
         waitFor("Moyenne 2,0")
         tap(null)
@@ -224,14 +224,14 @@ class MapScreenTest {
         noted(today, 80, lyon, "Soirée au bord du Rhône")
         noted(today.minusDays(1), 60, lyon)
         openMap()
-        press("Liste")
+        press("Voir en liste")
         press(hasText("2 jours", substring = true))
         waitFor("Moyenne 7,0, sur 2 jours notés")
         press("Donner un nom")
         waitFor("Nom de cet endroit")
         press("Annuler")
         press("Soirée au bord du Rhône")
-        waitUntilIdle { !isShown("Liste") }
+        waitUntilIdle { !isShown("Moyenne 7,0") }
         back()
         waitFor("Moyenne 7,0, sur 2 jours notés")
         back()

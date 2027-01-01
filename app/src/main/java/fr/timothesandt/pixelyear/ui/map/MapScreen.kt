@@ -123,6 +123,12 @@ fun MapScreen(
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BackHeader(R.string.map_title, onBack) {
+            if (loaded?.traces?.isNotEmpty() == true) {
+                TextButton(onClick = {
+                    asList = !asList
+                    opened = null
+                }) { Text(stringResource(if (asList) R.string.map_open else R.string.map_as_list)) }
+            }
             IconButton(onClick = onBackground) { Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.map_background)) }
         }
         val content = loaded ?: return@Column
@@ -135,7 +141,7 @@ fun MapScreen(
         // Disparu avec l'année choisie, ou retiré entre-temps.
         LaunchedEffect(around, opened) { if (around != null && around.isCurrent && shown == null) opened = null }
         BackHandler(shown != null) { opened = null }
-        Choices(asList, { asList = it; opened = null }, content.years, year) { chosenYear = it }
+        Years(content.years, year) { chosenYear = it }
         when {
             content.traces.isEmpty() -> Text(
                 stringResource(R.string.map_empty),
@@ -166,16 +172,14 @@ private fun groups(traces: List<Trace>, content: MapContent, level: Int): Groups
 }
 
 @Composable
-private fun Choices(asList: Boolean, onList: (Boolean) -> Unit, years: List<Int>, year: Int?, onYear: (Int?) -> Unit) {
-    val shape = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp).selectableGroup()
-    val views = stringResource(R.string.map_views)
-    Row(shape.semantics { contentDescription = views }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip(stringResource(R.string.map_as_map), !asList) { onList(false) }
-        Chip(stringResource(R.string.map_as_list), asList) { onList(true) }
-    }
+private fun Years(years: List<Int>, year: Int?, onYear: (Int?) -> Unit) {
     if (years.size < 2) return
     val label = stringResource(R.string.map_years)
-    Row(shape.semantics { contentDescription = label }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp).selectableGroup()
+            .semantics { contentDescription = label },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Chip(stringResource(R.string.map_all_years), year == null) { onYear(null) }
         years.forEach { Chip("$it", it == year) { onYear(it) } }
     }
@@ -199,8 +203,8 @@ private fun MapWithPanel(
         LaunchedEffect(Unit) { if (!camera.placed) fit() }
         val groups = groups(traces, content, MapRules.levelOf(camera.view.zoom))?.all.orEmpty()
         val markers = markers(groups, shown)
-        // Rien avant d'avoir lu les régions : la carte ne se dessine qu'une fois.
-        if (regions != null) {
+        // Rien avant d'avoir lu les régions et cadré les lieux : la carte ne se dessine qu'une fois.
+        if (regions != null && camera.placed) {
             val description = stringResource(R.string.map_description)
             app.mapSurface.Show(
                 camera = camera,
