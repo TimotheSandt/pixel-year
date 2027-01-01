@@ -249,7 +249,7 @@ class ReportScreenTest {
         assertFalse("jamais en entier", isShown(key))
         press(hasContentDescription("Retour"))
         waitFor("À api.anthropic.com, modèle « claude-opus-5-6 »")
-        waitFor("Coût : environ 0,03 $")
+        waitFor("Coût estimé : 0,03 $")
         waitFor("sous 30 jours")
 
         FakeService(401).use { service ->

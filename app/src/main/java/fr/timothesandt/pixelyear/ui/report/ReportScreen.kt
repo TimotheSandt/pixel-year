@@ -71,6 +71,7 @@ import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.Locale
 
 /** Le rapport de [year] écrit par une IA : le lire, le corriger, l'effacer, ou en demander un. */
 @Composable
@@ -299,7 +300,7 @@ private fun AskOnline(year: Int, today: LocalDate, onSetUp: () -> Unit) {
         Heading(R.string.report_step_send)
         Text(stringResource(R.string.report_online_to, target.host, target.model), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
         val cost = OnlineCost.of(target, text.orEmpty())
-        Muted(if (cost == null) stringResource(R.string.report_online_cost_unknown) else stringResource(R.string.report_online_cost, cost.likely, cost.most))
+        Muted(if (cost == null) stringResource(R.string.report_online_cost_unknown) else stringResource(R.string.report_online_cost, dollars(cost.likely), dollars(cost.most)))
         Muted(
             when (target.host) {
                 CLAUDE_HOST -> R.string.report_online_kept_claude
@@ -311,6 +312,9 @@ private fun AskOnline(year: Int, today: LocalDate, onSetUp: () -> Unit) {
         TextButton(onClick = onSetUp) { Text(stringResource(R.string.report_online_change)) }
     }
 }
+
+/** « 0,03 $ », à la française même sur un téléphone en anglais, comme le reste de l'app. */
+private fun dollars(amount: Double): String = if (amount < 0.01) "moins de 0,01 $" else String.format(Locale.FRENCH, "%.2f $", amount)
 
 private const val CLAUDE_HOST = "api.anthropic.com"
 private const val OPENAI_HOST = "api.openai.com"
