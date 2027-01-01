@@ -2,20 +2,30 @@ package fr.timothesandt.pixelyear.ui.photo
 
 import android.graphics.Bitmap
 import android.os.Looper
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -24,6 +34,7 @@ import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.domain.LibraryPhoto
+import fr.timothesandt.pixelyear.photo.FakeVideos
 import fr.timothesandt.pixelyear.photo.PhotoAccess
 import fr.timothesandt.pixelyear.photo.PhotoLibrary
 import kotlinx.coroutines.runBlocking
@@ -37,6 +48,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowStatFs
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -59,7 +71,9 @@ class PhotoPickTest {
         var photos = listOf<LibraryPhoto>()
         var asked: Pair<Instant, Instant>? = null
         val searches = mutableListOf<Pair<Instant, Instant>>()
+        var videos: PhotoAccess? = null
         override fun access() = access
+        override fun videoAccess() = videos ?: access
         override suspend fun between(from: Instant, to: Instant): List<LibraryPhoto> {
             asked = from to to
             searches += from to to
@@ -72,6 +86,9 @@ class PhotoPickTest {
     fun setUp() {
         app.now = { today.atTime(20, 0) }
         app.photoLibrary = library
+        app.videoReader = FakeVideos
+        // Robolectric annonce sinon un téléphone plein.
+        ShadowStatFs.registerStats(app.filesDir.path, 1_000_000, 500_000, 500_000)
     }
 
     @After
@@ -109,7 +126,7 @@ class PhotoPickTest {
         waitFor("Mercredi 16 septembre")
         waitUntilIdle { compose.onAllNodes(hasText("Ajouter") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasText("Ajouter") and hasClickAction()).performScrollTo().performClick()
-        waitFor("Ajouter des photos")
+        waitFor("Ajouter des photos ou des vidéos")
     }
 
     @Test
@@ -155,7 +172,7 @@ class PhotoPickTest {
         library.access = PhotoAccess.DENIED
         openPick()
         waitFor("Proposer mes photos")
-        waitFor("Choisir une autre photo")
+        waitFor("Choisir autre chose")
         assertEquals("rien n'est lu", null, library.asked)
         compose.onNode(hasText("Ce jour-là")).assertDoesNotExist()
     }
@@ -164,9 +181,9 @@ class PhotoPickTest {
     fun `acces partiel - dit, et modifiable`() {
         library.access = PhotoAccess.PARTIAL
         openPick()
-        waitFor("Tu ne montres que certaines photos")
+        waitFor("Tu ne montres que certaines photos et vidéos")
         waitFor("Changer")
-        waitFor("Aucune photo de ce jour.")
+        waitFor("Aucune photo ni vidéo de ce jour.")
     }
 
     @Test
@@ -278,7 +295,7 @@ class PhotoPickTest {
         File(app.cacheDir, "a.jpg").delete()
         waitFor("Enregistrer la période")
         compose.onNode(hasText("Enregistrer la période") and hasClickAction()).performClick()
-        waitFor("1 photo choisie ne se lit plus")
+        waitFor("1 photo ou vidéo choisie ne se lit pas")
         assertTrue(periods().isEmpty() && copies() == 0)
         compose.onNode(hasText("Enregistrer la période") and hasClickAction()).performClick()
         waitUntilIdle { periods().isNotEmpty() }
@@ -293,12 +310,12 @@ class PhotoPickTest {
             app.photos.savePeriod(period, emptyMap(), files)
         }
         scenario = ActivityScenario.launch(MainActivity::class.java)
-        waitFor("Photos de la période")
+        waitFor("Photos et vidéos de la période")
         compose.onNodeWithContentDescription("Photo 1 sur 6").performSemanticsAction(SemanticsActions.OnClick)
         waitFor("14 au 16 septembre")
         waitForDescription("Retirer la photo")
         scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        waitFor("Photos de la période")
+        waitFor("Photos et vidéos de la période")
         compose.onNode(hasText("Année") and hasClickAction()).performClick()
         waitForDescription("6 photos")
         waitFor("Modifier")
@@ -306,7 +323,7 @@ class PhotoPickTest {
         waitForDescription("Supprimer la période")
         waitForDescription("Photo 1 sur 6")
         compose.onNodeWithContentDescription("Supprimer la période").performClick()
-        waitFor("6 photos ajoutées seront effacées")
+        waitFor("6 photos ou vidéos ajoutées seront effacées")
         compose.onNode(hasText("Supprimer la période") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         waitUntilIdle { periods().isEmpty() && copies() == 0 }
     }
@@ -326,5 +343,144 @@ class PhotoPickTest {
         compose.onNode(hasText("Ajouter 1 photo") and hasClickAction()).performClick()
         waitUntilIdle { periods().single().photos.size == 1 }
         assertEquals("enregistrée tout de suite", 1, copies())
+    }
+
+    private fun video(name: String, time: LocalDateTime, bytes: ByteArray = FakeVideos.mp4(), size: Long = bytes.size.toLong()): LibraryPhoto {
+        val file = File(app.cacheDir, name).apply { writeBytes(bytes) }
+        return LibraryPhoto("file://${file.path}", at(time), at(time), duration = 12_000, size = size)
+    }
+
+    private fun waitGone(text: String) = waitUntilIdle {
+        compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isEmpty()
+    }
+
+    @Test
+    fun `une video se propose avec sa duree et sa taille, puis s'ouvre dans l'app`() {
+        library.photos = listOf(photo("a.jpg", today.atTime(9, 0)), video("v.mp4", today.atTime(14, 5)))
+        openPick()
+        choose("Vidéo du 16 septembre, 14:05, 0:12")
+        choose("Photo du 16 septembre, 09:00")
+        waitFor("Ajouter 1 photo et 1 vidéo (")
+        compose.onNode(hasText("Ajouter 1 photo et 1 vidéo", substring = true) and hasClickAction()).performClick()
+        waitUntilIdle { stored().size == 2 }
+        waitForDescription("Vidéo 1 sur 2")
+        compose.onNodeWithContentDescription("Vidéo 1 sur 2").performSemanticsAction(SemanticsActions.OnClick)
+        waitForDescription("Lire")
+        waitForDescription("Position dans la vidéo")
+        compose.onNodeWithContentDescription("Retirer la vidéo").performClick()
+        waitFor("Retirer cette vidéo ?")
+        compose.onNode(hasText("Retirer la vidéo") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        waitUntilIdle { stored().size == 1 }
+    }
+
+    @Test
+    fun `une video plus lourde que la place libre ne s'ajoute pas, c'est la somme qui compte`() {
+        val half = 300L * 1024 * 1024
+        ShadowStatFs.registerStats(app.filesDir.path, 200_000, 128_000, 128_000) // 500 Mo libres, 400 utilisables
+        library.photos = listOf(video("1.mp4", today.atTime(9, 0), size = half), video("2.mp4", today.atTime(10, 0), size = half))
+        openPick()
+        choose("Vidéo du 16 septembre, 09:00, 0:12")
+        waitFor("Ajouter 1 vidéo (")
+        compose.onNode(hasText("Ajouter 1 vidéo", substring = true)).assertIsEnabled()
+        choose("Vidéo du 16 septembre, 10:00, 0:12")
+        waitFor("Pas assez de place")
+        compose.onNode(hasText("Ajouter 2 vidéos", substring = true)).assertIsNotEnabled()
+        ShadowStatFs.reset()
+    }
+
+    @Test
+    fun `une position qu'on ne sait pas retirer - l'app le dit et laisse choisir`() {
+        library.photos = listOf(video("w.mp4", today.atTime(9, 0), FakeVideos.webm()))
+        openPick()
+        fun add() {
+            choose("Vidéo du 16 septembre, 09:00, 0:12")
+            compose.onNode(hasText("Ajouter 1 vidéo", substring = true) and hasClickAction()).performClick()
+            waitFor("La position peut rester")
+        }
+        add()
+        assertTrue(stored().isEmpty())
+        compose.onNode(hasText("Ne pas ajouter")).performClick()
+        waitGone("La position peut rester")
+        assertTrue(stored().isEmpty())
+        waitFor("Mercredi 16 septembre")
+        pressAdd()
+        add()
+        compose.onNode(hasText("Ajouter quand même")).performClick()
+        waitUntilIdle { stored().size == 1 }
+    }
+
+    @Test
+    fun `videos pas encore permises - elles se proposent en plus, les photos restent`() {
+        library.videos = PhotoAccess.DENIED
+        library.photos = listOf(photo("a.jpg", today.atTime(9, 0)))
+        openPick()
+        waitFor("Proposer aussi les vidéos")
+        waitForDescription("Photo du 16 septembre, 09:00")
+    }
+
+    private fun cell(hour: Int, day: Int = 16) = compose.onNodeWithContentDescription("Photo du $day septembre, ${"%02d".format(hour)}:00")
+
+    /** Centre d'une vignette, dans la grille. */
+    private fun SemanticsNodeInteraction.center() = fetchSemanticsNode().boundsInRoot.center
+
+    private val grid get() = compose.onNode(hasScrollToIndexAction())
+
+    /** Maintient [from], puis passe par chaque point sans lâcher. */
+    private fun drag(from: Offset, path: List<Offset>, release: Boolean = true) {
+        val origin = grid.fetchSemanticsNode().boundsInRoot.topLeft
+        grid.performTouchInput {
+            down(from - origin)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            path.forEach { moveTo(it - origin) }
+            if (release) up()
+        }
+        compose.waitForIdle()
+    }
+
+    private fun chosen() = compose.onAllNodes(isOn()).fetchSemanticsNodes().size
+
+    @Test
+    fun `maintenir et glisser choisit tout le passage, d'une section a l'autre, et revenir le rend`() {
+        library.photos = (8..12).map { photo("$it.jpg", today.atTime(it, 0)) } + (8..9).map { photo("s$it.jpg", today.plusDays(2).atTime(it, 0)) }
+        openPick()
+        waitForDescription("Photo du 18 septembre, 09:00")
+        cell(12).performClick()
+        cell(12).assertIsOn()
+        // Du jour aux jours suivants, puis retour : la photo déjà choisie reste.
+        drag(cell(9).center(), listOf(cell(11).center(), cell(8, day = 18).center()))
+        assertEquals("9, 10, 11, 12 et la première du 18", 5, chosen())
+        waitFor("Ajouter 5 photos")
+        cell(9).performClick(); cell(10).performClick(); cell(11).performClick(); cell(8, day = 18).performClick()
+        assertEquals("le toucher simple marche toujours", 1, chosen())
+        drag(cell(9).center(), listOf(cell(8, day = 18).center(), cell(10).center()))
+        cell(10).assertIsOn()
+        cell(11).assertIsOff()
+        cell(12).assertIsOn()
+        // Parti d'une photo choisie, le geste retire.
+        drag(cell(9).center(), listOf(cell(12).center()))
+        assertEquals(0, chosen())
+    }
+
+    @Test
+    fun `glisser sans maintenir fait defiler, tenir pres du bord aussi en choisissant`() {
+        library.photos = (0..23).map { photo("$it.jpg", today.atTime(it, 0)) } + (0..23).map { photo("s$it.jpg", today.plusDays(1).atTime(it, 0)) }
+        openPick()
+        waitForDescription("Photo du 16 septembre, 01:00")
+        grid.performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        assertEquals(0, chosen())
+        cell(1).assertDoesNotExist()
+        grid.performTouchInput { swipeDown() }
+        compose.waitForIdle()
+        val box = grid.fetchSemanticsNode().boundsInRoot
+        drag(cell(1).center(), listOf(Offset(box.center.x, box.bottom - 6f)), release = false)
+        compose.mainClock.advanceTimeBy(6_000)
+        grid.performTouchInput { up() }
+        compose.waitForIdle()
+        // La première a disparu en haut, et tout ce qui a défilé est choisi.
+        cell(1).assertDoesNotExist()
+        val count = compose.onAllNodes(hasText("Ajouter", substring = true) and hasClickAction()).fetchSemanticsNodes()
+            .firstNotNullOf { node -> Regex("Ajouter (\\d+) photos").find(node.config[SemanticsProperties.Text].joinToString())?.groupValues?.get(1)?.toInt() }
+        assertTrue("$count", count > 24)
     }
 }

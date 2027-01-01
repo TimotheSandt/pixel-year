@@ -4,13 +4,16 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.PeriodPhotoEntity
 import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.data.StoredPhoto
+import fr.timothesandt.pixelyear.photo.CopyFailure
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 
-/** Une photo à l'écran : [stored] si l'app en a sa copie, sinon [key] est son adresse dans le téléphone. */
-data class ShownPhoto(val key: String, val stored: StoredPhoto? = null) {
-    constructor(stored: StoredPhoto) : this(stored.file, stored)
+/**
+ * Une photo ou une vidéo à l'écran : [stored] si l'app en a sa copie, sinon [key] est son adresse dans le téléphone.
+ */
+data class ShownPhoto(val key: String, val isVideo: Boolean, val stored: StoredPhoto? = null) {
+    constructor(stored: StoredPhoto) : this(stored.file, stored.duration != null, stored)
 }
 
 /** Ce à quoi appartiennent des photos : une journée, une période, ou une période pas encore enregistrée. */
@@ -20,8 +23,8 @@ interface PhotoSource {
     val isPeriod: Boolean
     val photos: Flow<List<ShownPhoto>>
 
-    /** Ajoute les photos à ces [addresses]. Renvoie combien n'ont pas pu l'être. */
-    suspend fun add(addresses: List<String>): Int
+    /** Ajoute les photos et vidéos à ces [addresses]. Renvoie celles qui n'ont pas pu l'être. */
+    suspend fun add(addresses: List<String>, keepLocation: Boolean = false): Map<String, CopyFailure>
     suspend fun remove(photo: ShownPhoto)
 }
 
@@ -30,7 +33,7 @@ class DayPhotoSource(private val app: PixelYearApplication, date: LocalDate) : P
     override val last = date
     override val isPeriod = false
     override val photos = app.database.photoDao().observe(date).map { all -> all.map { photo: PhotoEntity -> ShownPhoto(photo) } }
-    override suspend fun add(addresses: List<String>) = app.photos.add(first, addresses)
+    override suspend fun add(addresses: List<String>, keepLocation: Boolean) = app.photos.add(first, addresses, keepLocation)
     override suspend fun remove(photo: ShownPhoto) {
         photo.stored?.let { app.photos.remove(it) }
     }
@@ -45,7 +48,7 @@ class PeriodPhotoSource(
 ) : PhotoSource {
     override val isPeriod = true
     override val photos = app.database.periodDao().observePhotos(id).map { all -> all.map { photo: PeriodPhotoEntity -> ShownPhoto(photo) } }
-    override suspend fun add(addresses: List<String>) = app.photos.add(id, addresses)
+    override suspend fun add(addresses: List<String>, keepLocation: Boolean) = app.photos.add(id, addresses, keepLocation)
     override suspend fun remove(photo: ShownPhoto) {
         photo.stored?.let { app.photos.remove(it) }
     }

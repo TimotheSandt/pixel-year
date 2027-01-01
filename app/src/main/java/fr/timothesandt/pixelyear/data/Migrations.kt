@@ -166,3 +166,11 @@ internal object Migration8To9 : Migration(8, 9) {
         db.execSQL("CREATE UNIQUE INDEX `index_period_photos_file` ON `period_photos` (`file`)")
     }
 }
+
+/** Version 10 : des vidéos à côté des photos, avec leur durée. */
+internal object Migration9To10 : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `photos` ADD COLUMN `duration_ms` INTEGER")
+        db.execSQL("ALTER TABLE `period_photos` ADD COLUMN `duration_ms` INTEGER")
+    }
+}

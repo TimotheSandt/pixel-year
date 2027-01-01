@@ -152,6 +152,12 @@ class BackupTest {
             "période, critère en double" to
                 withPeriods("""{"start":"2026-01-01","end":"2026-01-02","criteria":[{"criterion":1,"score":5},{"criterion":1,"score":6}]}"""),
             "photo ailleurs" to valid.replace("\"memorable\":false", "\"memorable\":false,\"photos\":[\"../evil.jpg\"]"),
+            "vidéo sans durée" to
+                valid.replace("\"memorable\":false", "\"memorable\":false,\"videos\":[{\"file\":\"00000000-0000-0000-0000-000000000001.mp4\"}]"),
+            "vidéo ailleurs" to
+                valid.replace("\"memorable\":false", "\"memorable\":false,\"videos\":[{\"file\":\"../evil.mp4\",\"duration\":5}]"),
+            "vidéo parmi les photos" to
+                valid.replace("\"memorable\":false", "\"memorable\":false,\"photos\":[\"00000000-0000-0000-0000-000000000001.mp4\"]"),
             "photo sans nom" to valid.replace("\"memorable\":false", "\"memorable\":false,\"photos\":[3]"),
             "champ manquant" to valid.replace("\"memorable\":false,", ""),
             "version nulle" to valid.replace("\"version\":3", "\"version\":0"),
@@ -199,7 +205,7 @@ class BackupTest {
     @Test
     fun `une version plus recente est reconnue comme telle`() {
         assertThrows(BackupException.TooRecent::class.java) {
-            BackupFile.read(valid.replace("\"version\":3", "\"version\":10"))
+            BackupFile.read(valid.replace("\"version\":3", "\"version\":11"))
         }
     }
 

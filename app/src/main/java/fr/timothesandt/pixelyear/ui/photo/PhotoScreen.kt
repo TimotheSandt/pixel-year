@@ -60,26 +60,33 @@ fun PhotoScreen(model: PhotoViewModel, title: String, first: Int, onBack: () -> 
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.bodyMedium)
                     if (photos.size > 1) {
-                        Text(stringResource(R.string.photo_position, "${index + 1}", "${photos.size}"), style = MaterialTheme.typography.bodySmall)
+                        Text(positionLabel(photos[index], index, photos.size), style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 IconButton(onClick = { removing = true }) {
-                    Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.photo_remove), Modifier.size(22.dp))
+                    Icon(painterResource(R.drawable.ic_delete), stringResource(if (photos[index].isVideo) R.string.video_remove else R.string.photo_remove), Modifier.size(22.dp))
                 }
             }
             HorizontalPager(pager, Modifier.weight(1f), key = { photos[it].key }) { page ->
-                Large(photos[page], model, stringResource(R.string.photo_position, "${page + 1}", "${photos.size}"))
+                val photo = photos[page]
+                val label = positionLabel(photo, page, photos.size)
+                // Une seule vidéo à la fois : celle qu'on regarde. Les autres montrent leur image fixe.
+                if (photo.isVideo && page == pager.settledPage) {
+                    VideoPlayer(model.addressOf(photo), label, Modifier.fillMaxSize())
+                } else {
+                    Large(photo, model, label)
+                }
             }
         }
     }
     if (removing) {
         AlertDialog(
             onDismissRequest = { removing = false },
-            title = { Text(stringResource(R.string.photo_remove_question)) },
+            title = { Text(stringResource(if (photos[index].isVideo) R.string.video_remove_question else R.string.photo_remove_question)) },
             text = { Text(stringResource(if (model.source.isPeriod) R.string.photo_remove_period_detail else R.string.photo_remove_detail)) },
             confirmButton = {
                 TextButton(onClick = { model.remove(photos[index]) { removing = false } }) {
-                    Text(stringResource(R.string.photo_remove))
+                    Text(stringResource(if (photos[index].isVideo) R.string.video_remove else R.string.photo_remove))
                 }
             },
             dismissButton = { TextButton(onClick = { removing = false }) { Text(stringResource(R.string.cancel)) } },

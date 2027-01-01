@@ -509,7 +509,7 @@ class PixelYearAppTest {
         model.readImport(file)
         waitUntilIdle { model.step == BackupStep.Failed(BackupStep.Problem.INVALID) }
 
-        model.export(file, withPhotos = false)
+        model.export(file, photos = false, videos = false)
         waitUntilIdle { model.step == BackupStep.Exported(2) }
         runBlocking { journal.saveDay(today, 10, "Changé") }
         rateFromWidget(today, 74)

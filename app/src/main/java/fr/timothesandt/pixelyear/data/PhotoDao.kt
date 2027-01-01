@@ -14,7 +14,7 @@ interface PhotoDao {
     @Query("SELECT * FROM photos WHERE date = :date ORDER BY id")
     fun observe(date: LocalDate): Flow<List<PhotoEntity>>
 
-    /** Photos des journées et des périodes. */
+    /** Photos et vidéos des journées et des périodes. */
     @Query("SELECT (SELECT COUNT(*) FROM photos) + (SELECT COUNT(*) FROM period_photos)")
     suspend fun count(): Int
 
@@ -27,10 +27,12 @@ interface PhotoDao {
 
     /** Une journée peut n'avoir que des photos : elle existe alors sans note. */
     @Transaction
-    suspend fun add(photo: PhotoEntity) {
-        insertDayIfMissing(DayEntity(photo.date))
-        insert(photo)
+    suspend fun add(photos: List<PhotoEntity>) {
+        photos.map { it.date }.distinct().forEach { insertDayIfMissing(DayEntity(it)) }
+        photos.forEach { insert(it) }
     }
+
+    suspend fun add(photo: PhotoEntity) = add(listOf(photo))
 
     /** Une journée qui n'avait que cette photo disparaît avec elle. */
     @Transaction

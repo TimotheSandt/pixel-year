@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.util.Size
+import android.webkit.MimeTypeMap
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import fr.timothesandt.pixelyear.domain.LibraryPhoto
@@ -24,7 +25,10 @@ enum class PhotoAccess { FULL, PARTIAL, DENIED }
 interface PhotoLibrary {
     fun access(): PhotoAccess
 
-    /** Photos prises, ou à défaut arrivées, de [from] inclus à [to] exclu. */
+    /** L'accès aux vidéos se donne à part à partir d'Android 13. */
+    fun videoAccess(): PhotoAccess
+
+    /** Photos et vidéos prises, ou à défaut arrivées, de [from] inclus à [to] exclu. Seulement celles qu'on peut voir. */
     suspend fun between(from: Instant, to: Instant): List<LibraryPhoto>
 
     /** Petite image de [address], ou nul si elle n'est plus lisible. */
@@ -35,10 +39,13 @@ class MediaStoreLibrary(private val context: Context) : PhotoLibrary {
     /** Peu à la fois : en faisant défiler des milliers de photos, seules les dernières comptent. */
     private val thumbnails = Dispatchers.IO.limitedParallelism(4)
 
-    override fun access(): PhotoAccess = when {
+    override fun access(): PhotoAccess = access(Manifest.permission.READ_MEDIA_IMAGES)
+    override fun videoAccess(): PhotoAccess = access(Manifest.permission.READ_MEDIA_VIDEO)
+
+    private fun access(permission: String): PhotoAccess = when {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ->
             if (granted(Manifest.permission.READ_EXTERNAL_STORAGE)) PhotoAccess.FULL else PhotoAccess.DENIED
-        granted(Manifest.permission.READ_MEDIA_IMAGES) -> PhotoAccess.FULL
+        granted(permission) -> PhotoAccess.FULL
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
             granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> PhotoAccess.PARTIAL
         else -> PhotoAccess.DENIED
@@ -48,15 +55,18 @@ class MediaStoreLibrary(private val context: Context) : PhotoLibrary {
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
     override suspend fun between(from: Instant, to: Instant): List<LibraryPhoto> = withContext(Dispatchers.IO) {
-        val taken = MediaStore.Images.Media.DATE_TAKEN
-        val added = MediaStore.Images.Media.DATE_ADDED
+        val photos = if (access() == PhotoAccess.DENIED) emptyList() else query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, from, to)
+        val videos = if (videoAccess() == PhotoAccess.DENIED) emptyList() else query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, from, to)
+        photos + videos
+    }
+
+    private fun query(media: Uri, from: Instant, to: Instant): List<LibraryPhoto> {
         // La prise de vue est en millisecondes, l'arrivée en secondes.
-        val selection = "($taken >= ? AND $taken < ?) OR (($taken IS NULL OR $taken <= 0) AND $added >= ? AND $added < ?)"
+        val selection = "($TAKEN >= ? AND $TAKEN < ?) OR (($TAKEN IS NULL OR $TAKEN <= 0) AND $ADDED >= ? AND $ADDED < ?)"
         val limits = listOf(from.toEpochMilli(), to.toEpochMilli(), from.epochSecond, to.epochSecond).map(Long::toString)
-        val images = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        context.contentResolver.query(images, columns(Build.VERSION.SDK_INT), selection, limits.toTypedArray(), null)?.use { cursor ->
-            read(cursor) { ContentUris.withAppendedId(images, it).toString() }
-        }.orEmpty()
+        val video = media == MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        return context.contentResolver.query(media, columns(Build.VERSION.SDK_INT, video), selection, limits.toTypedArray(), null)
+            ?.use { cursor -> read(cursor) { ContentUris.withAppendedId(media, it).toString() } }.orEmpty()
     }
 
     override suspend fun thumbnail(address: String, side: Int): Bitmap? = withContext(thumbnails) {
@@ -65,7 +75,7 @@ class MediaStoreLibrary(private val context: Context) : PhotoLibrary {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 context.contentResolver.loadThumbnail(uri, Size(side, side), null)
             } else {
-                PhotoFiles.read(context, uri, side)
+                if (isVideo(context, uri)) SystemVideoReader.poster(context, uri, side) else PhotoFiles.read(context, uri, side)
             }
         } catch (_: Exception) {
             // Supprimée ou retirée de l'accès entre-temps.
@@ -75,16 +85,19 @@ class MediaStoreLibrary(private val context: Context) : PhotoLibrary {
 
     companion object {
         /** Les favoris n'existent qu'à partir d'Android 11 : avant, la colonne ferait échouer la recherche. */
-        internal fun columns(sdk: Int): Array<String> = listOfNotNull(
-            MediaStore.Images.Media._ID,
-            MediaStore.Images.Media.DATE_TAKEN,
-            MediaStore.Images.Media.DATE_ADDED,
+        internal fun columns(sdk: Int, video: Boolean): Array<String> = listOfNotNull(
+            MediaStore.MediaColumns._ID,
+            TAKEN,
+            ADDED,
+            MediaStore.MediaColumns.SIZE,
+            DURATION.takeIf { video },
             FAVORITE.takeIf { sdk >= Build.VERSION_CODES.R },
         ).toTypedArray()
 
-        /** Sans la colonne des favoris, aucune photo n'en est un. */
+        /** Sans la colonne des favoris, aucune photo n'en est un. Sans celle de la durée, ce sont des photos. */
         internal fun read(cursor: Cursor, address: (Long) -> String): List<LibraryPhoto> {
             val favorite = cursor.getColumnIndex(FAVORITE)
+            val duration = cursor.getColumnIndex(DURATION)
             return buildList {
                 while (cursor.moveToNext()) {
                     add(
@@ -92,12 +105,19 @@ class MediaStoreLibrary(private val context: Context) : PhotoLibrary {
                             address = address(cursor.getLong(0)),
                             takenAt = cursor.getLong(1).takeIf { it > 0 }?.let(Instant::ofEpochMilli),
                             addedAt = Instant.ofEpochSecond(cursor.getLong(2)),
+                            size = cursor.getLong(3),
+                            duration = if (duration >= 0) cursor.getLong(duration) else null,
                             favorite = favorite >= 0 && cursor.getInt(favorite) == 1,
                         ),
                     )
                 }
             }
         }
+
+        /** Les mêmes noms pour les photos et les vidéos ; ces constantes n'existent pas sur les anciens Android. */
+        private const val TAKEN = MediaStore.Images.Media.DATE_TAKEN
+        private const val ADDED = MediaStore.MediaColumns.DATE_ADDED
+        private const val DURATION = MediaStore.Video.Media.DURATION
 
         /** `MediaStore.MediaColumns.IS_FAVORITE`, écrite ici car elle n'existe pas sur les anciens Android. */
         private const val FAVORITE = "is_favorite"
@@ -106,10 +126,20 @@ class MediaStoreLibrary(private val context: Context) : PhotoLibrary {
         val PERMISSIONS: Array<String> = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
                 Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
                 Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
             )
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
+                arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
             else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
     }
+}
+
+/** [address] désigne-t-elle une vidéo ? Le nom ne sert que si le téléphone ne dit rien. */
+fun isVideo(context: Context, address: Uri): Boolean {
+    val type = context.contentResolver.getType(address)
+        ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(address.lastPathSegment.orEmpty().substringAfterLast('.').lowercase())
+        ?: return address.lastPathSegment.orEmpty().endsWith(".mp4")
+    return type.startsWith("video/")
 }

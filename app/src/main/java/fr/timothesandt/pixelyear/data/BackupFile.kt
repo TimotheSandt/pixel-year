@@ -25,10 +25,11 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
  * Version 4 : notes automatiques, et critères effacés par la personne.
  * Version 5 : périodes de plusieurs jours. Version 6 : leurs notes de critères, et superpositions permises.
  * Version 7 : leur étoile. Version 8 : noms des photos, dont les images sont à côté dans une archive
- * ([BackupArchive]). Version 9 : photos des périodes. Toutes se lisent.
+ * ([BackupArchive]). Version 9 : photos des périodes. Version 10 : vidéos.
+ * Toutes se lisent.
  */
 object BackupFile {
-    const val VERSION = 9
+    const val VERSION = 10
     private const val FORMAT = "pixel-year"
 
     fun write(backup: Backup): String {
@@ -74,7 +75,7 @@ object BackupFile {
                                     .put("automatic", it.automatic)
                             },
                         )
-                        .put("photos", JSONArray(photos[day.date].orEmpty().map { it.file }))
+                        .putMedia(photos[day.date].orEmpty())
                         .put("erased", refusals[day.date].orEmpty().toJson { JSONObject().put("criterion", it.criterionId) })
                         .put(
                             "moments",
@@ -100,7 +101,7 @@ object BackupFile {
                         .put("start", it.start.toString()).put("end", it.end.toString())
                         .putOpt("score", it.score).putOpt("text", it.text)
                         .put("memorable", it.manuallyMemorable)
-                        .put("photos", JSONArray(periodPhotos[it.id].orEmpty().map { photo -> photo.file }))
+                        .putMedia(periodPhotos[it.id].orEmpty())
                         .put(
                             "criteria",
                             periodScores[it.id].orEmpty().toJson { score ->
@@ -160,10 +161,7 @@ object BackupFile {
                     automatic = it.optional("automatic") { key -> bool(key) } == true,
                 )
             }
-            photos += day.optional("photos") { key -> getJSONArray(key) }?.let { names ->
-                // Le nom est vérifié par la classe elle-même.
-                List(names.length()) { PhotoEntity(date = date, file = names.get(it) as? String ?: "") }
-            }.orEmpty()
+            photos += day.media().map { (name, duration) -> PhotoEntity(date = date, file = name, duration = duration) }
             refusals += day.optional("erased") { key -> getJSONArray(key) }?.map {
                 AutomaticRefusalEntity(date, known(it.long("criterion")))
             }.orEmpty()
@@ -212,9 +210,7 @@ object BackupFile {
             }.orEmpty()
             check(own.distinctBy { score -> score.criterionId }.size == own.size) { "Note de critère en double dans une période" }
             periodScores += own
-            val pictures = it.optional("photos") { key -> getJSONArray(key) }?.let { names ->
-                List(names.length()) { at -> PeriodPhotoEntity(periodId = id, file = names.get(at) as? String ?: "") }
-            }.orEmpty()
+            val pictures = it.media().map { (name, duration) -> PeriodPhotoEntity(periodId = id, file = name, duration = duration) }
             periodPhotos += pictures
             val period = PeriodEntity(
                 id = id,
@@ -259,6 +255,20 @@ object BackupFile {
 
     private fun JSONObject.text(key: String): String =
         get(key) as? String ?: throw BackupException.Invalid("« $key » doit être un texte")
+
+    private fun JSONObject.putMedia(media: List<StoredPhoto>): JSONObject {
+        val (photos, videos) = media.partition { it.duration == null }
+        return put("photos", JSONArray(photos.map { it.file }))
+            .put("videos", videos.toJson { JSONObject().put("file", it.file).put("duration", it.duration) })
+    }
+
+    /** Noms des fichiers, et durée des vidéos. */
+    private fun JSONObject.media(): List<Pair<String, Long?>> {
+        val photos = optional("photos") { key -> getJSONArray(key) }
+            ?.let { names -> List(names.length()) { names.get(it) as? String ?: "" } }.orEmpty()
+        val videos = optional("videos") { key -> getJSONArray(key) }?.map { it.text("file") to it.long("duration") }.orEmpty()
+        return photos.map { it to null } + videos
+    }
 
     private fun JSONObject.bool(key: String): Boolean =
         get(key) as? Boolean ?: throw BackupException.Invalid("« $key » doit être vrai ou faux")

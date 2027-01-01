@@ -39,11 +39,11 @@ interface PeriodDao {
         return id
     }
 
-    /** [save], et ajoute les photos dont les copies s'appellent [files]. À appeler par `PhotoStore`. */
+    /** [save], et ajoute les copies [photos], dont la période n'est pas encore connue. À appeler par `PhotoStore`. */
     @Transaction
-    suspend fun saveWithPhotos(period: PeriodEntity, scores: Map<Long, Int>, files: List<String>): Long {
+    suspend fun saveWithPhotos(period: PeriodEntity, scores: Map<Long, Int>, photos: List<PeriodPhotoEntity>): Long {
         val id = save(period, scores)
-        insertPhotos(files.map { PeriodPhotoEntity(periodId = id, file = it) })
+        insertPhotos(photos.map { it.copy(periodId = id) })
         return id
     }
 
