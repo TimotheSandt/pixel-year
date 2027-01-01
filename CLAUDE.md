@@ -85,7 +85,7 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - `AddressFiles` : un fichier par département dans `filesDir/addresses`, au format d'`AddressIndex`. Changer ce format demande de changer `MARK` : les anciens fichiers seront ignorés, à redonner.
 - `assets/places.bin` : trié par latitude, format décrit dans `CityIndex`. Le refaire demande de garder ce tri.
 - IA : `assets/tag_vectors.bin` ne vaut que pour la révision du modèle et les phrases de `LocalAi`. Changer l'un demande de refaire l'autre (`essai-tags-ia/scripts/actif.py`, hors du dépôt) et `tag_ranking.bin` des tests. Le modèle prend 1 Go de mémoire : toujours le fermer.
-- L'APK n'a que les architectures 64 bits (`abiFilters`), à cause du moteur de l'IA.
+- L'APK n'a que les architectures des téléphones (`abiFilters`). Dans l'émulateur d'un PC, construire avec `-Pemulateur`, sinon l'installation est refusée. Le moteur de l'IA n'existe pas en 32 bits : tout code qui s'en sert passe par `LocalAi.isSupported`.
 - Tags : la base les retrouve par `TagRules.key` (sans accents ni majuscules). Les propositions viennent de `app.tagSource` (`TagSource`) : une autre source se branche là, sans toucher aux écrans. Dans `KeywordTags`, tout mot qui change de sens sans accent (« mère », « mer ») se cherche avec son voisin.
 - Une règle « il ne reste rien » (journée ou période vide) existe en SQL à plusieurs endroits (`DELETE_EMPTY_DAY`, `PeriodDao`, `CriterionDao`, `TagDao`) et dans `PeriodRecord.hasContent` : tout nouveau contenu doit entrer dans chacune.
 - Images : toujours lues hors du fil de l'interface et réduites (`PhotoFiles`), jamais en taille réelle.

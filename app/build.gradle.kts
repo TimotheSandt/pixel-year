@@ -18,8 +18,9 @@ android {
         targetSdk = 37
         versionCode = 2
         versionName = "1.0.0"
-        // Le moteur de l'IA n'existe que pour celles-ci ; sans lui, l'option se dit absente et le reste marche.
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        // Le code natif pèse plus de 20 Mo par architecture. Le moteur de l'IA n'existe pas en 32 bits : là, l'option se
+        // dit absente et le reste marche. Pour l'émulateur d'un PC : -Pemulateur.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") + if (providers.gradleProperty("emulateur").isPresent) listOf("x86_64") else emptyList() }
     }
 
     // Clé de la release, donnée par l'environnement (voir release.yml). Sans elle, l'APK release reste non signé.
