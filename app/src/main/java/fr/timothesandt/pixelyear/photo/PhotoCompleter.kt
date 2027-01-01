@@ -12,6 +12,7 @@ import androidx.room.withTransaction
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.IncompleteMedia
 import fr.timothesandt.pixelyear.data.MediaSearchEntity
+import fr.timothesandt.pixelyear.data.SearchReason
 import fr.timothesandt.pixelyear.data.SearchState
 import fr.timothesandt.pixelyear.domain.LibraryPhoto
 import fr.timothesandt.pixelyear.domain.MediaInfo
@@ -28,7 +29,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -36,6 +39,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import kotlin.math.abs
 
 /**
  * Retrouve dans la galerie l'original des photos ajoutées avant que l'app garde leurs informations, et les recopie.
@@ -64,18 +68,20 @@ class PhotoCompleter(private val app: PixelYearApplication) {
     fun markOffered() = preferences.edit { putBoolean(OFFERED, true) }
 
     /** Cherche toutes celles qui ne l'ont pas encore été. Interrompue, la recherche reprend où elle en était. */
-    fun start(everywhere: Boolean = false): Job {
+    fun start(again: Boolean = false): Job {
         work?.takeIf { it.isActive }?.let { return it }
         return scope.launch {
             try {
-                if (everywhere) dao.retryNotFound()
+                if (again) dao.retryNotFound()
                 val waiting = dao.observe().first().filter { it.state == null }
                 waiting.forEachIndexed { index, media ->
                     state.value = Progress(index, waiting.size)
                     currentCoroutineContext().ensureActive()
-                    complete(media, everywhere)
+                    complete(media)
                 }
             } finally {
+                thumbnails.clear()
+                files.clear()
                 state.value = null
             }
         }.also { work = it }
@@ -85,34 +91,100 @@ class PhotoCompleter(private val app: PixelYearApplication) {
         work?.cancel()
     }
 
-    /** La personne a reconnu l'original. */
-    suspend fun choose(media: IncompleteMedia, address: String) = save(media, infoOf(media, address))
+    /** Ce que [choose] a changé, pour pouvoir y revenir juste après. */
+    class Choice internal constructor(internal val from: String, val to: String, internal val search: MediaSearchEntity?)
 
-    /** Aucun des candidats n'est le bon. */
-    suspend fun reject(media: IncompleteMedia) = dao.put(MediaSearchEntity(media.file, SearchState.NOT_FOUND))
+    private val last = MutableStateFlow<Choice?>(null)
 
-    suspend fun ignoreNotFound() = dao.ignoreNotFound()
+    /** Le dernier choix, tant qu'on peut encore l'annuler. */
+    val lastChoice: StateFlow<Choice?> = last.asStateFlow()
 
-    private suspend fun save(media: IncompleteMedia, info: MediaInfo) = app.database.withTransaction {
-        app.database.mediaInfoDao().save(media.file, info)
-        dao.completeDay(media.file)
-        dao.completePeriod(media.file)
-        dao.forget(media.file)
+    /**
+     * La personne a reconnu l'original de [file], ou en a choisi un : c'est elle qui sait. Seules les informations sont
+     * reprises, sauf si elle veut aussi [withImage]. L'ancienne copie reste alors jusqu'au
+     * choix suivant ou au prochain lancement.
+     */
+    suspend fun choose(file: String, address: String, withImage: Boolean = false) = withContext(Dispatchers.IO) {
+        val uri = address.toUri()
+        // Une image illisible n'a rien à dire : la photo ne doit pas passer pour complétée.
+        PhotoFiles.read(app, uri, THUMBNAIL)
+        val info = MediaInfoReader.photo(app, uri)
+        // Écrite et relue avant de toucher à quoi que ce soit.
+        val kept = if (withImage) app.photos.copyAgain(address) else file
+        val before = dao.find(file)
+        app.database.withTransaction {
+            if (kept != file) {
+                dao.renameDay(file, kept)
+                dao.renamePeriod(file, kept)
+            }
+            complete(kept, info)
+            dao.forget(file)
+        }
+        last.getAndUpdate { Choice(file, kept, before) }?.let { if (it.to != it.from) app.photos.discard(it.from) }
     }
 
-    private suspend fun complete(media: IncompleteMedia, everywhere: Boolean) {
+    /** Annule [choice] : la photo redevient à compléter, avec son ancienne image. */
+    suspend fun undo(choice: Choice) = withContext(Dispatchers.IO) {
+        if (!last.compareAndSet(choice, null)) return@withContext
+        app.database.withTransaction {
+            if (choice.to != choice.from) {
+                dao.renameDay(choice.to, choice.from)
+                dao.renamePeriod(choice.to, choice.from)
+            }
+            // Aucune ligne : la photo a été retirée entre-temps.
+            val exists = dao.reopenDay(choice.from) + dao.reopenPeriod(choice.from) > 0
+            app.database.mediaInfoDao().delete(choice.from)
+            app.database.mediaInfoDao().deleteOrphans()
+            choice.search?.takeIf { exists }?.let { dao.put(it) }
+        }
+        if (choice.to != choice.from) app.photos.discard(choice.to)
+    }
+
+    /** Aucun des candidats n'est le bon. */
+    suspend fun reject(media: IncompleteMedia) =
+        dao.put(MediaSearchEntity(media.file, SearchState.NOT_FOUND, media.candidates.orEmpty(), SearchReason.REJECTED))
+
+    /** La laisser comme elle est. */
+    suspend fun ignore(file: String) = dao.ignore(file)
+    suspend fun ignoreNotFound() = dao.ignoreNotFound()
+
+    /** L'image à [address] montre-t-elle la même chose que la copie [file] ? Seulement pour prévenir la personne. */
+    suspend fun compare(file: String, address: String): PhotoMatch.Verdict = withContext(Dispatchers.Default) {
+        try {
+            val search = PhotoSearch(app.photos.file(file))
+            val redone = PhotoFiles.read(PhotoFiles.LONGEST) { ByteArrayOutputStream().also { PhotoFiles.reduce(app, address.toUri(), it) }.toByteArray().inputStream() }
+            search.verdict(redone)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            PhotoMatch.Verdict.OTHER
+        }
+    }
+
+    private suspend fun save(media: IncompleteMedia, info: MediaInfo) = app.database.withTransaction { complete(media.file, info) }
+
+    /** Dans une transaction. */
+    private suspend fun complete(file: String, info: MediaInfo) {
+        app.database.mediaInfoDao().save(file, info)
+        dao.completeDay(file)
+        dao.completePeriod(file)
+        dao.forget(file)
+    }
+
+    private suspend fun complete(media: IncompleteMedia) {
         val copy = app.photos.file(media.file)
-        if (media.duration != null) return completeVideo(media, copy, everywhere)
+        if (media.duration != null) return completeVideo(media, copy)
         val search = try {
             PhotoSearch(copy)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            return dao.put(MediaSearchEntity(media.file, SearchState.NOT_FOUND))
+            return dao.put(MediaSearchEntity(media.file, SearchState.NOT_FOUND, reason = SearchReason.UNREADABLE))
         }
-        for ((from, to) in windows(media, search.takenAt, everywhere)) {
-            app.photoLibrary.between(from, to).filter { it.duration == null }.let { search.look(it) }
-            if (search.same.isNotEmpty()) break
+        for ((from, to) in windows(media, search.takenAt)) {
+            app.photoLibrary.between(from, to).filter { it.duration == null }.let { search.look(it, closely = from != Instant.EPOCH) }
+            // Une ressemblante proche dans le temps suffit pour demander : inutile de fouiller toute la galerie.
+            if (search.same.isNotEmpty() || search.close.isNotEmpty()) break
         }
         val infos = search.same.associateWith { infoOf(media, it.address) }
         // Plusieurs fois la même image : sans importance si elles disent la même chose.
@@ -121,18 +193,25 @@ class PhotoCompleter(private val app: PixelYearApplication) {
             distinct.size == 1 -> save(media, distinct.single().value)
             distinct.size > 1 -> ask(media, distinct.map { it.key.address })
             search.close.isNotEmpty() -> ask(media, search.close.sortedBy { it.second }.take(CHOICES).map { it.first.address })
-            else -> dao.put(MediaSearchEntity(media.file, SearchState.NOT_FOUND))
+            else -> dao.put(MediaSearchEntity(media.file, SearchState.NOT_FOUND, reason = reasonOf(search)))
         }
+    }
+
+    private fun reasonOf(search: PhotoSearch): SearchReason = when {
+        app.photoLibrary.access() != PhotoAccess.FULL -> SearchReason.PARTIAL_ACCESS
+        search.looked == 0 -> SearchReason.NO_PHOTO
+        search.sameShape == 0 -> SearchReason.NO_SAME_SHAPE
+        else -> SearchReason.NO_LOOKALIKE
     }
 
     private suspend fun ask(media: IncompleteMedia, addresses: List<String>) =
         dao.put(MediaSearchEntity(media.file, SearchState.TO_CHOOSE, addresses.joinToString("\n")))
 
     /** Une vidéo est copiée entière : elle dit tout elle-même, sauf le lieu si Android le cachait ce jour-là. */
-    private suspend fun completeVideo(media: IncompleteMedia, copy: File, everywhere: Boolean) {
+    private suspend fun completeVideo(media: IncompleteMedia, copy: File) {
         val own = MediaInfo.of(app.videoReader.fields(copy))
         if (own.place == null) {
-            for ((from, to) in windows(media, null, everywhere)) {
+            for ((from, to) in windows(media, null)) {
                 val original = app.photoLibrary.between(from, to)
                     .find { it.duration != null && it.size == copy.length() && isSameVideo(copy, it.address) } ?: continue
                 return save(media, infoOf(media, original.address))
@@ -189,7 +268,7 @@ class PhotoCompleter(private val app: PixelYearApplication) {
     }
 
     /** Où chercher, du plus probable au plus large. Fins non comprises. */
-    private fun windows(media: IncompleteMedia, takenAt: LocalDateTime?, everywhere: Boolean): List<Pair<Instant, Instant>> {
+    private fun windows(media: IncompleteMedia, takenAt: LocalDateTime?): List<Pair<Instant, Instant>> {
         fun days(first: LocalDate, last: LocalDate) =
             first.atStartOfDay(ZoneId.systemDefault()).toInstant() to last.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant()
         return listOfNotNull(
@@ -197,7 +276,8 @@ class PhotoCompleter(private val app: PixelYearApplication) {
             takenAt?.toLocalDate()?.let { days(it.minusDays(1), it.plusDays(1)) },
             days(media.first.minusDays(1), media.last.plusDays(8)),
             days(media.first.minusDays(45), media.last.plusDays(90)),
-            (Instant.EPOCH to Instant.ofEpochSecond(FAR)).takeIf { everywhere },
+            // En dernier : une photo choisie à la main peut dater de n'importe quand.
+            Instant.EPOCH to Instant.ofEpochSecond(FAR),
         )
     }
 
@@ -216,13 +296,19 @@ class PhotoCompleter(private val app: PixelYearApplication) {
         val same = mutableListOf<LibraryPhoto>()
         val close = mutableListOf<Pair<LibraryPhoto, Double>>()
 
-        suspend fun look(candidates: List<LibraryPhoto>) {
+        /** Combien de photos différentes ont été regardées, et combien avaient la bonne forme. */
+        val looked: Int get() = seen.size
+        var sameShape = 0
+            private set
+
+        /** [closely] : relire le fichier quand sa vignette ne ressemble à rien. Trop long pour toute la galerie. */
+        suspend fun look(candidates: List<LibraryPhoto>, closely: Boolean) {
             for (candidate in candidates) {
                 currentCoroutineContext().ensureActive()
                 if (!seen.add(candidate.address)) continue
                 if (candidate.dimensions?.let { (width, height) -> PhotoMatch.fits(width, height, size, PhotoFiles.LONGEST) } == false) continue
-                val small = app.photoLibrary.thumbnail(candidate.address, THUMBNAIL) ?: continue
-                PhotoMatch.resemblance(print, printOf(small)) ?: continue
+                sameShape++
+                if (!resembles(candidate.address, closely)) continue
                 val reduced = reduce(candidate.address) ?: continue
                 if (body != null && PhotoMatch.imageBytes(reduced).contentEquals(body)) {
                     same += candidate
@@ -233,8 +319,7 @@ class PhotoCompleter(private val app: PixelYearApplication) {
                 } catch (_: Exception) {
                     continue
                 }
-                if (redone.width to redone.height != size) continue
-                val difference = PhotoMatch.difference(pixels, redone.pixels())
+                val difference = difference(redone)
                 when (PhotoMatch.verdict(difference)) {
                     PhotoMatch.Verdict.SAME -> same += candidate
                     PhotoMatch.Verdict.CLOSE -> close += candidate to checkNotNull(difference).mean
@@ -242,6 +327,31 @@ class PhotoCompleter(private val app: PixelYearApplication) {
                 }
             }
         }
+
+        /**
+         * La vignette vient souvent de l'appareil photo lui-même : bandes noires autour d'une photo en 16:9, ou image
+         * d'avant une retouche. Elle ne suffit pas à écarter une photo qu'on peut encore relire.
+         */
+        private suspend fun resembles(address: String, closely: Boolean): Boolean {
+            val (small, sameShape) = thumbnailOf(address)
+            if (small != null && PhotoMatch.resemblance(print, small) != null) return true
+            if (small != null && sameShape && !closely) return false
+            return PhotoMatch.resemblance(print, fromFile(address) ?: return false) != null
+        }
+
+        private fun thumbnailShape(shape: Float) = abs(shape - size.first.toFloat() / size.second) < SHAPE_MARGIN
+
+        private suspend fun thumbnailOf(address: String): Pair<IntArray?, Boolean> {
+            val (small, shape) = thumbnails.getOrPut(address) {
+                app.photoLibrary.thumbnail(address, THUMBNAIL).let { it?.let(::printOf) to (it?.let { image -> image.width.toFloat() / image.height } ?: 0f) }
+            }
+            return small to thumbnailShape(shape)
+        }
+
+        private fun difference(redone: Bitmap): PhotoMatch.Difference? =
+            if (redone.width to redone.height == size) PhotoMatch.difference(pixels, redone.pixels()) else null
+
+        fun verdict(redone: Bitmap): PhotoMatch.Verdict = PhotoMatch.verdict(difference(redone))
 
         private fun reduce(address: String): ByteArray? = try {
             ByteArrayOutputStream().also { PhotoFiles.reduce(app, address.toUri(), it) }.toByteArray()
@@ -251,6 +361,13 @@ class PhotoCompleter(private val app: PixelYearApplication) {
             null
         }
     }
+
+    /** Empreintes déjà calculées pendant cette recherche : toute la galerie peut servir pour chaque photo. */
+    private val thumbnails = mutableMapOf<String, Pair<IntArray?, Float>>()
+    private val files = mutableMapOf<String, Result<IntArray>>()
+
+    private fun fromFile(address: String): IntArray? =
+        files.getOrPut(address) { runCatching { printOf(PhotoFiles.read(app, address.toUri(), THUMBNAIL)) } }.getOrNull()
 
     private fun Bitmap.pixels() = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }
 
@@ -270,6 +387,9 @@ class PhotoCompleter(private val app: PixelYearApplication) {
         const val OFFERED = "offered"
         const val THUMBNAIL = 128
         const val CHOICES = 4
+
+        /** Écart permis entre les proportions d'une photo et celles de sa vignette, arrondies au point près. */
+        const val SHAPE_MARGIN = 0.03f
         const val BUFFER = 64 * 1024
 
         /** Place que prend un lieu caché par Android dans une vidéo, avec de la marge. */
