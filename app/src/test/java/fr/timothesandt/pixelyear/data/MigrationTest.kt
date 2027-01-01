@@ -306,6 +306,21 @@ class MigrationTest {
         assertEquals(listOf(true, false), database.photoDao().all().map { it.toComplete })
     }
 
+    @Test
+    fun `version 13 - tout reste, et rien n'a encore ete cherche`() = runTest {
+        val name = "00000000-0000-0000-0000-00000000000"
+        createOld(13) {
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO photos VALUES (4, '2026-09-16', '${name}1.jpg', NULL, 1)")
+            execSQL("INSERT INTO photos VALUES (5, '2026-09-16', '${name}2.jpg', NULL, 0)")
+            execSQL("INSERT INTO media_info VALUES ('${name}2.jpg', '{}')")
+        }
+        val database = openCurrent()
+        assertEquals(listOf(true, false), database.photoDao().all().map { it.toComplete })
+        assertEquals(listOf<SearchState?>(null), database.mediaSearchDao().observe().first().map { it.state })
+        assertEquals("{}", database.mediaInfoDao().fieldsOf("${name}2.jpg"))
+    }
+
     private companion object {
         const val NAME = "migration-test.db"
     }

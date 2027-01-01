@@ -155,7 +155,7 @@
     <string name="complete_access">Il faut pouvoir lire toutes tes photos et leur lieu.</string>
     <string name="complete_partial">Tu ne montres que certaines photos à l’app : les autres ne seront pas trouvées.</string>
     <string name="complete_start">Chercher</string>
-    <string name="complete_running">Recherche : %1$d sur %2$d</string>
+    <string name="complete_running">Recherche : %1$s sur %2$s</string>
     <string name="complete_running_detail">Tu peux quitter cet écran. Si l’app se ferme, la recherche reprendra là où elle en était.</string>
     <string name="complete_pause">Arrêter</string>
     <string name="complete_done">Tout est complété.</string>

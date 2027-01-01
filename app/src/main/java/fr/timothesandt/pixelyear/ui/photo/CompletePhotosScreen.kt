@@ -93,7 +93,7 @@ fun CompletePhotosScreen(today: LocalDate, onBack: () -> Unit) {
             when {
                 running != null -> {
                     Text(
-                        stringResource(R.string.complete_running, running.done + 1, running.total),
+                        stringResource(R.string.complete_running, "${running.done + 1}", "${running.total}"),
                         Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodyMedium,
                     )

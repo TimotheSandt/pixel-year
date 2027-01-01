@@ -39,11 +39,14 @@ import androidx.test.platform.app.InstrumentationRegistry
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.DayEntity
+import fr.timothesandt.pixelyear.data.MediaSearchEntity
 import fr.timothesandt.pixelyear.data.MemorableSort
 import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.data.PeriodEntity
+import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.data.QuickNote
+import fr.timothesandt.pixelyear.data.SearchState
 import fr.timothesandt.pixelyear.data.SettingsStore
 import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
@@ -763,6 +766,29 @@ class PixelYearAppTest {
         app.now = { today.plusDays(1).atTime(5, 30) }
         launch(Destination.RateCategory(today.plusDays(1), sleep.id))
         waitFor("Jeudi 17 septembre")
+    }
+
+    @Test
+    fun `anciennes photos - proposees une fois, puis dans les reglages tant qu'il en reste`() {
+        val name = "00000000-0000-0000-0000-000000000001.jpg"
+        runBlocking { app.database.photoDao().add(PhotoEntity(date = yesterday, file = name, toComplete = true)) }
+        launch()
+        waitFor("1 photo ou vidéo a été ajoutée sans ses informations")
+        press("Plus tard")
+        waitGone("sans ses informations")
+        openTab("Mémorables")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Réglages")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Réglages").performClick()
+        waitFor("Compléter mes anciennes photos")
+        press("Compléter mes anciennes photos")
+        waitFor("1 photo ou vidéo à compléter")
+        runBlocking { app.database.mediaSearchDao().put(MediaSearchEntity(name, SearchState.NOT_FOUND)) }
+        waitFor("1 photo introuvable")
+        press("Ne plus les chercher")
+        waitFor("Tout est complété.")
+        compose.onNodeWithContentDescription("Retour").performClick()
+        waitFor("Tes données")
+        waitGone("Compléter mes anciennes photos")
     }
 
     @Test

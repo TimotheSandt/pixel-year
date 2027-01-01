@@ -37,6 +37,7 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Photos d'une période, par jour puis les 7 jours suivants, copiées à l'enregistrement | `ui/photo/PhotoSource.kt`, `photo/PhotoStore.kt`, `ui/period/` | `PhotoPickTest`, `PhotoStoreTest`, `MigrationTest` |
 | Retirer plusieurs photos et vidéos d'un coup, depuis une grille | `ui/photo/PhotoGridScreen.kt`, `PhotoStore.remove` | `PhotoStoreTest`, `PhotoPickTest` |
 | Informations de l'original gardées à l'ajout et montrées en glissant vers le haut | `domain/MediaInfo.kt`, `photo/MediaInfoReader.kt`, `data/MediaInfoDao.kt`, `ui/photo/MediaInfoSheet.kt` | `MediaInfoTest`, `PhotoStoreTest`, `PhotoPickTest`, `MigrationTest`, `BackupTest` |
+| Retrouver dans la galerie l'original des photos ajoutées sans leurs informations | `domain/PhotoMatch.kt`, `photo/PhotoCompleter.kt`, `data/MediaSearchDao.kt`, `ui/photo/CompletePhotosScreen.kt` | `PhotoMatchTest`, `PhotoCompleterTest`, `MigrationTest`, `PixelYearAppTest`, mesure ci-dessous |
 | Cœur sur les photos favorites de la galerie | `photo/PhotoLibrary.kt`, `ui/photo/PhotoPickScreen.kt` | `PhotoLibraryTest`, `PhotoPickTest` |
 | Vidéos sur une journée ou une période : durée, lecture dans l'app, copie avec progression et annulation | `photo/`, `ui/photo/VideoPlayer.kt` | `PhotoStoreTest`, `PhotoPickTest`, `MigrationTest` |
 | Lieu gardé dans la copie : vidéo identique à l'original, photo réduite avec son lieu et sa date | `openOriginal` dans `photo/PhotoLibrary.kt`, `photo/PhotoFiles.kt` | `PhotoStoreTest`, `PhotoPickTest` |
@@ -86,6 +87,12 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 depuis le vrai widget posé s
 Essayé dans l'émulateur Android 15 le 2027-01-01, base version 11 mise à jour en version 12 sans perte, journée réglée à 4 h et horloge avancée à la main : le widget posé reste sur la veille à 3 h 59 et change seul à 4 h 00, le rappel du soir arrive à son heure, et le 1er janvier à 1 h un moment va au 31 décembre, après ceux du soir.
 
 Essayé dans l'émulateur Android 15 le 2027-01-01, base version 12 mise à jour en version 13 sans perte : photo avec les réglages d'un appareil et vidéo avec son lieu, panneau de l'essentiel, liste complète, et photo ajoutée par la v1 annoncée comme non conservée.
+
+Recherche des originaux mesurée dans l'émulateur Android 15 le 2027-01-01, sur 32 images fabriquées, ajoutées une fois par la v1 publiée et une fois par l'APK de la PR 22, puis 42 leurres. Résultat identique les deux fois : 23 retrouvées et toutes justes, 7 laissées au choix de la personne, 2 introuvables, aucune erreur, 20 secondes.
+- Retrouvées : 10 ordinaires, 8 dans une rafale (dont 4 où seul le grain change), 2 doublons, 1 plus petite que la copie, 1 reçue par messagerie, 1 capture d'écran parmi 4 presque identiques.
+- Au choix : 4 dont l'original est supprimé mais pas sa voisine de rafale, 1 retouchée, 1 recompressée, 1 présente deux fois avec des informations différentes.
+- Introuvables : 1 recadrée, ce qui est voulu, et 1 image transparente, qu'on devrait retrouver.
+- Pas mesuré : vraies photos, HEIC, photos HDR, et un téléphone mis à jour vers un autre Android entre l'ajout et la recherche.
 
 ## Choix à connaître
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
@@ -165,6 +172,10 @@ Essayé dans l'émulateur Android 15 le 2027-01-01, base version 12 mise à jour
 - Une copie réduite n'est jamais présentée comme l'original : les deux résolutions ont chacune leur nom. Une valeur absente ou incompréhensible n'est pas montrée dans l'essentiel.
 - Copies de la v1 : les pixels seulement. Copies des APK d'essai d'avant la version 13 de la base : date et lieu en plus. Toutes sont marquées « à compléter » dans la base, et aucune nouvelle ne l'est jamais. Une vidéo, copiée entière, dit elle-même presque tout.
 - L'export avec photos ou vidéos contient aussi ces informations, et l'app le dit avant.
+- Compléter les anciennes photos : l'app refait la réduction de chaque candidat et exige la même image, aux octets près hors informations. Le moindre écart va au choix de la personne. L'image gardée n'est jamais remplacée.
+- Seules les photos d'avant la base version 13 sont cherchées, une seule fois, et sur demande. Proposé une fois dans Aujourd'hui, puis dans les réglages tant qu'il en reste. « Ne plus les chercher » est définitif.
+- On cherche autour de la date gardée dans la copie, puis autour de la journée ou de la période (45 jours avant, 90 après), et dans toute la galerie seulement si la personne le demande.
+- Une ancienne vidéo se complète d'après sa propre copie. La galerie ne sert que si son lieu manque.
 - Les photos d'une période lui appartiennent, pas à ses jours : changer ses jours les garde, la supprimer les efface de l'app. Le détail d'un jour les montre à part.
 - Pour une nouvelle période, les photos choisies ne sont copiées qu'à l'enregistrement. Si l'une ne se lit plus, rien n'est enregistré et l'app le dit.
 - Une période a besoin d'une note, d'un texte ou d'un tag pour être créée. Ensuite, des photos seules suffisent à la garder, par exemple après la suppression d'une catégorie. Elle disparaît quand il ne lui reste rien, et n'est pas dans un export sans photos.

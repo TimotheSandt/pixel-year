@@ -1,7 +1,10 @@
 package fr.timothesandt.pixelyear.photo
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import androidx.core.content.edit
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import androidx.exifinterface.media.ExifInterface
@@ -254,7 +257,13 @@ class PhotoCompleter(private val app: PixelYearApplication) {
     private fun printOf(image: Bitmap): IntArray {
         // Une vignette peut être rangée dans la mémoire graphique, illisible point par point.
         val readable = if (image.config == Bitmap.Config.HARDWARE) image.copy(Bitmap.Config.ARGB_8888, false) else image
-        return readable.scale(PhotoMatch.PRINT, PhotoMatch.PRINT).pixels()
+        // Sur fond blanc, comme la copie : sinon une image transparente ne ressemblerait pas à elle-même.
+        val opaque = createBitmap(PhotoMatch.PRINT, PhotoMatch.PRINT)
+        Canvas(opaque).run {
+            drawColor(Color.WHITE)
+            drawBitmap(readable.scale(PhotoMatch.PRINT, PhotoMatch.PRINT), 0f, 0f, null)
+        }
+        return opaque.pixels()
     }
 
     private companion object {
