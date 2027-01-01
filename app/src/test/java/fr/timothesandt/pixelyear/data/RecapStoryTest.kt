@@ -83,8 +83,8 @@ class RecapStoryTest {
             listOf("« Travail » est ta catégorie la mieux notée, avec 6,0. « Santé » est la moins bien notée, avec 5,0.", "Celle qui a le plus changé est « Travail » : 4,0, puis 8,0."),
             RecapPage.Categories(listOf(criteria[1] to flat, criteria[0] to up)).story().sentences,
         )
-        assertEquals(listOf("« Santé » est restée stable toute l’année."), RecapPage.Categories(listOf(criteria[1] to flat)).story().sentences)
-        assertEquals(listOf("Elles sont toutes restées stables."), RecapPage.Categories(criteria.map { it to flat }).story().sentences)
+        assertEquals(listOf("« Santé » a presque le même niveau dans les deux moitiés de ses jours notés."), RecapPage.Categories(listOf(criteria[1] to flat)).story().sentences)
+        assertEquals(listOf("Aucune n’a beaucoup changé entre les deux moitiés de ses jours notés."), RecapPage.Categories(criteria.map { it to flat }).story().sentences)
     }
 
     @Test

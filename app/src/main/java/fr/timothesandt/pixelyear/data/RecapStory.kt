@@ -74,7 +74,7 @@ private fun categories(page: RecapPage.Categories): List<String> = buildList {
         val (category, evolution) = moved
         add("Celle qui a le plus changé est « ${category.name} » : ${Score.format(evolution.before)}, puis ${Score.format(evolution.after)}.")
     } else {
-        add(if (page.evolutions.size == 1) "« ${high.first.name} » est restée stable toute l’année." else "Elles sont toutes restées stables.")
+        add(if (page.evolutions.size == 1) "« ${high.first.name} » a presque le même niveau dans les deux moitiés de ses jours notés." else "Aucune n’a beaucoup changé entre les deux moitiés de ses jours notés.")
     }
 }
 
