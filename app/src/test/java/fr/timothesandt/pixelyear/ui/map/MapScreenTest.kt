@@ -292,6 +292,24 @@ class MapScreenTest {
     }
 
     @Test
+    fun `survoler une adresse la montre sans la garder, la choisir la garde`() {
+        noted(today, 80, paris)
+        val csv = java.io.File(app.cacheDir, "a.csv").apply {
+            writeText("numero;rep;nom_voie;code_postal;code_insee;nom_commune;lon;lat\n18;;Rue de la République;69002;69382;Lyon;4.8357;45.7640\n")
+        }
+        runBlocking { app.addressFiles.import(Uri.fromFile(csv)).join() }
+        launch(Destination.Rate(today))
+        press("Changer le lieu sur la carte")
+        waitFor("Choisir ce lieu")
+        move(MapView(lyon, 15.0))
+        waitFor("18 Rue de la République, 69002 Lyon")
+        val spot = fr.timothesandt.pixelyear.domain.PlaceRules.spot(lyon)
+        assertNull(runBlocking { app.database.placeDao().findAddress(spot) })
+        press("Choisir ce lieu")
+        waitUntilIdle { runBlocking { app.database.placeDao().findAddress(spot) } != null }
+    }
+
+    @Test
     fun `quitter le choix sans valider ne change rien`() {
         noted(today, 80, lyon)
         launch(Destination.Rate(today))
