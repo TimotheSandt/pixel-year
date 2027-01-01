@@ -92,7 +92,7 @@ fun PhotoScreen(model: PhotoViewModel, title: String, first: Int, onPickOriginal
                     }
                 }
             }
-            if (stored != null) UndoChoice(stored.file, Modifier.padding(start = 20.dp, end = 8.dp), Color.White)
+            if (stored != null) UndoChoice(Modifier.padding(start = 20.dp, end = 8.dp), stored.file, Color.White)
         }
     }
     if (describing) MediaInfoSheet(model, photos[index]) { describing = false }
