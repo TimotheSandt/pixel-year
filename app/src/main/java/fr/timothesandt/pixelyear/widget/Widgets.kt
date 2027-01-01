@@ -53,8 +53,8 @@ class Widgets(private val app: PixelYearApplication) {
         val placed = views.keys.associateWith { manager.getAppWidgetIds(ComponentName(app, it)) }
             .filterValues { it.isNotEmpty() }
         if (placed.isEmpty()) return
-        scheduleMidnight()
-        val today = app.now().toLocalDate()
+        scheduleNextDay()
+        val today = app.today()
         val records = app.database.journalDao().observeAllRecords().first()
         val global = records.find { it.day.date == today }?.day?.globalScore
         val data = WidgetData.of(
@@ -161,12 +161,12 @@ class Widgets(private val app: PixelYearApplication) {
     }
 
     /** Réveille les widgets au changement de jour, sans allumer le téléphone pour cela. */
-    private fun scheduleMidnight() {
+    private fun scheduleNextDay() {
         val pending = PendingIntent.getBroadcast(
-            app, 0, Intent(app, MidnightReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
+            app, 0, Intent(app, NextDayReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
-        val midnight = app.now().toLocalDate().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        app.getSystemService(AlarmManager::class.java).set(AlarmManager.RTC, midnight, pending)
+        val end = app.settings.settings.value.dayEnd.startOf(app.today().plusDays(1), ZoneId.systemDefault()).toInstant().toEpochMilli()
+        app.getSystemService(AlarmManager::class.java).set(AlarmManager.RTC, end, pending)
     }
 
     private companion object {

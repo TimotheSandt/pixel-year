@@ -32,6 +32,7 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.MomentRecord
+import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.components.BigButton
@@ -39,6 +40,7 @@ import fr.timothesandt.pixelyear.ui.components.ScoreColors
 import fr.timothesandt.pixelyear.ui.components.ScoreTile
 import fr.timothesandt.pixelyear.ui.components.TimeDialog
 import fr.timothesandt.pixelyear.ui.components.scoreColors
+import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
@@ -67,7 +69,10 @@ fun MomentEditorScreen(
     var pickingTime by rememberSaveable { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     val isNew = model.id == 0L
-    val time = model.chosenTime ?: stored.moment?.moment?.time ?: momentTime(now, model.date)
+    val settings by app.settings.settings.collectAsStateWithLifecycle()
+    val saved = stored.moment?.moment
+    val time = model.chosenTime ?: saved?.time ?: momentTime(now, model.date, settings.dayEnd)
+    val afterMidnight = settings.dayEnd.isAfterMidnight(time, saved?.let { it.time to it.afterMidnight })
 
     EntryEditor(
         entry = Entry(state.global, state.estimate, state.categories, state.reason),
@@ -75,7 +80,7 @@ fun MomentEditorScreen(
         allCategories = stored.allCriteria,
         globalLabel = R.string.moment_score,
         reasonHint = R.string.reason_moment,
-        status = stringResource(R.string.moment_note),
+        status = if (afterMidnight) stringResource(R.string.moment_after_midnight, model.date.dayAndMonth()) else stringResource(R.string.moment_note),
         canClearGlobal = state.global != null,
         topBar = {
             BackButton(onBack)
@@ -109,7 +114,7 @@ fun MomentEditorScreen(
                         else -> R.string.moment_save
                     },
                 ),
-                onClick = { model.save(state, time, onBack) },
+                onClick = { model.save(state, time, afterMidnight, onBack) },
                 enabled = state.canSave,
                 colors = if (state.canSave) {
                     scoreColors(state.global ?: state.estimate)
@@ -141,8 +146,8 @@ fun MomentEditorScreen(
 }
 
 /** L'heure proposée. Pour une autre journée qu'aujourd'hui, « maintenant » n'a pas de sens : fin de journée. */
-internal fun momentTime(now: LocalDateTime, date: LocalDate): LocalTime =
-    if (now.toLocalDate() == date) now.toLocalTime() else LocalTime.of(23, 59)
+internal fun momentTime(now: LocalDateTime, date: LocalDate, end: DayEnd): LocalTime =
+    if (end.dayOf(now) == date) now.toLocalTime() else LocalTime.of(23, 59)
 
 /** Ce qu'un moment note : « Énergie », ou « Global 6,0 · Travail 8,5 » s'il y a plusieurs notes. */
 @Composable
@@ -177,6 +182,9 @@ internal fun MomentRow(record: MomentRecord, categories: List<CriterionEntity>, 
         )
         ScoreTile(record.value, 40.dp, 28.dp)
         Column(Modifier.weight(1f)) {
+            if (record.moment.afterMidnight) {
+                Text(stringResource(R.string.after_midnight), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall)
+            }
             Text(
                 momentLabel(record, categories),
                 style = MaterialTheme.typography.bodyMedium,

@@ -189,7 +189,7 @@ class PeriodViewModel(
 
     fun save(onSaved: () -> Unit) {
         val current = form ?: return
-        val today = app.now().toLocalDate()
+        val today = app.today()
         // Un double appui ne doit pas créer deux périodes.
         if (saving || problem(current, today) != null) return
         saving = true

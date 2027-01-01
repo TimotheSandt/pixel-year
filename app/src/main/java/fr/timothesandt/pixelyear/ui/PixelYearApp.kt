@@ -121,8 +121,7 @@ private const val SLEEP_DATA = "sleep/data"
 @Composable
 fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
-    val now by app.minutes.collectAsStateWithLifecycle(app.now())
-    val today = now.toLocalDate()
+    val today by remember { app.days }.collectAsStateWithLifecycle(app.today())
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: Tab.TODAY.route
@@ -398,7 +397,8 @@ private fun NavController.showTab(tab: Tab) {
 /** Ouvre la saisie de [date] : l'onglet Aujourd'hui, ou l'écran d'une journée passée. */
 private fun NavController.rate(date: LocalDate, today: LocalDate) {
     showTab(Tab.TODAY)
-    if (date < today) navigate(dayRoute(date)) { launchSingleTop = true }
+    // La nuit notée au réveil peut être celle d'un jour qui n'a pas encore commencé, si la journée finit tard.
+    if (date != today) navigate(dayRoute(date)) { launchSingleTop = true }
 }
 
 /** Montre [tab] comme on l'avait laissé. */

@@ -22,6 +22,7 @@ import fr.timothesandt.pixelyear.widget.Widgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -66,7 +67,7 @@ class PixelYearApplication : Application() {
     /** À appeler après toute écriture d'une période. */
     fun onPeriodChanged(period: PeriodEntity) {
         // La veille est maintenant notée : sa relance n'a plus lieu d'être.
-        val yesterday = now().toLocalDate().minusDays(1)
+        val yesterday = today().minusDays(1)
         if (period.score != null && yesterday in period.start..period.end) reminders.dismiss(yesterday)
         widgets.refresh()
     }
@@ -74,6 +75,15 @@ class PixelYearApplication : Application() {
     /** Heure locale du téléphone. Remplacée dans les tests. */
     @Volatile
     var now: () -> LocalDateTime = { LocalDateTime.now() }
+
+    /**
+     * La journée en cours, selon l'heure de fin choisie. À utiliser partout où l'on veut dire « aujourd'hui » ;
+     * [now] seul donne la date du calendrier.
+     */
+    fun today(): LocalDate = settings.settings.value.dayEnd.dayOf(now())
+
+    /** [today], qui change tout seul à la fin de la journée, ou quand on la règle autrement. */
+    val days: Flow<LocalDate> get() = combine(minutes, settings.settings) { now, current -> current.dayEnd.dayOf(now) }.distinctUntilChanged()
 
     /**
      * L'heure, à la minute. Relue chaque seconde plutôt que programmée pour minuit :

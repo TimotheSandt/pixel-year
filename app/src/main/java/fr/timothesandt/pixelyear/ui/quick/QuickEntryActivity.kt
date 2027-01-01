@@ -21,7 +21,7 @@ class QuickEntryActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val date = intent.data?.lastPathSegment?.let(LocalDate::parse)
-            ?: (application as PixelYearApplication).now().toLocalDate()
+            ?: (application as PixelYearApplication).today()
         setContent {
             PixelYearTheme {
                 QuickEntry(

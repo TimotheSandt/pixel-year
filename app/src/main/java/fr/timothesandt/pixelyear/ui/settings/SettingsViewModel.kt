@@ -20,6 +20,7 @@ import fr.timothesandt.pixelyear.data.BackupFile
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.DeletionImpact
 import fr.timothesandt.pixelyear.data.SleepSettings
+import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ReminderSettings
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
@@ -79,6 +80,14 @@ class SettingsViewModel(private val app: PixelYearApplication) : ViewModel() {
     fun setReminder(reminder: ReminderSettings) {
         app.settings.save(settings.value.copy(reminder = reminder))
         app.reminders.scheduleNext()
+    }
+
+    /** « Aujourd'hui » peut changer tout de suite. Rien de ce qui est noté ne bouge. */
+    fun setDayEnd(end: DayEnd) {
+        app.settings.save(settings.value.copy(dayEnd = end))
+        app.reminders.scheduleNext()
+        app.categoryReminders.sync(CategoryReminders.Sync.NEXT)
+        app.widgets.refresh()
     }
 
     fun setThresholds(thresholds: MemorableThresholds) {

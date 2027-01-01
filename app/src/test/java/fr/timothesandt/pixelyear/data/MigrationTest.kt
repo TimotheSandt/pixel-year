@@ -276,6 +276,20 @@ class MigrationTest {
         assertEquals(listOf("Maladie", "Sport"), database.backupDao().readAll().tags.names())
     }
 
+    @Test
+    fun `version 11 - tout reste, et aucun moment ne passe dans la nuit`() = runTest {
+        createOld(11) {
+            criteria("Travail")
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO moments VALUES (5, '2026-09-16', '01:30', 60, 'Insomnie')")
+            execSQL("INSERT INTO tags VALUES (2, 'Sport', 'sport')")
+            execSQL("INSERT INTO day_tags VALUES ('2026-09-16', 2)")
+        }
+        val content = openCurrent().backupDao().readAll()
+        assertEquals(listOf(MomentEntity(5, day, LocalTime.of(1, 30), 60, "Insomnie", afterMidnight = false)), content.moments)
+        assertEquals(listOf(DayTagEntity(day, 2)), content.dayTags)
+    }
+
     private companion object {
         const val NAME = "migration-test.db"
     }

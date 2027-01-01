@@ -2,6 +2,7 @@ package fr.timothesandt.pixelyear.data
 
 import android.content.Context
 import androidx.core.content.edit
+import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ReminderSettings
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +13,7 @@ import java.time.LocalTime
 data class AppSettings(
     val reminder: ReminderSettings = ReminderSettings(),
     val thresholds: MemorableThresholds = MemorableThresholds(),
+    val dayEnd: DayEnd = DayEnd(),
 )
 
 /** Lecture du sommeil dans Santé Connect. Hors de l'export : l'accord ne vaut que pour ce téléphone. */
@@ -89,6 +91,7 @@ class SettingsStore(context: Context) {
             putBoolean(FOLLOW_UP, settings.reminder.followUp)
             putInt(HIGH, settings.thresholds.high)
             putInt(LOW, settings.thresholds.low)
+            putInt(DAY_END, settings.dayEnd.hour)
         }
         state.value = settings
     }
@@ -104,6 +107,7 @@ class SettingsStore(context: Context) {
                 high = preferences.getInt(HIGH, default.thresholds.high),
                 low = preferences.getInt(LOW, default.thresholds.low),
             ),
+            DayEnd(preferences.getInt(DAY_END, default.dayEnd.hour)),
         )
     }
 
@@ -112,6 +116,7 @@ class SettingsStore(context: Context) {
         const val FOLLOW_UP = "reminder_follow_up"
         const val HIGH = "memorable_high"
         const val LOW = "memorable_low"
+        const val DAY_END = "day_end_hour"
         const val SORT = "memorable_sort"
         const val SLEEP = "sleep_enabled"
         const val SLEEP_CATEGORY = "sleep_category"

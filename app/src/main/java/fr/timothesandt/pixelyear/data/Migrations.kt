@@ -209,3 +209,10 @@ internal object Migration10To11 : Migration(10, 11) {
         listOf("period", "period_id", "INTEGER", "`periods`(`id`)"),
     )
 }
+
+/** Version 12 : un moment noté après minuit, mais avant la fin de sa journée. */
+internal object Migration11To12 : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `moments` ADD COLUMN `after_midnight` INTEGER NOT NULL DEFAULT 0")
+    }
+}

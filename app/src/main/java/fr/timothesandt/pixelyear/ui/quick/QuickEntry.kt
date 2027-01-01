@@ -98,6 +98,7 @@ fun QuickEntry(date: LocalDate, onClose: () -> Unit, onOpenApp: (EntryDraft, Han
     val loaded by model.stored.collectAsStateWithLifecycle()
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val now by app.minutes.collectAsStateWithLifecycle(app.now())
+    val settings by app.settings.settings.collectAsStateWithLifecycle()
     fun openApp() {
         if (!model.asMoment) return onOpenApp(model.draft, null)
         // La note des cases, déjà montrée comme celle du moment, le suit.
@@ -228,12 +229,13 @@ fun QuickEntry(date: LocalDate, onClose: () -> Unit, onOpenApp: (EntryDraft, Han
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
-                    val time = model.momentTime ?: momentTime(now, date)
-                    SaveChoice(asMoment, time, model::saveAs, model::changeMomentTime)
+                    val time = model.momentTime ?: momentTime(now, date, settings.dayEnd)
+                    val afterMidnight = settings.dayEnd.isAfterMidnight(time)
+                    SaveChoice(asMoment, time, afterMidnight, model::saveAs, model::changeMomentTime)
                     if (asMoment) {
                         BigButton(
                             stringResource(if (moment.canSave) R.string.moment_save else R.string.day_slide_to_rate),
-                            onClick = { model.saveMoment(moment, time, onClose) },
+                            onClick = { model.saveMoment(moment, time, afterMidnight, onClose) },
                             enabled = moment.canSave,
                             colors = if (moment.canSave) {
                                 scoreColors(entry.shown)
@@ -257,7 +259,7 @@ fun QuickEntry(date: LocalDate, onClose: () -> Unit, onOpenApp: (EntryDraft, Han
 
 /** Où ira ce qui est écrit, et l'heure si c'est dans un moment. */
 @Composable
-private fun SaveChoice(asMoment: Boolean, time: LocalTime, onChange: (Boolean) -> Unit, onTime: (LocalTime) -> Unit) {
+private fun SaveChoice(asMoment: Boolean, time: LocalTime, afterMidnight: Boolean, onChange: (Boolean) -> Unit, onTime: (LocalTime) -> Unit) {
     var pickingTime by rememberSaveable { mutableStateOf(false) }
     val label = stringResource(R.string.quick_save_as)
     FlowRow(
@@ -277,6 +279,7 @@ private fun SaveChoice(asMoment: Boolean, time: LocalTime, onChange: (Boolean) -
             TextButton(onClick = { pickingTime = true }, Modifier.semantics { contentDescription = description }) {
                 Text(time.label(), style = MaterialTheme.typography.titleMedium)
             }
+            if (afterMidnight) Text(stringResource(R.string.after_midnight), style = MaterialTheme.typography.bodySmall)
         }
     }
     if (pickingTime) {

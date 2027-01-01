@@ -55,8 +55,9 @@ object PhotoRules {
             .map { it to minOf(it.plusDays(WINDOW), end) }.toList()
     }
 
-    fun suggest(photos: List<LibraryPhoto>, first: LocalDate, last: LocalDate, zone: ZoneId): PhotoSuggestions {
-        val byDay = photos.sortedBy { it.moment }.groupBy { it.moment.atZone(zone).toLocalDate() }.toSortedMap()
+    /** Une photo prise avant la fin de journée [end] compte pour la veille. */
+    fun suggest(photos: List<LibraryPhoto>, first: LocalDate, last: LocalDate, zone: ZoneId, end: DayEnd = DayEnd()): PhotoSuggestions {
+        val byDay = photos.sortedBy { it.moment }.groupBy { end.dayOf(it.moment.atZone(zone).toLocalDateTime()) }.toSortedMap()
         return PhotoSuggestions(
             during = byDay.filterKeys { it in first..last },
             nextDays = byDay.filterKeys { it > last && it <= lastDay(last) }.values.flatten(),

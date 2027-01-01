@@ -227,7 +227,7 @@
     <string name="day_save_without_global">Enregistrer sans note globale</string>
     <string name="day_save_changes">Enregistrer les changements</string>
     <string name="day_saved">Journée enregistrée</string>
-    <string name="day_past_midnight">Minuit est passé : tu notes encore le %1$s.</string>
+    <string name="day_past_midnight">La journée a changé : tu notes encore le %1$s.</string>
     <string name="day_discard">Passer à aujourd’hui sans enregistrer</string>
     <string name="yesterday_open">Hier n’a pas encore de note globale.</string>
     <string name="yesterday_close">Noter hier</string>
@@ -291,6 +291,13 @@
     <string name="memorable_empty_filter">Rien ne correspond à ce filtre.</string>
 
     <string name="settings_title">Réglages</string>
+    <string name="settings_day">Journée</string>
+    <string name="settings_day_end">Fin de la journée</string>
+    <string name="settings_day_end_midnight">Ce que tu notes après minuit compte pour le nouveau jour.</string>
+    <string name="settings_day_end_late">Ce que tu notes avant %1$s compte pour la veille.</string>
+    <string name="settings_day_end_note">Les journées et les moments déjà notés ne bougent pas.</string>
+    <string name="midnight">Minuit</string>
+    <string name="hour">%1$d h</string>
     <string name="settings_reminder">Rappel du soir</string>
     <string name="settings_notifications_off">Notifications bloquées : aucun rappel ne s’affichera.</string>
     <string name="settings_notifications_allow">Autoriser</string>
@@ -410,6 +417,8 @@
     <string name="moment_score">Note du moment</string>
     <string name="moment_time">Heure : %1$s</string>
     <string name="moment_time_change">Changer l’heure</string>
+    <string name="after_midnight">Après minuit</string>
+    <string name="moment_after_midnight">Après minuit, compte pour le %1$s</string>
     <string name="moment_add">Noter ce moment</string>
     <string name="moment_save">Enregistrer le moment</string>
     <string name="moment_delete">Supprimer</string>

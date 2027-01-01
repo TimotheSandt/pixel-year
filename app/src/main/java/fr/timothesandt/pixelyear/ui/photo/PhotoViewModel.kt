@@ -104,14 +104,15 @@ class PhotoViewModel(val source: PhotoSource, private val app: PixelYearApplicat
         val progressive = suggestions == null
         search = viewModelScope.launch {
             val zone = ZoneId.systemDefault()
+            val end = app.settings.settings.value.dayEnd
             val found = mutableListOf<LibraryPhoto>()
             suspend fun show() {
                 val all = found.toList()
-                suggestions = withContext(Dispatchers.Default) { PhotoRules.suggest(all, source.first, source.last, zone) }
+                suggestions = withContext(Dispatchers.Default) { PhotoRules.suggest(all, source.first, source.last, zone, end) }
             }
             for ((from, to) in PhotoRules.windows(source.first, source.last)) {
                 val more = try {
-                    app.photoLibrary.between(from.atStartOfDay(zone).toInstant(), to.atStartOfDay(zone).toInstant())
+                    app.photoLibrary.between(end.startOf(from, zone).toInstant(), end.startOf(to, zone).toInstant())
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {

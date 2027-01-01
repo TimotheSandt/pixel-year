@@ -139,14 +139,14 @@ class DayViewModel(
     private var savingMoment = false
 
     /** La journée garde sa note, son texte et ses catégories. */
-    fun saveMoment(state: MomentEditorState, time: LocalTime, onSaved: () -> Unit) {
+    fun saveMoment(state: MomentEditorState, time: LocalTime, afterMidnight: Boolean, onSaved: () -> Unit) {
         // Un double appui ne doit pas créer deux moments.
         if (savingMoment || !state.canSave) return
         savingMoment = true
         viewModelScope.launch {
             val known = criteria.observeAll().first().map { it.id }.toSet()
             val scores = state.scores.filterKeys { it in known }
-            onSaveMoment(state.toMoment(date, time), scores)
+            onSaveMoment(state.toMoment(date, time, afterMidnight), scores)
             onCategoriesNoted(date, scores.keys)
             discard()
             onSaved()

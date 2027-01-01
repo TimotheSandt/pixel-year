@@ -42,12 +42,13 @@ data class MomentEditorState(
 
     val scores: Map<Long, Int> get() = categories.mapNotNull { row -> row.score?.let { row.id to it } }.toMap()
 
-    fun toMoment(date: LocalDate, time: LocalTime, id: Long = 0) = MomentEntity(
+    fun toMoment(date: LocalDate, time: LocalTime, afterMidnight: Boolean, id: Long = 0) = MomentEntity(
         id = id,
         date = date,
         time = time.truncatedTo(ChronoUnit.MINUTES),
         globalScore = global,
         reason = reason.trim().ifEmpty { null },
+        afterMidnight = afterMidnight,
     )
 
     companion object {
@@ -116,12 +117,12 @@ class MomentViewModel(
         savedState[FROM_WIDGET] = true
     }
 
-    fun save(state: MomentEditorState, time: LocalTime, onSaved: () -> Unit) {
+    fun save(state: MomentEditorState, time: LocalTime, afterMidnight: Boolean, onSaved: () -> Unit) {
         // Un double appui ne doit pas créer deux moments.
         if (saving) return
         saving = true
         // Supprimé entre-temps, par un import par exemple : la saisie devient un moment nouveau.
-        val moment = state.toMoment(date, time, if (stored.value?.moment == null) 0 else id)
+        val moment = state.toMoment(date, time, afterMidnight, if (stored.value?.moment == null) 0 else id)
         val scores = state.scores
         viewModelScope.launch {
             if (savedState[FROM_WIDGET] ?: false) onSaveQuickMoment(moment, scores) else journal.saveMoment(moment, scores)

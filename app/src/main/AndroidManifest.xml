@@ -168,7 +168,7 @@
             android:windowSoftInputMode="adjustResize" />
 
         <receiver
-            android:name=".widget.MidnightReceiver"
+            android:name=".widget.NextDayReceiver"
             android:exported="false" />
     </application>
 </manifest>

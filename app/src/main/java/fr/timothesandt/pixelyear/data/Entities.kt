@@ -83,6 +83,8 @@ data class MomentEntity(
     val time: LocalTime,
     @ColumnInfo(name = "global_score") val globalScore: Int? = null,
     val reason: String? = null,
+    /** Dans la nuit qui termine [date] : son heure est celle du lendemain au calendrier, et il vient après le soir. */
+    @ColumnInfo(name = "after_midnight", defaultValue = "0") val afterMidnight: Boolean = false,
 ) {
     init {
         globalScore?.let(Score::requireValid)

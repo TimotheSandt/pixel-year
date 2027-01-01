@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.data
 
+import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ReminderSettings
 import fr.timothesandt.pixelyear.domain.TagRefusal
@@ -28,10 +29,11 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
  * Version 7 : leur étoile. Version 8 : noms des photos, dont les images sont à côté dans une archive
  * ([BackupArchive]). Version 9 : photos des périodes. Version 10 : vidéos.
  * Version 11 : tags, et propositions refusées.
+ * Version 12 : fin de la journée, et moments d'après minuit.
  * Toutes se lisent.
  */
 object BackupFile {
-    const val VERSION = 11
+    const val VERSION = 12
     private const val FORMAT = "pixel-year"
 
     fun write(backup: Backup): String {
@@ -56,7 +58,8 @@ object BackupFile {
                     .put("reminderTime", settings.reminder.evening.toString())
                     .put("reminderFollowUp", settings.reminder.followUp)
                     .put("memorableHigh", settings.thresholds.high)
-                    .put("memorableLow", settings.thresholds.low),
+                    .put("memorableLow", settings.thresholds.low)
+                    .put("dayEndHour", settings.dayEnd.hour),
             )
             .put(
                 "criteria",
@@ -90,6 +93,7 @@ object BackupFile {
                             moments[day.date].orEmpty().toJson {
                                 JSONObject()
                                     .put("time", it.time.toString())
+                                    .put("afterMidnight", it.afterMidnight)
                                     .putOpt("score", it.globalScore)
                                     .putOpt("reason", it.reason)
                                     .put(
@@ -205,6 +209,7 @@ object BackupFile {
                     time = LocalTime.parse(it.text("time")),
                     globalScore = if (target != null) null else it.optional("score") { key -> int(key) },
                     reason = it.optional("reason") { key -> text(key) },
+                    afterMidnight = it.optional("afterMidnight") { key -> bool(key) } == true,
                 )
                 check(moment.globalScore != null || own.isNotEmpty()) { "Moment sans note" }
                 moments += moment
@@ -264,6 +269,7 @@ object BackupFile {
             AppSettings(
                 ReminderSettings(LocalTime.parse(settings.text("reminderTime")), settings.bool("reminderFollowUp")),
                 MemorableThresholds(settings.int("memorableHigh"), settings.int("memorableLow")),
+                DayEnd(settings.optional("dayEndHour") { key -> int(key) } ?: 0),
             ),
         )
     }
