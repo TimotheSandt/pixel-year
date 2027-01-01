@@ -29,6 +29,9 @@ class MapCamera(initial: MapView, placed: Boolean = false) {
     var placed by mutableStateOf(placed)
         private set
 
+    /** La carte glisse encore : ce qu'elle montre n'est pas [view]. */
+    var moving by mutableStateOf(false)
+
     fun move(to: MapView) {
         view = to
         placed = true

@@ -37,7 +37,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -101,23 +100,24 @@ fun PickPlaceScreen(target: PlaceTarget, onBack: () -> Unit) {
         }
         // Rien tant qu'on ne sait pas d'où partir : la carte sauterait, et le bouton choisirait un lieu au hasard.
         if (!camera.placed) return@Column
-        val description = stringResource(R.string.pick_place_map)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             regions?.let {
-                app.mapSurface.Show(
-                    camera = camera,
-                    markers = emptyList(),
-                    towns = townsIn(camera, maxWidth.value.toDouble(), maxHeight.value.toDouble(), it),
-                    regions = it,
-                    onTap = {},
-                    modifier = Modifier.fillMaxSize().semantics { contentDescription = description },
-                )
+                Described(R.string.pick_place_map) {
+                    app.mapSurface.Show(
+                        camera = camera,
+                        markers = emptyList(),
+                        towns = townsIn(camera, maxWidth.value.toDouble(), maxHeight.value.toDouble(), it),
+                        regions = it,
+                        onTap = {},
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 if (it.isNotEmpty()) Attribution(Modifier.align(Alignment.BottomEnd))
             }
             // La pointe de l'épingle est en bas de son dessin : c'est elle qui est au centre.
             Icon(painterResource(R.drawable.ic_pin), null, Modifier.align(Alignment.Center).size(PIN).offset(y = -PIN / 2), tint = PixelYearTheme.colors.text)
         }
-        Chosen(camera.view.center) {
+        Chosen(camera.view.center, settled = !camera.moving) {
             app.places.choose(target, camera.view.center)
             onBack()
         }
@@ -125,14 +125,15 @@ fun PickPlaceScreen(target: PlaceTarget, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Chosen(place: Place, onChoose: () -> Unit) {
+private fun Chosen(place: Place, settled: Boolean, onChoose: () -> Unit) {
     val label = rememberPlaceLabel(place, null)
     Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding()) {
         Column(Modifier.padding(bottom = 10.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(label.title ?: stringResource(R.string.pick_place_nowhere), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             Text(place.format(), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall)
         }
-        BigButton(stringResource(R.string.pick_place_choose), onChoose)
+        // Pendant que la carte glisse encore, on ne sait pas quel lieu serait choisi.
+        BigButton(stringResource(R.string.pick_place_choose), onChoose, enabled = settled)
     }
 }
 

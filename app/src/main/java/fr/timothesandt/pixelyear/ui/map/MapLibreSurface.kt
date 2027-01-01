@@ -58,7 +58,11 @@ object MapLibreSurface : MapSurface {
             var gone = false
             view.getMapAsync { ready ->
                 if (gone) return@getMapAsync
-                ready.addOnCameraIdleListener { if (followed[0] == camera.moves) ready.cameraPosition.toView()?.let(camera::onMoved) }
+                ready.addOnCameraMoveStartedListener { camera.moving = true }
+                ready.addOnCameraIdleListener {
+                    camera.moving = false
+                    if (followed[0] == camera.moves) ready.cameraPosition.toView()?.let(camera::onMoved)
+                }
                 ready.addOnMapClickListener { at ->
                     val point = ready.projection.toScreenLocation(at)
                     val around = RectF(point.x - reach, point.y - reach, point.x + reach, point.y + reach)
@@ -72,7 +76,10 @@ object MapLibreSurface : MapSurface {
                 }
                 map = ready
             }
-            onDispose { gone = true }
+            onDispose {
+                gone = true
+                camera.moving = false
+            }
         }
         LaunchedEffect(map, dark, regions) {
             style = null

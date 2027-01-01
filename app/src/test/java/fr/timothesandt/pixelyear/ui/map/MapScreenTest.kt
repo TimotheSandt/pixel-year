@@ -318,6 +318,7 @@ class MapScreenTest {
         waitUntilIdle { compose.onAllNodes(hasContentDescription("Supprimer", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         back()
         waitFor("© les contributeurs d’OpenStreetMap")
+        waitUntilIdle { compose.onAllNodes(hasContentDescription("Carte de tes lieux", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1, surface.regions.size)
         press(hasContentDescription("Fond de carte"))
         press(hasContentDescription("Supprimer", substring = true))

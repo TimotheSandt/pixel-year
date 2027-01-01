@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear.ui.map
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -205,19 +206,20 @@ private fun MapWithPanel(
         val markers = markers(groups, shown)
         // Rien avant d'avoir lu les régions et cadré les lieux : la carte ne se dessine qu'une fois.
         if (regions != null && camera.placed) {
-            val description = stringResource(R.string.map_description)
-            app.mapSurface.Show(
-                camera = camera,
-                markers = markers,
-                towns = townsIn(camera, width, height, regions),
-                regions = regions,
-                onTap = { key ->
-                    onOpen(key)
-                    val touched = groups.find { it.key == key }
-                    if (touched != null) MapRules.reveal(camera.view, touched.marker, height, most.value.toDouble()).let { if (it != camera.view) camera.move(it) }
-                },
-                modifier = Modifier.fillMaxSize().semantics { contentDescription = description },
-            )
+            Described(R.string.map_description) {
+                app.mapSurface.Show(
+                    camera = camera,
+                    markers = markers,
+                    towns = townsIn(camera, width, height, regions),
+                    regions = regions,
+                    onTap = { key ->
+                        onOpen(key)
+                        val touched = groups.find { it.key == key }
+                        if (touched != null) MapRules.reveal(camera.view, touched.marker, height, most.value.toDouble()).let { if (it != camera.view) camera.move(it) }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
         Surface(Modifier.align(Alignment.TopEnd).padding(10.dp), shape = ButtonShape, color = PixelYearTheme.colors.surface, border = BorderStroke(1.dp, PixelYearTheme.colors.line)) {
             TextButton(onClick = ::fit) { Text(stringResource(R.string.map_see_all)) }
@@ -232,6 +234,13 @@ private fun MapWithPanel(
             }
         }
     }
+}
+
+/** Dit ce qu'est la carte au lecteur d'écran, qui ne voit rien de la vue native. */
+@Composable
+fun Described(@StringRes text: Int, map: @Composable () -> Unit) {
+    val description = stringResource(text)
+    Box(Modifier.fillMaxSize().semantics { contentDescription = description }) { map() }
 }
 
 /** Mention exigée par la licence d'OpenStreetMap, dès qu'une carte détaillée peut se voir. */

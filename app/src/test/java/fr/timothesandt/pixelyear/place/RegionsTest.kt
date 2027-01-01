@@ -81,6 +81,17 @@ class RegionsTest {
     }
 
     @Test
+    fun `une deuxieme carte s'ajoute aux premieres, meme juste apres le lancement`() {
+        assertNull(add(mapFile(app)))
+        val again = Regions(app)
+        runBlocking { again.add(Uri.fromFile(mapFile(app, "corse-shortbread-1.0.mbtiles"))).join() }
+        assertEquals(listOf("Corse", "Mayotte"), again.all.value!!.map { it.name })
+        runBlocking { again.add(Uri.fromFile(mapFile(app))).join() }
+        assertEquals("la même région remplace l'ancienne", listOf("Corse", "Mayotte"), again.all.value!!.map { it.name })
+        assertEquals(2, folder.list()!!.size)
+    }
+
+    @Test
     fun `une page d'erreur enregistree a la place de la carte est refusee`() {
         assertEquals(RegionFailure.NOT_A_MAP, add(serve { ByteArrayInputStream("<html>403 Forbidden".toByteArray()) }))
         assertEquals(RegionFailure.NOT_A_MAP, add(serve { ByteArrayInputStream(ByteArray(0)) }))

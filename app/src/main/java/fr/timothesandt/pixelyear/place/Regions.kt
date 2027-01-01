@@ -61,31 +61,29 @@ class Regions(private val app: PixelYearApplication) {
     private var copy: Job? = null
 
     /** Lit le dossier, une fois, et efface ce qu'une copie interrompue a laissé. */
-    fun load(): Job = scope.launch {
-        turn.withLock {
-            if (state.value != null) return@withLock
-            val files = folder.listFiles().orEmpty()
-            files.filter { it.extension != EXTENSION }.forEach { it.delete() }
-            state.value = files.filter { it.extension == EXTENSION }.mapNotNull(::read).sortedBy { it.name }
-        }
+    fun load(): Job = scope.launch { turn.withLock { loadNow() } }
+
+    private fun loadNow() {
+        if (state.value != null) return
+        val files = folder.listFiles().orEmpty()
+        files.filter { it.extension != EXTENSION }.forEach { it.delete() }
+        state.value = files.filter { it.extension == EXTENSION }.mapNotNull(::read).sortedBy { it.name }
     }
 
     /** Copie le fichier à l'adresse [from]. Quitter l'écran ne l'arrête pas. */
-    fun add(from: Uri): Job {
-        load()
-        return scope.launch {
-            turn.withLock {
-                failed.value = null
-                val work = scope.async { bring(from) }
-                copy = work
-                try {
-                    failed.value = work.await()
-                } catch (_: CancellationException) {
-                    currentCoroutineContext().ensureActive()
-                } finally {
-                    copy = null
-                    progress.value = null
-                }
+    fun add(from: Uri): Job = scope.launch {
+        turn.withLock {
+            loadNow()
+            failed.value = null
+            val work = scope.async { bring(from) }
+            copy = work
+            try {
+                failed.value = work.await()
+            } catch (_: CancellationException) {
+                currentCoroutineContext().ensureActive()
+            } finally {
+                copy = null
+                progress.value = null
             }
         }
     }
@@ -94,12 +92,18 @@ class Regions(private val app: PixelYearApplication) {
         copy?.cancel()
     }
 
-    fun delete(region: Region): Job = scope.launch {
-        turn.withLock {
-            region.file.delete()
-            names.edit { remove(region.file.name) }
-            state.value = state.value.orEmpty().filter { it.file != region.file }
+    fun delete(region: Region): Job = scope.launch { turn.withLock { erase(region) } }
+
+    private fun erase(region: Region) {
+        // Vidé d'abord : la carte garde le fichier ouvert jusqu'à la fermeture de l'app, et sa place ne serait pas rendue.
+        try {
+            region.file.outputStream().close()
+        } catch (_: IOException) {
+            // Il n'est peut-être déjà plus là : l'effacer suffit.
         }
+        region.file.delete()
+        names.edit { remove(region.file.name) }
+        state.value = state.value.orEmpty().filter { it.file != region.file }
     }
 
     /** Nul si tout s'est bien passé. */
@@ -113,8 +117,13 @@ class Regions(private val app: PixelYearApplication) {
             input.use { copyTo(part, it, size)?.let { refused -> return refused } }
             val kept = File(folder, "${part.nameWithoutExtension}.$EXTENSION")
             if (read(part) == null || !part.renameTo(kept)) return RegionFailure.NOT_A_MAP
-            names.edit { putString(kept.name, shown?.let(RegionRules::nameOf)) }
-            state.value = (state.value.orEmpty() + checkNotNull(read(kept))).sortedBy { it.name }
+            // À défaut, certaines applications mettent le nom du fichier dans son adresse.
+            val named = shown ?: from.lastPathSegment?.takeIf { it.endsWith(".$EXTENSION") }
+            names.edit { putString(kept.name, named?.let(RegionRules::nameOf)) }
+            val added = checkNotNull(read(kept))
+            // La même région, téléchargée à nouveau, remplace l'ancienne.
+            state.value.orEmpty().filter { it.name == added.name }.forEach(::erase)
+            state.value = (state.value.orEmpty() + added).sortedBy { it.name }
             return null
         } catch (_: FileNotFoundException) {
             return RegionFailure.UNREADABLE

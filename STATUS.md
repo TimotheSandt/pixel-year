@@ -42,6 +42,10 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Originaux introuvables : liste avec la raison, choix à la main dans la galerie, annulation | `ui/photo/PickOriginalScreen.kt`, `ui/photo/CompletePhotosScreen.kt`, `photo/PhotoCompleter.kt` | `PickOriginalTest`, `PhotoCompleterTest`, `MigrationTest` |
 | Lieu des notes, mesuré une fois à l'enregistrement, retiré ou repris d'une photo | `place/Places.kt`, `place/Locator.kt`, `data/PlaceDao.kt`, `ui/place/PlaceParts.kt` | `PlacesTest`, `PlaceScreenTest`, `MigrationTest`, `BackupTest`, `PrivacyTest` |
 | Nom de l'endroit : le sien, l'adresse sur accord, ou la ville la plus proche hors ligne | `domain/PlaceRules.kt`, `domain/CityIndex.kt`, `place/AddressFinder.kt` | `PlaceRulesTest`, `PlacesTest`, `PlaceScreenTest` |
+| Carte des endroits : ronds de la couleur de la moyenne, regroupés selon le zoom, panneau, filtre par année, liste qui dit la même chose | `domain/PlaceMap.kt`, `data/MapContent.kt`, `ui/map/MapScreen.kt`, `ui/map/PlacePanel.kt` | `PlaceMapTest`, `MapContentTest`, `MapScreenTest` |
+| Fond de carte dans l'app, clair et sombre, sans aucune adresse Internet | `assets/map/`, `ui/map/MapStyle.kt`, `ui/map/MapLibreSurface.kt` | `MapStyleTest`, `PrivacyTest`, captures relues à la main |
+| Cartes détaillées ajoutées par la personne : contrôle du fichier, place libre, progression, annulation, suppression | `place/Regions.kt`, `domain/RegionRules.kt`, `ui/map/MapBackgroundScreen.kt` | `RegionsTest`, `RegionRulesTest`, `MapScreenTest` |
+| Choisir ou déplacer le lieu d'une journée ou d'un moment, même passés, sur la carte ou par le nom d'une ville | `ui/map/PickPlaceScreen.kt`, `Places.choose`, `CityIndex.search` | `MapScreenTest`, `PlacesTest`, `PlaceMapTest` |
 | Cœur sur les photos favorites de la galerie | `photo/PhotoLibrary.kt`, `ui/photo/PhotoPickScreen.kt` | `PhotoLibraryTest`, `PhotoPickTest` |
 | Vidéos sur une journée ou une période : durée, lecture dans l'app, copie avec progression et annulation | `photo/`, `ui/photo/VideoPlayer.kt` | `PhotoStoreTest`, `PhotoPickTest`, `MigrationTest` |
 | Lieu gardé dans la copie : vidéo identique à l'original, photo réduite avec son lieu et sa date | `openOriginal` dans `photo/PhotoLibrary.kt`, `photo/PhotoFiles.kt` | `PhotoStoreTest`, `PhotoPickTest` |
@@ -106,6 +110,12 @@ Photos introuvables, dans le même émulateur le 2027-01-01, toujours ajoutées 
 - Choix à la main essayé : galerie ouverte sur le jour, comparaison, avertissement pour une image différente, passage à la suivante, annulation proposée.
 
 Lieu des notes, essayé dans l'émulateur Android 15 le 2027-01-01 avec une position simulée : accord donné après une note, lieu de la journée en 3 secondes, lieu d'un moment aussitôt. Une case du widget touchée alors que l'app est fermée n'a pas de position, Android la refuse ; elle arrive en validant la note. 29 lieux d'anciennes photos rangés tout seuls.
+
+Carte, essayée dans l'émulateur Android 15 le 2027-01-01, avec 474 journées et 137 photos fictives, dont des lieux de part et d'autre du changement de date :
+- ronds, panneau, journée ouverte puis retour au même endroit et au même panneau, filtre par année, liste, écran tourné, app mise de côté puis reprise, clair et sombre ;
+- carte ouverte et fermée six fois : mémoire native et nombre de fils stables (21 à 24 Mo, 41 fils) ;
+- vrai fichier de Mayotte (5,9 Mo) ajouté avec le sélecteur d'Android : côtes, rues et noms affichés ;
+- jour de 2024 jamais noté, placé à Mamoudzou en cherchant « mamoudz ».
 
 Ville la plus proche, mesurée sur 7 500 adresses réelles tirées au hasard dans la Base Adresse Nationale (1 500 par département) : la bonne commune dans 88 % des cas dans le Rhône, 89 % en Ille-et-Vilaine, 84 % en Lozère, 80 % à Paris, 74 % en Haute-Corse. Sinon, une commune voisine : l'app écrit donc toujours « Près de ».
 
@@ -175,7 +185,7 @@ Ville la plus proche, mesurée sur 7 500 adresses réelles tirées au hasard dan
 - Un jour qui n'a que des photos est gardé, sans note. Il disparaît avec sa dernière photo.
 - L'export avec photos ou vidéos est une archive ZIP, sinon un fichier JSON comme avant. Un import remplace tout, photos comprises : importer un export sans photos les efface, et l'app le dit avant de confirmer.
 - Une vidéo est gardée entière, telle quelle : sa taille se dit avant, et la place libre compte toute la sélection. Une photo, elle, est réduite.
-- Le lieu des photos et vidéos est gardé dans la copie de l'app depuis la version qui suit la v1 (demande de Timothe du 1er janvier 2027). Il est montré dans les informations de la photo, et nulle part ailleurs. L'export avec photos ou vidéos le contient, et l'app le dit avant.
+- Le lieu des photos et vidéos est gardé dans la copie de l'app depuis la version qui suit la v1 (demande de Timothe du 1er janvier 2027). Il est montré dans les informations de la photo, sert de lieu à sa journée sur la carte, et nulle part ailleurs. L'export avec photos ou vidéos le contient, et l'app le dit avant.
 - Android cache le lieu tant que la personne ne l'accepte pas (`ACCESS_MEDIA_LOCATION`, demandé à l'ajout avec l'accès aux photos). Refusé, l'ajout marche pareil sans le lieu, et une ligne le dit.
 - Le sélecteur d'Android cache toujours le lieu, photo comme vidéo, même avec cet accord : constaté le 2027-01-01 dans l'émulateur Android 15. L'app le dit à côté du bouton.
 - Les photos ajoutées avec la v1 n'ont pas de lieu, et rien ne permet de le retrouver : il faut les retirer et les ajouter à nouveau.
@@ -188,6 +198,16 @@ Ville la plus proche, mesurée sur 7 500 adresses réelles tirées au hasard dan
 - Une journée qui n'a qu'un lieu choisi à la main est gardée. Un lieu mesuré ou repris d'une photo ne suffit pas.
 - Un endroit s'appelle par le nom donné par la personne (100 m autour, plus l'imprécision de la mesure, 100 m au plus), sinon par son adresse, sinon par la ville la plus proche. Changer un nom le change partout où il sert.
 - Adresse exacte : demandée au service du téléphone, qui peut l'envoyer à son fournisseur. Coupé au départ. Une fois accepté, les nouveaux lieux sont cherchés ; un ancien, seulement quand on touche « Chercher l'adresse ». Le résultat est gardé et n'est pas redemandé.
+- La carte s'ouvre depuis l'écran Année, par son icône ou « Voir la carte ». Pas de quatrième onglet : la barre en a trois, et un texte agrandi y est déjà réduit pour tenir.
+- Carte : une journée compte une fois par endroit. Elle y vaut la moyenne de ses moments d'ici, sinon sa valeur habituelle (note, périodes, estimation). Le nombre dans le rond est celui des jours, notés ou non ; la couleur ne vient que des jours notés, et reste neutre s'il n'y en a aucun.
+- Une photo place sa journée là où elle a été prise, même si la journée a été notée ailleurs. Une photo de période compte pour le jour de sa prise de vue si on le connaît, sinon pour aucun jour.
+- Les ronds se regroupent par cases posées sur le monde : déplacer la carte n'en change aucun, zoomer oui. Un rond large porte le nom du lieu où l'on est allé le plus, et dit jusqu'où il s'étend.
+- La liste regroupe à environ 200 m, quel que soit le zoom de la carte.
+- Le lieu d'une photo ne se change pas à la main : l'export ne garde que celui de l'original, et un import effacerait donc le changement. On peut déplacer la journée ou le moment.
+- Retirer le lieu choisi à la main d'une journée qui n'avait que lui efface cette journée.
+- Cartes détaillées : au format MBTiles et au schéma Shortbread, celui de Geofabrik. L'app ne télécharge rien : elle donne l'adresse, et la passe au navigateur si on le demande. Elles ne sont pas dans l'export.
+- Les noms étrangers de villes viennent de GeoNames, souvent en anglais ou dans la langue du pays. La police de la carte ne dessine que l'alphabet latin : sur une carte détaillée, les autres lettres manquent.
+- L'app ne contient que le code natif des téléphones 64 bits (arm64-v8a) et de l'émulateur (x86_64). Un téléphone 32 bits ne peut plus l'installer.
 - Une proposition refusée, ou un tag retiré à la main, ne revient pas ce jour-là, sauf si un mot nouveau parle du même tag. Supprimer le tag oublie ses refus. Un refus ne crée pas de journée.
 - Un jour d'une période porte aussi son tag dans l'année ; dans la liste, la période compte une seule fois.
 - Maintenir une photo déjà ajoutée, ou « Tout voir », ouvre la grille pour en retirer plusieurs. Une seule confirmation, qui dit aussi si la journée ou la période disparaîtra avec elles. Dans une période pas encore enregistrée, rien n'est copié : pas de confirmation.
@@ -225,7 +245,9 @@ Ville la plus proche, mesurée sur 7 500 adresses réelles tirées au hasard dan
 - Android 8 (API 26) et Android 17 (API 37).
 - Rappels en veille profonde, avec l'économie de batterie ou après un vrai redémarrage.
 - Export avec le vrai sélecteur de fichiers, widget Jours restants posé.
-- Lecteur d'écran.
+- Lecteur d'écran. La carte a une liste équivalente et une recherche de ville, testées sans lui.
+- Carte sur un vrai téléphone : fluidité, pincement à deux doigts, et temps d'affichage. L'émulateur, sans carte graphique, met plusieurs secondes.
+- Carte avec une grande région (Rhône-Alpes : 495 Mo), ou plusieurs à la fois.
 - Une vraie vidéo de téléphone : les vidéos de test viennent de ffmpeg. La lecture HDR n'a pas pu être essayée, l'émulateur ne sait pas décoder ce format.
 - Favoris : la documentation d'Android ne demande aucun autre accès pour les lire, mais rien ne dit si la galerie OnePlus ou Google Photos remplissent ce champ. À essayer sur le téléphone.
 - Photos au format HEIC ou d'un compte Google Photos, et Android 12 et avant pour l'accès aux images.
