@@ -39,7 +39,14 @@ class MainActivity : ComponentActivity() {
             // Rattrape un affichage qu'Android n'aurait pas mis à jour.
             widgets.refresh()
             sleep.check(SleepWatch.Reading.APP_OPEN)
+            tagPass.onShown()
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Une rotation ne quitte pas l'app.
+        if (!isChangingConfigurations) (application as PixelYearApplication).tagPass.onHidden()
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -1,0 +1,202 @@
+package fr.timothesandt.pixelyear.ai
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import androidx.core.content.edit
+import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.data.TagRunEntity
+import fr.timothesandt.pixelyear.data.TagTarget
+import fr.timothesandt.pixelyear.data.names
+import fr.timothesandt.pixelyear.domain.TagFound
+import fr.timothesandt.pixelyear.domain.TagInput
+import fr.timothesandt.pixelyear.domain.TagJudge
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** La charge en pourcent, et le téléphone est-il branché ? */
+data class Battery(val percent: Int, val plugged: Boolean) {
+    val isLow: Boolean get() = percent <= LOW && !plugged
+
+    companion object {
+        const val LOW = 20
+
+        /** Android la donne à tout le monde : aucune permission. */
+        fun of(context: Context): Battery {
+            val now = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return Battery(100, plugged = true)
+            val scale = now.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+            return Battery(now.getIntExtra(BatteryManager.EXTRA_LEVEL, scale) * 100 / scale, now.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
+        }
+    }
+}
+
+/**
+ * « Créer tous les tags » : lit tout ce qui est écrit et toutes les images, une par une. Ne travaille que pendant que l'app
+ * est à l'écran ; sortie de l'app, batterie basse ou pause rendent aussitôt la mémoire du modèle. Ce qui est lu est
+ * retenu dans la base : il reprend là, même après la fermeture de l'app.
+ */
+class TagPass(private val app: PixelYearApplication) {
+    /** Ce qu'il y a à lire. */
+    data class Plan(val texts: Int, val media: Int) {
+        val total: Int get() = texts + media
+    }
+
+    data class Progress(val done: Int, val total: Int)
+
+    enum class Pause {
+        ASKED,
+
+        /** Batterie basse, et téléphone pas branché. */
+        BATTERY,
+
+        /** L'app n'est plus à l'écran. Reprend tout seul quand elle y revient. */
+        AWAY,
+
+        /** L'IA du rapport écrit : deux modèles à la fois prendraient trop de mémoire. */
+        WRITER,
+
+        /** Le moteur a refusé de s'ouvrir. */
+        FAILED,
+    }
+
+    private class Item(val target: TagTarget, val text: String?, val file: String?)
+
+    private val runs get() = app.database.tagRunDao()
+
+    // Un seul fil : ni l'app ni la batterie ne doivent en souffrir.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+    private val preferences = app.getSharedPreferences("tag_pass", Context.MODE_PRIVATE)
+    private val working = MutableStateFlow<Progress?>(null)
+    private val stopped = MutableStateFlow<Pause?>(null)
+    private var work: Job? = null
+
+    /** Nul si rien n'est en cours. */
+    val progress: StateFlow<Progress?> = working.asStateFlow()
+
+    /** Pourquoi il s'est arrêté avant la fin, depuis l'ouverture de l'app. */
+    val pause: StateFlow<Pause?> = stopped.asStateFlow()
+
+    /** Remplacé dans les tests. */
+    internal var battery: () -> Battery = { Battery.of(app) }
+
+    private val canUseAi: Boolean get() = app.localAi.isSupported && app.localAi.model.state.value is ModelFile.State.Ready
+
+    /** Ce qu'un nouveau passage lirait. Sans l'IA, les images ne peuvent pas l'être. */
+    suspend fun plan(): Plan = items(canUseAi).let { all -> Plan(all.count { it.text != null }, all.count { it.file != null }) }
+
+    /** Commence, ou reprend le passage interrompu. */
+    @Synchronized
+    fun start(): Job {
+        work?.takeIf { it.isActive }?.let { return it }
+        stopped.value = null
+        return scope.launch {
+            val last = runs.last()
+            val run = last?.takeUnless { it.finished } ?: TagRunEntity(started = app.now(), withAi = canUseAi).let { it.copy(id = runs.insertRun(it)) }
+            read(run)
+        }.also { work = it }
+    }
+
+    fun pause(why: Pause = Pause.ASKED) {
+        val job = work?.takeIf { it.isActive } ?: return
+        stopped.value = why
+        job.cancel()
+    }
+
+    /** L'app revient à l'écran, ou le quitte. */
+    fun onShown() {
+        if (stopped.value == Pause.AWAY) start()
+    }
+
+    fun onHidden() = pause(Pause.AWAY)
+
+    /** S'arrête là : ce qui est lu est gardé, ce qui reste ne le sera pas. */
+    fun stop(): Job = afterWork { run -> if (!run.finished) runs.settle(run.id) }
+
+    /** Retire tout ce que le dernier passage a posé, et rien d'autre. */
+    fun undo(): Job = afterWork { runs.undo(it.id) }
+
+    private fun afterWork(action: suspend (TagRunEntity) -> Unit): Job {
+        val job = work
+        return scope.launch {
+            job?.cancelAndJoin()
+            stopped.value = null
+            runs.last()?.let { action(it) }
+            app.widgets.refresh()
+        }
+    }
+
+    private suspend fun read(run: TagRunEntity) {
+        try {
+            val ai = run.withAi && canUseAi
+            val all = items(ai)
+            val done = runs.done(run.id).toSet()
+            val rest = all.filter { it.target.code !in done }
+            working.value = Progress(all.size - rest.size, all.size)
+            // La dernière lecture a arrêté l'app d'un coup : la même image recommencerait.
+            val fatal = preferences.getString(READING, null)
+            if (rest.isNotEmpty() && ai) app.localAi.keepOpen()
+            rest.forEachIndexed { index, item ->
+                currentCoroutineContext().ensureActive()
+                val obstacle = when {
+                    battery().isLow -> Pause.BATTERY
+                    ai && app.phoneWriter.isWorking -> Pause.WRITER
+                    else -> null
+                }
+                if (obstacle != null) {
+                    stopped.value = obstacle
+                    return
+                }
+                preferences.edit(commit = true) { putString(READING, item.target.code) }
+                runs.record(run.id, item.target, if (item.target.code == fatal) emptyList() else find(item, ai))
+                working.value = Progress(all.size - rest.size + index + 1, all.size)
+            }
+            runs.settle(run.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            stopped.value = Pause.FAILED
+        } finally {
+            withContext(NonCancellable) {
+                preferences.edit(commit = true) { remove(READING) }
+                app.localAi.release()
+                working.value = null
+                app.widgets.refresh()
+            }
+        }
+    }
+
+    private suspend fun find(item: Item, ai: Boolean): List<TagFound> {
+        val known = app.database.tagDao().all().names()
+        if (item.file != null) return app.localAi.judgePhoto(item.file, known)?.let { TagJudge.photo(it, known, app.localAi.baseTags) }.orEmpty()
+        val text = checkNotNull(item.text)
+        val words = app.tagSource.suggest(TagInput(text, known))
+        return TagJudge.text(text, words, if (ai) app.localAi.judgeText(text, known) else emptyList(), known)
+    }
+
+    /** Les textes d'abord : ils vont vite. Puis les images, des plus récentes aux plus anciennes. */
+    private suspend fun items(withImages: Boolean): List<Item> {
+        val content = app.database.backupDao()
+        val texts = content.allDays().map { Item(TagTarget.Day(it.date), it.reason, null) } +
+            content.allMoments().map { Item(TagTarget.Moment(it.id), it.reason, null) } +
+            content.allPeriods().map { Item(TagTarget.Period(it.id), it.text, null) }
+        val media = if (withImages) content.allPhotos().reversed() + content.allPeriodPhotos().reversed() else emptyList()
+        return texts.filter { !it.text.isNullOrBlank() } + media.map { Item(TagTarget.Media(it.file), null, it.file) }
+    }
+
+    private companion object {
+        const val READING = "reading"
+    }
+}

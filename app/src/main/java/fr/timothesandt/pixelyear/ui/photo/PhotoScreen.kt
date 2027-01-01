@@ -45,6 +45,7 @@ import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.day.StatusBarIcons
 import fr.timothesandt.pixelyear.ui.label
+import fr.timothesandt.pixelyear.ui.tag.MediaTagRow
 
 /** Les photos en grand, à partir de la [first]e. Glisser passe à la suivante. */
 @Composable
@@ -99,6 +100,7 @@ fun PhotoScreen(model: PhotoViewModel, title: String, first: Int, onPickOriginal
                     TextButton(onClick = { moving = true }, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text(stringResource(R.string.photo_move_action)) }
                 }
             }
+            if (stored != null) MediaTagRow(stored.file, Color.White, Modifier.padding(start = 20.dp, end = 8.dp))
             if (stored?.toComplete == true && stored.duration == null) {
                 Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.complete_mark), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)

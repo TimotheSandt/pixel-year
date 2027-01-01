@@ -49,7 +49,7 @@ import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 
 /** L'IA des tags : ce qu'elle fait, et son fichier. */
 @Composable
-fun AiScreen(onBack: () -> Unit) {
+fun AiScreen(onTagAll: () -> Unit, onBack: () -> Unit) {
     val ai = (LocalContext.current.applicationContext as PixelYearApplication).localAi
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BackHeader(R.string.ai_title, onBack)
@@ -60,6 +60,7 @@ fun AiScreen(onBack: () -> Unit) {
             Text(stringResource(R.string.ai_what), style = MaterialTheme.typography.bodyLarge)
             Muted(stringResource(R.string.ai_limits))
             ModelSteps(ai.model, LocalAi.MODEL, ai.isSupported, R.string.ai_ready_detail, R.string.ai_delete_detail, ai::delete)
+            BigButton(stringResource(R.string.pass_title), onTagAll, colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text))
             Muted(stringResource(R.string.ai_source))
         }
     }

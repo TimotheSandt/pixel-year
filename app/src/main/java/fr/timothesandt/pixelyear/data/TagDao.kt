@@ -199,8 +199,9 @@ interface TagPlacing : TagNames {
     suspend fun ofMedia(file: String): List<PlacedTag>
 }
 
-internal const val PLACED = "SELECT tags.*, from_text AS placed_from_text, placed.run_id AS placed_run FROM tags JOIN"
-internal const val PLACED_MEDIA = "SELECT tags.*, 0 AS placed_from_text, placed.run_id AS placed_run FROM tags JOIN media_tags AS placed ON tags.id = tag_id"
+private const val BY = "placed.run_id AS placed_run, (SELECT with_ai FROM tag_runs WHERE id = placed.run_id) AS placed_by_ai"
+internal const val PLACED = "SELECT tags.*, from_text AS placed_from_text, $BY FROM tags JOIN"
+internal const val PLACED_MEDIA = "SELECT tags.*, 0 AS placed_from_text, $BY FROM tags JOIN media_tags AS placed ON tags.id = tag_id"
 
 @Dao
 interface TagDao : TagPlacing {

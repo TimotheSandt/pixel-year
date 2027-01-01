@@ -89,6 +89,7 @@ import fr.timothesandt.pixelyear.ui.settings.SettingsScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepDataScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepScreen
 import fr.timothesandt.pixelyear.ui.tag.TagListScreen
+import fr.timothesandt.pixelyear.ui.tag.TagPassScreen
 import fr.timothesandt.pixelyear.ui.tag.TagScreen
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import fr.timothesandt.pixelyear.ui.year.DaysToChange
@@ -140,6 +141,7 @@ private const val MAP_BACKGROUND = "map-background"
 private fun pickPlaceRoute(target: PlaceTarget) = "place/${target.date}/${target.momentId ?: NONE}"
 private const val TAGS = "tags"
 private const val TAG = "tag"
+private const val TAG_ALL = "tag-all"
 private fun tagRoute(id: Long) = "tag/$id"
 private fun daysRoute(start: LocalDate, end: LocalDate) = "days/$start/$end"
 private const val SETTINGS = "settings"
@@ -279,7 +281,8 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 val moment = checkNotNull(entry.arguments?.getString(MOMENT)).toLong().takeIf { it != NONE.toLong() }
                 PickPlaceScreen(PlaceTarget(entry.date(), moment)) { navController.closeScreen(entry) }
             }
-            composable(TAGS) { entry -> TagListScreen({ navController.navigate(tagRoute(it)) }) { navController.closeScreen(entry) } }
+            composable(TAGS) { entry -> TagListScreen({ navController.navigate(tagRoute(it)) }, { navController.navigate(TAG_ALL) }) { navController.closeScreen(entry) } }
+            composable(TAG_ALL) { entry -> TagPassScreen({ navController.navigate(AI) { launchSingleTop = true } }) { navController.closeScreen(entry) } }
             composable("tag/{$TAG}") { entry ->
                 TagScreen(
                     id = checkNotNull(entry.arguments?.getString(TAG)).toLong(),
@@ -310,7 +313,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 val several = entry.arguments?.getString(SEVERAL).toBoolean()
                 PickOriginalScreen(checkNotNull(entry.arguments?.getString(FILE)), several, today) { navController.closeScreen(entry) }
             }
-            composable(AI) { entry -> AiScreen { navController.closeScreen(entry) } }
+            composable(AI) { entry -> AiScreen({ navController.navigate(TAG_ALL) { launchSingleTop = true } }) { navController.closeScreen(entry) } }
             composable(WRITER) { entry -> WriterScreen { navController.closeScreen(entry) } }
             composable(ONLINE) { entry -> OnlineScreen { navController.closeScreen(entry) } }
             composable(ADDRESSES) { entry -> AddressFilesScreen { navController.closeScreen(entry) } }

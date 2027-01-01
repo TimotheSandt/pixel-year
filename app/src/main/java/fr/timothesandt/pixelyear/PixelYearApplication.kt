@@ -2,6 +2,7 @@ package fr.timothesandt.pixelyear
 
 import android.app.Application
 import fr.timothesandt.pixelyear.ai.LocalAi
+import fr.timothesandt.pixelyear.ai.TagPass
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.PixelYearDatabase
 import fr.timothesandt.pixelyear.data.QuickNoteStore
@@ -58,6 +59,7 @@ class PixelYearApplication : Application() {
     val sleep by lazy { SleepWatch(this) }
     val places by lazy { Places(this) }
     val localAi by lazy { LocalAi(this) }
+    val tagPass by lazy { TagPass(this) }
     val reports by lazy { Reports(this) }
     val phoneWriter by lazy { PhoneWriter(this) }
     val onlineWriter by lazy { OnlineWriter(this) }

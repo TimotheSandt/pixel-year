@@ -58,6 +58,7 @@ class PhoneWriter(private val app: PixelYearApplication) {
     private var work: Job? = null
     private val current = MutableStateFlow<State>(State.Idle())
     val state: StateFlow<State> = current.asStateFlow()
+    val isWorking: Boolean get() = work?.isActive == true
 
     /** Continue si la personne quitte l'écran : le rapport l'attend ensuite dans [Reports.incoming]. */
     fun write(recap: YearRecap): Job {

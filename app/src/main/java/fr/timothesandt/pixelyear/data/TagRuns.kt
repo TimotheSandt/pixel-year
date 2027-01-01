@@ -10,11 +10,12 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
+import fr.timothesandt.pixelyear.domain.TagFound
 import fr.timothesandt.pixelyear.domain.TagRefusal
 import fr.timothesandt.pixelyear.domain.TagRules
-import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlinx.coroutines.flow.Flow
 
 /** Un passage de « Créer tous les tags ». Gardé après coup : c'est par lui qu'on sait ce qu'il a posé, et qu'on peut l'annuler. */
 @Entity(tableName = "tag_runs")
@@ -78,9 +79,6 @@ data class TagProposalEntity(
     }
 }
 
-/** Ce qu'un élément lu a donné. [sure] : assez sûr pour être posé sans demander. */
-data class TagFound(val name: String, val sure: Boolean, val evidence: Set<String> = emptySet())
-
 /** Une proposition et de quoi la juger : le texte de l'endroit, ou sa photo. */
 data class ShownProposal(
     val id: Long,
@@ -96,9 +94,9 @@ data class TagRunCounts(val added: Int, val created: Int)
 
 @Dao
 interface TagRunDao : TagPlacing {
-    /** Le plus récent, en cours ou fini. */
+    /** Le plus récent, en cours ou fini ; liste vide s'il n'y en a jamais eu. */
     @Query("SELECT * FROM tag_runs ORDER BY id DESC LIMIT 1")
-    fun observeLast(): Flow<TagRunEntity?>
+    fun observeRuns(): Flow<List<TagRunEntity>>
 
     @Query("SELECT * FROM tag_runs ORDER BY id DESC LIMIT 1")
     suspend fun last(): TagRunEntity?

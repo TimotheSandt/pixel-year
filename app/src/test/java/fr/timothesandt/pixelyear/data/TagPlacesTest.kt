@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
+import fr.timothesandt.pixelyear.domain.TagFound
 import fr.timothesandt.pixelyear.domain.TagRefusal
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -71,6 +72,10 @@ class TagPlacesTest {
         val plage = id("Plage")
         assertEquals(emptySet<LocalDate>(), source().daysTagged(plage))
         assertEquals(setOf(name(1)), source().filesTagged(plage))
+        val dated = source().copy(periodPhotoDays = mapOf(name(1) to day.plusDays(2)))
+        assertEquals("le jour de la prise de vue, s'il est connu", setOf(day.plusDays(2)), dated.daysTagged(plage))
+        assertEquals(listOf("Plage"), dated.tags.names())
+        assertEquals("prise hors de la période", emptySet<LocalDate>(), dated.copy(periodPhotoDays = mapOf(name(1) to day.minusDays(1))).daysTagged(plage))
         assertEquals(listOf(period), tagged(emptyList(), periods.all(), plage).map { (it as TaggedPeriod).record.period.id })
         assertEquals(TagImpact(days = 0, periods = 1, emptiedPeriods = 0), TagImpact.of(emptyList(), periods.all(), plage))
         tags.add(TagTarget.Period(period), "Plage")

@@ -106,7 +106,7 @@ data class MediaTagEntity(
 )
 data class TaggedDayView(val date: LocalDate, @ColumnInfo(name = "tag_id") val tagId: Long)
 
-/** Les tags des photos d'une période. Ils la font retrouver, mais une photo ne dit rien de tous ses jours. */
+/** Les tags des photos d'une période. Ils la font retrouver ; une photo ne compte que pour le jour où elle a été prise, voir [YearSource.daysTagged]. */
 @DatabaseView(
     viewName = "period_media_tags",
     value = "SELECT DISTINCT period_id, tag_id FROM media_tags JOIN period_photos ON period_photos.file = media_tags.file",
@@ -166,6 +166,8 @@ data class PlacedTag(
     @ColumnInfo(name = "placed_from_text") val fromText: Boolean,
     /** Le passage qui l'a posé ; nul si c'est la personne. */
     @ColumnInfo(name = "placed_run") val run: Long?,
+    /** Ce passage avait-il l'IA, ou seulement les mots-clés ? */
+    @ColumnInfo(name = "placed_by_ai") val byAi: Boolean?,
 )
 
 /** Ce qu'effacer un tag retire. */

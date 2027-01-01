@@ -8,6 +8,7 @@ import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.ReminderSettings
+import fr.timothesandt.pixelyear.domain.TagFound
 import fr.timothesandt.pixelyear.domain.TagRefusal
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest

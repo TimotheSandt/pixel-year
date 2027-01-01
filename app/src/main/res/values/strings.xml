@@ -347,9 +347,9 @@
     <string name="report_paste">Coller la réponse</string>
     <string name="report_nothing_to_paste">Il n’y a pas de réponse à coller. Copie-la d’abord dans ton app d’IA.</string>
     <string name="ai_title">IA pour les tags</string>
-    <string name="ai_row_detail">Facultative. Elle place les tags les plus probables en haut de la liste.</string>
-    <string name="ai_what">Quand tu choisis un tag, l’IA lit ton texte et regarde tes photos, puis te montre les cinq tags les plus probables. Tout se passe sur ton téléphone.</string>
-    <string name="ai_limits">Elle se trompe souvent, surtout avec « pas de… ». Elle n’ajoute donc jamais rien : tu touches ceux qui sont justes. Elle prend environ 1 Go de mémoire pendant qu’elle travaille.</string>
+    <string name="ai_row_detail">Facultative. Elle propose des tags, et peut lire tes textes et tes photos pour en créer.</string>
+    <string name="ai_what">L’IA lit tes textes et regarde tes photos pour trouver leurs tags. Elle te montre les cinq plus probables quand tu en choisis un, et elle peut tout parcourir avec « Créer tous les tags ». Tout se passe sur ton téléphone.</string>
+    <string name="ai_limits">Elle se trompe souvent, surtout avec « pas de… ». Dans le choix d’un tag, elle n’ajoute rien. Dans « Créer tous les tags », elle pose seulement ce dont elle est assez sûre, le marque « IA », et te demande pour le reste. Elle prend environ 1 Go de mémoire pendant qu’elle travaille.</string>
     <string name="ai_unsupported">Ce téléphone ne peut pas la faire tourner.</string>
     <string name="ai_step_download">1. Télécharge son fichier avec ton navigateur (%1$s, sans compte). De préférence en Wi-Fi.</string>
     <string name="ai_download">Ouvrir le téléchargement</string>
@@ -610,6 +610,82 @@
         <item quantity="one">%1$s : %2$d jour cette année</item>
         <item quantity="many">%1$s : %2$d jours cette année</item>
         <item quantity="other">%1$s : %2$d jours cette année</item>
+    </plurals>
+    <string name="tag_ai_mark">IA</string>
+    <string name="tag_words_mark">auto</string>
+    <string name="tag_by_ai">ajouté par l’IA</string>
+    <string name="tag_by_words">ajouté d’après les mots de ton texte</string>
+    <string name="tag_elsewhere">Par un moment ou une photo : %1$s</string>
+    <string name="media_tags_none">Aucun tag</string>
+    <string name="media_tags_change">Changer les tags de cette image</string>
+    <string name="pass_title">Créer tous les tags</string>
+    <string name="pass_what">L’app lit tes journées, tes moments et tes périodes, et regarde tes photos et tes vidéos, pour leur trouver des tags. Elle se sert d’abord des tiens.</string>
+    <string name="pass_no_ai">Sans l’IA, seuls les mots de tes textes sont lus.</string>
+    <string name="pass_no_ai_detail">Tes photos et tes vidéos n’auront pas de tag.</string>
+    <string name="pass_get_ai">Installer l’IA</string>
+    <string name="pass_nothing">Il n’y a encore rien à lire.</string>
+    <string name="pass_to_read">À lire : %1$s.</string>
+    <string name="pass_texts_and_media">%1$s et %2$s</string>
+    <string name="pass_start">Commencer</string>
+    <string name="pass_again">Tout relire</string>
+    <string name="pass_open_only">L’app doit rester ouverte : elle s’arrête quand tu la quittes, et reprend quand tu reviens. L’écran reste allumé pendant ce temps. Elle s’arrête aussi à %1$d %% de batterie si le téléphone n’est pas branché.</string>
+    <string name="pass_progress">%1$d sur %2$d</string>
+    <string name="pass_pause">Mettre en pause</string>
+    <string name="pass_stop">Arrêter là</string>
+    <string name="pass_resume">Reprendre</string>
+    <string name="pass_paused">En pause</string>
+    <string name="pass_paused_away">Arrêté quand l’app s’est fermée</string>
+    <string name="pass_paused_battery">En pause : il reste moins de %1$d %% de batterie</string>
+    <string name="pass_paused_writer">En pause : l’IA écrit ton rapport</string>
+    <string name="pass_paused_failed">L’IA n’a pas pu continuer</string>
+    <string name="pass_paused_detail">Rien n’est perdu : la lecture reprend là où elle en était.</string>
+    <string name="pass_done">Terminé : %1$s</string>
+    <string name="pass_done_ai">Ces tags portent la marque « IA ». Tu peux retirer ceux qui sont faux : ils ne reviendront pas.</string>
+    <string name="pass_done_words">Ces tags portent la marque « auto ». Tu peux retirer ceux qui sont faux : ils ne reviendront pas.</string>
+    <string name="pass_added_new">%1$s, avec %2$s</string>
+    <string name="pass_undo">Annuler tout</string>
+    <string name="pass_undo_question">Annuler ce que l’app vient de faire ?</string>
+    <string name="pass_undo_detail">Les tags posés par cette lecture sont retirés, et ses propositions aussi. Ceux que tu as mis ou acceptés restent.</string>
+    <string name="pass_review">À toi de voir</string>
+    <string name="pass_review_detail">L’app n’est pas assez sûre de ceux-là. Décoche ce qui est faux, puis accepte ou refuse le tag.</string>
+    <string name="pass_refuse">Non merci</string>
+    <string name="pass_refuse_named">Refuser le tag %1$s partout</string>
+    <string name="pass_photo_of">Photo du %1$s</string>
+    <string name="pass_video_of">Vidéo du %1$s</string>
+    <plurals name="pass_texts">
+        <item quantity="one">%1$d texte</item>
+        <item quantity="many">%1$d textes</item>
+        <item quantity="other">%1$d textes</item>
+    </plurals>
+    <plurals name="pass_media">
+        <item quantity="one">%1$d photo ou vidéo</item>
+        <item quantity="many">%1$d photos et vidéos</item>
+        <item quantity="other">%1$d photos et vidéos</item>
+    </plurals>
+    <plurals name="pass_added">
+        <item quantity="one">%1$d tag posé</item>
+        <item quantity="many">%1$d tags posés</item>
+        <item quantity="other">%1$d tags posés</item>
+    </plurals>
+    <plurals name="pass_created">
+        <item quantity="one">%1$d nouveau</item>
+        <item quantity="many">%1$d nouveaux</item>
+        <item quantity="other">%1$d nouveaux</item>
+    </plurals>
+    <plurals name="pass_places">
+        <item quantity="one">%1$d endroit</item>
+        <item quantity="many">%1$d endroits</item>
+        <item quantity="other">%1$d endroits</item>
+    </plurals>
+    <plurals name="pass_show_more">
+        <item quantity="one">Voir %1$d de plus</item>
+        <item quantity="many">Voir %1$d de plus</item>
+        <item quantity="other">Voir %1$d de plus</item>
+    </plurals>
+    <plurals name="pass_accept">
+        <item quantity="one">Ajouter « %1$s » à %2$d endroit</item>
+        <item quantity="many">Ajouter « %1$s » à %2$d endroits</item>
+        <item quantity="other">Ajouter « %1$s » à %2$d endroits</item>
     </plurals>
     <string name="tag_delete">Supprimer le tag</string>
     <string name="tag_delete_question">Supprimer « %1$s » ?</string>

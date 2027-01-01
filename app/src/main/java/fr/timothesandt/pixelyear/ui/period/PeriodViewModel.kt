@@ -20,7 +20,9 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.PeriodTags
+import fr.timothesandt.pixelyear.data.TagTarget
 import fr.timothesandt.pixelyear.data.names
+import fr.timothesandt.pixelyear.data.removalOf
 import fr.timothesandt.pixelyear.domain.PeriodProblem
 import fr.timothesandt.pixelyear.domain.PeriodRules
 import fr.timothesandt.pixelyear.domain.TagRefusal
@@ -32,6 +34,8 @@ import fr.timothesandt.pixelyear.ui.photo.PeriodPhotoSource
 import fr.timothesandt.pixelyear.ui.photo.PhotoSource
 import fr.timothesandt.pixelyear.ui.photo.ShownPhoto
 import fr.timothesandt.pixelyear.ui.tag.TagActions
+import fr.timothesandt.pixelyear.ui.tag.automatic
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -43,7 +47,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 /** Ce que la personne est en train de saisir. */
 data class PeriodForm(
@@ -90,6 +93,10 @@ class PeriodViewModel(
     /** Leurs copies, que l'IA des tags peut regarder. */
     val photoFiles: StateFlow<List<String>> = periods.observePhotos(id).map { photos -> photos.map { it.file } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Ceux qu'un passage a posés, et s'il avait l'IA. */
+    val automaticTags: StateFlow<Map<String, Boolean>> = app.database.tagDao().observe(TagTarget.Period(id)).map { it.automatic() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     /** Photos et vidéos qui n'ont pas pu être copiées : la période n'a pas été enregistrée, pour le dire avant. */
     var refused by mutableStateOf<Map<String, CopyFailure>>(emptyMap())
@@ -183,10 +190,10 @@ class PeriodViewModel(
         onAdd = { name ->
             change { form ->
                 val known = form.tags.any { TagRules.key(it) == TagRules.key(name) }
-                if (known) form else form.copy(tags = (form.tags + name).sortedBy(TagRules::key))
+                if (known) form else form.copy(tags = (form.tags + name).sortedBy(TagRules::key), refusals = form.refusals - removalOf(TagRules.key(name)))
             }
         },
-        onRemove = { name, again -> change { it.copy(tags = it.tags - name, refusals = it.refusals + again?.refused().orEmpty()) } },
+        onRemove = { name, again -> change { it.copy(tags = it.tags - name, refusals = it.refusals + again?.refused().orEmpty() + removalOf(TagRules.key(name))) } },
         onRefuse = { suggestion -> change { it.copy(refusals = it.refusals + suggestion.refused()) } },
     )
 
