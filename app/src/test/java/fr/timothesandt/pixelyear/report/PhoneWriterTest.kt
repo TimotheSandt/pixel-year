@@ -106,6 +106,17 @@ class PhoneWriterTest {
     }
 
     @Test
+    fun `une phrase dont les chiffres ont change quitte sa story`() {
+        write(FakeWriter.COPY, tagged)
+        val text = checkNotNull(app.reports.incoming.value[2026]).text
+        assertEquals("rien n'a changé", text, tagged.withCurrentPhrases(text))
+        val later = topics(*Array(41) { Triple(it * 2, if (it == 1) 97 else if (it == 3) 5 else if (it % 4 == 0) 80 else if (it % 4 == 2) 75 else 40 + it % 3, null) })
+        val told = later.tell(later.withCurrentPhrases(text), trusted = true)
+        assertEquals("une journée de plus change le compte, pas les tags", setOf("graphique:tag:1"), told.phrases.keys)
+        assertEquals("un ancien rapport reste tel quel", "Une année.", later.withCurrentPhrases("Une année."))
+    }
+
+    @Test
     fun `annuler s'arrete apres la page en cours`() {
         val fake = FakeWriter {
             phone.cancel()

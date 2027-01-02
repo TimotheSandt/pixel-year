@@ -32,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -77,7 +79,9 @@ import fr.timothesandt.pixelyear.story.Telling
 import fr.timothesandt.pixelyear.story.YearStory
 import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.components.ScoreColors
+import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import java.time.LocalDate
 
 /** Le temps de lire : 2,5 s, et 0,3 s par mot, entre 6 et 15 s. */
 internal fun YearStory.seconds(): Float = (2.5f + 0.3f * words()).coerceIn(6f, 15f)
@@ -113,7 +117,7 @@ internal interface StoryControls {
  * les boutons passent avant ces zones.
  */
 @Composable
-internal fun StoryPlayer(telling: Telling, recap: YearRecap, controls: StoryControls, comfort: StoryComfort, onDetail: () -> Unit, onPage: () -> Unit, onClose: () -> Unit) {
+internal fun StoryPlayer(telling: Telling, correctedFrom: LocalDate?, recap: YearRecap, controls: StoryControls, comfort: StoryComfort, onDetail: () -> Unit, onPage: () -> Unit, onClose: () -> Unit) {
     val stories = telling.stories
     val story = stories[controls.index]
     val last = controls.index == stories.lastIndex
@@ -125,6 +129,9 @@ internal fun StoryPlayer(telling: Telling, recap: YearRecap, controls: StoryCont
     val still = comfort.still || comfort.spoken
     // Une story plus haute que l'écran se fait défiler : elle attend qu'on ait fini.
     val waits = last || scroll.maxValue > 0
+    // Elle n'a pas de bouton pour reprendre : arrêtée en plein milieu, elle resterait à moitié vide.
+    if (waits && controls.paused) LaunchedEffect(clock) { clock.settle() }
+    val settled by remember(clock) { derivedStateOf { clock.isSettled } }
     if (!still && !controls.paused && !held) {
         LaunchedEffect(story.key, waits, clock) {
             var before = withFrameNanos { it }
@@ -144,7 +151,10 @@ internal fun StoryPlayer(telling: Telling, recap: YearRecap, controls: StoryCont
     val (previous, next) = stringResource(R.string.story_previous) to stringResource(R.string.story_next)
     Column(
         Modifier.fillMaxSize().background(colors.background).testTag(STORY)
-            .semantics { paneTitle = listOfNotNull(position, story.title).joinToString(". ") }
+            .semantics {
+                paneTitle = listOfNotNull(position, story.title).joinToString(". ")
+                this[StorySettled] = settled
+            }
             .taps({ held = it }) { move(it) }
             .statusBarsPadding().navigationBarsPadding(),
     ) {
@@ -171,8 +181,8 @@ internal fun StoryPlayer(telling: Telling, recap: YearRecap, controls: StoryCont
         key(story.key) {
             Tall(scroll, Modifier.weight(1f)) {
                 when (story) {
-                    is YearStory.Classic -> ClassicStory(story, recap, clock, colors, onDetail)
-                    is YearStory.Written -> WrittenStory(story, recap, controls.index == 0, clock, colors, onDetail)
+                    is YearStory.Classic -> ClassicStory(story, correctedFrom, recap, clock, colors, onDetail)
+                    is YearStory.Written -> WrittenStory(story, correctedFrom, recap, controls.index == 0, clock, colors, onDetail)
                     is YearStory.Closing -> ClosingStory(story, telling, recap, clock, colors, onPage) { controls.move(-controls.index) }
                 }
             }
@@ -188,6 +198,9 @@ internal fun StoryPlayer(telling: Telling, recap: YearRecap, controls: StoryCont
 }
 
 internal const val STORY = "story"
+
+/** Toutes ses animations sont finies. Pour les tests : un dessin encore transparent a déjà son texte. */
+internal val StorySettled = SemanticsPropertyKey<Boolean>("StorySettled")
 
 @Composable
 private fun colorsOf(story: YearStory): StoryColors = when (story) {
@@ -258,7 +271,7 @@ private fun Title(text: String, clock: StoryClock, colors: StoryColors, size: In
     Text(text, Modifier.rises(clock, 0f).semantics { heading() }, color = colors.ink, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineLarge.copy(fontSize = size.sp, lineHeight = (size * 1.15f).sp))
 
 @Composable
-private fun ClassicStory(story: YearStory.Classic, recap: YearRecap, clock: StoryClock, colors: StoryColors, onDetail: () -> Unit) {
+private fun ClassicStory(story: YearStory.Classic, correctedFrom: LocalDate?, recap: YearRecap, clock: StoryClock, colors: StoryColors, onDetail: () -> Unit) {
     val topic = story.topic
     val quote = topic.scene is Scene.Words
     Column(Modifier.padding(top = if (quote) 110.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -272,12 +285,13 @@ private fun ClassicStory(story: YearStory.Classic, recap: YearRecap, clock: Stor
     }
     Column(Modifier.padding(top = 20.dp).rises(clock, 2f)) {
         story.phrase?.let { AiPhrase(it, colors.ink, MaterialTheme.typography.titleMedium.fontSize.value) }
+        if (story.phrase != null && correctedFrom != null) Corrected(correctedFrom, colors.muted, Modifier.padding(top = 4.dp))
         if (topic.dates.isNotEmpty()) StoryLink(stringResource(R.string.story_detail), colors, onDetail)
     }
 }
 
 @Composable
-private fun WrittenStory(story: YearStory.Written, recap: YearRecap, first: Boolean, clock: StoryClock, colors: StoryColors, onDetail: () -> Unit) {
+private fun WrittenStory(story: YearStory.Written, correctedFrom: LocalDate?, recap: YearRecap, first: Boolean, clock: StoryClock, colors: StoryColors, onDetail: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         // La première ouvre l'année, sauf si elle a son propre chiffre.
         val figure = story.figure?.fact
@@ -289,9 +303,15 @@ private fun WrittenStory(story: YearStory.Written, recap: YearRecap, first: Bool
     }
     Column(Modifier.padding(top = 20.dp).rises(clock, 1.8f)) {
         Text(stringResource(R.string.story_by_ai), color = colors.ink, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+        if (correctedFrom != null) Corrected(correctedFrom, colors.ink, Modifier.padding(top = 4.dp))
         StoryLink(sourceOf(story), colors, onDetail)
     }
 }
+
+/** Un texte corrigé à la main ne suit plus les journées : sa date dit de quand sont ses chiffres. */
+@Composable
+internal fun Corrected(from: LocalDate, color: Color, modifier: Modifier = Modifier) =
+    Text(stringResource(R.string.story_corrected, "${from.dayAndMonth()} ${from.year}"), modifier, color = color, style = MaterialTheme.typography.bodySmall)
 
 /** « D'après 37 jours avec « Sport » ». */
 @Composable

@@ -232,6 +232,33 @@ class StoryScreenTest {
     }
 
     @Test
+    fun `tourner des l'arrivee sur la derniere story ne la laisse pas a moitie vide`() {
+        told(answer)
+        play()
+        // L'ouverture de l'écran est finie.
+        frames(1f)
+        repeat(3) { tap(0.8f) }
+        at(4, 4)
+        fun settled() = compose.onNode(hasTestTag(STORY)).fetchSemanticsNode().config[StorySettled]
+        assertFalse("les boutons arrivent encore", settled())
+        scenario.recreate()
+        at(4, 4)
+        frames(0.1f)
+        assertTrue("aucun bouton ne relancerait l'animation", settled())
+    }
+
+    @Test
+    fun `un texte corrige a la main dit de quand il est`() {
+        runBlocking { app.database.reportDao().put(YearReportEntity(2026, answer, ReportAuthor.APP, LocalDate.of(2026, 3, 2), edited = true)) }
+        play()
+        at(1, 4)
+        waitFor("Texte corrigé par toi, écrit le 2 mars 2026")
+        tap(0.8f)
+        at(2, 4)
+        waitFor("Texte corrigé par toi, écrit le 2 mars 2026")
+    }
+
+    @Test
     fun `autre app puis retour - en pause aussi`() {
         told(answer)
         play()

@@ -114,7 +114,7 @@ class ReportScreenTest {
         open(Destination.Year)
         press("Voir le récap")
         waitFor("6 journées comptent")
-        assertFalse(isShown("Rapport"))
+        assertFalse(isShown("Récap par IA"))
         assertFalse(isReceiving())
         assertNull(app.reports.receive("Un texte"))
         assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
@@ -179,7 +179,7 @@ class ReportScreenTest {
         app.reports.setWriter(ReportWriter.APP)
         app.reports.markAsked(2025, "demande")
         launch(shared("Réponse de l’IA"))
-        waitFor("Rapport 2025")
+        waitFor("Récap par IA 2025")
         waitFor("Réponse de l’IA")
         press("Annuler")
         waitFor("Pas encore de quoi raconter cette année")
@@ -391,6 +391,15 @@ class ReportScreenTest {
         assertEquals(Triple(true, ReportAuthor.API, true), report()?.let { Triple("Mes mots." in it.text, it.author, it.edited) })
         waitFor("Réponse suivante")
         assertEquals("Réponse suivante", app.reports.incoming.value[2026]?.text)
+    }
+
+    @Test
+    fun `les cles des constats d'une annee survivent a une demande pour une autre`() {
+        app.reports.markAsked(2026, "a", listOf("annee", "mois.1"))
+        app.reports.markAsked(2025, "b", listOf("serie"))
+        assertEquals(listOf("annee", "mois.1"), app.reports.askedKeys(2026))
+        assertEquals(listOf("serie"), app.reports.askedKeys(2025))
+        assertNull(app.reports.askedKeys(2024))
     }
 
     @Test

@@ -104,7 +104,9 @@ class OnlineWriter(private val app: PixelYearApplication) {
                 answer = ask(connection, again, OnlineFormat.MOST_TOKENS, call, schema.takeIf { again.size > 1 }, trace)
                 ensureActive()
                 val second = answer.usage?.spent(connection.price)
-                spent = spent?.plus(second) ?: second
+                // Jamais partie, elle n'a rien pu coûter. Partie sans compte, elle manque au total.
+                val sent = (answer as? OnlineAnswer.Failed)?.why !in NEVER_SENT
+                spent = if (second == null && sent || spent == null) (spent ?: second)?.copy(partial = true) else spent.plus(second)
                 if (correction(text, answer, topics, keys) != null) answer = OnlineAnswer.Failed(AiFailure.UNUSABLE)
             }
             current.value = when (answer) {
@@ -280,6 +282,7 @@ class OnlineWriter(private val app: PixelYearApplication) {
 
     private companion object {
         const val SEND = "send"
+        val NEVER_SENT = setOf(AiFailure.NO_KEY, AiFailure.VAULT, AiFailure.NO_NETWORK, AiFailure.NOT_SECURE)
 
         /** Mille modèles par page : personne n'en a tant. */
         const val MOST_PAGES = 5

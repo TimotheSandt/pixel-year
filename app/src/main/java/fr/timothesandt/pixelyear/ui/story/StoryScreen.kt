@@ -81,7 +81,7 @@ fun StoryScreen(year: Int, today: LocalDate, onOpenDay: (date: LocalDate, rated:
         kept.SaveableStateProvider(story.key) { StoryDetailPage(story, recap, onOpenDay, ::back) }
     } else {
         StoryPlayer(
-            requireNotNull(data).telling, recap, controls, comfort,
+            requireNotNull(data).telling, data.correctedFrom, recap, controls, comfort,
             onDetail = {
                 // Figée telle quelle : elle reprend au retour.
                 shown = story.key

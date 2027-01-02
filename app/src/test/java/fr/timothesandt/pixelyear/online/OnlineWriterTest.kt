@@ -407,6 +407,26 @@ class OnlineWriterTest {
     }
 
     @Test
+    fun `une des deux demandes ne dit pas ses jetons - le cout est un minimum, et il le dit`() {
+        val claude = add()
+        val silent = """{"content":[{"type":"text","text":"Non."}],"stop_reason":"end_turn"}"""
+        val answers = ArrayDeque(listOf(claude("Non."), silent, silent, claude(FakeStoryteller.answer(order)), silent, silent))
+        serve(FakeService(answer = { answers.removeFirst() }))
+        tell(claude)
+        assertEquals(Spent(1_000, 2_000, 0.044, partial = true), idle().failure?.spent)
+        tell(claude)
+        assertEquals(Spent(1_000, 2_000, 0.044, partial = true), idle().spent)
+        tell(claude)
+        assertNull("aucune des deux", idle().failure?.spent)
+        // La seconde n'est jamais partie : rien ne manque au compte.
+        val fake = serve(FakeService(body = claude("Non.")))
+        var calls = 0
+        online.gateway.open = { url -> if (calls++ == 0) fake.open(url) else throw java.net.UnknownHostException() }
+        tell(claude)
+        assertEquals(Spent(1_000, 2_000, 0.044), idle().failure?.spent)
+    }
+
+    @Test
     fun `une forme que Claude n'a pas su tenir est redemandee sans elle`() {
         val fake = serve(FakeService(body = claude("{", "schema_enforcement_failed")))
         tell(add())

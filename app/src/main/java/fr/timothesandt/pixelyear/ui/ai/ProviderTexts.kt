@@ -89,8 +89,14 @@ fun priceText(price: Price?): String =
 @Composable
 fun spentText(spent: Spent?): String {
     if (spent == null) return stringResource(R.string.spent_unsaid)
-    val cost = spent.dollars ?: return stringResource(R.string.spent_unknown, "${spent.read}", "${spent.written}")
-    return stringResource(if (spent.atLeast) R.string.spent_at_least else R.string.spent, dollars(cost), "${spent.read}", "${spent.written}")
+    val cost = spent.dollars
+    val said = when {
+        cost == null -> stringResource(R.string.spent_unknown, "${spent.read}", "${spent.written}")
+        spent.atLeast -> stringResource(R.string.spent_at_least, dollars(cost), "${spent.read}", "${spent.written}")
+        spent.partial -> stringResource(R.string.spent_least, dollars(cost), "${spent.read}", "${spent.written}")
+        else -> stringResource(R.string.spent, dollars(cost), "${spent.read}", "${spent.written}")
+    }
+    return if (spent.partial) said + " " + stringResource(R.string.spent_partial) else said
 }
 
 /** [service] : le nom du service qui a échoué. */

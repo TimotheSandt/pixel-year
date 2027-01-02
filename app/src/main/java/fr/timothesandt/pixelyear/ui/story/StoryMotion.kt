@@ -37,6 +37,13 @@ class StoryClock(started: Float, private val still: Boolean) {
     /** Combien d'éléments sont arrivés, un toutes les [step] secondes. */
     fun count(delay: Float, step: Float): Int = if (still) Int.MAX_VALUE else ((elapsed - delay) / step).toInt().coerceAtLeast(0)
 
+    val isSettled: Boolean get() = still || elapsed >= SETTLED
+
+    /** Tout en place, sans attendre. */
+    fun settle() {
+        elapsed = maxOf(elapsed, SETTLED)
+    }
+
     companion object {
         /** Toutes les animations sont finies. */
         const val SETTLED = 3.5f

@@ -271,9 +271,9 @@
     <string name="report_writer_phone_detail">Une petite IA qui tourne ici, sans Internet. Elle écrit deux passages simples sur les stories de l’app. Elle n’interprète pas ton année.</string>
     <string name="report_writer_app">Mon app d’IA</string>
     <string name="report_writer_app_detail">Claude, ChatGPT, Gemini… avec ton abonnement. Tu choisis ce que tu lui envoies, puis tu rapportes sa réponse.</string>
-    <string name="report_receive">Rapport de Pixel Year</string>
-    <string name="report_title">Rapport %1$s</string>
-    <string name="report_nobody">Personne n’écrit de rapport. Cela se choisit dans Réglages, « Qui écrit le récap ? ».</string>
+    <string name="report_receive">Récap de Pixel Year</string>
+    <string name="report_title">Récap par IA %1$s</string>
+    <string name="report_nobody">Aucune IA n’écrit de récap. Cela se choisit dans Réglages, « Qui écrit le récap ? ».</string>
     <string name="report_by_app">Écrit par ton app d’IA, le %1$s</string>
     <string name="report_by_phone">Écrit par l’IA du téléphone, le %1$s</string>
     <string name="report_by_api">Écrit par une IA en ligne, le %1$s</string>
@@ -282,8 +282,8 @@
     <string name="report_correct">Corriger</string>
     <string name="report_redo">Réécrire</string>
     <string name="report_delete">Effacer</string>
-    <string name="report_delete_question">Effacer ce rapport ?</string>
-    <string name="report_delete_detail">Le récap de l’app et tes journées ne changent pas.</string>
+    <string name="report_delete_question">Effacer ce récap ?</string>
+    <string name="report_delete_detail">Le récap sans IA et tes journées ne changent pas.</string>
     <string name="report_phone_no_model">L’IA du téléphone n’a pas encore son fichier.</string>
     <string name="report_phone_prepare">Préparer l’IA</string>
     <string name="report_phone_how">L’IA écrit deux passages : ta moyenne et tes tags. L’app les pose sur ses propres stories. Elle ne choisit pas les stories et n’interprète rien : pendant les essais, elle s’y trompait. Elle ne lit pas tes textes. Rien ne sort du téléphone.</string>
@@ -294,7 +294,7 @@
     <string name="report_phone_leave">Tu peux quitter cet écran, mais garde Pixel Year ouverte.</string>
     <string name="report_phone_little">Il n’y a pas encore assez de journées pour que l’IA ait quelque chose à raconter.</string>
     <string name="report_nothing_chosen">Il n’y a rien à envoyer dans ce que tu as coché.</string>
-    <string name="report_other_year">C’est le rapport %1$s, pas celui de cette année-ci.</string>
+    <string name="report_other_year">C’est le récap %1$s, pas celui de cette année-ci.</string>
     <string name="report_phone_stopping">L’IA s’arrête après la page en cours…</string>
     <string name="report_phone_nothing">L’IA n’a rien écrit d’assez sûr. Le récap de l’app reste là. Tu peux réessayer.</string>
     <string name="report_phone_broken">L’IA s’est arrêtée, peut-être par manque de mémoire. Ferme d’autres apps, puis réessaie.</string>
@@ -357,7 +357,7 @@
     <string name="report_try_app">Essayer avec mon app d’IA</string>
     <string name="report_try_detail">En changer n’envoie rien : tu reliras le texte et le coût avant.</string>
     <string name="ais_title">IA du récap</string>
-    <string name="ais_what">Le récap marche sans IA. Une IA peut y ajouter un rapport, et ton journal ne part jamais sans que tu touches « Envoyer ».</string>
+    <string name="ais_what">Le récap marche sans IA. Une IA peut y ajouter ses phrases et son ordre, et ton journal ne part jamais sans que tu touches « Envoyer ».</string>
     <string name="ais_yours">Tes IA</string>
     <string name="ais_connections">Tes connexions</string>
     <string name="ais_connections_what">Une connexion relie l’app à un service en ligne, avec ta propre clé. Ce n’est pas ton abonnement à une app : une clé se paie à l’usage. Pour ton abonnement, choisis « Mon app d’IA ».</string>
@@ -384,6 +384,8 @@
     <string name="test_worked">Ça marche : %1$s a répondu. %2$s</string>
     <string name="spent">Coût réel : %1$s (%2$s jetons lus, %3$s écrits).</string>
     <string name="spent_at_least">Coût réel : au moins %1$s (%2$s jetons lus, %3$s écrits). Le service ne dit pas s’il compte ici la réflexion de l’IA, qu’il fait payer aussi.</string>
+    <string name="spent_least">Coût réel : au moins %1$s (%2$s jetons lus, %3$s écrits).</string>
+    <string name="spent_partial">Le service n’a pas dit ce qu’il a compté pour l’autre des deux demandes.</string>
     <string name="spent_unknown">Le service a compté %1$s jetons lus et %2$s écrits. L’app n’a pas le prix de ce modèle.</string>
     <string name="spent_unsaid">Le service n’a pas dit ce qu’il a compté.</string>
     <string name="providers_what">Choisis le service dont tu as une clé, ou chez qui tu veux en créer une.</string>
@@ -403,12 +405,12 @@
     <string name="provider_ollama_tip">Il faut une adresse qui commence par https://. Une adresse en http est refusée, même chez toi, car ton texte circulerait sans être chiffré. À partir d’Android 17, une adresse de ton réseau ne répondra pas : l’app n’a pas le droit d’y accéder.</string>
     <string name="provider_other_tip">Pour un service qui accepte les demandes au format d’OpenAI. Son adresse finit souvent par /v1.</string>
     <string name="connection_name">Nom de la connexion</string>
-    <string name="connection_choose">Lui confier le rapport</string>
-    <string name="connection_writes">C’est elle qui écrit le rapport.</string>
+    <string name="connection_choose">Lui confier le récap</string>
+    <string name="connection_writes">C’est elle qui écrit le récap.</string>
     <string name="connection_settings">Clé et nom</string>
     <string name="connection_delete">Effacer cette connexion</string>
     <string name="connection_delete_question">Effacer « %1$s » ?</string>
-    <string name="connection_delete_detail">Sa clé est effacée de ce téléphone. Elle existe toujours chez le service : supprime-la aussi là-bas si tu ne t’en sers plus. Tes rapports restent.</string>
+    <string name="connection_delete_detail">Sa clé est effacée de ce téléphone. Elle existe toujours chez le service : supprime-la aussi là-bas si tu ne t’en sers plus. Tes récaps restent.</string>
     <string name="price_title">Prix</string>
     <string name="price_both">%1$s lus, %2$s écrits, par million de jetons</string>
     <string name="price_unknown">Prix inconnu</string>
@@ -421,7 +423,7 @@
     <string name="price_written">Ce que l’IA écrit</string>
     <string name="price_wrong">Il faut un nombre, comme 2,5</string>
     <string name="price_reset">Revenir au prix de départ</string>
-    <string name="models_what">Les prix sont pour un million de jetons. Un jeton est un petit bout de mot : un rapport en demande quelques milliers.</string>
+    <string name="models_what">Les prix sont pour un million de jetons. Un jeton est un petit bout de mot : un récap en demande quelques milliers.</string>
     <string name="models_search">Chercher, ou écrire un modèle</string>
     <string name="models_use">Utiliser « %1$s »</string>
     <string name="models_suggested">Conseillés</string>
@@ -434,11 +436,11 @@
     <string name="writer_title">IA du téléphone</string>
     <string name="writer_what">Une petite IA écrit deux passages du récap de ton année, sur ton téléphone : ta moyenne et tes tags. Elle reçoit les phrases de l’app et les relie, puis l’app les pose sur ses stories.</string>
     <string name="writer_limits">Elle ne sait ni choisir les stories, ni interpréter ton année : pendant les essais, elle recopiait, restait vague ou se trompait. Attends-toi à peu de différence avec le récap sans IA. Il faut environ 3,4 Go libres en plus du fichier téléchargé, que tu pourras effacer ensuite, et 2 Go de mémoire pendant qu’elle écrit.</string>
-    <string name="writer_ready_detail">Ouvre le récap d’une année, puis « Rapport ».</string>
-    <string name="writer_delete_detail">Son fichier quitte l’app. Les rapports déjà gardés restent.</string>
+    <string name="writer_ready_detail">Ouvre le récap d’une année, puis « Faire écrire mon récap ».</string>
+    <string name="writer_delete_detail">Son fichier quitte l’app. Les récaps déjà gardés restent.</string>
     <string name="writer_source">Gemma 4 E2B de Google, licence Apache 2.0, avec LiteRT-LM. Ce fichier n’entre pas dans l’export.</string>
     <string name="report_read_first">Relis-le avant de le garder. Tu peux le corriger.</string>
-    <string name="report_read_replaces">Relis-le avant de le garder. Il remplacera le rapport actuel.</string>
+    <string name="report_read_replaces">Relis-le avant de le garder. Il remplacera le récap actuel.</string>
     <string name="report_few">Il faut au moins %1$s journées notées pour raconter cette année.</string>
     <string name="report_gone">Ce récap parlait de journées qui ont changé depuis. Tu peux le réécrire.</string>
     <string name="report_without_ai">Récap sans IA</string>
@@ -462,7 +464,7 @@
     <string name="report_online_correcting">Rien de la première réponse n’a pu servir. Seconde et dernière demande à %1$s, comme annoncé. Garde Pixel Year ouverte.</string>
     <string name="online_error_no_schema">%1$s refuse la forme de réponse demandée pour ce modèle. Rien n’a été écrit. Le prochain envoi s’en passera : touche à nouveau « Envoyer ».</string>
     <string name="online_error_unusable">%1$s a répondu, mais rien n’a pu en être gardé : la forme ou les faits n’allaient pas.</string>
-    <string name="report_text">Rapport</string>
+    <string name="report_text">Récap</string>
     <string name="report_keep">Garder ce récap</string>
     <string name="report_step_choose">1. Ce que tu confies</string>
     <string name="report_leaves">Ce texte sortira de ton téléphone. L’app que tu choisiras le gardera selon ses propres règles.</string>
@@ -648,6 +650,7 @@
     <string name="story_run_more">Et %1$s de plus.</string>
     <string name="story_ai">IA</string>
     <string name="story_ai_phrase">Phrase de l’IA : %1$s</string>
+    <string name="story_corrected">Texte corrigé par toi, écrit le %1$s : ses chiffres ont pu changer depuis.</string>
     <string name="story_by_ai">Interprété par l’IA</string>
     <plurals name="story_source">
         <item quantity="one">D’après %1$d jour</item>
@@ -702,7 +705,7 @@
     <string name="recap_worst">Ton jour le plus dur</string>
     <string name="recap_same_score">La même note</string>
     <string name="recap_write_report">Faire écrire mon récap</string>
-    <string name="recap_read_report">Lire mon rapport</string>
+    <string name="recap_read_report">Lire mon récap par IA</string>
     <string name="recap_tags_axis">L’axe du milieu, ce sont les journées sans le tag : à droite, c’est mieux noté avec lui ; à gauche, moins bien.</string>
     <string name="recap_peak_tags">Les tags qui y reviennent le plus</string>
     <string name="recap_tag_best">Ses meilleures journées</string>
@@ -841,7 +844,7 @@
     <string name="pass_paused">En pause</string>
     <string name="pass_paused_away">Arrêté quand l’app s’est fermée</string>
     <string name="pass_paused_battery">En pause : il reste moins de %1$d %% de batterie</string>
-    <string name="pass_paused_writer">En pause : l’IA écrit ton rapport</string>
+    <string name="pass_paused_writer">En pause : l’IA écrit ton récap</string>
     <string name="pass_paused_failed">L’IA n’a pas pu continuer</string>
     <string name="pass_paused_detail">Rien n’est perdu : la lecture reprend là où elle en était.</string>
     <string name="pass_done">Terminé : %1$s</string>

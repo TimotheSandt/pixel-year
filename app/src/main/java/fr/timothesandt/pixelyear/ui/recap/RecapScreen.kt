@@ -53,6 +53,7 @@ import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import fr.timothesandt.pixelyear.ui.story.AiPhrase
+import fr.timothesandt.pixelyear.ui.story.Corrected
 import fr.timothesandt.pixelyear.ui.story.StoryData
 import fr.timothesandt.pixelyear.ui.story.rememberStories
 import fr.timothesandt.pixelyear.ui.year.yearViewModel
@@ -209,6 +210,7 @@ private fun StoriesPart(stories: StoryData, onOpen: () -> Unit) {
             }
             Switch(shown, null)
         }
+        stories.correctedFrom?.let { Corrected(it, PixelYearTheme.colors.mutedText) }
     }
 }
 

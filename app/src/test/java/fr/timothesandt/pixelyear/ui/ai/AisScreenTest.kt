@@ -131,8 +131,8 @@ class AisScreenTest {
             waitFor("Ça marche : Claude a répondu. Coût réel : moins de 0,01 $")
         }
         assertEquals("tester ne choisit rien", ReportWriter.NOBODY, app.reports.writer.value)
-        press("Lui confier le rapport")
-        waitFor("C’est elle qui écrit le rapport")
+        press("Lui confier le récap")
+        waitFor("C’est elle qui écrit le récap")
         press(hasContentDescription("Retour"))
         waitFor("Tes connexions")
         assertTrue(isShown(hasText("Claude") and isSelected()))

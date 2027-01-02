@@ -52,15 +52,15 @@ class Reports(private val app: PixelYearApplication) {
     /** L'année et l'empreinte du dernier texte confié : la réponse parle de cette année, et n'est pas ce texte. */
     fun markAsked(year: Int, text: String, keys: List<String> = emptyList()) = preferences.edit {
         putInt(ASKED, year)
-        putString(ASKED_KEYS, keys.joinToString("\n"))
+        putString(ASKED_KEYS + year, keys.joinToString("\n"))
         putInt(ASKED_TEXT, text.hashCode())
     }
 
     /** Un rapport arrivé pour [year], pas encore gardé, tel que l'IA l'a écrit. [keys] : voir `StoryRequest.keys`. */
     data class Answer(val year: Int, val text: String, val author: ReportAuthor, val keys: List<String>? = null)
 
-    /** Ce que désignaient les numéros du dernier texte confié. */
-    fun askedKeys(): List<String>? = preferences.getString(ASKED_KEYS, null)?.takeIf { it.isNotEmpty() }?.split('\n')
+    /** Ce que désignaient les numéros du dernier texte confié pour [year]. */
+    fun askedKeys(year: Int): List<String>? = preferences.getString(ASKED_KEYS + year, null)?.takeIf { it.isNotEmpty() }?.split('\n')
 
     private val arrived = MutableStateFlow(waiting())
 
@@ -82,7 +82,7 @@ class Reports(private val app: PixelYearApplication) {
         if (writer.value != ReportWriter.APP || text.isNullOrBlank()) return null
         val year = preferences.getInt(ASKED, app.today().year)
         // Le texte confié, renvoyé tel quel : l'écran s'ouvre, sans le prendre pour une réponse.
-        accept(year, text, ReportAuthor.APP, askedKeys()) { it.hashCode() == preferences.getInt(ASKED_TEXT, 0) }
+        accept(year, text, ReportAuthor.APP, askedKeys(year)) { it.hashCode() == preferences.getInt(ASKED_TEXT, 0) }
         return year
     }
 
@@ -117,7 +117,7 @@ class Reports(private val app: PixelYearApplication) {
         private const val WRITER = "writer"
         private const val ASKED = "asked"
         private const val ASKED_TEXT = "asked_text"
-        private const val ASKED_KEYS = "asked_keys"
+        private const val ASKED_KEYS = "asked_keys_"
         private const val ARRIVED = "arrived_"
         private const val ANSWER_KEYS = "answer_keys_"
         const val RECEIVER = "fr.timothesandt.pixelyear.ReceiveReport"

@@ -180,7 +180,7 @@ fun ReportScreen(
                 )
                 recap.pages.isEmpty() -> Muted(R.string.recap_empty)
                 !from.isEnough -> Muted(stringResource(R.string.report_few, "${StoryRules.YEAR_DAYS}"))
-                writer == ReportWriter.APP -> AskMyApp(from, chosen, { chosen = it }) { held = listOf(ReportAuthor.APP.name, it) + app.reports.askedKeys().orEmpty() }
+                writer == ReportWriter.APP -> AskMyApp(from, chosen, { chosen = it }) { held = listOf(ReportAuthor.APP.name, it) + app.reports.askedKeys(year).orEmpty() }
                 writer == ReportWriter.PHONE -> AskPhone(from, onPrepare)
                 writer == ReportWriter.ONLINE -> AskOnline(from, chosen, { chosen = it }, onSetUp)
                 else -> Muted(R.string.report_nobody)

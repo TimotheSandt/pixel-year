@@ -26,10 +26,10 @@ data class Price(val read: Double, val written: Double) {
 
 data class CostEstimate(val likely: Double, val most: Double)
 
-/** Ce qu'une demande a vraiment compté, d'après le service. [dollars] : nul si l'app ne connaît pas le prix. [atLeast] : le service peut compter plus qu'il ne le dit. */
-data class Spent(val read: Int, val written: Int, val dollars: Double?, val atLeast: Boolean = false) {
+/** Ce qu'une demande a vraiment compté, d'après le service. [dollars] : nul si l'app ne connaît pas le prix. [atLeast] : le service peut compter plus qu'il ne le dit. [partial] : une des deux demandes est partie sans qu'il dise ce qu'elle a compté. */
+data class Spent(val read: Int, val written: Int, val dollars: Double?, val atLeast: Boolean = false, val partial: Boolean = false) {
     operator fun plus(other: Spent?): Spent =
-        if (other == null) this else Spent(read + other.read, written + other.written, dollars?.let { mine -> other.dollars?.let { mine + it } }, atLeast || other.atLeast)
+        if (other == null) this else Spent(read + other.read, written + other.written, dollars?.let { mine -> other.dollars?.let { mine + it } }, atLeast || other.atLeast, partial || other.partial)
 }
 
 /** Un modèle que l'app connaît, avec son prix. [suggested] : proposé, le premier d'abord. Les autres ne servent qu'à leur prix. */

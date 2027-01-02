@@ -206,7 +206,7 @@ class RecapScreenTest {
             waitFor("41 jours comptés")
             reach("Faire écrire mon récap")
             press("Faire écrire mon récap")
-            waitFor("Rapport 2026")
+            waitFor("Récap par IA 2026")
         } finally {
             app.reports.setWriter(ReportWriter.NOBODY)
         }

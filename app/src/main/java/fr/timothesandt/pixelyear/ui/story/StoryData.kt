@@ -11,6 +11,8 @@ import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.YearRecap
 import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.data.scored
+import fr.timothesandt.pixelyear.report.withCurrentPhrases
+import fr.timothesandt.pixelyear.story.KeptText
 import fr.timothesandt.pixelyear.story.StoryTopics
 import fr.timothesandt.pixelyear.story.Telling
 import fr.timothesandt.pixelyear.story.classic
@@ -20,8 +22,11 @@ import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** [written] : une IA a écrit sur cette année, même si ses phrases sont masquées ou inutilisables. */
-class StoryData(val topics: StoryTopics, val telling: Telling, val written: Boolean)
+/**
+ * [written] : une IA a écrit sur cette année, même si ses phrases sont masquées ou inutilisables. [correctedFrom] : le jour où a été
+ * écrit un texte que la personne a corrigé depuis. Plus rien ne compare ses chiffres à ceux d'aujourd'hui : il faut le dire.
+ */
+class StoryData(val topics: StoryTopics, val telling: Telling, val written: Boolean, val correctedFrom: LocalDate? = null)
 
 /**
  * Les stories de [recap], avec les phrases de l'IA si la personne en a gardé et les veut. Nul tant que tout n'est pas lu.
@@ -36,7 +41,7 @@ fun rememberStories(recap: YearRecap?): StoryData? {
     val report by produceState<List<YearReportEntity?>?>(null, recap.year) { app.database.reportDao().observe(recap.year).collect { value = listOf(it) } }
     val (from, kept) = (rememberTopics(recap) ?: return null) to (report ?: return null).first()
     return remember(from, kept, aiPhrases) {
-        StoryData(from, if (kept != null && aiPhrases) from.tell(kept) else from.classic(), written = kept != null)
+        StoryData(from, if (kept != null && aiPhrases) from.tell(kept) else from.classic(), written = kept != null, kept?.writtenOn?.takeIf { kept.edited && aiPhrases })
     }
 }
 
@@ -54,5 +59,12 @@ fun rememberTopics(recap: YearRecap): StoryTopics? {
     return topics
 }
 
-/** Un récap gardé. Corrigé par la personne, ou relu mot à mot par `PageCheck` : ses phrases ne sont plus à contrôler. */
-internal fun StoryTopics.tell(kept: YearReportEntity) = tell(kept.text, trusted = kept.edited || kept.author == ReportAuthor.PHONE)
+/**
+ * Un récap gardé. Corrigé par la personne, ses mots sont les siens. Écrit par l'IA du téléphone, `PageCheck` l'a relu mot à mot :
+ * il reste à voir si ses chiffres sont encore ceux d'aujourd'hui. Un ancien rapport de cette IA n'a pas été relu pour des stories.
+ */
+internal fun StoryTopics.tell(kept: YearReportEntity): Telling = when {
+    kept.edited -> tell(kept.text, trusted = true)
+    kept.author == ReportAuthor.PHONE && KeptText.read(kept.text) != null -> tell(withCurrentPhrases(kept.text), trusted = true)
+    else -> tell(kept.text)
+}

@@ -6,7 +6,10 @@ import fr.timothesandt.pixelyear.ai.LiteRtWriter
 import fr.timothesandt.pixelyear.ai.ModelFile
 import fr.timothesandt.pixelyear.ai.Writer
 import fr.timothesandt.pixelyear.data.ReportAuthor
+import fr.timothesandt.pixelyear.story.KeptText
+import fr.timothesandt.pixelyear.story.StoryCheck
 import fr.timothesandt.pixelyear.story.StoryTopics
+import fr.timothesandt.pixelyear.story.Topic
 import fr.timothesandt.pixelyear.story.withPhrases
 import java.io.File
 import kotlin.random.Random
@@ -24,6 +27,28 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+
+/** Où se pose ce que l'IA du téléphone écrit. La page des tags en nomme plusieurs : sous le premier, qui a le plus grand écart. */
+private fun StoryTopics.storyOf(kind: PageKind): Topic? = when (kind) {
+    PageKind.OVERVIEW -> topic("graphique:annee")
+    PageKind.TAGS -> topics.find { it.id.startsWith("graphique:tag:") }
+}
+
+/**
+ * [text], sans les phrases de l'IA du téléphone dont un chiffre, une date ou un nom n'est plus celui d'aujourd'hui : sous un
+ * dessin à jour, elles le contrediraient.
+ */
+fun StoryTopics.withCurrentPhrases(text: String): String {
+    val parts = KeptText.read(text) ?: return text
+    val facts = recap.pages.mapNotNull { it.facts() }.mapNotNull { facts -> storyOf(facts.kind)?.let { it.id to facts } }.toMap()
+    return KeptText.write(
+        parts.map { part ->
+            val now = facts[part.id]
+            val current = now != null && StoryCheck.isCurrent(part.text, now.sentences.joinToString(" ")) && now.required.all { StoryCheck.plain(it) in StoryCheck.plain(part.text) }
+            if (current || part.text.isEmpty()) part else part.copy(text = "")
+        },
+    )
+}
 
 /**
  * Le rapport écrit par une petite IA sur le téléphone, avec un fichier que la personne télécharge elle-même. Elle n'écrit que
@@ -100,11 +125,7 @@ class PhoneWriter(private val app: PixelYearApplication) : RecapAi {
         topics.recap.pages.forEach { page ->
             currentCoroutineContext().ensureActive()
             val facts = page.facts()?.takeIf { PagePrompt.of(it, 0) != null } ?: return@forEach
-            val story = when (facts.kind) {
-                PageKind.OVERVIEW -> topics.topic("graphique:annee")
-                // La page parle de plusieurs tags : sous le premier, qui a le plus grand écart.
-                PageKind.TAGS -> topics.topics.find { it.id.startsWith("graphique:tag:") }
-            }
+            val story = topics.storyOf(facts.kind)
             val text = attempt(writer, facts)
             if (text != null && story != null) phrases[story.id] = text
             current.update { if (it is AiState.Writing) it.copy(done = it.done + 1) else it }
@@ -133,7 +154,7 @@ class PhoneWriter(private val app: PixelYearApplication) : RecapAi {
 
         /** Gemma 4 E2B (Apache 2.0), celui de la mesure. Révision fixée. */
         val MODEL = KnownModel(
-            "ia-rapport", "IA du rapport", FILE, PAGE, "$PAGE/resolve/c6a1202a829ddd234650c1adaebfa7215c935c8b/$FILE?download=true",
+            "ia-rapport", "IA du récap", FILE, PAGE, "$PAGE/resolve/c6a1202a829ddd234650c1adaebfa7215c935c8b/$FILE?download=true",
             bytes = 2_481_831_936, sha256 = "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415", working = 900_000_000,
         )
     }
