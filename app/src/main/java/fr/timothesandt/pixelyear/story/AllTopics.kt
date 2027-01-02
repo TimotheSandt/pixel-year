@@ -20,7 +20,7 @@ import java.time.YearMonth
 import kotlin.math.abs
 
 /** Les sujets de toutes les années ensemble : ce qu'une seule ne peut pas dire. Toutes les dates y portent leur année. */
-internal class AllTopics(years: List<YearRecap>) : TopicBuilder(RecapScope.All, years.together() ?: YearRecap(1970, LocalDate.EPOCH, false, emptyList())) {
+internal class AllTopics(years: List<YearRecap>) : TopicBuilder(RecapScope.All, years.together() ?: YearRecap(1970, LocalDate.ofEpochDay(0), false, emptyList())) {
     override val mark = "tout"
     override val within = "depuis le début"
     override val ofWhole = "de toutes les années"
