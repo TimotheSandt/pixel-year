@@ -191,6 +191,19 @@ class TellTest {
     }
 
     @Test
+    fun `le contraire des chiffres est refuse, et un tag de sante n'est pas un avis`() {
+        // « Travail tard » baisse la note, « Randonnée » la monte.
+        fun phrase(tag: Int, text: String) = year.tell("[graphique:tag:$tag]\n$text").refused.singleOrNull()?.why
+        assertEquals(Refusal.WRONG_WAY, phrase(2, "Ces soirs semblent apporter une meilleure humeur."))
+        assertNull(phrase(1, "Ces sorties semblent apporter une meilleure humeur."))
+        assertEquals(Refusal.WRONG_WAY, phrase(1, "Ces journées semblent plus difficiles."))
+        assertNull("une comparaison", phrase(2, "Plus difficiles, là où d’autres jours semblent plus légers."))
+        assertEquals(Refusal.WRONG_WAY, one("Ces soirs semblent plus légers.", late, number("tag.2.semaine")).refused.single().why)
+        assertEquals(Refusal.ADVICE, StoryCheck.refusal("Tes jours d’insomnie semblent durs.", "Avec « Sport » : 7,0"))
+        assertNull(StoryCheck.refusal("Tes jours d’insomnie semblent durs.", "Avec « Insomnie » : 3,0"))
+    }
+
+    @Test
     fun `ni html, ni lien, ni repere a l'ecran`() {
         val told = year.tell("## <b>Un titre</b>\nVoir [ici](https://exemple.test/x) ou https://exemple.test <script>x</script> : ça **semble lié. [graph\n[jours:$late]")
         val story = told.written().single()

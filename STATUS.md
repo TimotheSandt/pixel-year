@@ -37,9 +37,10 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Stories de l'année, sans IA : sujets qui ont assez de jours, faits secondaires, égalités nommées, page de détail avec ses jours | `domain/StoryRules.kt`, `story/StoryTopics.kt`, `story/StoryDetail.kt`, `ui/story/` | `StoryRulesTest`, `StoryTopicsTest`, `StoryScreenTest` |
 | Lecteur de stories : toucher, maintien, pause, rotation, dernière story, animations coupées, lecteur d'écran, grand texte | `ui/story/StoryPlayer.kt`, `StoryMotion.kt` | `StoryScreenTest` |
 | Réponse d'une IA mise en stories, en JSON ou en lignes : lecture tolérante, constats exigés, contrôle des chiffres, dates, noms, citations, causes, conseils et doublons, stories de l'app en secours | `story/StoryReader.kt`, `StoryCheck.kt`, `YearStory.kt`, `StoryRequest.kt` | `TellTest`, avec une fausse IA |
+| Stories par un service en ligne : forme imposée à Claude, OpenAI, Mistral et OpenRouter, demandée dans le texte aux autres ; forme refusée retenue sans nouvel envoi ; une seule correction, comptée avant | `online/OnlineFormat.kt`, `online/OnlineWriter.kt` | `OnlineFormatTest`, `OnlineWriterTest`, `ReportScreenTest`, avec un faux service |
 | Petites phrases de l'IA sur la page du récap, et réglage pour les masquer | `ui/recap/RecapScreen.kt`, `data/Settings.kt` | `StoryScreenTest` |
-| Rapport d'une année par « mon app d'IA » : choix de ce qui part, texte montré en entier, partage, réponse collée ou partagée, relue avant d'être gardée, corrigée, effacée, exportée | `data/ReportRequest.kt`, `report/Reports.kt`, `data/ReportDao.kt`, `ui/report/ReportScreen.kt` | `ReportRequestTest`, `ReportScreenTest`, `MigrationTest`, `BackupTest` |
-| Rapport écrit en partie par l'IA du téléphone (moyenne et tags), relu par l'app, phrases de l'app pour le reste et en cas de doute | `report/PhoneWriter.kt`, `report/PageFacts.kt`, `report/PagePrompt.kt`, `report/PageCheck.kt`, `ai/Writer.kt`, `ai/ModelFile.kt` | `PhoneWriterTest` avec une fausse IA, `PageCheckTest`, `PageFactsTest`, `ReportScreenTest`, mesures ci-dessous |
+| Rapport d'une année par « mon app d'IA » : choix de ce qui part, texte montré en entier, partage, réponse collée ou partagée, relue avant d'être gardée, corrigée, effacée, exportée | `story/StoryRequest.kt`, `story/KeptText.kt`, `report/Reports.kt`, `data/ReportDao.kt`, `ui/report/ReportScreen.kt` | `StoryTopicsTest`, `TellTest`, `ReportScreenTest`, `MigrationTest`, `BackupTest` |
+| Deux passages écrits par l'IA du téléphone (moyenne et tags), relus par l'app et posés sur ses stories | `report/PhoneWriter.kt`, `report/PageFacts.kt`, `report/PagePrompt.kt`, `report/PageCheck.kt`, `ai/Writer.kt`, `ai/ModelFile.kt` | `PhoneWriterTest` avec une fausse IA, `PageCheckTest`, `PageFactsTest`, `ReportScreenTest`, mesures ci-dessous |
 | Rapport écrit par un service en ligne : texte, destinataire, coût et conservation montrés avant l'envoi, coût réel après, erreurs au nom du service, « Essayer avec… » qui redemande l'accord | `online/`, `ui/report/ReportScreen.kt` | `OnlineFormatTest`, `OnlineWriterTest` avec un faux serveur local, `ReportScreenTest` |
 | Connexions aux services en ligne (Claude, Gemini, OpenAI, Mistral, OpenRouter, Ollama, autre) : plusieurs à la fois, clé chiffrée liée à son serveur, réglages de la PR 33 repris | `online/Provider.kt`, `online/Connections.kt`, `online/KeyVault.kt` | `ProviderTest`, `ConnectionsTest` |
 | « IA du récap » : laquelle écrit, état de l'IA du téléphone, ajout d'un service, « Tester », prix modifiable, modèles lus à l'ouverture du choix et gardés 6 h | `ui/ai/AisScreen.kt`, `ConnectionScreen.kt`, `ModelScreen.kt` | `AisScreenTest` |
@@ -128,6 +129,18 @@ Essayé dans l'émulateur Android 15 le 2027-01-01, base version 12 mise à jour
 Récap refait, essayé dans l'émulateur Android 15 le 2027-01-01, sur une année fictive de 337 jours notés, 14 tags, 5 catégories, 6 villes et 92 photos, puis sur une année de 4 jours : toute la page et le portrait d'un tag en sombre, la page en sombre avec le texte à 160 %, relus sur captures. Le calcul d'une année de 366 jours avec 60 tags, 10 catégories et 800 photos prend environ 0,4 seconde sur le PC (`YearRecapTest`), hors du fil de l'interface ; il n'a pas été mesuré sur un téléphone.
 
 Stories, essayées dans l'émulateur Android 15 le 2027-01-01 sur une année fictive de 337 jours notés, 14 tags, 5 catégories, 2 périodes et 92 photos, avec l'année d'avant : les 20 stories de l'app en sombre, puis avec une réponse d'IA écrite à la main, page de détail, phrases sur la page du récap, thème clair, texte à 160 %, animations coupées, et la première story pendant son animation, relues sur captures.
+
+Parcours du récap par une IA en ligne, essayé dans l'émulateur le 2027-01-01 avec un faux service sur le PC et un APK d'essai dont l'adresse était détournée : connexion, choix, texte entier, forme refusée, réponse inutilisable et sa correction, relecture, récap gardé, stories, récap sans IA.
+
+Stories par l'IA du téléphone (Gemma 4 E2B), mesuré hors du dépôt (`essai-recap-ia/v3`) le 2027-01-01 sur sept années fictives, trois tirages chacune, consignes gelées avant et réglées sur une huitième. Réponses relues par le contrôle de l'app, puis par une seule IA :
+
+| Ce qu'on lui demande | Réponses | Gardé par le contrôle | Ce que ça vaut | Temps médian sur le PC |
+|---|---|---|---|---|
+| Choisir, ordonner et interpréter | 21 | 7 stories rédigées ; 157 refus ; 3 réponses inutilisables | Aucune des 7 ne cite les bons constats : elle recopie les numéros du modèle de réponse. Elle suit l'ordre de la liste | 26 s |
+| Une phrase pour une story donnée | 183 | 180 | 24 fausses ou sans appui (13 %), et la plupart si vagues qu'elles iraient à toute année (« une répartition assez variée ») | 3 s |
+
+- Elle n'est donc pas chargée des stories : elle garde les deux passages déjà mesurés, que l'app pose sur ses propres stories. L'écran de choix le dit.
+- Une phrase disait l'inverse des chiffres et passait : `StoryCheck` refuse maintenant ce cas, pour toutes les IA.
 
 Rapport par l'IA du téléphone (Gemma 4 E2B), mesuré hors du dépôt le 2027-01-01 sur cinq années fictives jamais vues au réglage, 100 pages et 125 tirages. Consigne et contrôle gelés avant, lecture par une seule IA :
 
@@ -254,7 +267,7 @@ Téléchargements, essayés dans l'émulateur Android 15 le 2027-01-01 avec les 
 - Stories : à partir de 5 jours notés, 4 à 20 selon ce que l'année contient. Une année qui a moins de sujets en a moins, sans remplissage. Sans IA, « Voir en stories » joue celles de l'app : choix du coordinateur, pas de Timothe.
 - Stories, seuils : 5 jours pour une moyenne ; « peu de jours » dit sous 30 ; 3 mois comparables pour un meilleur mois ; 3 jours pour une série ; 5 jours de la semaine ; 3 retours pour le temps de remonter, sans silence de plus de 7 jours ; 20 jours communs pour deux catégories ; 20 jours dans chaque année pour comparer deux années, aux mêmes dates.
 - Stories, nuits : seulement si une catégorie reçoit la note de la nuit, et sur les journées qui ont leur propre note. Une note estimée vient en partie du sommeil : elle se comparerait à elle-même.
-- Stories, contrôle d'une IA : il ne comprend pas le sens. Il refuse un chiffre, une date, un nom ou une citation absents des constats cités, une cause sans mot prudent, un conseil et un mot de santé. Une phrase qui dit l'inverse d'un constat sans chiffre peut passer : d'où l'étiquette « IA » et l'avertissement final.
+- Stories, contrôle d'une IA : il ne comprend pas le sens. Il refuse un chiffre, une date, un nom ou une citation absents des constats cités, un « meilleur » que rien ne dit, l'inverse d'un écart de tag ou de nuit, une cause sans mot prudent, un conseil et un mot de santé. Une phrase fausse dite autrement peut passer : d'où l'étiquette « IA » et l'avertissement final.
 - Stories : une citation prend la couleur de sa journée, comme sur la maquette. Toutes les autres stories de l'app gardent le fond de l'app.
 - Récap : 12 photos et vidéos au plus, réparties sur l'année ; pas de partie en dessous de 3, et un filtre pour chaque tag qui en a au moins 3. Toucher une image ouvre sa journée ou sa période.
 - L'année est « en cours » jusqu'au 31 décembre compris, et jusqu'à la fin de cette journée si elle est réglée après minuit.
@@ -370,8 +383,7 @@ Téléchargements, essayés dans l'émulateur Android 15 le 2027-01-01 avec les 
 - L'IA du téléphone garde sa propre consigne, mesurée avec son contrôle : lui donner celle des autres demanderait de refaire la mesure.
 
 ## Manque
-- Stories : aucune vraie IA n'est encore branchée. La demande (`StoryRequest`) n'est envoyée par aucun écran, et l'écran du rapport montre toujours le texte gardé tel quel. L'essai de correction et son coût restent à faire, avec les nouvelles connexions.
-- Stories par l'IA du téléphone : pas mesuré. Rien ne dit encore si elle sait interpréter et placer les repères.
+- Stories : aucune réponse d'un vrai service n'a encore été lue. Tout a été essayé avec un faux.
 - « Créer tous les tags » s'arrête quand on quitte l'app : continuer derrière demanderait un service et une permission de plus.
 - Une lecture en cours et ses propositions ne sont pas dans l'export : il faut la relancer après un import. Les tags posés et leur origine y sont.
 - Rien n'avertit dans l'app qu'une nouvelle version existe : Internet ne sert qu'au rapport écrit en ligne, à la carte en ligne et aux fichiers demandés.
@@ -391,6 +403,7 @@ Téléchargements, essayés dans l'émulateur Android 15 le 2027-01-01 avec les 
 - Android 8 (API 26) et Android 17 (API 37).
 - Rappels en veille profonde, avec l'économie de batterie ou après un vrai redémarrage.
 - Export avec le vrai sélecteur de fichiers, widget Jours restants posé.
+- Stories : réponses d'un vrai service, et forme imposée acceptée par chaque modèle : lue dans leurs documentations, pas essayée.
 - Stories : avec un vrai lecteur d'écran, sur un petit écran réel, et fluidité des animations sur un téléphone.
 - Lecteur d'écran. La carte a une liste équivalente et une recherche de lieux, testées sans lui. L'appui long et l'épingle n'ont pas d'équivalent pour lui, sauf chercher un lieu ou coller des coordonnées.
 - Carte sur un vrai téléphone : fluidité, pincement à deux doigts, temps d'affichage et mémoire des taches. L'émulateur, sans carte graphique, met plusieurs secondes. Un blocage en tournant l'écran y est aussi à surveiller.

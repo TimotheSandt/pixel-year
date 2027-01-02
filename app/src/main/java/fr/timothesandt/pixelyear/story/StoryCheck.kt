@@ -9,6 +9,7 @@ enum class Refusal(val hint: String) {
     WRONG_QUOTE("des guillemets autour de mots qui ne sont pas dans les données"),
     UNKNOWN_NAME("un nom propre absent des données"),
     WRONG_RANK("un « meilleur » ou un « plus dur » que les constats cités ne disent pas"),
+    WRONG_WAY("le contraire de ce que montrent les chiffres"),
     CAUSE("une cause affirmée, sans mot prudent"),
     ADVICE("un conseil ou un jugement de santé"),
     LENGTH("trop long ou vide"),
@@ -29,6 +30,16 @@ object StoryCheck {
     /** Pour un texte que la personne a corrigé, ou relu autrement. */
     const val LONGEST_TRUSTED = 600
 
+    /**
+     * [way] : 1 si ces jours sont mieux notés que les autres, -1 s'ils le sont moins. Vrai si la phrase ne dit que l'inverse. Une
+     * phrase qui dit les deux, ou rien de tel, passe : elle peut comparer.
+     */
+    fun isReversed(text: String, way: Int): Boolean {
+        val lower = plain(text).lowercase()
+        val (up, down) = UP.containsMatchIn(lower) to DOWN.containsMatchIn(lower)
+        return way < 0 && up && !down || way > 0 && down && !up
+    }
+
     /** [known] : tout ce sur quoi la phrase peut s'appuyer. [quotes] : les textes exacts qu'elle peut citer. Nul si rien ne cloche. */
     fun refusal(text: String, known: String, quotes: List<String> = emptyList()): Refusal? {
         val said = plain(text)
@@ -43,7 +54,7 @@ object StoryCheck {
         if (datesOf(lower).any { it !in datesOf(given.lowercase()) }) return Refusal.WRONG_NUMBER
         if (SHARES.containsMatchIn(lower) && SHARES.findAll(lower).any { it.value !in given.lowercase() }) return Refusal.WRONG_NUMBER
         if (HIGHEST.containsMatchIn(lower) && !BEST.containsMatchIn(given.lowercase()) || LOWEST.containsMatchIn(lower) && !WORST.containsMatchIn(given.lowercase())) return Refusal.WRONG_RANK
-        if (ADVICE.containsMatchIn(lower) || HEALTH.containsMatchIn(lower)) return Refusal.ADVICE
+        if (ADVICE.containsMatchIn(lower) || HEALTH.findAll(lower).any { it.value !in given.lowercase() }) return Refusal.ADVICE
         if (sentences(free).map { it.lowercase() }.any { CAUSE.containsMatchIn(it) && !CAREFUL.containsMatchIn(it) }) return Refusal.CAUSE
         if (namesOf(free).any { name -> !given.contains(name, ignoreCase = true) }) return Refusal.UNKNOWN_NAME
         return null
@@ -99,10 +110,12 @@ object StoryCheck {
         .flatMap { listOf(it to it) + if (it.endsWith("di") || it == "dimanche") listOf(it + "s" to it) else emptyList() }.toMap()
     private val SHARES = Regex("""%|$START(?:moitié|tiers|quart|double|triple|pourcent|deux fois plus|deux fois moins)$END""")
     /** Un seul : « tes journées les plus basses » parle d'un groupe, et ne classe rien. */
-    private val HIGHEST = Regex("""$START(?:le|la|ton|ta) (?:plus (?:haute?|beau|belle|heureu(?:x|se)|douce?|légère?)|meilleure?)$END""")
+    private val HIGHEST = Regex("""$START(?:le|la|ton|ta) (?:plus (?:haute?|beau|belle|heureu(?:x|se)|douce?|lég(?:er|ère))|meilleure?)$END""")
     private val LOWEST = Regex("""$START(?:le|la|ton|ta) (?:plus (?:basse?|dure?|difficile|sombre|noire?|lourde?)|pire)$END""")
     private val BEST = Regex("""meilleur|plus (?:haut|beau|belle)|sommet|nettement mieux|au-dessus du reste""")
     private val WORST = Regex("""plus (?:bas|dur)|nettement moins bien|en dessous du reste""")
+    private val UP = Regex("""$START(?:mieux$END|meilleure?s?$END|bonne humeur|bienveill|joie|joyeu|sérénité|douceur|plus (?:lég(?:er|ère)s?|doux|douces?|heureu|lumineu|haut|agréable|positi|faciles?)|te port|fai(?:t|re) du bien)""")
+    private val DOWN = Regex("""$START(?:moins (?:bien|bonn?e?s?|lég(?:er|ère)s?|doux|heureu|agréable|facile|haut)|plus (?:dur|difficile|bas|lourd|sombre|pénible)|pire|pès|peser|plombe|te coût)""")
     private val CAUSE = Regex(
         START + """(?:parce qu|à cause d|grâce (?:à|au)|car |puisqu|donc$END|c'est pour(?:quoi| ça)|en raison d|provoqu|entraîn|caus(?:e|ent|é|ée)$END|expliqu|responsable|""" +
             """rend(?:ent|u)? |fait que|font que|prouv|preuve|dû à|due à|effet de|influenc|améliore|aggrav|t'aide|te (?:font|fait) (?:du bien|du mal)|te coût|te port)""",

@@ -4,6 +4,7 @@ import fr.timothesandt.pixelyear.domain.French
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.StoryRules
 import java.time.LocalDate
+import kotlin.math.sign
 
 /** Une story de l'année, prête à jouer. [key] : la même d'un calcul à l'autre, pour la retrouver au retour. */
 sealed interface YearStory {
@@ -78,10 +79,11 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<Strin
     val stories = mutableListOf<YearStory>()
     val said = mutableListOf<String>()
 
-    fun refusalOf(text: String, known: String, longest: Int): Refusal? = when {
+    fun refusalOf(text: String, known: String, longest: Int, way: Int = 0): Refusal? = when {
         text.isBlank() || StoryCheck.plain(text).length > (if (trusted) StoryCheck.LONGEST_TRUSTED else longest) -> Refusal.LENGTH
         said.any { StoryCheck.alike(it, text) } -> Refusal.REPEATED
         trusted -> null
+        StoryCheck.isReversed(text, way) -> Refusal.WRONG_WAY
         else -> StoryCheck.refusal(text, known, quotes.map { it.quote.text })
     }
 
@@ -94,7 +96,7 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<Strin
                     refused += Refused(piece.id, checkNotNull(why))
                     return@forEach
                 }
-                val no = piece.phrase?.let { refusalOf(it, knownOf(topic), StoryCheck.LONGEST_PHRASE) }
+                val no = piece.phrase?.let { refusalOf(it, knownOf(topic), StoryCheck.LONGEST_PHRASE, wayOf(topic)) }
                 if (no != null) refused += Refused(piece.phrase, no)
                 val phrase = piece.phrase?.takeIf { no == null }?.also { said += it }
                 stories += YearStory.Classic(topic, phrase)
@@ -108,7 +110,7 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<Strin
                 val why = when {
                     support.isEmpty() -> Refusal.NO_SUPPORT
                     stories.any { it is YearStory.Written && it.support.toSet() == support.toSet() } -> Refusal.REPEATED
-                    else -> refusalOf(listOfNotNull(title?.trimEnd('.')?.plus("."), text).joinToString(" "), knownOf(support), StoryCheck.LONGEST_TEXT + StoryCheck.LONGEST_TITLE)
+                    else -> refusalOf(listOfNotNull(title?.trimEnd('.')?.plus("."), text).joinToString(" "), knownOf(support), StoryCheck.LONGEST_TEXT + StoryCheck.LONGEST_TITLE, wayOf(support))
                 }
                 if (why != null) {
                     refused += Refused(title ?: text.take(60), why)
@@ -134,6 +136,12 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<Strin
 }
 
 private val StoryTopics.average: Int get() = findings.firstOrNull { it.key == "annee" }?.mood ?: 50
+
+/** 1 ou -1 quand une story ne compare qu'un groupe de jours aux autres, 0 sinon. */
+private fun wayOf(topic: Topic): Int = (topic.scene as? Scene.Versus)?.takeIf { topic.id.startsWith("graphique:tag:") || topic.id == "graphique:nuits" }?.let { (it.first.score - it.second.score).sign } ?: 0
+
+/** De même pour une story rédigée, si elle ne s'appuie que sur ce groupe-là. */
+private fun StoryTopics.wayOf(support: List<Finding>): Int = support.map { "graphique:" + it.key.replace('.', ':').removeSuffix(":semaine") }.distinct().singleOrNull()?.let(::topic)?.let { wayOf(it) } ?: 0
 
 private fun knownOf(topic: Topic) = listOf(topic.title, topic.summary, topic.note.orEmpty()).plus(topic.facts.flatMap { listOf(it.value, it.label) }).joinToString(" ") + " " + when (val scene = topic.scene) {
     is Scene.Bars -> scene.rows.joinToString(" ") { "${it.name} ${it.value}" }
