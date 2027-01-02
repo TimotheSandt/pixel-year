@@ -56,6 +56,8 @@ fun ApplyPlaceScreen(place: Place, today: LocalDate, onBack: () -> Unit) {
     val records by remember { app.database.journalDao().observeAllRecords() }.collectAsStateWithLifecycle(null)
     var all by rememberSaveable { mutableStateOf(false) }
     var chosen by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    // L'écran répond encore pendant qu'il se ferme.
+    var done by remember { mutableStateOf(false) }
     val label = rememberPlaceLabel(place, null, keep = false)
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BackHeader(R.string.apply_place_title, onBack)
@@ -93,9 +95,10 @@ fun ApplyPlaceScreen(place: Place, today: LocalDate, onBack: () -> Unit) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding()) {
             val text = if (dates.isEmpty()) stringResource(R.string.apply_place_choose) else pluralStringResource(R.plurals.apply_place_do, dates.size, dates.size)
             BigButton(text, {
+                done = true
                 app.places.moveAll(dates.map { PlaceTarget(LocalDate.parse(it)) }, place)
                 onBack()
-            }, enabled = dates.isNotEmpty())
+            }, enabled = dates.isNotEmpty() && !done)
         }
     }
 }

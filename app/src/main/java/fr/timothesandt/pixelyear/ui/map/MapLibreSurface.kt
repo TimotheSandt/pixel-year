@@ -102,12 +102,18 @@ object MapLibreSurface : MapSurface {
             style = null
             map?.setStyle(Style.Builder().fromJson(mapStyle(dark, regions, textScale))) { style = it }
         }
+        val drawn = remember(style) { mutableSetOf<String>() }
         LaunchedEffect(style, picture) {
             val ready = style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
             ready.source(SPOTS)?.setGeoJson(picture.toFeatures())
             val images = picture.quotes.flatMap { listOf(it.label, it.pointer) }
             images.forEach { if (ready.getImage(it.icon) == null) ready.addImage(it.icon, it.image.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false).apply { density = (pixelsPerDp * DisplayMetrics.DENSITY_DEFAULT).roundToInt() }) }
             ready.source(QUOTES)?.setGeoJson(picture.quotes.toQuoteFeatures())
+            // Chaque zoom redessine ses pointes : sans cela, celles d'avant s'accumuleraient jusqu'à la fermeture de la carte.
+            val wanted = images.map { it.icon }.toSet()
+            (drawn - wanted).forEach(ready::removeImage)
+            drawn.clear()
+            drawn += wanted
         }
         // Peindre prend du temps : hors du fil de l'interface, et seulement la dernière demande.
         LaunchedEffect(map, style, picture.spots) { brush.paintAll(map ?: return@LaunchedEffect, style ?: return@LaunchedEffect, picture.spots) }
