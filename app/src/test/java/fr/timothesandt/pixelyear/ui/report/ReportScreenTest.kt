@@ -153,6 +153,7 @@ class ReportScreenTest {
         waitUntilIdle { !isShown("« Journal du matin") }
         // Gardé pour la fois suivante, même si un import change le numéro d'un moment.
         assertEquals(1, Reports(app).without.value.count { it == "jour-$first" })
+        press(hasContentDescription("Retour") and hasAnyAncestor(isDialog()))
         press("Envoyer à mon app d’IA")
         val sent = shadowOf(app).nextStartedActivity
         assertEquals(Intent.ACTION_CHOOSER, sent.action)

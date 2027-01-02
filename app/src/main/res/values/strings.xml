@@ -496,7 +496,8 @@
         <item quantity="other">Textes qui partent : %1$s sur %2$s</item>
     </plurals>
     <string name="report_texts_choose">Retirer des textes</string>
-    <string name="report_texts_close">Fermer la liste</string>
+    <string name="report_read_whole">Lire le texte entier</string>
+    <string name="report_whole">Tout ce qui part</string>
     <string name="report_texts_search">Chercher dans mes textes</string>
     <string name="report_texts_all">Tout envoyer</string>
     <string name="report_texts_none">Tout retirer</string>
