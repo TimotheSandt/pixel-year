@@ -66,26 +66,31 @@ object StoryCheck {
      * [names] : d'autres textes, dont seuls les noms sont permis. [cited] : combien de textes la phrase cite ; elle peut dire « deux
      * fois » de deux textes. Nul si rien ne cloche.
      */
-    fun refusal(text: String, known: String, quotes: List<String> = emptyList(), year: Int? = null, words: String = "", names: String = "", cited: Int = 0): Refusal? {
+    fun refusal(text: String, known: String, quotes: List<String> = emptyList(), year: Int? = null, words: String = "", names: () -> String = { "" }, cited: Int = 0): Refusal? {
         val said = plain(text)
         // Un guillemet seul : ce qui suit passerait pour les mots de l'IA.
         if (said.count { it == '«' } != said.count { it == '»' }) return Refusal.WRONG_QUOTE
         val measured = plain(known).lowercase()
         val given = plain("$known $words")
+        // Une année de textes est longue : rien n'y est cherché deux fois, ni sans besoin.
+        val givenLower = given.lowercase()
+        val givenQuotes by lazy(LazyThreadSafetyMode.NONE) { quotesOf(given) }
+        val givenNumbers by lazy(LazyThreadSafetyMode.NONE) { numbersOf(givenLower) }
+        val givenDates by lazy(LazyThreadSafetyMode.NONE) { datesOf(givenLower) }
         quotesOf(said).forEach { quoted ->
-            if (quotesOf(given).none { it.equals(quoted, ignoreCase = true) } && quotes.none { plain(it).contains(quoted, ignoreCase = true) && quoted.length in SHORTEST_QUOTE..LONGEST_QUOTED }) return Refusal.WRONG_QUOTE
+            if (givenQuotes.none { it.equals(quoted, ignoreCase = true) } && quotes.none { plain(it).contains(quoted, ignoreCase = true) && quoted.length in SHORTEST_QUOTE..LONGEST_QUOTED }) return Refusal.WRONG_QUOTE
         }
         // Ce qui est cité est juste : un tag « Médecin » n'est pas un avis médical.
         // Une citation qui finit sa phrase la finit encore une fois retirée, sinon le mot d'après passerait pour un nom.
         val free = said.replace(quoted) { if (it.groupValues[1].trim().lastOrNull() in ENDINGS) " . " else " " }
         val lower = free.lowercase()
-        if (numbersOf(lower.replace(SCALE, "$1").replace(TIMES) { if ((SPELLED[it.groupValues[1]] ?: it.groupValues[1].toIntOrNull() ?: 0) in 1..cited) " " else it.value }).any { it != "$year" && it !in numbersOf(given.lowercase()) }) return Refusal.WRONG_NUMBER
-        if (datesOf(lower).any { it !in datesOf(given.lowercase()) }) return Refusal.WRONG_NUMBER
-        if (SHARES.containsMatchIn(lower) && SHARES.findAll(lower).any { it.value !in given.lowercase() }) return Refusal.WRONG_NUMBER
+        if (numbersOf(lower.replace(SCALE, "$1").replace(TIMES) { if ((SPELLED[it.groupValues[1]] ?: it.groupValues[1].toIntOrNull() ?: 0) in 1..cited) " " else it.value }).any { it != "$year" && it !in givenNumbers }) return Refusal.WRONG_NUMBER
+        if (datesOf(lower).any { it !in givenDates }) return Refusal.WRONG_NUMBER
+        if (SHARES.containsMatchIn(lower) && SHARES.findAll(lower).any { it.value !in givenLower }) return Refusal.WRONG_NUMBER
         if (HIGHEST.containsMatchIn(lower) && !BEST.containsMatchIn(measured) || LOWEST.containsMatchIn(lower) && !WORST.containsMatchIn(measured)) return Refusal.WRONG_RANK
-        if (ADVICE.containsMatchIn(lower) || HEALTH.findAll(lower).any { it.value !in given.lowercase() }) return Refusal.ADVICE
+        if (ADVICE.containsMatchIn(lower) || HEALTH.findAll(lower).any { it.value !in givenLower }) return Refusal.ADVICE
         if (sentences(free).map { it.lowercase() }.any { CAUSE.containsMatchIn(it) && !CAREFUL.containsMatchIn(it) }) return Refusal.CAUSE
-        if (namesOf(free).any { name -> !given.contains(name, ignoreCase = true) && name !in names }) return Refusal.UNKNOWN_NAME
+        if (namesOf(free).any { name -> !given.contains(name, ignoreCase = true) && name !in names() }) return Refusal.UNKNOWN_NAME
         return null
     }
 
