@@ -626,7 +626,7 @@
     <string name="pass_start">Commencer</string>
     <string name="pass_again">Tout relire</string>
     <string name="pass_open_only">L’app doit rester ouverte : elle s’arrête quand tu la quittes, et reprend quand tu reviens. L’écran reste allumé pendant ce temps. Elle s’arrête aussi à %1$d %% de batterie si le téléphone n’est pas branché.</string>
-    <string name="pass_progress">%1$d sur %2$d</string>
+    <string name="pass_progress">%1$s sur %2$s</string>
     <string name="pass_percent">%1$d %%</string>
     <string name="pass_days">Textes des journées</string>
     <string name="pass_moments">Textes des moments</string>
