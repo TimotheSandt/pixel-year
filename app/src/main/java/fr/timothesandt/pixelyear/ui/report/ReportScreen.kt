@@ -440,6 +440,7 @@ private fun WholeText(text: String) {
     }
     var open by rememberSaveable { mutableStateOf(false) }
     Text(text.take(SHOWN_START) + "…", frame.padding(14.dp), style = MaterialTheme.typography.bodySmall)
+    Text(stringResource(R.string.report_only_start, "%,d".format(Locale.FRENCH, text.length - SHOWN_START)), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
     TextButton(onClick = { open = true }) { Text(stringResource(R.string.report_read_whole)) }
     if (!open) return
     val lines = remember(text) { text.lines() }
