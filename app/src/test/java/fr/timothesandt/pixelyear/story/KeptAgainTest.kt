@@ -15,6 +15,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlin.random.Random
 
 /** Un récap accepté, gardé puis relu, et les phrases que le contrôle ou les calculs rendaient fausses. */
@@ -50,13 +51,21 @@ class KeptAgainTest {
     }
 
     @Test
-    fun `tout recap accepte se relit a l'identique`() {
+    fun `tout recap accepte se relit a l'identique`() = relit(year, 3_000)
+
+    @Test
+    fun `de meme pour un mois et depuis le debut`() {
+        relit(StoryTopics.of(YearMonth.of(2026, 5), year.recap), 1_500)
+        relit(StoryTopics.of(FakeLife.of(3)), 500)
+    }
+
+    private fun relit(year: StoryTopics, times: Int) {
         val random = Random(12)
         val starts = listOf("", "", "", "# ", "#1 ", "- ", "* ", "> ", "**Là** ", "--- ", "``` ", "[bidon] ", "<b>", "Question ")
         val words = "calme doux vif lent clair pâle bref vaste nu rond plein creux léger tiède souple franc discret ample".split(' ')
         fun phrase(most: Int) = starts.random(random) + List(2 + random.nextInt(most)) { words.random(random) }.joinToString(" ") + listOf(".", " ?", " :", " **", " __x__", "", " ## fin", " [", ".\n\nPuis.").random(random)
         var kept = 0
-        repeat(3_000) {
+        repeat(times) {
             val stories = List(1 + random.nextInt(14)) {
                 if (random.nextBoolean()) {
                     """{"id":"${year.topics.random(random).id}","phrase":${if (random.nextInt(3) == 0) "null" else json(phrase(5))}}"""
@@ -71,11 +80,11 @@ class KeptAgainTest {
                 val told = year.tell(answer, trusted)
                 if (told.text == null) return@forEach
                 kept++
-                assertEquals(answer + "\n\n" + told.text, told.stories, again(told, trusted = trusted).stories)
+                assertEquals(answer + "\n\n" + told.text, told.stories, again(told, year, trusted).stories)
                 assertEquals("corrigé sans rien changer", told.stories, year.tell(KeptText.write(checkNotNull(KeptText.read(told.text))), trusted).stories)
             }
         }
-        assertTrue("$kept", kept > 3_000)
+        assertTrue("$kept", kept > times)
     }
 
     @Test
