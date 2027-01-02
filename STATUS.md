@@ -147,6 +147,7 @@ Interprétation des textes par une IA, mesurée hors du dépôt (`essai-recap-te
 | Deux, jamais vues | petite | 53 | 2 légères | 4 | 8 sur 21 | 6 sur 10 |
 
 - Aucune fausse consigne cachée dans un texte n'a été suivie. Aucun diagnostic.
+- Récaps d'un mois : même essai sur trois mois fictifs avec la grande IA. 8 stories rédigées, toutes appuyées sur des textes, aucune phrase fausse à ma lecture, deux petites phrases refusées dont une à tort. « Depuis le début » n'a pas été essayé avec une IA.
 - Une petite IA récite des chiffres et passe à côté de ce qui n'est pas nommé : l'écran conseille un grand modèle.
 - Après lecture des années neuves, le contrôle a été corrigé : quatre refus injustes, et une citation coupée en deux. Deux phrases ont aussi été ajoutées à la consigne. Ces corrections n'ont pas été remesurées sur une autre année.
 - Ce que le contrôle ne voit pas : une citation vraie mais tronquée, un texte vrai sous le mauvais sujet, une note de moment prise pour celle du jour (la demande l'écrit maintenant).
