@@ -131,8 +131,13 @@ class PhotoPickTest {
         scenario = ActivityScenario.launch(MainActivity::class.java)
         waitFor("Mercredi 16 septembre")
         waitUntilIdle { compose.onAllNodes(hasText("Ajouter") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(hasText("Ajouter") and hasClickAction()).performScrollTo().performClick()
-        waitFor("Ajouter des photos ou des vidéos")
+        // L'écran vient de charger : un premier toucher peut se perdre.
+        waitUntilIdle {
+            fun isOpen() = compose.onAllNodes(hasText("Ajouter des photos ou des vidéos", substring = true)).fetchSemanticsNodes().isNotEmpty()
+            val add = compose.onAllNodes(hasText("Ajouter") and hasClickAction())
+            if (!isOpen() && add.fetchSemanticsNodes().size == 1) add[0].performScrollTo().performClick()
+            isOpen()
+        }
     }
 
     @Test
