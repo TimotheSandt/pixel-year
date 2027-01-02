@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,12 +55,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -117,7 +120,7 @@ internal interface StoryControls {
  * les boutons passent avant ces zones.
  */
 @Composable
-internal fun StoryPlayer(telling: Telling, correctedFrom: LocalDate?, recap: YearRecap, controls: StoryControls, comfort: StoryComfort, onDetail: () -> Unit, onPage: () -> Unit, onClose: () -> Unit) {
+internal fun StoryPlayer(telling: Telling, correctedFrom: LocalDate?, recap: YearRecap, controls: StoryControls, comfort: StoryComfort, more: StoryMore, onDetail: () -> Unit, onPage: () -> Unit, onClose: () -> Unit) {
     val stories = telling.stories
     val story = stories[controls.index]
     val last = controls.index == stories.lastIndex
@@ -176,14 +179,16 @@ internal fun StoryPlayer(telling: Telling, correctedFrom: LocalDate?, recap: Yea
                     Icon(painterResource(if (controls.paused) R.drawable.ic_play else R.drawable.ic_pause), stringResource(if (controls.paused) R.string.story_play else R.string.story_pause), Modifier.size(22.dp), tint = colors.ink)
                 }
             }
+            IconButton(onClick = onPage) { Icon(painterResource(R.drawable.ic_page), stringResource(R.string.story_page), Modifier.size(22.dp), tint = colors.ink) }
             IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_clear), stringResource(R.string.story_close), Modifier.size(24.dp), tint = colors.ink) }
         }
+        if (more.notice != null && controls.index == 0) Notice(more.notice, colors, Modifier.padding(horizontal = 20.dp))
         key(story.key) {
             Tall(scroll, Modifier.weight(1f)) {
                 when (story) {
                     is YearStory.Classic -> ClassicStory(story, correctedFrom, recap, clock, colors, onDetail)
                     is YearStory.Written -> WrittenStory(story, correctedFrom, recap, controls.index == 0, clock, colors, onDetail)
-                    is YearStory.Closing -> ClosingStory(story, telling, recap, clock, colors, onPage) { controls.move(-controls.index) }
+                    is YearStory.Closing -> ClosingStory(story, telling, recap, clock, colors, more, onPage) { controls.move(-controls.index) }
                 }
             }
         }
@@ -195,6 +200,18 @@ internal fun StoryPlayer(telling: Telling, correctedFrom: LocalDate?, recap: Yea
             }
         }
     }
+}
+
+/** Pourquoi ces stories ne sont pas celles qu'on attendait, et quoi faire. */
+internal class StoryNotice(val text: String, val action: Int? = null, val onAction: () -> Unit = {})
+
+/** Ce que l'écran ajoute aux stories. [actions] et [told] : à la fin seulement. */
+internal class StoryMore(val notice: StoryNotice? = null, val actions: List<Pair<Int, () -> Unit>> = emptyList(), val told: List<String> = emptyList())
+
+@Composable
+private fun Notice(notice: StoryNotice, colors: StoryColors, modifier: Modifier) = Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Text(notice.text, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.ink, style = MaterialTheme.typography.bodySmall)
+    if (notice.action != null) TextButton(onClick = notice.onAction) { Text(stringResource(notice.action), color = colors.ink, textDecoration = TextDecoration.Underline) }
 }
 
 internal const val STORY = "story"
@@ -326,7 +343,7 @@ internal fun sourceOf(story: YearStory.Written): String {
 }
 
 @Composable
-private fun ClosingStory(story: YearStory.Closing, telling: Telling, recap: YearRecap, clock: StoryClock, colors: StoryColors, onPage: () -> Unit, onAgain: () -> Unit) {
+private fun ClosingStory(story: YearStory.Closing, telling: Telling, recap: YearRecap, clock: StoryClock, colors: StoryColors, more: StoryMore, onPage: () -> Unit, onAgain: () -> Unit) {
     Column(Modifier.padding(top = 96.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         PixelText("${recap.year}", 96.dp, colors.ink, Modifier.rises(clock, 0f))
         Title(story.question ?: stringResource(if (recap.ongoing) R.string.story_end_ongoing else R.string.story_end), clock, colors, 34)
@@ -335,6 +352,9 @@ private fun ClosingStory(story: YearStory.Closing, telling: Telling, recap: Year
     Column(Modifier.padding(top = 32.dp).rises(clock, 0.5f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         BigButton(stringResource(R.string.story_page), onPage)
         BigButton(stringResource(R.string.story_again), onAgain, colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text))
+        more.notice?.let { Notice(it, colors, Modifier) }
+        if (more.actions.isNotEmpty()) FlowRow { more.actions.forEach { (label, act) -> TextButton(onClick = act) { Text(stringResource(label), color = colors.ink) } } }
+        more.told.forEach { Text(it, color = colors.muted, style = MaterialTheme.typography.bodySmall) }
         Text(stringResource(if (story.byAi) R.string.story_warning else R.string.story_no_ai), Modifier.padding(top = 6.dp), color = colors.muted, style = MaterialTheme.typography.bodySmall)
     }
 }

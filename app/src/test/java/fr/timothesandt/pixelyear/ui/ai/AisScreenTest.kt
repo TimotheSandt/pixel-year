@@ -107,7 +107,10 @@ class AisScreenTest {
     @Test
     fun `relier Claude - obtenir une cle, l'ajouter, tester, lui confier le rapport`() {
         open()
-        assertTrue("personne au départ", isShown(hasText("Personne", substring = true) and isSelected()))
+        assertEquals("coupée au départ", ReportWriter.NOBODY, app.reports.writer.value)
+        press(hasText("Autoriser l’IA pour le récap", substring = true))
+        waitFor("Choisis d’abord une IA")
+        assertEquals(ReportWriter.NOBODY, app.reports.writer.value)
         press("Ajouter une connexion")
         Provider.entries.mapNotNull { it.title }.forEach { waitFor(it) }
         press(hasText("D’Anthropic", substring = true))
@@ -131,6 +134,10 @@ class AisScreenTest {
         }
         assertEquals("tester ne choisit rien", ReportWriter.NOBODY, app.reports.writer.value)
         press("Lui confier le récap")
+        waitFor("Claude fera tes récaps sans te montrer le texte")
+        waitFor("À Claude (api.anthropic.com), modèle « claude-opus-5-6 »")
+        assertEquals("choisir ne suffit pas", ReportWriter.NOBODY, app.reports.writer.value)
+        press("Autoriser l’envoi automatique")
         waitFor("C’est elle qui écrit le récap")
         press(hasContentDescription("Retour"))
         waitFor("Tes connexions")

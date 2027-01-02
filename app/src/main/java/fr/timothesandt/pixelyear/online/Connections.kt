@@ -26,6 +26,9 @@ class Connections(private val context: Context) {
         picked = MutableStateFlow(preferences.getString(CHOSEN, null)?.takeIf { id -> current.value.any { it.id == id } })
     }
 
+    /** Prévenu de tout changement de service, de serveur ou de choix : l'accord d'envoyer peut ne plus valoir. */
+    internal var onChange: () -> Unit = {}
+
     val list: StateFlow<List<Connection>> = current.asStateFlow()
 
     /** Celle qui écrit le rapport quand la personne a choisi une IA en ligne. */
@@ -80,6 +83,7 @@ class Connections(private val context: Context) {
         if (find(id) == null) return
         preferences.edit { putString(CHOSEN, id) }
         picked.value = id
+        onChange()
     }
 
     fun forgetKey(id: String) {
@@ -94,11 +98,13 @@ class Connections(private val context: Context) {
         if (picked.value != id) return
         preferences.edit { remove(CHOSEN) }
         picked.value = null
+        onChange()
     }
 
     /** Après un envoi, une clé devenue illisible peut avoir disparu. */
     internal fun refresh() {
         current.value = read()
+        onChange()
     }
 
     private fun change(id: String, how: (Connection) -> Connection) = write(current.value.map { if (it.id == id) how(it) else it })

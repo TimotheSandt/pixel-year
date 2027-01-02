@@ -30,6 +30,9 @@ enum class AiFailure {
     /** Le service refuse la forme de réponse demandée. Le prochain envoi s'en passera. */
     NO_SCHEMA,
 
+    /** Le téléphone n'a pas pu noter ce qui allait partir : rien n'est parti. */
+    NO_TRACE,
+
     /** Une réponse, mais rien dont on puisse faire une story. */
     UNUSABLE,
     BROKEN,

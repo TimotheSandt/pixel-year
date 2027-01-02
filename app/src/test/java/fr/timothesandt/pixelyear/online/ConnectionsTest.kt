@@ -152,9 +152,9 @@ class ConnectionsTest {
         app.reports.setWriter(first)
         ModelLists.write(app, first.id, ModelList(listOf(ListedModel("a", "A")), app.now()))
         app.reports.delete(second)
-        assertEquals(ReportWriter.ONLINE to first.id, app.reports.writer.value to connections.chosen.value)
+        assertEquals(ReportWriter.ONLINE to first.id, app.reports.picked.value to connections.chosen.value)
         app.reports.delete(first)
-        assertEquals(ReportWriter.NOBODY to null, app.reports.writer.value to connections.chosen.value)
+        assertEquals(ReportWriter.NOBODY to null, app.reports.picked.value to connections.chosen.value)
         assertEquals("aucune clé ne reste", emptyMap<String, Any>(), keys.all)
         assertNull("ni aucune liste", ModelLists.read(app, first.id))
     }

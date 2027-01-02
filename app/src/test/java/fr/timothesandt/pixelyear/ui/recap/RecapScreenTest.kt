@@ -87,6 +87,9 @@ class RecapScreenTest {
         scenario = ActivityScenario.launch(shadowOf(Destination.Year.pendingIntent(app)).savedIntent)
         waitFor("Voir le récap")
         press("Voir le récap")
+        // Trop peu de jours pour des stories : la page s'ouvre directement.
+        waitUntilIdle { isNamed("Voir la page complète") || isShown("Récap 2026") }
+        if (isNamed("Voir la page complète")) pressNamed("Voir la page complète")
         waitFor("Récap 2026")
     }
 
@@ -200,9 +203,9 @@ class RecapScreenTest {
     @Test
     fun `faire ecrire le recap - montre seulement si une IA est choisie`() {
         fullYear()
+        openRecap()
         app.reports.setWriter(ReportWriter.APP)
         try {
-            openRecap()
             waitFor("41 jours comptés")
             reach("Faire écrire mon récap")
             press("Faire écrire mon récap")

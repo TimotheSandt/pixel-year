@@ -115,7 +115,7 @@ fun NewConnectionScreen(provider: Provider, onAdded: (Connection) -> Unit, onBac
 
 /** Une connexion déjà là : son modèle, son prix, l'essayer, lui confier le rapport, puis la corriger ou l'effacer. */
 @Composable
-fun ConnectionScreen(id: String, onPickModel: (Connection) -> Unit, onBack: () -> Unit) {
+fun ConnectionScreen(id: String, onPickModel: (Connection) -> Unit, onConsent: () -> Unit, onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val connections by app.connections.list.collectAsStateWithLifecycle()
     val writer by app.reports.writer.collectAsStateWithLifecycle()
@@ -138,7 +138,14 @@ fun ConnectionScreen(id: String, onPickModel: (Connection) -> Unit, onBack: () -
         if (writer == ReportWriter.ONLINE && chosen == id) {
             Text(stringResource(R.string.connection_writes), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
         } else {
-            BigButton(stringResource(R.string.connection_choose), { app.reports.setWriter(connection) }, enabled = connection.isReady)
+            BigButton(
+                stringResource(R.string.connection_choose),
+                {
+                    app.reports.setWriter(connection)
+                    onConsent()
+                },
+                enabled = connection.isReady,
+            )
         }
         Title(R.string.connection_settings)
         ConnectionForm(connection.provider, connection, R.string.online_save) { name, address, key ->

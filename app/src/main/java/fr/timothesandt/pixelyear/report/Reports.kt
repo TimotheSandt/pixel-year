@@ -8,11 +8,20 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.ReportPart
 import fr.timothesandt.pixelyear.data.Writing
+import fr.timothesandt.pixelyear.data.YearRecap
+import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.online.Connection
+import fr.timothesandt.pixelyear.story.StoryFormat
+import fr.timothesandt.pixelyear.story.StoryRequest
+import fr.timothesandt.pixelyear.story.StoryTopics
+import fr.timothesandt.pixelyear.story.tell
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 
 /**
  * De quoi reconnaître un texte retiré : par sa place, et par ses mots avec sa date. Un import peut donner un autre numéro à un
@@ -31,14 +40,75 @@ enum class ReportWriter { NOBODY, PHONE, APP, ONLINE }
  */
 class Reports(private val app: PixelYearApplication) {
     private val preferences = app.getSharedPreferences("reports", Context.MODE_PRIVATE)
-    private val current = MutableStateFlow(ReportWriter.entries.find { it.name == preferences.getString(WRITER, null) } ?: ReportWriter.NOBODY)
+    private val chosen = MutableStateFlow(ReportWriter.entries.find { it.name == preferences.getString(WRITER, null) } ?: ReportWriter.NOBODY)
 
-    /** Personne au départ. Hors de l'export : ce choix ne vaut que pour ce téléphone. */
+    /** L'IA choisie, autorisée ou non : on la retrouve en rallumant. Personne si aucune ne l'a jamais été. */
+    val picked: StateFlow<ReportWriter> = chosen.asStateFlow()
+
+    /** L'interrupteur. Avant lui, choisir une IA valait autorisation, sauf en ligne : rien ne partait alors sans relecture. */
+    private var isOn = preferences.getBoolean(ALLOWED, chosen.value == ReportWriter.PHONE || chosen.value == ReportWriter.APP)
+    private val sentParts = MutableStateFlow(preferences.getStringSet(PARTS, null)?.mapNotNull { name -> ReportPart.entries.find { it.name == name } }?.toSet() ?: ReportPart.DEFAULT)
+    private val current = MutableStateFlow(effective())
+
+    /**
+     * Qui écrit, ou personne tant que l'IA n'est pas autorisée : rien ne lui est alors demandé, par aucun chemin. Coupé au départ.
+     * Hors de l'export : un import ou un autre téléphone repart coupé.
+     */
     val writer: StateFlow<ReportWriter> = current.asStateFlow()
 
+    init {
+        // Un service changé, effacé ou déplacé n'est plus celui que la personne a autorisé.
+        app.connections.onChange = ::review
+    }
+
+    private fun effective(): ReportWriter = chosen.value.takeIf { isOn && (it != ReportWriter.ONLINE || isConsented()) } ?: ReportWriter.NOBODY
+
+    /**
+     * L'accord d'envoyer sans relecture, donné pour un service, son serveur et des sortes de contenu. Ajouter une sorte ou changer
+     * de service le demande à nouveau ; changer de modèle, non.
+     */
+    fun isConsented(): Boolean {
+        val (id, server, parts) = preferences.getString(CONSENT, null)?.split('\n')?.takeIf { it.size == 3 } ?: return false
+        val connection = app.connections.find(app.connections.chosen.value) ?: return false
+        return connection.id == id && connection.target.server == server && parts.split(',').toSet().containsAll(sentParts.value.map { it.name })
+    }
+
+    /** « Autoriser l'envoi automatique », pour le service choisi et ce qui est coché. */
+    fun consent() {
+        val connection = app.connections.find(app.connections.chosen.value) ?: return
+        preferences.edit(commit = true) { putString(CONSENT, listOf(connection.id, connection.target.server, sentParts.value.joinToString(",") { it.name }).joinToString("\n")) }
+        turn(true)
+    }
+
+    /** Choisir une IA l'autorise, sauf en ligne : il faut alors [consent]. Personne : oublier ce choix. */
     fun setWriter(writer: ReportWriter) {
         preferences.edit { putString(WRITER, writer.name) }
+        chosen.value = writer
+        turn(writer != ReportWriter.NOBODY)
+    }
+
+    /** L'interrupteur des réglages. Le couper arrête aussi une demande en cours. */
+    fun turn(on: Boolean) {
+        isOn = on && chosen.value != ReportWriter.NOBODY
+        preferences.edit(commit = true) { putBoolean(ALLOWED, isOn) }
+        review()
+    }
+
+    private fun review() {
+        val writer = effective()
+        // Un accord perdu ne revient pas seul en remettant l'ancien réglage.
+        if (isOn && writer == ReportWriter.NOBODY) {
+            isOn = false
+            preferences.edit(commit = true) { putBoolean(ALLOWED, false) }
+        }
+        // L'accord ne vaut que tant que ce service écrit : le reprendre plus tard remontre ce qui partirait.
+        if (writer != ReportWriter.ONLINE) preferences.edit(commit = true) { remove(CONSENT) }
+        val before = current.value
         current.value = writer
+        if (writer == ReportWriter.NOBODY && before != ReportWriter.NOBODY) {
+            app.onlineWriter.cancel()
+            app.phoneWriter.cancel()
+        }
         // « Pixel Year » n'apparaît dans le partage des autres apps que si cela sert.
         app.packageManager.setComponentEnabledSetting(
             ComponentName(app.packageName, RECEIVER),
@@ -47,7 +117,7 @@ class Reports(private val app: PixelYearApplication) {
         )
     }
 
-    /** Le service en ligne [connection] écrira le rapport. */
+    /** Choisit le service en ligne [connection]. Il n'écrira qu'une fois autorisé. */
     fun setWriter(connection: Connection) {
         app.connections.choose(connection.id)
         setWriter(ReportWriter.ONLINE)
@@ -55,11 +125,9 @@ class Reports(private val app: PixelYearApplication) {
 
     /** Efface une connexion et sa clé. Si elle écrivait le rapport, plus personne ne l'écrit : aucune autre ne prend sa place. */
     fun delete(connection: Connection) {
-        if (writer.value == ReportWriter.ONLINE && app.connections.chosen.value == connection.id) setWriter(ReportWriter.NOBODY)
+        if (chosen.value == ReportWriter.ONLINE && app.connections.chosen.value == connection.id) setWriter(ReportWriter.NOBODY)
         app.connections.delete(connection.id)
     }
-
-    private val sentParts = MutableStateFlow(preferences.getStringSet(PARTS, null)?.mapNotNull { name -> ReportPart.entries.find { it.name == name } }?.toSet() ?: ReportPart.DEFAULT)
 
     /** Ce que la personne accepte de confier : son dernier choix, gardé. */
     val parts: StateFlow<Set<ReportPart>> = sentParts.asStateFlow()
@@ -67,6 +135,7 @@ class Reports(private val app: PixelYearApplication) {
     fun setParts(parts: Set<ReportPart>) {
         preferences.edit { putStringSet(PARTS, parts.map { it.name }.toSet()) }
         sentParts.value = parts
+        review()
     }
 
     private val removed = MutableStateFlow(preferences.getStringSet(REMOVED, null).orEmpty().toSet())
@@ -135,6 +204,65 @@ class Reports(private val app: PixelYearApplication) {
         arrived.update { it + (answer.year to answer) }
     }
 
+    /**
+     * Demande un récap à l'IA autorisée. [alone] : sans geste de la personne. Une seule fois par période, retenue avant le départ :
+     * ni une panne, ni une fermeture au milieu n'en font partir une seconde. Faux si rien n'a été demandé.
+     */
+    fun ask(topics: StoryTopics, alone: Boolean): Boolean {
+        if (!topics.isEnough || isWriting) return false
+        val key = TRIED + topics.recap.period
+        if (alone && preferences.getBoolean(key, false)) return false
+        val (ai, order) = when (writer.value) {
+            ReportWriter.PHONE -> if (app.phoneWriter.isReady) app.phoneWriter to RecapOrder(topics, text = null) else return false
+            ReportWriter.ONLINE -> {
+                val connection = app.connections.find(app.connections.chosen.value)?.takeIf { it.isReady } ?: return false
+                app.onlineWriter.ai(connection) to (orderOf(topics, StoryFormat.JSON) ?: return false)
+            }
+            // Le partage se fait à la main.
+            ReportWriter.APP, ReportWriter.NOBODY -> return false
+        }
+        preferences.edit(commit = true) { putBoolean(key, true) }
+        ai.write(order)
+        return true
+    }
+
+    private val isWriting: Boolean get() = app.phoneWriter.state.value is AiState.Writing || app.onlineWriter.state.value is AiState.Writing
+
+    /** L'app a-t-elle déjà demandé ce récap ? Si oui, elle attend un geste. */
+    fun isTried(topics: StoryTopics): Boolean = preferences.getBoolean(TRIED + topics.recap.period, false)
+
+    /** Ce qui part, avec les parts et les textes que la personne a laissés. Nul s'il n'y a rien. */
+    fun orderOf(topics: StoryTopics, format: StoryFormat): RecapOrder? {
+        val gone = topics.recap.writings.filter { it.isRemoved(without.value) }.map { it.id }.toSet()
+        return StoryRequest.of(topics, parts.value, format, gone)?.let { RecapOrder(topics, it, StoryRequest.keys(topics, parts.value, gone)) }
+    }
+
+    /** Ce que l'app a retiré de la dernière réponse gardée, par année. */
+    private val withdrawn = MutableStateFlow<Map<Int, Int>>(emptyMap())
+    val removedPassages: StateFlow<Map<Int, Int>> = withdrawn.asStateFlow()
+
+    /**
+     * Contrôle [answer] et la garde si elle peut devenir des stories : elle se joue alors tout de suite, et remplace le récap
+     * d'avant. Faux sinon : rien n'est touché. Va jusqu'au bout même si l'écran s'en va.
+     */
+    suspend fun settle(answer: Answer, topics: StoryTopics): Boolean = withContext(NonCancellable + Dispatchers.Default) {
+        val told = topics.tell(answer.text, trusted = answer.author == ReportAuthor.PHONE, keys = answer.keys)
+        val text = told.text?.takeIf { told.unusable == null && it.length <= YearReportEntity.LONGEST } ?: return@withContext false
+        app.database.reportDao().put(YearReportEntity(answer.year, text, answer.author, app.today()))
+        preferences.edit { putInt(MADE + answer.year, topics.recap.fingerprint) }
+        withdrawn.update { it + (answer.year to told.refused.size) }
+        forgetIncoming(answer)
+        true
+    }
+
+    /** Les journées ont-elles changé depuis le récap gardé ? Faux si on ne sait pas de quand il date : ancien, ou importé. */
+    fun isOutdated(recap: YearRecap): Boolean = preferences.contains(MADE + recap.year) && preferences.getInt(MADE + recap.year, 0) != recap.fingerprint
+
+    suspend fun deleteKept(year: Int) {
+        preferences.edit { remove(MADE + year) }
+        app.database.reportDao().delete(year)
+    }
+
     /** [seen] : la réponse que la personne a eue sous les yeux. Une autre, arrivée depuis, attend encore. */
     fun forgetIncoming(seen: Answer) {
         if (arrived.value[seen.year] != seen) return
@@ -147,6 +275,10 @@ class Reports(private val app: PixelYearApplication) {
 
     companion object {
         private const val WRITER = "writer"
+        private const val ALLOWED = "allowed"
+        private const val CONSENT = "consent"
+        private const val TRIED = "tried_"
+        private const val MADE = "made_"
         private const val PARTS = "parts"
         private const val REMOVED = "without"
         private const val ASKED = "asked"

@@ -3,7 +3,6 @@ package fr.timothesandt.pixelyear.ui.story
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.PixelYearApplication
@@ -11,6 +10,7 @@ import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.YearRecap
 import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.data.scored
+import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.report.withCurrentPhrases
 import fr.timothesandt.pixelyear.story.KeptText
 import fr.timothesandt.pixelyear.story.StoryTopics
@@ -36,13 +36,30 @@ class StoryData(val topics: StoryTopics, val telling: Telling, val written: Bool
 fun rememberStories(recap: YearRecap?): StoryData? {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     if (recap == null) return null
-    val aiPhrases by app.settings.aiPhrases.collectAsStateWithLifecycle()
-    // Nul dans la liste : lu, et il n'y en a pas.
-    val report by produceState<List<YearReportEntity?>?>(null, recap.year) { app.database.reportDao().observe(recap.year).collect { value = listOf(it) } }
-    val (from, kept) = (rememberTopics(recap) ?: return null) to (report ?: return null).first()
-    return remember(from, kept, aiPhrases) {
-        StoryData(from, if (kept != null && aiPhrases) from.tell(kept) else from.classic(), written = kept != null, kept?.writtenOn?.takeIf { kept.edited && aiPhrases })
+    val phrases by app.settings.aiPhrases.collectAsStateWithLifecycle()
+    val writer by app.reports.writer.collectAsStateWithLifecycle()
+    val (from, kept) = (rememberTopics(recap) ?: return null) to (rememberReport(recap.year) ?: return null).first()
+    // IA coupée : ce qu'elle a écrit reste gardé, sans se montrer.
+    return rememberTold(from, kept, phrases && writer != ReportWriter.NOBODY)
+}
+
+/** Le récap gardé de [year]. Nul tant qu'il n'est pas lu ; nul dans la liste s'il n'y en a pas. */
+@Composable
+internal fun rememberReport(year: Int): List<YearReportEntity?>? {
+    val dao = (LocalContext.current.applicationContext as PixelYearApplication).database.reportDao()
+    val report by produceState<List<YearReportEntity?>?>(null, year) { dao.observe(year).collect { value = listOf(it) } }
+    return report
+}
+
+/** Les stories de [from], avec ou sans l'IA. Le contrôle relit tous les textes cités : hors du fil de l'écran. */
+@Composable
+internal fun rememberTold(from: StoryTopics, kept: YearReportEntity?, withAi: Boolean): StoryData? {
+    val told by produceState<StoryData?>(null, from, kept, withAi) {
+        value = withContext(Dispatchers.Default) {
+            StoryData(from, if (kept != null && withAi) from.tell(kept) else from.classic(), written = kept != null, kept?.writtenOn?.takeIf { kept.edited && withAi })
+        }
     }
+    return told
 }
 
 /** Ce dont l'année de [recap] peut parler. Nul tant que tout n'est pas lu. */

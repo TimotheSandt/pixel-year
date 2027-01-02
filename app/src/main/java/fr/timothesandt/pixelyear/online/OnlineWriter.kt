@@ -9,6 +9,7 @@ import fr.timothesandt.pixelyear.report.AiFailure
 import fr.timothesandt.pixelyear.report.AiState
 import fr.timothesandt.pixelyear.report.RecapAi
 import fr.timothesandt.pixelyear.report.RecapOrder
+import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.story.StoryRequest
 import fr.timothesandt.pixelyear.story.StoryTopics
 import fr.timothesandt.pixelyear.story.tell
@@ -54,7 +55,7 @@ class OnlineWriter(private val app: PixelYearApplication) {
         override val author = ReportAuthor.API
         override val state = this@OnlineWriter.state
         override fun write(order: RecapOrder) {
-            order.text?.let { send(order.recap.year, it, connection, order.topics, order.keys) }
+            if (app.reports.writer.value != ReportWriter.NOBODY) order.text?.let { send(order.recap.year, it, connection, order.topics, order.keys) }
         }
         override fun cancel() = this@OnlineWriter.cancel()
     }
@@ -89,15 +90,26 @@ class OnlineWriter(private val app: PixelYearApplication) {
         // Annulé avant d'avoir commencé : rien d'autre ne le dirait.
         after = { current.update { if (it is AiState.Writing) AiState.Idle() else it } },
     ) {
+        var logged: String? = null
+        var spent: Spent? = null
         try {
+            logged = app.sentLog.begin(app.now(), connection, topics?.recap?.period ?: "$year", text)
+            if (logged == null) {
+                current.value = AiState.Idle(AiFailed(AiFailure.NO_TRACE, connection = connection.id, service = connection.service), year)
+                return@once
+            }
             val schema = if (topics == null) null else schemaFor(connection)
             // La trace couvre les deux demandes : elle ne s'efface qu'à la fin.
             val trace = { sending.edit(commit = true) { putString("$year", connection.service) } }
             var answer = ask(connection, listOf(text), OnlineFormat.MOST_TOKENS, call, schema, trace)
+            if ((answer as? OnlineAnswer.Failed)?.why in NEVER_SENT) {
+                app.sentLog.forget(logged)
+                logged = null
+            }
             ensureActive()
             if ((answer as? OnlineAnswer.Failed)?.why == AiFailure.NO_SCHEMA) plain.edit { putBoolean(connection.plainKey, true) }
             // Certains serveurs, dont Ollama, coupent sans le dire ce qui dépasse la mémoire du modèle. Seul leur compte le montre.
-            var spent = answer.usage?.let { it.spent(connection.price).copy(unread = it.read in 1 until text.length / MOST_LETTERS_PER_TOKEN) }
+            spent = answer.usage?.let { it.spent(connection.price).copy(unread = it.read in 1 until text.length / MOST_LETTERS_PER_TOKEN) }
             val again = topics?.let { correction(text, answer, it, keys) }
             if (again != null) {
                 current.value = AiState.Writing(year, service = connection.service, correcting = true)
@@ -122,6 +134,7 @@ class OnlineWriter(private val app: PixelYearApplication) {
             throw e
         } finally {
             sending.edit { remove("$year") }
+            logged?.let { app.sentLog.finish(it, spent) }
         }
     }
 

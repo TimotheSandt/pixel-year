@@ -20,7 +20,7 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.io.IOException
 
-/** Internet ne sert qu'au rapport écrit en ligne, à la carte en ligne et aux fichiers demandés par « Télécharger ». Android ne sait pas le limiter : ces tests gardent les trois portes. */
+/** Internet ne sert qu'au récap écrit en ligne, demandé ou autorisé à l'avance, à la carte en ligne et aux fichiers demandés par « Télécharger ». Android ne sait pas le limiter : ces tests gardent les trois portes. */
 @RunWith(AndroidJUnit4::class)
 class NetworkRulesTest {
     private val sources = File("src/main/java").walkTopDown().filter { it.extension == "kt" }.toList()
@@ -38,11 +38,14 @@ class NetworkRulesTest {
         assertEquals("OkHttp ne sert qu'à refuser le réseau à la carte, ou à la porte de la carte en ligne", setOf("MapLibreSurface.kt", "MapGate.kt"), using("okhttp3"))
         assertEquals("aucune adresse d'Internet à ouvrir ailleurs", setOf("Gateway.kt", "OnlineFormat.kt"), using("java\\.net\\.(URL|URLConnection|\\*)\\b|java\\.net\\.\\*|toURL\\(|\\bURL\\("))
         assertEquals(
-            "seuls ces écrans touchent au service, et l'app ne fait que le créer",
-            setOf("PixelYearApplication.kt", "ReportScreen.kt", "AisScreen.kt", "ConnectionScreen.kt", "ModelScreen.kt"), using("onlineWriter"),
+            "qui touche au service, l'app ne faisant que le créer",
+            setOf("PixelYearApplication.kt", "Reports.kt", "ReportScreen.kt", "StoryScreen.kt", "AisScreen.kt", "ConnectionScreen.kt", "ModelScreen.kt"), using("onlineWriter"),
         )
         fun calls(pattern: String) = sources.associate { it.name to Regex(pattern).findAll(it.readText()).count() }.filterValues { it > 0 }
-        assertEquals("un seul écran envoie l'année, d'un seul endroit", mapOf("ReportScreen.kt" to 1), calls("onlineWriter\\.ai\\("))
+        assertEquals("« Envoyer », et la demande d'une IA autorisée", mapOf("ReportScreen.kt" to 1, "Reports.kt" to 1), calls("onlineWriter\\.ai\\("))
+        assertEquals("seule l'ouverture d'un récap demande sans geste ; refaire, mettre à jour et réessayer sont des boutons", mapOf("StoryScreen.kt" to 2), calls("reports\\.ask\\("))
+        assertEquals("l'accord ne se donne que sur la page qui dit ce qui partira", mapOf("ConsentScreen.kt" to 1), calls("reports\\.consent\\("))
+        assertTrue("et la porte le revérifie", "if (app.reports.writer.value != ReportWriter.NOBODY) order.text" in sources.single { it.name == "OnlineWriter.kt" }.readText())
         assertEquals("les trois boutons d'envoi du rapport, dont un seul en ligne", 1, calls("\\bai\\.write\\(").getValue("ReportScreen.kt"))
         assertEquals("envoyer ne s'appelle pas autrement", mapOf("OnlineWriter.kt" to 2), calls("(?<!\\.)\\bsend\\("))
         assertEquals("« Tester » est un bouton", mapOf("AisScreen.kt" to 1), calls("writer\\.test\\("))

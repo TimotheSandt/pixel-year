@@ -15,6 +15,7 @@ import fr.timothesandt.pixelyear.online.Connections
 import fr.timothesandt.pixelyear.online.MapCache
 import fr.timothesandt.pixelyear.online.OnlineMap
 import fr.timothesandt.pixelyear.online.OnlineWriter
+import fr.timothesandt.pixelyear.online.SentLog
 import fr.timothesandt.pixelyear.photo.MediaStoreLibrary
 import fr.timothesandt.pixelyear.photo.PhotoCompleter
 import fr.timothesandt.pixelyear.photo.PhotoLibrary
@@ -72,6 +73,7 @@ class PixelYearApplication : Application() {
     val sharedAi by lazy { SharedAi(this) }
     val connections by lazy { Connections(this) }
     val onlineWriter by lazy { OnlineWriter(this) }
+    val sentLog by lazy { SentLog(this) }
     val onlineMap by lazy { OnlineMap(this) { mapCache } }
 
     /** Remplacé dans les tests : le vrai a besoin de code natif. */

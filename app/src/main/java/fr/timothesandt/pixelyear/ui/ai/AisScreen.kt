@@ -13,16 +13,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -51,17 +56,23 @@ import fr.timothesandt.pixelyear.ui.components.ScoreColors
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 
-/** Les IA du rapport : laquelle écrit, et les services en ligne reliés. Rien ne part d'ici, sauf « Tester ». */
+/**
+ * L'IA du récap : l'autoriser ou non, laquelle écrit, et les services en ligne reliés. Rien ne part d'ici, sauf « Tester ».
+ * [onConsent] : la page qui dit ce qui partirait seul, et à qui. [onSent] : ce qui est déjà parti.
+ */
 @Composable
-fun AisScreen(onOpenPhone: () -> Unit, onAdd: () -> Unit, onOpen: (Connection) -> Unit, onPickModel: (Connection) -> Unit, onBack: () -> Unit) {
+fun AisScreen(onConsent: () -> Unit, onSent: () -> Unit, onOpenPhone: () -> Unit, onAdd: () -> Unit, onOpen: (Connection) -> Unit, onPickModel: (Connection) -> Unit, onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val connections by app.connections.list.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BackHeader(R.string.ais_title, onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.ais_what), style = MaterialTheme.typography.bodyLarge)
+            Allowed(onConsent)
             Title(R.string.ais_yours)
-            Writers(connections, onOpenPhone, onOpen, onPickModel)
+            Writers(connections, onConsent, onOpenPhone, onOpen, onPickModel)
+            val sent by app.sentLog.list.collectAsStateWithLifecycle()
+            if (sent.isNotEmpty()) TextButton(onClick = onSent) { Text(stringResource(R.string.sent_title)) }
             Title(R.string.ais_connections)
             Muted(stringResource(R.string.ais_connections_what))
             connections.forEach { ConnectionCard(it) { onOpen(it) } }
@@ -70,22 +81,53 @@ fun AisScreen(onOpenPhone: () -> Unit, onAdd: () -> Unit, onOpen: (Connection) -
     }
 }
 
+/** L'interrupteur. En ligne, l'allumer montre d'abord ce qui partirait seul. */
 @Composable
-private fun Writers(connections: List<Connection>, onOpenPhone: () -> Unit, onOpen: (Connection) -> Unit, onPickModel: (Connection) -> Unit) {
+private fun Allowed(onConsent: () -> Unit) {
+    val reports = (LocalContext.current.applicationContext as PixelYearApplication).reports
+    val writer by reports.writer.collectAsStateWithLifecycle()
+    val picked by reports.picked.collectAsStateWithLifecycle()
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val isOn = writer != ReportWriter.NOBODY
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(isOn, role = Role.Switch) {
+            when {
+                !it -> reports.turn(false)
+                picked == ReportWriter.NOBODY -> choosing = true
+                picked == ReportWriter.ONLINE -> onConsent()
+                else -> reports.turn(true)
+            }
+        },
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.ais_allow), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Muted(stringResource(if (isOn) R.string.ais_allow_on else R.string.ais_allow_off))
+        }
+        Switch(isOn, null)
+    }
+    if (choosing && picked == ReportWriter.NOBODY) Text(stringResource(R.string.ais_choose_first), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun Writers(connections: List<Connection>, onConsent: () -> Unit, onOpenPhone: () -> Unit, onOpen: (Connection) -> Unit, onPickModel: (Connection) -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val reports = app.reports
-    val writer by reports.writer.collectAsStateWithLifecycle()
+    val writer by reports.picked.collectAsStateWithLifecycle()
     val chosen by app.connections.chosen.collectAsStateWithLifecycle()
     Column {
-        Choice(stringResource(R.string.report_writer_nobody), stringResource(R.string.report_writer_nobody_detail), writer == ReportWriter.NOBODY, { reports.setWriter(ReportWriter.NOBODY) })
         Choice(stringResource(R.string.report_writer_app), stringResource(R.string.report_writer_app_detail), writer == ReportWriter.APP, { reports.setWriter(ReportWriter.APP) })
         PhoneChoice(writer == ReportWriter.PHONE, { reports.setWriter(ReportWriter.PHONE) }, onOpenPhone)
         connections.forEach { connection ->
             val isChosen = writer == ReportWriter.ONLINE && chosen == connection.id
             val model = connection.model.ifEmpty { stringResource(R.string.ais_no_model) }
-            Choice(connection.name, stringResource(R.string.ais_model_status, model, connectionStatus(connection)), isChosen, { reports.setWriter(connection) }) {
+            Choice(connection.name, stringResource(R.string.ais_model_status, model, connectionStatus(connection)), isChosen, {
+                if (!isChosen) reports.setWriter(connection)
+                if (connection.isReady && !reports.isConsented()) onConsent()
+            }) {
                 if (!isChosen) return@Choice
                 if (connection.isReady) {
+                    TextButton(onClick = onConsent) { Text(stringResource(R.string.ais_what_leaves)) }
                     TextButton(onClick = { onPickModel(connection) }) { Text(stringResource(R.string.ais_change_model)) }
                     TestPart(connection)
                 } else {

@@ -33,10 +33,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,10 +65,10 @@ import fr.timothesandt.pixelyear.data.Writing
 import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.domain.StoryRules
 import fr.timothesandt.pixelyear.domain.TagRules
+import fr.timothesandt.pixelyear.online.Connection
 import fr.timothesandt.pixelyear.online.OnlineFormat
 import fr.timothesandt.pixelyear.online.Price
 import fr.timothesandt.pixelyear.online.Provider
-import fr.timothesandt.pixelyear.online.Spent
 import fr.timothesandt.pixelyear.report.AiFailed
 import fr.timothesandt.pixelyear.report.AnswerCheck
 import fr.timothesandt.pixelyear.report.AiState
@@ -99,6 +99,7 @@ import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.recap.rememberRecap
 import fr.timothesandt.pixelyear.ui.story.AiPhrase
 import fr.timothesandt.pixelyear.ui.story.emphasized
+import fr.timothesandt.pixelyear.ui.story.rememberReport
 import fr.timothesandt.pixelyear.ui.story.rememberTopics
 import fr.timothesandt.pixelyear.ui.story.sourceOf
 import fr.timothesandt.pixelyear.ui.story.tell
@@ -108,16 +109,20 @@ import java.time.LocalDate
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-/** Le rapport de [year] écrit par une IA : le lire, le corriger, l'effacer, ou en demander un. */
+/**
+ * Le récap de [year] écrit par une IA : le lire, le corriger, l'effacer, ou en demander un. [onKept] : une réponse vient de passer
+ * le contrôle, et d'être gardée. [onWithoutAi] : ouvert par les stories pour passer par le partage, même si un récap existe.
+ */
 @Composable
 fun ReportScreen(
     year: Int,
     today: LocalDate,
     onPrepare: () -> Unit,
     onSetUp: () -> Unit,
-    onStories: () -> Unit,
     onRecap: () -> Unit,
     onBack: () -> Unit,
+    onKept: () -> Unit,
+    onWithoutAi: (() -> Unit)? = null,
 ) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val dao = app.database.reportDao()
@@ -125,16 +130,15 @@ fun ReportScreen(
     val writer by app.reports.writer.collectAsStateWithLifecycle()
     val arrived by app.reports.incoming.collectAsStateWithLifecycle()
     val incoming = arrived[year]
-    val online by app.onlineWriter.state.collectAsStateWithLifecycle()
-    // Nul dans la liste : lu, et il n'y en a pas.
-    val loaded by produceState<List<YearReportEntity?>?>(null, year) { dao.observe(year).collect { value = listOf(it) } }
+    val loaded = rememberReport(year)
     // Un texte collé, ou une réponse que la personne corrige : l'IA, le texte, puis les clés de ses numéros. Une autre réponse,
     // déjà payée, peut arriver pendant ce temps : elle attend derrière, sans rien effacer ni se mêler à celui-ci.
     var held by rememberSaveable { mutableStateOf<List<String>?>(null) }
     val recap = rememberRecap(year, today, withPlaces = true)
     val topics = recap?.let { rememberTopics(it) }
     var correcting by rememberSaveable { mutableStateOf(false) }
-    var asking by rememberSaveable { mutableStateOf(false) }
+    var asking by rememberSaveable { mutableStateOf(onWithoutAi != null) }
+    var useless by remember { mutableStateOf<Reports.Answer?>(null) }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             BackButton(onBack)
@@ -146,13 +150,25 @@ fun ReportScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             val from = topics ?: return@Column
-            val spent = (online as? AiState.Idle)?.takeIf { it.year == year && it.failure == null }?.spent
             val answer = held?.let { (by, text) -> Reports.Answer(year, text, ReportAuthor.valueOf(by), held?.drop(2)?.takeIf { it.isNotEmpty() }) } ?: incoming
             fun finish() {
                 // N'attend plus que si c'est bien celle qui était montrée.
                 if (answer != null) app.reports.forgetIncoming(answer)
                 held = null
             }
+            if (answer != null && !correcting && useless != answer) {
+                LaunchedEffect(answer, from) {
+                    if (app.reports.settle(answer, from)) {
+                        held = null
+                        asking = false
+                        onKept()
+                    } else {
+                        useless = answer
+                    }
+                }
+                return@Column
+            }
+            if (onWithoutAi != null) BigButton(stringResource(R.string.story_without_ai), onWithoutAi, colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text))
             when {
                 // Une réponse arrivée passe après la correction en cours, sans la perdre.
                 correcting && report != null -> Correction(report.text, from, { correcting = false }) { text ->
@@ -161,8 +177,7 @@ fun ReportScreen(
                 }
                 answer != null -> key(answer) {
                     Review(
-                        answer, from, replaces = report != null, spent = spent.takeIf { answer == incoming && answer.author == ReportAuthor.API },
-                        onHold = { held = listOf(answer.author.name, answer.text) + answer.keys.orEmpty() },
+                        answer, from,
                         onCancel = ::finish,
                     ) { text, edited ->
                         finish()
@@ -175,14 +190,14 @@ fun ReportScreen(
                     onStories = {
                         // Demander les stories de ce récap, c'est vouloir ses phrases.
                         app.settings.saveAiPhrases(true)
-                        onStories()
+                        onKept()
                     },
                     onWithoutAi = {
                         app.settings.saveAiPhrases(false)
                         onRecap()
                     },
                     onCorrect = { correcting = true },
-                    onDelete = { scope.launch { dao.delete(year) } },
+                    onDelete = { scope.launch { app.reports.deleteKept(year) } },
                     onRedo = { asking = true }.takeIf { writer != ReportWriter.NOBODY },
                 )
                 recap.pages.isEmpty() -> Muted(R.string.recap_empty)
@@ -190,10 +205,24 @@ fun ReportScreen(
                 writer == ReportWriter.APP -> AskMyApp(from) { held = listOf(ReportAuthor.APP.name, it) + app.reports.askedKeys(year).orEmpty() }
                 writer == ReportWriter.PHONE -> AskPhone(from, onPrepare)
                 writer == ReportWriter.ONLINE -> AskOnline(from, onSetUp)
-                else -> Muted(R.string.report_nobody)
+                else -> {
+                    NotAllowed()
+                    BigButton(stringResource(R.string.report_online_set_up), onSetUp)
+                }
             }
         }
     }
+}
+
+/** Personne n'écrit : aucune IA choisie, ou un service en ligne pas encore autorisé. */
+@Composable
+private fun NotAllowed() {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    val picked by app.reports.picked.collectAsStateWithLifecycle()
+    val connections by app.connections.list.collectAsStateWithLifecycle()
+    val chosen by app.connections.chosen.collectAsStateWithLifecycle()
+    val name = connections.find { it.id == chosen }?.name?.takeIf { picked == ReportWriter.ONLINE }
+    Muted(if (name == null) stringResource(R.string.report_nobody) else stringResource(R.string.report_not_allowed, name))
 }
 
 @Composable
@@ -290,50 +319,23 @@ private fun Card(title: String?, mood: Int? = null, content: @Composable (Color)
     }
 }
 
-/** Relire avant de garder : rien de ce qu'écrit une IA n'entre dans l'app sans cela. [onSave] reçoit le texte, et s'il a été corrigé. */
+/** Une réponse dont l'app n'a pu faire aucune story. [onSave] reçoit le texte, et s'il a été corrigé. */
 @Composable
-private fun Review(answer: Reports.Answer, topics: StoryTopics, replaces: Boolean, spent: Spent?, onHold: () -> Unit, onCancel: () -> Unit, onSave: (String, Boolean) -> Unit) {
-    val first = remember(answer, topics) { topics.tell(answer.text, trusted = answer.author == ReportAuthor.PHONE, keys = answer.keys) }
-    var corrected by rememberSaveable { mutableStateOf<String?>(null) }
-    var correcting by rememberSaveable { mutableStateOf(false) }
-    val kept = corrected ?: first.text
-    if (spent != null) Muted(spentText(spent))
-    when {
-        kept != null && correcting -> Correction(kept, topics, { correcting = false }) {
-            corrected = it
-            correcting = false
-        }
-        kept != null -> {
-            Muted(if (replaces) R.string.report_read_replaces else R.string.report_read_first)
-            val refused = first.refused.size
-            if (refused > 0) Muted(pluralStringResource(R.plurals.report_refused, refused, refused))
-            BigButton(stringResource(R.string.report_keep), { onSave(kept, corrected != null) })
-            Told(if (corrected == null) first else remember(kept, topics) { topics.tell(kept, trusted = true) })
-            FlowRow {
-                TextButton(
-                    onClick = {
-                        onHold()
-                        correcting = true
-                    },
-                ) { Text(stringResource(R.string.report_correct)) }
-                TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
-            }
-        }
-        // Un simple texte : pas de quoi en faire des stories, mais rien n'empêche de le garder.
-        !StoryReader.read(answer.text).formatted -> {
-            Muted(R.string.report_plain)
-            Correction(answer.text, topics, onCancel) { onSave(it, it != answer.text) }
-        }
-        else -> {
-            Text(stringResource(R.string.report_unusable), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-            if (answer.author == ReportAuthor.APP) {
-                val context = LocalContext.current
-                Muted(R.string.report_ask_again)
-                BigButton(stringResource(R.string.report_copy_correction), { context.clipboard.setPrimaryClip(ClipData.newPlainText("Pixel Year", StoryRequest.correction(first))) })
-            }
-            TextButton(onClick = onCancel) { Text(stringResource(R.string.report_forget)) }
-        }
+private fun Review(answer: Reports.Answer, topics: StoryTopics, onCancel: () -> Unit, onSave: (String, Boolean) -> Unit) {
+    // Un simple texte : pas de quoi en faire des stories, mais rien n'empêche de le garder.
+    if (!StoryReader.read(answer.text).formatted) {
+        Muted(R.string.report_plain)
+        Correction(answer.text, topics, onCancel) { onSave(it, it != answer.text) }
+        return
     }
+    Text(stringResource(R.string.report_unusable), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+    if (answer.author == ReportAuthor.APP) {
+        val context = LocalContext.current
+        val first = remember(answer, topics) { topics.tell(answer.text, keys = answer.keys) }
+        Muted(R.string.report_ask_again)
+        BigButton(stringResource(R.string.report_copy_correction), { context.clipboard.setPrimaryClip(ClipData.newPlainText("Pixel Year", StoryRequest.correction(first))) })
+    }
+    TextButton(onClick = onCancel) { Text(stringResource(R.string.report_forget)) }
 }
 
 /** Corriger à la main, un champ par phrase. Un texte sans repères n'en a qu'un. */
@@ -370,7 +372,7 @@ private fun Field(value: String, label: String, longest: Int, onChange: (String)
 
 /** Choisir ce qui part et le montrer en entier. [then] reçoit la demande, nulle si rien de coché n'a de contenu. */
 @Composable
-private fun PrepareText(
+internal fun PrepareText(
     topics: StoryTopics,
     @StringRes leaves: Int,
     format: StoryFormat,
@@ -379,13 +381,27 @@ private fun PrepareText(
     val reports = (LocalContext.current.applicationContext as PixelYearApplication).reports
     val parts by reports.parts.collectAsStateWithLifecycle()
     val removed by reports.without.collectAsStateWithLifecycle()
-    val order = remember(topics, parts, removed, format) {
-        val without = topics.recap.writings.filter { it.isRemoved(removed) }.map { it.id }.toSet()
-        StoryRequest.of(topics, parts, format, without)?.let { RecapOrder(topics, it, StoryRequest.keys(topics, parts, without)) }
-    }
+    val order = remember(topics, parts, removed, format) { reports.orderOf(topics, format) }
 
     Heading(R.string.report_step_choose)
     Muted(leaves)
+    PartsChoice()
+    if (ReportPart.TEXTS in parts && topics.recap.writings.isNotEmpty()) MyTexts(topics, removed, reports::setSent)
+    Muted(R.string.report_never_photos)
+    Heading(R.string.report_step_read)
+    if (order == null) Muted(R.string.report_nothing_chosen)
+    order?.text?.let {
+        WholeText(it)
+        Muted(stringResource(R.string.report_size, "%,d".format(Locale.FRENCH, it.length), "%,d".format(Locale.FRENCH, Price.tokens(it))))
+    }
+    then(order)
+}
+
+/** Ce que la personne confie. Une case ajoutée redemande l'accord d'envoi automatique. */
+@Composable
+internal fun PartsChoice() {
+    val reports = (LocalContext.current.applicationContext as PixelYearApplication).reports
+    val parts by reports.parts.collectAsStateWithLifecycle()
     ReportPart.entries.forEach { part ->
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(part in parts, role = Role.Checkbox) { reports.setParts(if (it) parts + part else parts - part) },
@@ -396,15 +412,6 @@ private fun PrepareText(
             Text(stringResource(part.label), style = MaterialTheme.typography.bodyMedium)
         }
     }
-    if (ReportPart.TEXTS in parts && topics.recap.writings.isNotEmpty()) MyTexts(topics, removed, reports::setSent)
-    Muted(R.string.report_never_photos)
-    Heading(R.string.report_step_read)
-    if (order == null) Muted(R.string.report_nothing_chosen)
-    order?.text?.let {
-        WholeText(it)
-        Muted(stringResource(R.string.report_size, "%,d".format(Locale.FRENCH, it.length), "%,d".format(Locale.FRENCH, Price.tokens(it))))
-    }
-    then(order)
 }
 
 /** Tout ce qui part, au mot près. Une année très écrite défile dans son cadre : d'un seul bloc, elle figerait l'écran. */
@@ -516,7 +523,7 @@ private fun AskMyApp(topics: StoryTopics, onAnswer: (String) -> Unit) = PrepareT
 
 /** Une IA écrit : ce que l'on attend, et de quoi l'arrêter. */
 @Composable
-private fun Waiting(now: AiState.Writing, year: Int, message: String, detail: Int, onCancel: () -> Unit) {
+internal fun Waiting(now: AiState.Writing, year: Int, message: String, detail: Int, onCancel: () -> Unit) {
     if (now.year != year) Muted(stringResource(R.string.report_other_year, "${now.year}"))
     Text(message, Modifier.keepScreenOn().semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyLarge)
     if (now.total > 0) {
@@ -588,24 +595,31 @@ private fun AskOnline(topics: StoryTopics, onSetUp: () -> Unit) {
     val ai = remember(connection) { app.onlineWriter.ai(connection) }
     PrepareText(topics, R.string.report_online_leaves, StoryFormat.JSON) { order ->
         Heading(R.string.report_step_send)
-        Text(stringResource(R.string.report_online_to, connection.name, connection.target.host, connection.model), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-        Muted(R.string.report_online_strong)
-        if (connection.provider == Provider.OLLAMA) Muted(stringResource(R.string.report_ollama_window, "%,d".format(Locale.FRENCH, Price.tokens(order?.text.orEmpty()) + OnlineFormat.MOST_TOKENS)))
-        val cost = connection.price?.estimate(order?.text.orEmpty(), tries = 2)
-        Muted(
-            when {
-                cost == null -> stringResource(R.string.report_online_cost_unknown)
-                connection.ownPrice != null -> stringResource(R.string.report_online_cost_yours, dollars(cost.likely), ceiling(cost.most))
-                connection.listedPrice != null -> stringResource(R.string.report_online_cost_listed, dollars(cost.likely), ceiling(cost.most))
-                else -> stringResource(R.string.report_online_cost, dollars(cost.likely), ceiling(cost.most))
-            },
-        )
-        Muted(R.string.report_online_twice)
-        if (app.onlineWriter.schemaFor(connection) != null) Muted(R.string.report_online_schema)
-        Muted(connection.provider.kept)
+        OnlineCost(connection, order?.text.orEmpty())
         BigButton(stringResource(R.string.report_online_send), { ai.write(checkNotNull(order)) }, enabled = order != null)
         TextButton(onClick = onSetUp) { Text(stringResource(R.string.report_online_change)) }
     }
+}
+
+/** À qui, combien, et ce que le service en garde. */
+@Composable
+internal fun OnlineCost(connection: Connection, text: String) {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    Text(stringResource(R.string.report_online_to, connection.name, connection.target.host, connection.model), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+    Muted(R.string.report_online_strong)
+    if (connection.provider == Provider.OLLAMA) Muted(stringResource(R.string.report_ollama_window, "%,d".format(Locale.FRENCH, Price.tokens(text) + OnlineFormat.MOST_TOKENS)))
+    val cost = connection.price?.estimate(text, tries = 2)
+    Muted(
+        when {
+            cost == null -> stringResource(R.string.report_online_cost_unknown)
+            connection.ownPrice != null -> stringResource(R.string.report_online_cost_yours, dollars(cost.likely), ceiling(cost.most))
+            connection.listedPrice != null -> stringResource(R.string.report_online_cost_listed, dollars(cost.likely), ceiling(cost.most))
+            else -> stringResource(R.string.report_online_cost, dollars(cost.likely), ceiling(cost.most))
+        },
+    )
+    Muted(R.string.report_online_twice)
+    if (app.onlineWriter.schemaFor(connection) != null) Muted(R.string.report_online_schema)
+    Muted(connection.provider.kept)
 }
 
 /** Faire écrire le rapport ici, sans que rien ne sorte du téléphone. */

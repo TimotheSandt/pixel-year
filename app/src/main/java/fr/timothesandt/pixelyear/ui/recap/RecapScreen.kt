@@ -196,9 +196,11 @@ fun RecapScreen(
 private fun StoriesPart(stories: StoryData, onOpen: () -> Unit) {
     val settings = (LocalContext.current.applicationContext as PixelYearApplication).settings
     val shown by settings.aiPhrases.collectAsStateWithLifecycle()
+    val writer by (LocalContext.current.applicationContext as PixelYearApplication).reports.writer.collectAsStateWithLifecycle()
     Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BigButton(stringResource(R.string.story_open), onOpen)
-        if (!stories.written) return@Column
+        // IA coupée dans les réglages : c'est là que ça se rallume.
+        if (!stories.written || writer == ReportWriter.NOBODY) return@Column
         if (stories.telling.unusable != null) Muted(stringResource(R.string.story_unusable))
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(shown, role = Role.Switch, onValueChange = settings::saveAiPhrases),

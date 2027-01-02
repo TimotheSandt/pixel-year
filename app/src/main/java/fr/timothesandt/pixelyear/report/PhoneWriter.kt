@@ -69,11 +69,12 @@ class PhoneWriter(private val app: PixelYearApplication) : RecapAi {
     private var work: Job? = null
     private val current = MutableStateFlow<AiState>(AiState.Idle())
     override val state: StateFlow<AiState> = current.asStateFlow()
+    val isReady: Boolean get() = isSupported && model.state.value is ModelFile.State.Ready
     val isWorking: Boolean get() = work?.isActive == true
 
     /** Continue si la personne quitte l'écran : le rapport l'attend ensuite dans [Reports.incoming]. */
     override fun write(order: RecapOrder) {
-        write(order.topics)
+        if (app.reports.writer.value != ReportWriter.NOBODY) write(order.topics)
     }
 
     internal fun write(topics: StoryTopics): Job {
@@ -110,6 +111,9 @@ class PhoneWriter(private val app: PixelYearApplication) : RecapAi {
         work?.cancel()
         current.update { if (it is AiState.Writing) it.copy(stopping = true) else it }
     }
+
+    /** L'échec a été lu. */
+    fun forgetFailure() = current.update { if (it is AiState.Idle) AiState.Idle() else it }
 
     fun delete(): Job {
         cancel()

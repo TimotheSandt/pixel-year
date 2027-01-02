@@ -57,6 +57,8 @@ import fr.timothesandt.pixelyear.online.Connection
 import fr.timothesandt.pixelyear.online.Provider
 import fr.timothesandt.pixelyear.ui.ai.AiScreen
 import fr.timothesandt.pixelyear.ui.ai.AisScreen
+import fr.timothesandt.pixelyear.ui.ai.ConsentScreen
+import fr.timothesandt.pixelyear.ui.ai.SentScreen
 import fr.timothesandt.pixelyear.ui.ai.ConnectionScreen
 import fr.timothesandt.pixelyear.ui.ai.ModelScreen
 import fr.timothesandt.pixelyear.ui.ai.NewConnectionScreen
@@ -94,6 +96,8 @@ import fr.timothesandt.pixelyear.ui.place.AddressFilesScreen
 import fr.timothesandt.pixelyear.ui.place.ApplyPlaceScreen
 import fr.timothesandt.pixelyear.ui.recap.RecapScreen
 import fr.timothesandt.pixelyear.ui.report.ReportScreen
+import fr.timothesandt.pixelyear.ui.story.StoryLinks
+import fr.timothesandt.pixelyear.ui.story.StoryMode
 import fr.timothesandt.pixelyear.ui.story.StoryScreen
 import fr.timothesandt.pixelyear.ui.settings.SettingsScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepDataScreen
@@ -150,7 +154,10 @@ private fun NavController.showRecap(year: Int, from: NavBackStackEntry) {
     if (!popBackStack(recapRoute(year), inclusive = false)) navigate(recapRoute(year)) { popUpTo(from.destination.id) { inclusive = true } }
 }
 
-private fun storiesRoute(year: Int) = "stories/$year"
+private fun storiesRoute(year: Int, mode: StoryMode = StoryMode.AUTO) = "stories/$year/$mode"
+private const val MODE = "mode"
+private const val CONSENT = "ais/consent"
+private const val SENT = "ais/sent"
 private fun reportRoute(year: Int) = "report/$year"
 private const val MAP = "map"
 private const val MAP_BACKGROUND = "map-background"
@@ -246,7 +253,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onListPeriods = { navController.navigate(PERIODS) },
                     onListTags = { navController.navigate(TAGS) },
                     onOpenTag = { navController.navigate(tagRoute(it)) },
-                    onOpenRecap = { navController.navigate(recapRoute(it)) },
+                    onOpenRecap = { navController.navigate(storiesRoute(it)) },
                     onOpenMap = { navController.navigate(MAP) },
                     show = shownPeriod,
                     showTag = shownTag,
@@ -291,14 +298,18 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onBack = { navController.closeScreen(entry) },
                 )
             }
-            composable("stories/{$YEAR}") { entry ->
+            composable("stories/{$YEAR}/{$MODE}") { entry ->
                 val year = checkNotNull(entry.arguments?.getString(YEAR)).toInt()
                 StoryScreen(
-                    year = year,
-                    today = today,
-                    onOpenDay = ::open,
-                    onPage = { navController.showRecap(year, entry) },
-                    onClose = { navController.closeScreen(entry) },
+                    year, today, StoryMode.valueOf(checkNotNull(entry.arguments?.getString(MODE))),
+                    StoryLinks(
+                        onOpenDay = ::open,
+                        onPage = { navController.showRecap(year, entry) },
+                        onEdit = { navController.navigate(reportRoute(year)) },
+                        onSetUp = { navController.navigate(AIS) },
+                        onPreparePhone = { navController.navigate(WRITER) },
+                        onClose = { navController.closeScreen(entry) },
+                    ),
                 )
             }
             composable("report/{$YEAR}") { entry ->
@@ -307,9 +318,10 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     year, today,
                     onPrepare = { navController.navigate(WRITER) },
                     onSetUp = { navController.navigate(AIS) },
-                    onStories = { navController.navigate(storiesRoute(year)) },
                     onRecap = { navController.showRecap(year, entry) },
                     onBack = { navController.closeScreen(entry) },
+                    // Les stories d'où l'on vient, ou de nouvelles.
+                    onKept = { navController.navigate(storiesRoute(year, StoryMode.AI)) { popUpTo(storiesRoute(year)) { inclusive = true } } },
                 )
             }
             composable(MAP) { entry ->
@@ -370,6 +382,8 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             composable(WRITER) { entry -> WriterScreen { navController.closeScreen(entry) } }
             composable(AIS) { entry ->
                 AisScreen(
+                    onConsent = { navController.navigate(CONSENT) },
+                    onSent = { navController.navigate(SENT) },
                     onOpenPhone = { navController.navigate(WRITER) },
                     onAdd = { navController.navigate(PROVIDERS) },
                     onOpen = { navController.navigate(connectionRoute(it)) },
@@ -384,8 +398,10 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     { navController.navigate(connectionRoute(it)) { popUpTo(PROVIDERS) { inclusive = true } } },
                 ) { navController.closeScreen(entry) }
             }
+            composable(CONSENT) { entry -> ConsentScreen(today) { navController.closeScreen(entry) } }
+            composable(SENT) { entry -> SentScreen { navController.closeScreen(entry) } }
             composable("ais/connection/{$CONNECTION}") { entry ->
-                ConnectionScreen(checkNotNull(entry.arguments?.getString(CONNECTION)), { navController.navigate(modelRoute(it)) }) { navController.closeScreen(entry) }
+                ConnectionScreen(checkNotNull(entry.arguments?.getString(CONNECTION)), { navController.navigate(modelRoute(it)) }, { navController.navigate(CONSENT) }) { navController.closeScreen(entry) }
             }
             composable("ais/model/{$CONNECTION}") { entry -> ModelScreen(checkNotNull(entry.arguments?.getString(CONNECTION))) { navController.closeScreen(entry) } }
             composable(ADDRESSES) { entry -> AddressFilesScreen { navController.closeScreen(entry) } }

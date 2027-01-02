@@ -113,6 +113,7 @@ private val AiFailure.message: Int
         AiFailure.TOO_MANY -> R.string.online_error_many
         AiFailure.UNKNOWN_MODEL -> R.string.online_error_model
         AiFailure.TOO_LONG -> R.string.online_error_long
+        AiFailure.NO_TRACE -> R.string.online_error_trace
         AiFailure.REJECTED -> R.string.online_error_rejected
         AiFailure.SERVICE_DOWN -> R.string.online_error_down
         AiFailure.NO_NETWORK -> R.string.online_error_network

@@ -25,6 +25,7 @@ import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.YearReportEntity
+import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.ui.Destination
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -73,7 +74,10 @@ class StoryScreenTest {
     }
 
     /** Une IA a répondu, et la personne a gardé sa réponse. */
-    private fun told(text: String) = runBlocking { app.database.reportDao().put(YearReportEntity(2026, text, ReportAuthor.APP, today)) }
+    private fun told(text: String) = runBlocking {
+        app.reports.setWriter(ReportWriter.APP)
+        app.database.reportDao().put(YearReportEntity(2026, text, ReportAuthor.APP, today))
+    }
 
     private val answer = """
         ## Le sport revient souvent
@@ -123,14 +127,16 @@ class StoryScreenTest {
         scenario = ActivityScenario.launch(shadowOf(Destination.Year.pendingIntent(app)).savedIntent)
         waitFor("Voir le récap")
         press("Voir le récap")
+        waitUntil("les stories") { compose.onAllNodes(hasTestTag(STORY)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun openPage() {
+        openRecap()
+        press("Voir la page complète")
         waitFor("Voir en stories")
     }
 
-    private fun play() {
-        openRecap()
-        press("Voir en stories")
-        waitUntil("les stories") { compose.onAllNodes(hasTestTag(STORY)).fetchSemanticsNodes().isNotEmpty() }
-    }
+    private fun play() = openRecap()
 
     private fun tap(share: Float) {
         compose.onNode(hasTestTag(STORY)).performTouchInput {
@@ -249,6 +255,7 @@ class StoryScreenTest {
 
     @Test
     fun `un texte corrige a la main dit de quand il est`() {
+        app.reports.setWriter(ReportWriter.APP)
         runBlocking { app.database.reportDao().put(YearReportEntity(2026, answer, ReportAuthor.APP, LocalDate.of(2026, 3, 2), edited = true)) }
         play()
         at(1, 4)
@@ -292,20 +299,20 @@ class StoryScreenTest {
         scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         at(1, 4)
         scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        waitFor("Récap 2026")
+        waitFor("Voir le récap")
     }
 
     @Test
     fun `fermer par la croix`() {
         play()
         press("Fermer les stories")
-        waitFor("Récap 2026")
+        waitFor("Voir le récap")
     }
 
     @Test
     fun `phrases sur la page, puis masquees, sans rien effacer`() {
         told(answer)
-        openRecap()
+        openPage()
         waitFor("Phrases de l’IA")
         reach(hasContentDescription("Phrase de l’IA : Février semble à part."))
         reach(hasContentDescription("Phrase de l’IA : « Sport » : Un écart qui semble tenir toute l’année."))
@@ -318,13 +325,28 @@ class StoryScreenTest {
         assertEquals(answer, runBlocking { app.database.reportDao().observe(2026).first()?.text })
         reach(hasText("Voir en stories"))
         press("Voir en stories")
+        // Masquées sur la page seulement : l'IA est toujours autorisée.
+        waitFor("Interprété par l’IA")
+    }
+
+    @Test
+    fun `IA coupee - son recap est garde mais ne se montre plus seul`() {
+        told(answer)
+        app.reports.turn(false)
+        play()
         waitFor("90 jours, un par un")
+        val total = count
+        repeat(total - 1) { tap(0.8f) }
+        waitFor("Voir avec l’IA")
+        press("Voir avec l’IA")
+        waitFor("Interprété par l’IA")
+        assertEquals(answer, runBlocking { app.database.reportDao().observe(2026).first()?.text })
     }
 
     @Test
     fun `reponse inutilisable - les stories de l'app, et pourquoi`() {
         told("Désolé, je ne peux pas.")
-        openRecap()
+        openPage()
         waitFor("n’a pas pu être mis en stories")
         press("Voir en stories")
         waitFor("90 jours, un par un")

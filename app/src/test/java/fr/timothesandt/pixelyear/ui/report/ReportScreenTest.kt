@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.os.Looper
+import android.provider.Settings
 import android.text.SpannableString
 import android.text.style.StyleSpan
 import androidx.compose.ui.semantics.SemanticsActions
@@ -77,6 +78,8 @@ class ReportScreenTest {
     @Before
     fun setUp() {
         app.now = { today.atTime(20, 0) }
+        // Sans animations, aucune story n'avance seule.
+        Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         runBlocking {
             app.database.journalDao().saveDay(today, 90, "Mot intime, écrit ce soir.")
             listOf(40, 55, 62, 71, 58).forEachIndexed { i, score -> app.database.journalDao().saveDay(today.minusDays(i + 1L), score, if (i == 4) "Journal du matin, à garder pour moi." else null) }
@@ -86,6 +89,7 @@ class ReportScreenTest {
     @After
     fun tearDown() {
         scenario?.close()
+        Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         app.closeAfterWork()
     }
 
@@ -114,6 +118,7 @@ class ReportScreenTest {
     fun `personne au depart - le recap n'en parle pas, et rien n'est recu`() {
         open(Destination.Year)
         press("Voir le récap")
+        press(hasContentDescription("Voir la page complète"))
         waitFor("6 journées comptent")
         assertFalse(isShown("Récap par IA"))
         assertFalse(isReceiving())
@@ -281,11 +286,9 @@ class ReportScreenTest {
         waitFor("Elle peut se tromper.")
         waitUntilIdle {
             if (compose.onAllNodes(hasText("Écrire") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()) press("Écrire")
-            isShown("Relis-le avant de le garder")
+            report() != null
         }
-        assertNull("rien avant l'accord", report())
-        press("Garder ce récap")
-        waitFor("Écrit par l’IA du téléphone, le 16 septembre 2026")
+        waitUntilIdle { compose.onAllNodes(hasContentDescription("Phrase de l’IA", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(ReportAuthor.PHONE, report()?.author)
         assertTrue(report()!!.text, "[graphique:annee]\n" in report()!!.text)
         assertFalse("aucun texte de la personne n'y est recopié", "Mot intime" in report()!!.text)
@@ -293,6 +296,10 @@ class ReportScreenTest {
     }
 
     private val secret = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    private fun authorize(connection: Connection) {
+        app.reports.setWriter(connection)
+        app.reports.consent()
+    }
     private fun connect(provider: Provider): Connection {
         app.connections.vault.secret = { secret }
         return checkNotNull(app.connections.add(provider, "", "", "sk-ceci-est-une-fausse-cle-WXYZ"))
@@ -302,8 +309,8 @@ class ReportScreenTest {
     fun `IA en ligne - lire a qui et combien, envoyer, comprendre une erreur, garder`() {
         app.reports.setWriter(ReportWriter.ONLINE)
         open(Destination.Report(2026))
-        waitFor("n’est pas encore prête")
-        app.reports.setWriter(connect(Provider.CLAUDE))
+        waitFor("Aucune IA")
+        authorize(connect(Provider.CLAUDE))
         val online = app.onlineWriter
         waitFor("À Claude (api.anthropic.com), modèle « claude-opus-5-6 »")
         waitFor("Coût estimé : 0,06 $")
@@ -319,17 +326,12 @@ class ReportScreenTest {
         }
         answering({ FakeStoryteller.answer(it) + "\n" }) { service ->
             press("Envoyer")
-            waitFor("Relis-le avant de le garder")
-            waitFor("Coût réel : 0,04 $ (1000 jetons lus, 2000 écrits)")
             waitFor("Calme semble être le mot ici.")
             waitFor("D’après 6 jours notés")
             assertEquals(1, service.requests.size)
             assertTrue("ses textes partent, puisqu'ils sont cochés", "Mot intime" in service.requests.single().body)
         }
-        assertNull("rien avant l'accord", report())
-        press("Garder ce récap")
-        waitFor("Écrit par une IA en ligne, le 16 septembre 2026")
-        waitFor("Calme semble être le mot ici.")
+        assertEquals(ReportAuthor.API, report()?.author)
         listOf("[", "##", "{", "graphique:").forEach { assertFalse("« $it » à l'écran", isShown(it)) }
         assertTrue("les constats par leur clé", "[jours:annee]" in report()!!.text)
     }
@@ -352,7 +354,7 @@ class ReportScreenTest {
 
     @Test
     fun `rien d'utilisable - deux demandes, leur cout, et rien a garder`() {
-        app.reports.setWriter(connect(Provider.CLAUDE))
+        authorize(connect(Provider.CLAUDE))
         open(Destination.Report(2026))
         answering({ "Désolé, non." }) { service ->
             press("Envoyer")
@@ -366,15 +368,16 @@ class ReportScreenTest {
     @Test
     fun `un passage refuse se dit, et la personne corrige avant de garder`() {
         app.reports.offer(Reports.Answer(2026, "$kept\n\n## Faux\nUne moyenne de 9,9 partout.\n[jours:annee]", ReportAuthor.API))
+        app.reports.setWriter(ReportWriter.APP)
         open(Destination.Report(2026))
-        waitFor("L’app a retiré 1 passage")
-        assertFalse(isShown("9,9"))
+        waitFor("Un début calme")
+        assertEquals(mapOf(2026 to 1), app.reports.removedPassages.value)
+        assertFalse("9,9" in report()!!.text)
+        scenario!!.close()
+        open(Destination.Report(2026))
         press("Corriger")
         waitUntilIdle { compose.onAllNodes(hasSetTextAction() and hasText("Ce début semble calme.")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasSetTextAction() and hasText("Ce début semble calme.")).performTextReplacement("Mes mots [à moi].")
-        press("Garder ce récap")
-        waitFor("Mes mots (à moi).")
-        assertNull("toujours à relire", report())
         press("Garder ce récap")
         waitFor(", corrigé par toi")
         assertEquals(true, report()?.edited)
@@ -383,16 +386,14 @@ class ReportScreenTest {
 
     @Test
     fun `une reponse payee arrivee pendant une correction attend son tour`() {
-        app.reports.offer(Reports.Answer(2026, kept, ReportAuthor.API))
+        keep(kept)
         open(Destination.Report(2026))
         press("Corriger")
         waitUntilIdle { compose.onAllNodes(hasSetTextAction() and hasText("Ce début semble calme.")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasSetTextAction() and hasText("Ce début semble calme.")).performTextReplacement("Mes mots.")
         app.reports.offer(Reports.Answer(2026, "Réponse suivante", ReportAuthor.APP))
         press("Garder ce récap")
-        waitFor("Mes mots.")
-        press("Garder ce récap")
-        waitUntilIdle { report() != null }
+        waitUntilIdle { report()?.edited == true }
         assertEquals(Triple(true, ReportAuthor.API, true), report()?.let { Triple("Mes mots." in it.text, it.author, it.edited) })
         waitFor("Réponse suivante")
         assertEquals("Réponse suivante", app.reports.incoming.value[2026]?.text)
@@ -414,7 +415,8 @@ class ReportScreenTest {
         open(Destination.Report(2026))
         waitFor("Un début calme")
         press("Voir en stories")
-        waitUntilIdle { compose.onAllNodes(hasContentDescription("Phrase de l’IA : Peu de jours, mais ils varient.")).fetchSemanticsNodes().isNotEmpty() }
+        waitFor("Ce début semble calme.")
+        waitUntilIdle { compose.onAllNodes(hasContentDescription("Fermer les stories")).fetchSemanticsNodes().isNotEmpty() }
         assertTrue("les stories demandées ici ont leurs phrases", app.settings.aiPhrases.value)
         press(hasContentDescription("Fermer les stories"))
         press("Récap sans IA")
@@ -455,7 +457,7 @@ class ReportScreenTest {
     fun `essayer avec une autre IA redemande l'accord, et n'envoie rien`() {
         val claude = connect(Provider.CLAUDE)
         connect(Provider.MISTRAL)
-        app.reports.setWriter(claude)
+        authorize(claude)
         open(Destination.Report(2026))
         FakeService(500).use { service ->
             app.onlineWriter.gateway.open = service::open
@@ -463,6 +465,8 @@ class ReportScreenTest {
             waitFor("Claude est en panne ou débordé")
             waitFor("En changer n’envoie rien")
             press("Essayer avec Mistral")
+            waitFor("Mistral n’est pas encore autorisée")
+            app.reports.consent()
             waitFor("À Mistral (api.mistral.ai), modèle « mistral-large-latest »")
             waitFor("Mistral peut entraîner ses modèles")
             assertFalse("l'erreur de Claude n'est pas celle de Mistral", isShown("Claude est en panne"))
@@ -477,28 +481,28 @@ class ReportScreenTest {
     }
 
     @Test
-    fun `changer d'IA pendant l'envoi ne change ni le nom du service, ni celui de son echec`() {
+    fun `changer d'IA pendant l'envoi l'annule, et rien ne part a la nouvelle`() {
         val claude = connect(Provider.CLAUDE)
         val mistral = connect(Provider.MISTRAL)
-        app.reports.setWriter(claude)
+        authorize(claude)
         open(Destination.Report(2026))
         val answers = CountDownLatch(1)
         FakeService(500, beforeAnswer = { answers.await(20, TimeUnit.SECONDS) }).use { service ->
             app.onlineWriter.gateway.open = service::open
             press("Envoyer")
             waitFor("Envoyé à Claude")
-            app.reports.setWriter(mistral)
+            authorize(mistral)
             waitUntilIdle { app.connections.chosen.value == mistral.id }
-            assertTrue(isShown("Envoyé à Claude"))
-            answers.countDown()
-            waitFor("Claude est en panne ou débordé")
             waitFor("À Mistral (api.mistral.ai)")
+            answers.countDown()
+            assertFalse(isShown("Claude est en panne"))
+            assertEquals(1, service.requests.size)
         }
     }
 
     @Test
     fun `l'echec d'une annee ne se montre pas sur une autre`() {
-        app.reports.setWriter(connect(Provider.CLAUDE))
+        authorize(connect(Provider.CLAUDE))
         open(Destination.Report(2026))
         FakeService(500).use { service ->
             app.onlineWriter.gateway.open = service::open
@@ -533,7 +537,7 @@ class ReportScreenTest {
     @Test
     fun `apres une fermeture pendant l'envoi, le dire avant de pouvoir renvoyer`() {
         app.getSharedPreferences("sending", Context.MODE_PRIVATE).edit(commit = true) { putString("2026", "Claude") }
-        app.reports.setWriter(connect(Provider.CLAUDE))
+        authorize(connect(Provider.CLAUDE))
         open(Destination.Report(2026))
         waitFor("Pixel Year s’est fermée pendant l’envoi à Claude")
         assertFalse(isShown("3. Envoyer"))
