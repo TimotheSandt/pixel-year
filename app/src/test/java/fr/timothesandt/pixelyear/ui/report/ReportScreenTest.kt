@@ -39,6 +39,7 @@ import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.online.Connection
 import fr.timothesandt.pixelyear.online.FakeService
 import fr.timothesandt.pixelyear.online.Provider
+import fr.timothesandt.pixelyear.report.AnswerCheck
 import fr.timothesandt.pixelyear.report.FakeWriter
 import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.report.Reports
@@ -253,7 +254,7 @@ class ReportScreenTest {
         app.reports.setWriter(ReportWriter.APP)
         assertNull(app.reports.receive("  "))
         app.reports.receive("a".repeat(90_000))
-        assertEquals(YearReportEntity.LONGEST, app.reports.incoming.value.values.single().text.length)
+        assertEquals(AnswerCheck.LONGEST, app.reports.incoming.value.values.single().text.length)
     }
 
     @Test
@@ -397,6 +398,25 @@ class ReportScreenTest {
         assertEquals(Triple(true, ReportAuthor.API, true), report()?.let { Triple("Mes mots." in it.text, it.author, it.edited) })
         waitFor("Réponse suivante")
         assertEquals("Réponse suivante", app.reports.incoming.value[2026]?.text)
+    }
+
+    @Test
+    fun `une correction n'est pas ecrasee par une reponse demandee avant, sauf si on la prend`() {
+        keep(kept)
+        open(Destination.Report(2026))
+        press("Corriger")
+        waitUntilIdle { compose.onAllNodes(hasSetTextAction() and hasText("Ce début semble calme.")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasSetTextAction() and hasText("Ce début semble calme.")).performTextReplacement("Mes mots.")
+        app.reports.offer(Reports.Answer(2026, kept.replace("semble calme", "semble vif"), ReportAuthor.API))
+        press("Garder ce récap")
+        waitFor("Un nouveau récap est arrivé")
+        assertTrue("Mes mots." in report()!!.text)
+        press("Garder le mien")
+        waitUntilIdle { app.reports.incoming.value.isEmpty() }
+        assertEquals(true, report()?.edited)
+        app.reports.offer(Reports.Answer(2026, kept.replace("semble calme", "semble vif"), ReportAuthor.API))
+        press("Le prendre")
+        waitUntilIdle { "semble vif" in report()!!.text }
     }
 
     @Test

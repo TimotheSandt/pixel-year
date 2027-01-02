@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -70,13 +71,17 @@ fun ConsentScreen(today: LocalDate, onBack: () -> Unit) {
             Text(stringResource(R.string.consent_what, connection.name), style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(R.string.consent_when), style = MaterialTheme.typography.bodyMedium)
             if (now == null || before == null) return@Column
+            var nothing by remember { mutableStateOf(false) }
             val topics = listOf(now, before).find { it.isEnough }
             if (topics == null) {
                 PartsChoice()
                 Muted(stringResource(R.string.consent_no_year))
                 OnlineCost(connection, "")
             } else {
-                PrepareText(topics, R.string.report_online_leaves, StoryFormat.JSON) { order -> OnlineCost(connection, order?.text.orEmpty()) }
+                PrepareText(topics, R.string.report_online_leaves, StoryFormat.JSON) { order ->
+                    OnlineCost(connection, order?.text.orEmpty())
+                    LaunchedEffect(order == null) { nothing = order == null }
+                }
             }
             if (writer == ReportWriter.ONLINE) {
                 Text(stringResource(R.string.consent_given, connection.service), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
@@ -88,6 +93,7 @@ fun ConsentScreen(today: LocalDate, onBack: () -> Unit) {
                         app.reports.consent()
                         onBack()
                     },
+                    enabled = !nothing,
                 )
             }
         }

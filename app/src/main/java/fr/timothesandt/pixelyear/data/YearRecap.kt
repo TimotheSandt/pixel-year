@@ -126,16 +126,19 @@ data class YearRecap(
     val photos: Map<LocalDate, List<StoredPhoto>> = emptyMap(),
     /** Tout ce que la personne a écrit, dans l'ordre. */
     val writings: List<Writing> = emptyList(),
+    /** Montré en attendant les villes, dont la première lecture est longue. À ne pas confier à une IA. */
+    val partial: Boolean = false,
 ) {
     /** Ce que ce récap couvre. Une année en cours et la même, finie, sont deux récaps. */
     val period: String get() = if (ongoing) "$year en cours" else "$year"
 
     /** Change dès qu'une note, un texte ou un tag de l'année change. Pour savoir si un récap gardé est encore à jour. */
-    val fingerprint: Int
-        get() = (
+    val fingerprint: Int by lazy {
+        (
             days.values.sortedBy { it.date }.map { "${it.date} ${it.score} ${it.reason}" } + writings.map { "${it.id} ${it.score} ${it.text} ${it.tags.map { tag -> tag.name }}" } +
                 pageOf<RecapPage.TagPortraits>()?.portraits.orEmpty().map { "${it.tag.name} ${it.dates}" }
-        ).hashCode()
+            ).hashCode()
+    }
 
     inline fun <reified P : RecapPage> pageOf(): P? = pages.firstNotNullOfOrNull { it as? P }
 

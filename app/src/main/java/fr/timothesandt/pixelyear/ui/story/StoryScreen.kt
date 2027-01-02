@@ -97,10 +97,14 @@ fun StoryScreen(year: Int, today: LocalDate, mode: StoryMode, links: StoryLinks)
     val report = loaded.first()
     val withAi = wish == StoryMode.AI || wish == StoryMode.AUTO && writer != ReportWriter.NOBODY
     val now = rememberAi(year, writer)
+    // Rien de coché n'a de contenu : attendre une réponse n'aurait pas de fin.
+    var empty by remember(topics) { mutableStateOf(false) }
     val arrived by reports.incoming.collectAsStateWithLifecycle()
     val answer = arrived[year]
-    var useless by remember { mutableStateOf<Reports.Answer?>(null) }
-    val sharing = withAi && writer == ReportWriter.APP && useless == null && (asking || report == null)
+    var checked by remember { mutableStateOf<Pair<Reports.Answer, Reports.Settled>?>(null) }
+    val settled = checked?.takeIf { it.first == answer }?.second
+    val useless = settled == Reports.Settled.USELESS
+    val sharing = withAi && writer == ReportWriter.APP && !useless && (asking || report == null)
 
     fun ask() {
         wish = StoryMode.AI
@@ -109,17 +113,19 @@ fun StoryScreen(year: Int, today: LocalDate, mode: StoryMode, links: StoryLinks)
         app.onlineWriter.forgetInterrupted(year)
         if (writer == ReportWriter.APP) {
             asking = true
-            useless = null
+            checked = null
         } else {
-            reports.ask(topics, alone = false)
+            // Rien n'a pu en être fait : elle ne doit pas barrer la route à la suivante.
+            if (useless && answer != null) reports.forgetIncoming(answer)
+            empty = reports.ask(topics, alone = false) == Reports.Asked.EMPTY
         }
     }
     // « Mettre à jour » ou « Refaire » remplacerait ses corrections.
     fun askAgain() = if (report?.edited == true) question = Question.REDO else ask()
 
-    if (withAi && answer != null && !sharing) LaunchedEffect(answer, topics) { if (!reports.settle(answer, topics)) useless = answer }
-    if (withAi && report == null && answer == null) LaunchedEffect(topics, now.ready, now.busy) { if (now.ready && !now.busy) reports.ask(topics, alone = true) }
-    val starting = withAi && report == null && answer == null && now.ready && !now.busy && !reports.isTried(topics)
+    if (withAi && answer != null && !sharing) LaunchedEffect(answer, topics) { checked = answer to reports.settle(answer, topics) }
+    if (withAi && report == null && answer == null) LaunchedEffect(topics, now.ready, now.busy) { if (now.ready && !now.busy) empty = reports.ask(topics, alone = true) == Reports.Asked.EMPTY }
+    val starting = withAi && report == null && answer == null && now.ready && !now.busy && !empty && now.interrupted == null && !reports.isTried(topics)
 
     when {
         sharing -> {
@@ -141,11 +147,13 @@ fun StoryScreen(year: Int, today: LocalDate, mode: StoryMode, links: StoryLinks)
             val data = rememberTold(topics, report, withAi)
             val byAi = withAi && report != null
             val canAsk = writer != ReportWriter.NOBODY
-            val failure = now.failed?.let { failureText(it, it.service) }
+            val failure = (now.failed ?: reports.lastFailure(year).takeIf { now.writing == null })?.let { failureText(it, it.service) }
             val notice = when {
                 !withAi -> null
+                answer != null && settled == Reports.Settled.WAITS -> StoryNotice(stringResource(R.string.story_new_waits), R.string.story_take) { scope.launch { checked = answer to reports.settle(answer, topics, taken = true) } }
                 failure != null -> StoryNotice(failure, R.string.story_retry, ::ask)
-                useless != null -> StoryNotice(stringResource(R.string.report_unusable), R.string.story_retry, ::ask)
+                empty -> StoryNotice(stringResource(R.string.report_nothing_chosen), R.string.story_set_up, links.onSetUp)
+                useless -> StoryNotice(stringResource(R.string.report_unusable), R.string.story_retry, ::ask)
                 now.interrupted != null -> StoryNotice(stringResource(R.string.story_interrupted, now.interrupted), R.string.story_retry, ::ask)
                 byAi && canAsk && reports.isOutdated(topics.recap) -> StoryNotice(stringResource(R.string.story_outdated), R.string.story_update, ::askAgain)
                 byAi -> null
@@ -162,7 +170,7 @@ fun StoryScreen(year: Int, today: LocalDate, mode: StoryMode, links: StoryLinks)
                         add(R.string.story_edit to links.onEdit)
                         add(R.string.story_delete to { question = Question.DELETE })
                         add(R.string.story_without_ai to { wish = StoryMode.PLAIN })
-                    } else if (report != null) {
+                    } else if (report != null || answer != null) {
                         add(R.string.story_with_ai to { wish = StoryMode.AI })
                     } else if (canAsk && notice == null) {
                         add(R.string.story_with_ai to ::ask)
@@ -182,7 +190,7 @@ fun StoryScreen(year: Int, today: LocalDate, mode: StoryMode, links: StoryLinks)
         Question.DELETE -> Confirm(R.string.report_delete_question, R.string.report_delete_detail, R.string.report_delete, { question = null }) {
             // Sans l'IA ensuite : l'effacer n'est pas en demander un autre.
             wish = StoryMode.PLAIN
-            scope.launch { reports.deleteKept(year) }
+            scope.launch { reports.deleteKept(topics) }
         }
         null -> Unit
     }

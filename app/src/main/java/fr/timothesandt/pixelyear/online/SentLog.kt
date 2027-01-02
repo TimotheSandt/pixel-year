@@ -23,6 +23,12 @@ class SentLog(context: Context) {
     private val folder = File(context.filesDir, "sent")
     private val current = MutableStateFlow(read())
 
+    init {
+        // Un texte sans sa fiche ne se verrait nulle part.
+        val known = current.value.map { it.id + TEXT }
+        folder.listFiles().orEmpty().filter { it.name.endsWith(TEXT) && it.name !in known }.forEach { it.delete() }
+    }
+
     /** Du plus récent au plus ancien. */
     val list: StateFlow<List<Sent>> = current.asStateFlow()
 
@@ -35,8 +41,17 @@ class SentLog(context: Context) {
             write(sent)
             sent.id
         } catch (_: IOException) {
+            forget(sent.id)
             null
         }
+    }
+
+    /** La seconde demande du même récap : [turns], ce qui repart avec elle. Faux si le téléphone n'a pas pu l'écrire. */
+    fun add(id: String, turns: List<String>): Boolean = try {
+        File(folder, id + TEXT).appendText("\n\n— SECONDE DEMANDE —\n\n" + turns.joinToString("\n\n— — —\n\n"))
+        true
+    } catch (_: IOException) {
+        false
     }
 
     fun finish(id: String, spent: Spent?) {

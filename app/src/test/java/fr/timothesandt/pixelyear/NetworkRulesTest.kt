@@ -42,11 +42,11 @@ class NetworkRulesTest {
             setOf("PixelYearApplication.kt", "Reports.kt", "ReportScreen.kt", "StoryScreen.kt", "AisScreen.kt", "ConnectionScreen.kt", "ModelScreen.kt"), using("onlineWriter"),
         )
         fun calls(pattern: String) = sources.associate { it.name to Regex(pattern).findAll(it.readText()).count() }.filterValues { it > 0 }
-        assertEquals("« Envoyer », et la demande d'une IA autorisée", mapOf("ReportScreen.kt" to 1, "Reports.kt" to 1), calls("onlineWriter\\.ai\\("))
-        assertEquals("seule l'ouverture d'un récap demande sans geste ; refaire, mettre à jour et réessayer sont des boutons", mapOf("StoryScreen.kt" to 2), calls("reports\\.ask\\("))
+        assertEquals("« Envoyer » et l'IA autorisée passent par le même endroit", mapOf("Reports.kt" to 1), calls("onlineWriter\\.ai\\("))
+        assertEquals("seule l'ouverture d'un récap demande sans geste ; refaire, mettre à jour et réessayer sont des boutons", mapOf("StoryScreen.kt" to 2, "ReportScreen.kt" to 2), calls("reports\\.ask\\("))
         assertEquals("l'accord ne se donne que sur la page qui dit ce qui partira", mapOf("ConsentScreen.kt" to 1), calls("reports\\.consent\\("))
         assertTrue("et la porte le revérifie", "if (app.reports.writer.value != ReportWriter.NOBODY) order.text" in sources.single { it.name == "OnlineWriter.kt" }.readText())
-        assertEquals("les trois boutons d'envoi du rapport, dont un seul en ligne", 1, calls("\\bai\\.write\\(").getValue("ReportScreen.kt"))
+        assertEquals("aucun écran n'envoie lui-même", setOf("Reports.kt"), using("\\bai\\.write\\("))
         assertEquals("envoyer ne s'appelle pas autrement", mapOf("OnlineWriter.kt" to 2), calls("(?<!\\.)\\bsend\\("))
         assertEquals("« Tester » est un bouton", mapOf("AisScreen.kt" to 1), calls("writer\\.test\\("))
         assertEquals("ouvrir le choix d'un modèle, ou « Relire la liste »", mapOf("ModelScreen.kt" to 2), calls("onlineWriter\\.readModels\\("))

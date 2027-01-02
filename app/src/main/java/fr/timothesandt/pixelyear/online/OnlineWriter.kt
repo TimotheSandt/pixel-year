@@ -62,9 +62,14 @@ class OnlineWriter(private val app: PixelYearApplication) {
 
     /** Une seule demande de chaque sorte à la fois. Retenue avant de commencer : annuler tout de suite marche aussi. */
     private fun once(work: String, before: () -> Unit, after: () -> Unit = {}, action: suspend CoroutineScope.() -> Unit): Job = synchronized(works) {
-        works[work]?.takeIf { !it.isCompleted } ?: run {
+        val running = works[work]?.takeIf { !it.isCompleted }
+        // Un envoi dont le résultat est déjà là ne fait que ranger ses traces : le suivant l'attend, sans être pris pour lui.
+        if (running != null && (work != SEND || current.value is AiState.Writing)) running else run {
             before()
-            scope.launch(start = CoroutineStart.LAZY, block = action).also { job ->
+            scope.launch(start = CoroutineStart.LAZY) {
+                running?.join()
+                action()
+            }.also { job ->
                 works[work] = job
                 job.invokeOnCompletion { synchronized(works) { if (works[work] === job) after() } }
                 job.start()
@@ -91,6 +96,7 @@ class OnlineWriter(private val app: PixelYearApplication) {
         after = { current.update { if (it is AiState.Writing) AiState.Idle() else it } },
     ) {
         var logged: String? = null
+        var left = false
         var spent: Spent? = null
         try {
             logged = app.sentLog.begin(app.now(), connection, topics?.recap?.period ?: "$year", text)
@@ -100,18 +106,18 @@ class OnlineWriter(private val app: PixelYearApplication) {
             }
             val schema = if (topics == null) null else schemaFor(connection)
             // La trace couvre les deux demandes : elle ne s'efface qu'à la fin.
-            val trace = { sending.edit(commit = true) { putString("$year", connection.service) } }
-            var answer = ask(connection, listOf(text), OnlineFormat.MOST_TOKENS, call, schema, trace)
-            if ((answer as? OnlineAnswer.Failed)?.why in NEVER_SENT) {
-                app.sentLog.forget(logged)
-                logged = null
+            val trace = {
+                sending.edit(commit = true) { putString("$year", connection.service) }
+                left = true
             }
+            var answer = ask(connection, listOf(text), OnlineFormat.MOST_TOKENS, call, schema, trace)
+            if ((answer as? OnlineAnswer.Failed)?.why in NEVER_SENT) left = false
             ensureActive()
             if ((answer as? OnlineAnswer.Failed)?.why == AiFailure.NO_SCHEMA) plain.edit { putBoolean(connection.plainKey, true) }
             // Certains serveurs, dont Ollama, coupent sans le dire ce qui dépasse la mémoire du modèle. Seul leur compte le montre.
             spent = answer.usage?.let { it.spent(connection.price).copy(unread = it.read in 1 until text.length / MOST_LETTERS_PER_TOKEN) }
             val again = topics?.let { correction(text, answer, it, keys) }
-            if (again != null) {
+            if (again != null && app.sentLog.add(logged, again)) {
                 current.value = AiState.Writing(year, service = connection.service, correcting = true)
                 // Une forme que le service n'a pas su tenir ne se redemande pas.
                 answer = ask(connection, again, OnlineFormat.MOST_TOKENS, call, schema.takeIf { again.size > 1 }, trace)
@@ -121,20 +127,24 @@ class OnlineWriter(private val app: PixelYearApplication) {
                 val sent = (answer as? OnlineAnswer.Failed)?.why !in NEVER_SENT
                 spent = if (second == null && sent || spent == null) (spent ?: second)?.copy(partial = true) else spent.plus(second)
                 if (correction(text, answer, topics, keys) != null) answer = OnlineAnswer.Failed(AiFailure.UNUSABLE)
+            } else if (again != null) {
+                answer = OnlineAnswer.Failed(AiFailure.UNUSABLE)
             }
-            current.value = when (answer) {
+            val result = when (answer) {
                 is OnlineAnswer.Failed -> AiState.Idle(AiFailed(answer.why, answer.status, connection.id, spent, connection.service), year)
                 is OnlineAnswer.Text -> {
                     val refused = app.reports.accept(year, answer.text, ReportAuthor.API, keys) { it.trim() == text.trim() }
                     AiState.Idle(refused?.let { AiFailed(it, connection = connection.id, spent = spent, service = connection.service) }, year, spent)
                 }
             }
+            app.reports.remember(year, result.failure)
+            current.value = result
         } catch (e: CancellationException) {
             current.value = AiState.Idle()
             throw e
         } finally {
             sending.edit { remove("$year") }
-            logged?.let { app.sentLog.finish(it, spent) }
+            logged?.let { if (left) app.sentLog.finish(it, spent) else app.sentLog.forget(it) }
         }
     }
 

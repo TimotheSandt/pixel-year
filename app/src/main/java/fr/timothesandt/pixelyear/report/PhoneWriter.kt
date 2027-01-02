@@ -91,8 +91,10 @@ class PhoneWriter(private val app: PixelYearApplication) : RecapAi {
             try {
                 val text = model.turn.withLock { compose(topics) }
                 val failure = if (text == null) AiFailure.NOTHING_SURE else app.reports.accept(recap.year, text, author)
+                app.reports.remember(recap.year, failure?.let { AiFailed(it) })
                 current.value = AiState.Idle(failure?.let { AiFailed(it) }, recap.year)
             } catch (e: CancellationException) {
+                app.reports.remember(recap.year, null)
                 current.value = AiState.Idle()
                 throw e
             } catch (_: Exception) {

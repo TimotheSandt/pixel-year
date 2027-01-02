@@ -273,7 +273,7 @@ fun rememberRecap(year: Int, today: LocalDate, withPlaces: Boolean = false): Yea
             return@produceState
         }
         // La première lecture des villes est longue : le récap s'affiche sans elles, puis les reçoit.
-        if (value == null && !app.places.isReady) value = withContext(Dispatchers.Default) { YearRecap.of(from, own) }
+        if (value == null && !app.places.isReady) value = withContext(Dispatchers.Default) { YearRecap.of(from, own).copy(partial = true) }
         val cities = app.places.daysByCity(year)
         value = withContext(Dispatchers.Default) { YearRecap.of(from, own, cities) }
     }

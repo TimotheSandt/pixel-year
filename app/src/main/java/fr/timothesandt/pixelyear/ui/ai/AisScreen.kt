@@ -84,16 +84,20 @@ fun AisScreen(onConsent: () -> Unit, onSent: () -> Unit, onOpenPhone: () -> Unit
 /** L'interrupteur. En ligne, l'allumer montre d'abord ce qui partirait seul. */
 @Composable
 private fun Allowed(onConsent: () -> Unit) {
-    val reports = (LocalContext.current.applicationContext as PixelYearApplication).reports
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    val reports = app.reports
     val writer by reports.writer.collectAsStateWithLifecycle()
     val picked by reports.picked.collectAsStateWithLifecycle()
+    val connections by app.connections.list.collectAsStateWithLifecycle()
+    val chosen by app.connections.chosen.collectAsStateWithLifecycle()
+    val unready = connections.find { it.id == chosen }?.takeIf { picked == ReportWriter.ONLINE && !it.isReady }
     var choosing by rememberSaveable { mutableStateOf(false) }
     val isOn = writer != ReportWriter.NOBODY
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(isOn, role = Role.Switch) {
             when {
                 !it -> reports.turn(false)
-                picked == ReportWriter.NOBODY -> choosing = true
+                picked == ReportWriter.NOBODY || unready != null -> choosing = true
                 picked == ReportWriter.ONLINE -> onConsent()
                 else -> reports.turn(true)
             }
@@ -106,7 +110,8 @@ private fun Allowed(onConsent: () -> Unit) {
         }
         Switch(isOn, null)
     }
-    if (choosing && picked == ReportWriter.NOBODY) Text(stringResource(R.string.ais_choose_first), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+    val first = if (picked == ReportWriter.NOBODY) stringResource(R.string.ais_choose_first) else unready?.let { stringResource(R.string.ais_finish_first, it.name) }
+    if (choosing && first != null) Text(first, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
 }
 
 @Composable

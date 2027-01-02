@@ -100,6 +100,7 @@ import fr.timothesandt.pixelyear.ui.recap.rememberRecap
 import fr.timothesandt.pixelyear.ui.story.AiPhrase
 import fr.timothesandt.pixelyear.ui.story.emphasized
 import fr.timothesandt.pixelyear.ui.story.rememberReport
+import fr.timothesandt.pixelyear.ui.story.rememberTold
 import fr.timothesandt.pixelyear.ui.story.rememberTopics
 import fr.timothesandt.pixelyear.ui.story.sourceOf
 import fr.timothesandt.pixelyear.ui.story.tell
@@ -138,7 +139,7 @@ fun ReportScreen(
     val topics = recap?.let { rememberTopics(it) }
     var correcting by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf(onWithoutAi != null) }
-    var useless by remember { mutableStateOf<Reports.Answer?>(null) }
+    var checked by remember { mutableStateOf<Pair<Reports.Answer, Reports.Settled>?>(null) }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             BackButton(onBack)
@@ -156,16 +157,17 @@ fun ReportScreen(
                 if (answer != null) app.reports.forgetIncoming(answer)
                 held = null
             }
-            if (answer != null && !correcting && useless != answer) {
-                LaunchedEffect(answer, from) {
-                    if (app.reports.settle(answer, from)) {
-                        held = null
-                        asking = false
-                        onKept()
-                    } else {
-                        useless = answer
-                    }
-                }
+            val settled = checked?.takeIf { it.first == answer }?.second
+            suspend fun settle(one: Reports.Answer, taken: Boolean) {
+                val how = app.reports.settle(one, from, taken)
+                checked = one to how
+                if (how != Reports.Settled.KEPT) return
+                held = null
+                asking = false
+                onKept()
+            }
+            if (answer != null && !correcting && settled == null) {
+                LaunchedEffect(answer, from) { settle(answer, taken = false) }
                 return@Column
             }
             if (onWithoutAi != null) BigButton(stringResource(R.string.story_without_ai), onWithoutAi, colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text))
@@ -173,7 +175,13 @@ fun ReportScreen(
                 // Une réponse arrivée passe après la correction en cours, sans la perdre.
                 correcting && report != null -> Correction(report.text, from, { correcting = false }) { text ->
                     correcting = false
+                    app.reports.markCorrected(year)
                     scope.launch { dao.put(report.copy(text = text, edited = true)) }
+                }
+                answer != null && settled == Reports.Settled.WAITS -> {
+                    Text(stringResource(R.string.story_new_waits), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                    BigButton(stringResource(R.string.story_take), { scope.launch { settle(answer, taken = true) } })
+                    TextButton(onClick = ::finish) { Text(stringResource(R.string.report_keep_mine)) }
                 }
                 answer != null -> key(answer) {
                     Review(
@@ -197,7 +205,7 @@ fun ReportScreen(
                         onRecap()
                     },
                     onCorrect = { correcting = true },
-                    onDelete = { scope.launch { app.reports.deleteKept(year) } },
+                    onDelete = { scope.launch { app.reports.deleteKept(from) } },
                     onRedo = { asking = true }.takeIf { writer != ReportWriter.NOBODY },
                 )
                 recap.pages.isEmpty() -> Muted(R.string.recap_empty)
@@ -256,11 +264,14 @@ private fun Written(
         Modifier.background(PixelYearTheme.colors.surface, ButtonShape).padding(horizontal = 12.dp, vertical = 6.dp),
         style = MaterialTheme.typography.bodyMedium,
     )
-    val telling = remember(report, topics) { topics.tell(report) }
+    // Le contrôle relit tous les textes cités : hors du fil de l'écran.
+    val telling = rememberTold(topics, report, withAi = true)?.telling
     if (topics.isEnough) BigButton(stringResource(R.string.story_open), onStories)
     // Un ancien rapport, sans repères, se lit tel que la personne l'a gardé.
     if (KeptText.read(report.text) == null) {
         SelectionContainer { Text(report.text, style = MaterialTheme.typography.bodyLarge) }
+    } else if (telling == null) {
+        // Dans un instant.
     } else if (telling.byAi) {
         Told(telling)
     } else {
@@ -325,7 +336,9 @@ private fun Review(answer: Reports.Answer, topics: StoryTopics, onCancel: () -> 
     // Un simple texte : pas de quoi en faire des stories, mais rien n'empêche de le garder.
     if (!StoryReader.read(answer.text).formatted) {
         Muted(R.string.report_plain)
-        Correction(answer.text, topics, onCancel) { onSave(it, it != answer.text) }
+        val fits = answer.text.take(YearReportEntity.LONGEST)
+        if (fits != answer.text) Muted(R.string.report_plain_long)
+        Correction(fits, topics, onCancel) { onSave(it, it != answer.text) }
         return
     }
     Text(stringResource(R.string.report_unusable), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
@@ -440,7 +453,8 @@ private fun MyTexts(topics: StoryTopics, removed: Set<String>, onSend: (List<Wri
     TextButton(onClick = { open = !open }) { Text(stringResource(if (open) R.string.report_texts_close else R.string.report_texts_choose)) }
     if (!open) return
     if (all.size > FEW_TEXTS) OutlinedTextField(query, { query = it.take(60) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.report_texts_search)) }, singleLine = true, shape = ButtonShape)
-    val shown = remember(all, query) { TagRules.key(query).let { wanted -> if (wanted.isEmpty()) all else all.filter { wanted in TagRules.key(it.text) } } }
+    val keys = remember(all) { all.map { TagRules.key(it.text) } }
+    val shown = remember(all, query) { TagRules.key(query).let { wanted -> if (wanted.isEmpty()) all else all.filterIndexed { i, _ -> wanted in keys[i] } } }
     val marked = remember(topics) { topics.quotes.map { it.id.removePrefix("citation:") }.toSet() }
     FlowRow {
         TextButton(onClick = { onSend(shown, true) }, enabled = shown.any { it.isRemoved(removed) }) { Text(stringResource(R.string.report_texts_all)) }
@@ -592,11 +606,10 @@ private fun AskOnline(topics: StoryTopics, onSetUp: () -> Unit) {
         BigButton(stringResource(R.string.report_online_set_up), onSetUp)
         return
     }
-    val ai = remember(connection) { app.onlineWriter.ai(connection) }
     PrepareText(topics, R.string.report_online_leaves, StoryFormat.JSON) { order ->
         Heading(R.string.report_step_send)
         OnlineCost(connection, order?.text.orEmpty())
-        BigButton(stringResource(R.string.report_online_send), { ai.write(checkNotNull(order)) }, enabled = order != null)
+        BigButton(stringResource(R.string.report_online_send), { app.reports.ask(topics, alone = false) }, enabled = order != null)
         TextButton(onClick = onSetUp) { Text(stringResource(R.string.report_online_change)) }
     }
 }
@@ -625,7 +638,8 @@ internal fun OnlineCost(connection: Connection, text: String) {
 /** Faire écrire le rapport ici, sans que rien ne sorte du téléphone. */
 @Composable
 private fun AskPhone(topics: StoryTopics, onPrepare: () -> Unit) {
-    val phone = (LocalContext.current.applicationContext as PixelYearApplication).phoneWriter
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    val (phone, reports) = app.phoneWriter to app.reports
     val model by phone.model.state.collectAsStateWithLifecycle()
     val state by phone.state.collectAsStateWithLifecycle()
     if (!phone.isSupported || model !is ModelFile.State.Ready) {
@@ -642,7 +656,7 @@ private fun AskPhone(topics: StoryTopics, onPrepare: () -> Unit) {
             Text(stringResource(R.string.report_phone_how), style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(R.string.report_phone_warning), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
             Muted(R.string.report_phone_cost)
-            BigButton(stringResource(R.string.report_phone_write), { phone.write(RecapOrder(topics, text = null)) })
+            BigButton(stringResource(R.string.report_phone_write), { reports.ask(topics, alone = false) })
             now.failure?.takeIf { now.year == topics.year }?.let { Failure(it) }
         }
     }

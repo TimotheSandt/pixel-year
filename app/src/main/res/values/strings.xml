@@ -364,6 +364,7 @@
     <string name="ais_allow_on">Le récap est fait par l’IA. Si elle échoue, l’app montre ses propres stories.</string>
     <string name="ais_allow_off">Coupé : rien n’est demandé à une IA. Ses anciens récaps, tes connexions et tes clés sont gardés.</string>
     <string name="ais_choose_first">Choisis d’abord une IA ci-dessous.</string>
+    <string name="ais_finish_first">Termine d’abord la connexion « %1$s » ci-dessous.</string>
     <string name="ais_what_leaves">Voir ce qui partirait</string>
     <string name="consent_title">Envoi automatique</string>
     <string name="consent_what">%1$s fera tes récaps sans te montrer le texte avant chaque envoi. Voici ce qui partira, et à qui. Les photos ne partent jamais.</string>
@@ -715,6 +716,10 @@
     <string name="story_interrupted">Pixel Year s’est fermée pendant l’envoi à %1$s. Le service a pu compter cette demande. Voici les stories de l’app.</string>
     <string name="story_busy">L’IA écrit déjà un autre récap. Voici les stories de l’app en attendant.</string>
     <string name="story_not_ready">L’IA autorisée n’est pas encore prête. Voici les stories de l’app.</string>
+    <string name="story_new_waits">Un nouveau récap est arrivé. Le prendre remplacerait tes corrections.</string>
+    <string name="story_take">Le prendre</string>
+    <string name="report_keep_mine">Garder le mien</string>
+    <string name="report_plain_long">Ce texte est trop long pour être gardé en entier : il s’arrête ici à 20 000 caractères.</string>
     <string name="story_set_up">Préparer</string>
     <string name="story_redo">Refaire</string>
     <string name="story_edit">Lire ou modifier</string>

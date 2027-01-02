@@ -105,10 +105,9 @@ class Reports(private val app: PixelYearApplication) {
         if (writer != ReportWriter.ONLINE) preferences.edit(commit = true) { remove(CONSENT) }
         val before = current.value
         current.value = writer
-        if (writer == ReportWriter.NOBODY && before != ReportWriter.NOBODY) {
-            app.onlineWriter.cancel()
-            app.phoneWriter.cancel()
-        }
+        // Celle qui écrivait ne le doit plus : rien d'autre ne doit lui partir, pas même la correction prévue.
+        if (before == ReportWriter.ONLINE && writer != before) app.onlineWriter.cancel()
+        if (before == ReportWriter.PHONE && writer != before) app.phoneWriter.cancel()
         // « Pixel Year » n'apparaît dans le partage des autres apps que si cela sert.
         app.packageManager.setComponentEnabledSetting(
             ComponentName(app.packageName, RECEIVER),
@@ -151,10 +150,12 @@ class Reports(private val app: PixelYearApplication) {
     }
 
     /** L'année et l'empreinte du dernier texte confié : la réponse parle de cette année, et n'est pas ce texte. */
-    fun markAsked(year: Int, text: String, keys: List<String> = emptyList()) = preferences.edit {
+    fun markAsked(year: Int, text: String, keys: List<String> = emptyList(), print: Int? = null) = preferences.edit {
         putInt(ASKED, year)
         putString(ASKED_KEYS + year, keys.joinToString("\n"))
         putInt(ASKED_TEXT, text.hashCode())
+        remove(CORRECTED + year)
+        if (print != null) putInt(ASKED_PRINT + year, print)
     }
 
     /** Un rapport arrivé pour [year], pas encore gardé, tel que l'IA l'a écrit. [keys] : voir `StoryRequest.keys`. */
@@ -204,29 +205,51 @@ class Reports(private val app: PixelYearApplication) {
         arrived.update { it + (answer.year to answer) }
     }
 
+    /** [EMPTY] : rien de ce qui est coché n'a de contenu. [REFUSED] : une demande ou une réponse est déjà là, ou ce n'est pas le moment. */
+    enum class Asked { STARTED, EMPTY, REFUSED }
+
     /**
      * Demande un récap à l'IA autorisée. [alone] : sans geste de la personne. Une seule fois par période, retenue avant le départ :
-     * ni une panne, ni une fermeture au milieu n'en font partir une seconde. Faux si rien n'a été demandé.
+     * ni une panne, ni une fermeture au milieu n'en font partir une seconde. Une réponse déjà payée qui attend en tient lieu.
      */
-    fun ask(topics: StoryTopics, alone: Boolean): Boolean {
-        if (!topics.isEnough || isWriting) return false
-        val key = TRIED + topics.recap.period
-        if (alone && preferences.getBoolean(key, false)) return false
+    fun ask(topics: StoryTopics, alone: Boolean): Asked {
+        val year = topics.recap.year
+        if (!topics.isEnough || topics.recap.partial || isWriting || year in arrived.value) return Asked.REFUSED
+        if (alone && (isTried(topics) || year in app.onlineWriter.interrupted.value)) return Asked.REFUSED
         val (ai, order) = when (writer.value) {
-            ReportWriter.PHONE -> if (app.phoneWriter.isReady) app.phoneWriter to RecapOrder(topics, text = null) else return false
+            ReportWriter.PHONE -> if (app.phoneWriter.isReady) app.phoneWriter to RecapOrder(topics, text = null) else return Asked.REFUSED
             ReportWriter.ONLINE -> {
-                val connection = app.connections.find(app.connections.chosen.value)?.takeIf { it.isReady } ?: return false
-                app.onlineWriter.ai(connection) to (orderOf(topics, StoryFormat.JSON) ?: return false)
+                val connection = app.connections.find(app.connections.chosen.value)?.takeIf { it.isReady } ?: return Asked.REFUSED
+                app.onlineWriter.ai(connection) to (orderOf(topics, StoryFormat.JSON) ?: return Asked.EMPTY)
             }
             // Le partage se fait à la main.
-            ReportWriter.APP, ReportWriter.NOBODY -> return false
+            ReportWriter.APP, ReportWriter.NOBODY -> return Asked.REFUSED
         }
-        preferences.edit(commit = true) { putBoolean(key, true) }
+        app.onlineWriter.forgetInterrupted(year)
+        preferences.edit(commit = true) {
+            putBoolean(TRIED + topics.recap.period, true)
+            // Demander à nouveau, c'est accepter de remplacer ce qui est gardé, corrections comprises.
+            remove(CORRECTED + year)
+            putInt(ASKED_PRINT + year, topics.recap.fingerprint)
+            // Effacé à la réponse. S'il reste, l'app a été fermée avant.
+            putString(FAILED + year, AiFailure.BROKEN.name.takeIf { ai.author == ReportAuthor.PHONE })
+        }
         ai.write(order)
-        return true
+        return Asked.STARTED
     }
 
     private val isWriting: Boolean get() = app.phoneWriter.state.value is AiState.Writing || app.onlineWriter.state.value is AiState.Writing
+
+    /** Pourquoi le dernier essai n'a rien donné, même après une fermeture. Nul : rien à dire. */
+    fun lastFailure(year: Int): AiFailed? {
+        val (why, service) = preferences.getString(FAILED + year, null)?.split('\n').orEmpty().let { it.getOrNull(0) to it.getOrElse(1) { "" } }
+        return AiFailure.entries.find { it.name == why }?.let { AiFailed(it, service = service) }
+    }
+
+    internal fun remember(year: Int, failed: AiFailed?) = preferences.edit { putString(FAILED + year, failed?.let { it.why.name + "\n" + it.service }) }
+
+    /** La personne a corrigé le récap gardé : une réponse demandée avant ne le remplacera pas sans elle. */
+    fun markCorrected(year: Int) = preferences.edit { putBoolean(CORRECTED + year, true) }
 
     /** L'app a-t-elle déjà demandé ce récap ? Si oui, elle attend un geste. */
     fun isTried(topics: StoryTopics): Boolean = preferences.getBoolean(TRIED + topics.recap.period, false)
@@ -241,25 +264,39 @@ class Reports(private val app: PixelYearApplication) {
     private val withdrawn = MutableStateFlow<Map<Int, Int>>(emptyMap())
     val removedPassages: StateFlow<Map<Int, Int>> = withdrawn.asStateFlow()
 
+    enum class Settled { KEPT, USELESS, WAITS }
+
     /**
      * Contrôle [answer] et la garde si elle peut devenir des stories : elle se joue alors tout de suite, et remplace le récap
-     * d'avant. Faux sinon : rien n'est touché. Va jusqu'au bout même si l'écran s'en va.
+     * d'avant. Inutilisable : rien n'est touché. Elle attend si la personne a corrigé l'ancien depuis la demande, sauf si elle la
+     * prend ([taken]). Va jusqu'au bout même si l'écran s'en va.
      */
-    suspend fun settle(answer: Answer, topics: StoryTopics): Boolean = withContext(NonCancellable + Dispatchers.Default) {
+    suspend fun settle(answer: Answer, topics: StoryTopics, taken: Boolean = false): Settled = withContext(NonCancellable + Dispatchers.Default) {
         val told = topics.tell(answer.text, trusted = answer.author == ReportAuthor.PHONE, keys = answer.keys)
-        val text = told.text?.takeIf { told.unusable == null && it.length <= YearReportEntity.LONGEST } ?: return@withContext false
+        val text = told.text?.takeIf { told.unusable == null && it.length <= YearReportEntity.LONGEST } ?: return@withContext Settled.USELESS
+        if (!taken && preferences.getBoolean(CORRECTED + answer.year, false)) return@withContext Settled.WAITS
         app.database.reportDao().put(YearReportEntity(answer.year, text, answer.author, app.today()))
-        preferences.edit { putInt(MADE + answer.year, topics.recap.fingerprint) }
+        preferences.edit {
+            // Les journées telles que l'IA les a lues, pas telles qu'elles sont à l'arrivée.
+            putInt(MADE + answer.year, preferences.getInt(ASKED_PRINT + answer.year, topics.recap.fingerprint))
+            remove(CORRECTED + answer.year)
+            remove(FAILED + answer.year)
+        }
         withdrawn.update { it + (answer.year to told.refused.size) }
         forgetIncoming(answer)
-        true
+        Settled.KEPT
     }
 
     /** Les journées ont-elles changé depuis le récap gardé ? Faux si on ne sait pas de quand il date : ancien, ou importé. */
     fun isOutdated(recap: YearRecap): Boolean = preferences.contains(MADE + recap.year) && preferences.getInt(MADE + recap.year, 0) != recap.fingerprint
 
-    suspend fun deleteKept(year: Int) {
-        preferences.edit { remove(MADE + year) }
+    /** L'effacer n'est pas en demander un autre : même un récap importé, ou d'une ancienne version, ne se refait pas seul. */
+    suspend fun deleteKept(topics: StoryTopics) {
+        val year = topics.recap.year
+        preferences.edit(commit = true) {
+            putBoolean(TRIED + topics.recap.period, true)
+            listOf(MADE, CORRECTED, FAILED).forEach { remove(it + year) }
+        }
         app.database.reportDao().delete(year)
     }
 
@@ -279,6 +316,9 @@ class Reports(private val app: PixelYearApplication) {
         private const val CONSENT = "consent"
         private const val TRIED = "tried_"
         private const val MADE = "made_"
+        private const val ASKED_PRINT = "asked_print_"
+        private const val CORRECTED = "corrected_"
+        private const val FAILED = "failed_"
         private const val PARTS = "parts"
         private const val REMOVED = "without"
         private const val ASKED = "asked"

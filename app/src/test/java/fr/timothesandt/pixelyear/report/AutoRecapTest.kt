@@ -291,6 +291,101 @@ class AutoRecapTest {
     }
 
     @Test
+    fun `un recap importe puis supprime ne se refait pas seul non plus`() {
+        runBlocking { app.database.reportDao().put(YearReportEntity(2026, "[texte]\n## Un début calme\nCe début semble calme.\n[jours:annee]", ReportAuthor.APP, today)) }
+        claude()
+        FakeService(500).use { service ->
+            app.onlineWriter.gateway.open = service::open
+            openRecap()
+            waitFor("Ce début semble calme.")
+            toEnd()
+            press("Supprimer ce récap")
+            press("Effacer")
+            waitUntilIdle { report() == null }
+            openRecap()
+            waitStories()
+            assertEquals(0, service.requests.size)
+        }
+    }
+
+    @Test
+    fun `une reponse deja payee se lit, au lieu d'en demander une autre`() {
+        claude()
+        val answers = CountDownLatch(1)
+        lateinit var service: FakeService
+        service = FakeService(beforeAnswer = { answers.await(20, TimeUnit.SECONDS) }, answer = {
+            val asked = JSONObject(service.requests.last().body).getJSONArray("messages").getJSONObject(0).getString("content")
+            """{"content":[{"type":"text","text":${JSONObject.quote(FakeStoryteller.answer(asked))}}],"stop_reason":"end_turn","usage":{"input_tokens":3000,"output_tokens":2000}}"""
+        })
+        service.use {
+            app.onlineWriter.gateway.open = service::open
+            openRecap()
+            waitFor("Envoyé à Claude")
+            press("Voir sans IA")
+            waitStories()
+            answers.countDown()
+            waitUntilIdle { 2026 in app.reports.incoming.value }
+            toEnd()
+            press("Voir avec l’IA")
+            waitFor("Calme semble être le mot ici.")
+            assertEquals(1, service.requests.size)
+        }
+    }
+
+    @Test
+    fun `passer a une autre IA arrete l'envoi, et sa correction prevue ne part pas`() {
+        claude()
+        val answers = CountDownLatch(1)
+        FakeService(body = """{"content":[{"type":"text","text":"Désolé."}],"stop_reason":"end_turn"}""", beforeAnswer = { answers.await(20, TimeUnit.SECONDS) }).use { service ->
+            app.onlineWriter.gateway.open = service::open
+            openRecap()
+            waitFor("Envoyé à Claude")
+            app.reports.setWriter(ReportWriter.APP)
+            answers.countDown()
+            waitUntilIdle { app.onlineWriter.state.value is AiState.Idle }
+            Thread.sleep(300)
+            assertEquals(1, service.requests.size)
+        }
+    }
+
+    @Test
+    fun `la seconde demande est aussi dans ce qui a ete envoye, et la raison survit a une fermeture`() {
+        claude()
+        answering({ "Désolé, non." }).use { service ->
+            openRecap()
+            waitFor("rien n’a pu en être gardé")
+            assertEquals(2, service.requests.size)
+            val turns = JSONObject(service.requests.last().body).getJSONArray("messages")
+            val sent = checkNotNull(app.sentLog.text(app.sentLog.list.value.single().id))
+            repeat(3) { assertTrue("$it", turns.getJSONObject(it).getString("content") in sent) }
+            assertEquals(AiFailure.UNUSABLE to "Claude", Reports(app).lastFailure(2026)?.let { it.why to it.service })
+        }
+    }
+
+    @Test
+    fun `rien de coche n'a de contenu - le dire, sans attendre une reponse qui ne viendra pas`() {
+        claude()
+        app.reports.setParts(emptySet())
+        assertEquals("décocher ne retire pas l'accord", ReportWriter.ONLINE, app.reports.writer.value)
+        openRecap()
+        waitFor("Il n’y a rien à envoyer")
+        waitStories()
+    }
+
+    @Test
+    fun `une journee notee pendant l'attente rend le recap perime`() {
+        claude()
+        answering({ asked ->
+            runBlocking { app.database.journalDao().saveDay(today.minusDays(3), 12, "Noté pendant l’attente.") }
+            FakeStoryteller.answer(asked)
+        }).use {
+            openRecap()
+            waitFor("Calme semble être le mot ici.")
+            waitFor("Tes journées ont changé")
+        }
+    }
+
+    @Test
     fun `reglage d'avant - une IA du telephone reste autorisee, un service en ligne non`() {
         val preferences = app.getSharedPreferences("reports", Context.MODE_PRIVATE)
         fun before(writer: ReportWriter?): Reports {
