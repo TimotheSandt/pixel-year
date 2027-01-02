@@ -42,6 +42,9 @@ object QuoteLayout {
     private const val COVERED = 120.0
     private const val MOVED = 30.0
 
+    /** Autour d'un point d'accroche, pointe comprise, en dp. */
+    private const val ANCHOR = 6.0
+
     /**
      * [free] : la partie de l'écran où écrire. [taken] : ce qu'il ne faut pas couvrir. [spots] : les taches, à éviter si une
      * autre place convient. [before] : les places d'avant, gardées si elles conviennent encore, pour que rien ne saute.
@@ -78,8 +81,12 @@ object QuoteLayout {
 
     private fun fits(new: PlacedQuote, free: ScreenBox, taken: List<ScreenBox>, placed: List<PlacedQuote>): Boolean =
         new.box in free && new.at !in new.box && taken.none { it.touches(new.box) || crosses(new.from, new.at, it) } && placed.none { other ->
-            other.box.grown(APART).touches(new.box) || crosses(new.from, new.at, other.box) || crosses(other.from, other.at, new.box) || cross(new.from, new.at, other.from, other.at)
+            other.box.grown(APART).touches(new.box) || crosses(new.from, new.at, other.box) || crosses(other.from, other.at, new.box) || cross(new.from, new.at, other.from, other.at) || hides(new, other) || hides(other, new)
         }
+
+    /** La pointe de [one] passe-t-elle sur l'endroit de [other] ? Deux endroits presque confondus n'y peuvent rien. */
+    private fun hides(one: PlacedQuote, other: PlacedQuote): Boolean = hypot(one.at.x - other.at.x, one.at.y - other.at.y) > 2 * ANCHOR &&
+        crosses(one.from, one.at, ScreenBox(other.at.x, other.at.y, other.at.x, other.at.y).grown(ANCHOR))
 
     /** Le trait de [a] à [b] touche-t-il [box] ? */
     fun crosses(a: ScreenPoint, b: ScreenPoint, box: ScreenBox): Boolean {

@@ -28,6 +28,8 @@ class QuoteLayoutTest {
                 placed.drop(i + 1).forEach { other ->
                     assertFalse(one.box.touches(other.box))
                     assertFalse(QuoteLayout.cross(one.from, one.at, other.from, other.at))
+                    val far = maxOf(kotlin.math.abs(one.at.x - other.at.x), kotlin.math.abs(one.at.y - other.at.y)) > 12
+                    assertFalse("une pointe sur un autre endroit", far && QuoteLayout.crosses(one.from, one.at, ScreenBox(other.at.x, other.at.y, other.at.x, other.at.y).grown(5.0)))
                     assertFalse(QuoteLayout.crosses(one.from, one.at, other.box) || QuoteLayout.crosses(other.from, other.at, one.box))
                 }
             }

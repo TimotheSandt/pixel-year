@@ -136,6 +136,8 @@ Ville la plus proche, mesurée sur 7 500 adresses réelles tirées au hasard dan
 
 Le fichier couvre tous les pays : 211 747 villes hors de France et 34 969 communes françaises. Sur 50 endroits connus hors de France (Amériques, Europe, Afrique, Asie, Océanie), 44 donnent la bonne ville ; les 6 autres, un quartier ou la ville d'en face. 664 grandes villes ont leur nom français (Londres, Le Caire, Pékin) ; les autres gardent leur nom local.
 
+Carte refaite, regardée dans l'émulateur Android 15 le 2027-01-01 avec 336 journées fictives dans neuf pays, en sombre, en clair et en texte à 160 % : monde, pays, ville et quartier, recherche avec une faute, appui long, six journées mises au même endroit puis annulées, liste, panneau, réunion, correction. Calcul des taches sur PC, temps médian à 10, 100 et 300 endroits : 14, 33 et 83 ms à l'arrêt (1104 × 1610 points), 6, 17 et 29 ms pendant un zoom (473 × 690), où l'image n'est refaite que tous les 0,3 zoom. Recherche sur PC : 80 à 320 ms parmi 415 332 lieux, 16 Mo de mémoire rendus à la fermeture, 2 s pour lire le fichier la première fois. Fichiers de la carte et de la recherche : 9,9 Mo de plus qu'avant.
+
 IA des tags, mesurée sur PC le 2026-12-31 avec des exemples jamais vus pendant le réglage : le bon tag est dans les cinq premiers 43 fois sur 49 pour un texte et 53 fois sur 55 pour une photo. Choisi seul, un tag est faux une fois sur quatre pour un texte et une fois sur trois pour une photo, et « pas de dispute » propose dispute. Une photo ne propose jamais deuil, dispute ni maladie : le modèle le faisait pour 33 photos ordinaires sur 67, et les écarter ne fait perdre aucun bon tag du jeu de test, qui ne contenait pas de telle photo. `TagRankingTest` refait ces classements dans l'app et trouve les mêmes cinq premiers.
 
 Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 Mo : choisi dans les téléchargements, copié et vérifié en 63 secondes, puis des idées pour un texte et deux photos. « 200 pages lues sous la couette » donne lecture en premier. Comptées sur un PC chargé : 10 à 20 secondes pour ouvrir le modèle et lire le texte, 20 secondes par photo. Pas vérifié : vitesse, chaleur et batterie sur un vrai téléphone.
@@ -270,6 +272,8 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 M
 ## Manque
 - Rien n'avertit dans l'app qu'une nouvelle version existe : elle n'a pas accès à Internet.
 
+- Carte : vue du monde entier, un nom de pays peut couvrir une petite tache. Le fond s'arrête à environ 500 m de précision : de très près, une tache peut tomber dans l'eau. MapLibre ne recule pas au-delà de la hauteur du monde : si les endroits font presque le tour de la Terre, « Voir tous mes lieux » montre la partie où il y en a le plus.
+
 ## Non vérifié
 - Le workflow de release : il ne peut tourner qu'avec un vrai tag. Les contrôles du tag et de l'APK ont été essayés en local, avec un mauvais tag, une mauvaise version et un commit hors de `main`.
 - Un vrai téléphone.
@@ -278,7 +282,8 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 M
 - Rappels en veille profonde, avec l'économie de batterie ou après un vrai redémarrage.
 - Export avec le vrai sélecteur de fichiers, widget Jours restants posé.
 - Lecteur d'écran. La carte a une liste équivalente et une recherche de lieux, testées sans lui. L'appui long et l'épingle n'ont pas d'équivalent pour lui, sauf chercher un lieu ou coller des coordonnées.
-- Carte sur un vrai téléphone : fluidité, pincement à deux doigts, et temps d'affichage. L'émulateur, sans carte graphique, met plusieurs secondes. Un blocage en tournant l'écran y est aussi à surveiller.
+- Carte sur un vrai téléphone : fluidité, pincement à deux doigts, temps d'affichage et mémoire des taches. L'émulateur, sans carte graphique, met plusieurs secondes. Un blocage en tournant l'écran y est aussi à surveiller.
+- Carte : couleurs des cartes détaillées importées, jamais regardées avec un vrai fichier depuis qu'elles ont changé.
 - Carte avec une grande région (Rhône-Alpes : 495 Mo), ou plusieurs à la fois.
 - Une vraie vidéo de téléphone : les vidéos de test viennent de ffmpeg. La lecture HDR n'a pas pu être essayée, l'émulateur ne sait pas décoder ce format.
 - Favoris : la documentation d'Android ne demande aucun autre accès pour les lire, mais rien ne dit si la galerie OnePlus ou Google Photos remplissent ce champ. À essayer sur le téléphone.
