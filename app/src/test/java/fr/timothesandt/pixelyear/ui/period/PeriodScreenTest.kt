@@ -368,7 +368,7 @@ class PeriodScreenTest {
         runBlocking { app.database.journalDao().saveDay(day(14), 40, null) }
         openNew(10, 16)
         waitFor("7 jours.")
-        waitFor("Donne une note ou un texte")
+        waitFor("Donne une note, un texte ou un tag")
         compose.onNodeWithContentDescription("Que s’est-il passé ces jours-là ?").performScrollTo().performTextInput("Vacances")
         slide(80)
         waitFor("7 jours, dont 1 déjà noté qui garde sa note.")

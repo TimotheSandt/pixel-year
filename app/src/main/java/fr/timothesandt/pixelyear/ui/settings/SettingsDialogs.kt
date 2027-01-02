@@ -1,15 +1,19 @@
 package fr.timothesandt.pixelyear.ui.settings
 
-import android.text.format.Formatter
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,11 +25,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.BackupArchive
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.ui.components.CategoryNameField
 import fr.timothesandt.pixelyear.ui.components.ScoreSlider
@@ -33,6 +42,8 @@ import fr.timothesandt.pixelyear.ui.components.ScoreTile
 import fr.timothesandt.pixelyear.ui.components.has
 import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.label
+import fr.timothesandt.pixelyear.ui.photo.fileSize
+import fr.timothesandt.pixelyear.ui.photo.mediaCount
 import java.time.LocalDate
 
 @Composable
@@ -169,7 +180,7 @@ internal fun ThresholdDialog(
 }
 
 @Composable
-internal fun BackupDialogs(model: SettingsViewModel, onExport: (withPhotos: Boolean) -> Unit) {
+internal fun BackupDialogs(model: SettingsViewModel, onExport: (photos: Boolean, videos: Boolean) -> Unit) {
     when (val step = model.step) {
         null -> Unit
         is BackupStep.Exported ->
@@ -177,30 +188,28 @@ internal fun BackupDialogs(model: SettingsViewModel, onExport: (withPhotos: Bool
         is BackupStep.Imported ->
             MessageDialog(pluralStringResource(R.plurals.backup_imported, step.days, step.days), model::closeStep)
         is BackupStep.Failed -> MessageDialog(stringResource(step.problem.message), model::closeStep)
-        is BackupStep.ChoosePhotos -> AlertDialog(
-            onDismissRequest = model::closeStep,
-            title = { Text(stringResource(R.string.export_photos_title)) },
+        is BackupStep.Working -> AlertDialog(
+            // Seul « Annuler » arrête : un toucher à côté ne doit pas perdre un long export.
+            onDismissRequest = {},
+            title = { Text(stringResource(if (step.exporting) R.string.backup_exporting else R.string.backup_reading)) },
             text = {
-                val size = Formatter.formatShortFileSize(LocalContext.current, step.size)
-                Text(pluralStringResource(R.plurals.export_photos_detail, step.count, step.count, size))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val total = step.total
+                    if (total != null && total > 0) {
+                        LinearProgressIndicator({ step.done.toFloat() / total }, Modifier.fillMaxWidth())
+                        Text(stringResource(R.string.backup_progress, fileSize(step.done), fileSize(total)))
+                    } else {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(fileSize(step.done))
+                    }
+                }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        model.closeStep()
-                        onExport(true)
-                    },
-                ) { Text(stringResource(R.string.export_with_photos)) }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        model.closeStep()
-                        onExport(false)
-                    },
-                ) { Text(stringResource(R.string.export_without_photos)) }
-            },
+            confirmButton = { TextButton(onClick = model::cancelWork) { Text(stringResource(R.string.cancel)) } },
         )
+        is BackupStep.ChooseMedia -> ExportDialog(step, model::closeStep) { photos, videos ->
+            model.closeStep()
+            onExport(photos, videos)
+        }
         is BackupStep.Confirm -> AlertDialog(
             onDismissRequest = model::closeStep,
             title = { Text(stringResource(R.string.backup_confirm_title)) },
@@ -215,6 +224,49 @@ internal fun BackupDialogs(model: SettingsViewModel, onExport: (withPhotos: Bool
     }
 }
 
+/** Photos et vidéos se choisissent à part : les vidéos pèsent souvent bien plus. */
+@Composable
+private fun ExportDialog(step: BackupStep.ChooseMedia, onDismiss: () -> Unit, onExport: (Boolean, Boolean) -> Unit) {
+    var photos by rememberSaveable { mutableStateOf(step.photos.first > 0) }
+    var videos by rememberSaveable { mutableStateOf(step.videos.first > 0) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.export_media_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.export_media_detail))
+                if (step.photos.first > 0) {
+                    ExportChoice(mediaCount(step.photos.first, 0), step.photos.second, photos) { photos = it }
+                }
+                if (step.videos.first > 0) {
+                    ExportChoice(mediaCount(0, step.videos.first), step.videos.second, videos) { videos = it }
+                }
+                val size = (if (photos) step.photos.second else 0) + (if (videos) step.videos.second else 0)
+                Text(
+                    if (size > 0) stringResource(R.string.export_media_size, fileSize(size)) else stringResource(R.string.export_media_none),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    fontWeight = FontWeight.Bold,
+                )
+                if (size > 0) Text(stringResource(R.string.export_places))
+            }
+        },
+        confirmButton = { TextButton(onClick = { onExport(photos, videos) }) { Text(stringResource(R.string.settings_export)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun ExportChoice(name: String, size: Long, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange).padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked, onCheckedChange = null)
+        Text("$name (${fileSize(size)})")
+    }
+}
+
 @Composable
 private fun confirmText(step: BackupStep.Confirm): String {
     val days = step.backup.content.days
@@ -226,10 +278,13 @@ private fun confirmText(step: BackupStep.Confirm): String {
         " " + stringResource(R.string.backup_period, days.minOf { it.date }.withYear(), days.maxOf { it.date }.withYear())
     }
     val current = pluralStringResource(R.plurals.backup_current_days, step.currentDays, step.currentDays)
-    val newPhotos = step.backup.content.photoFiles.size
+    val content = step.backup.content
+    val newVideos = content.photoFiles.count(BackupArchive::isVideoName)
+    val newPhotos = content.photoFiles.size - newVideos
     val photos = listOfNotNull(
-        newPhotos.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.backup_file_photos, it, it) },
-        step.currentPhotos.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.backup_current_photos, it, it) },
+        stringResource(R.string.backup_file_media, mediaCount(newPhotos, newVideos)).takeIf { newPhotos + newVideos > 0 },
+        stringResource(R.string.backup_current_media, mediaCount(step.currentPhotos, step.currentVideos))
+            .takeIf { step.currentPhotos + step.currentVideos > 0 },
     )
     return (listOf("$file$period.", current) + photos + stringResource(R.string.backup_replace_detail)).joinToString("\n\n")
 }
@@ -237,6 +292,7 @@ private fun confirmText(step: BackupStep.Confirm): String {
 private val BackupStep.Problem.message: Int
     get() = when (this) {
         BackupStep.Problem.EXPORT -> R.string.backup_export_failed
+        BackupStep.Problem.EXPORT_CANCELLED -> R.string.backup_export_cancelled
         BackupStep.Problem.UNREADABLE -> R.string.backup_unreadable
         BackupStep.Problem.INVALID -> R.string.backup_invalid
         BackupStep.Problem.NO_SPACE -> R.string.backup_no_space
