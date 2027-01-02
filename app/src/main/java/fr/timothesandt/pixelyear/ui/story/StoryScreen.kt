@@ -125,6 +125,9 @@ fun StoryScreen(about: RecapScope, today: LocalDate, mode: StoryMode, links: Sto
     var sized by rememberSaveable { mutableStateOf(about != RecapScope.All) }
     var leftOut by rememberSaveable { mutableStateOf(emptyList<String>()) }
 
+    // Demandé avant que les villes soient lues : ce sera dès qu'elles le sont.
+    var soon by remember { mutableStateOf(false) }
+
     fun ask() {
         wish = StoryMode.AI
         app.phoneWriter.forgetFailure()
@@ -136,9 +139,11 @@ fun StoryScreen(about: RecapScope, today: LocalDate, mode: StoryMode, links: Sto
         } else {
             // Rien n'a pu en être fait : elle ne doit pas barrer la route à la suivante.
             if (useless && answer != null) reports.forgetIncoming(answer)
-            empty = reports.ask(topics, alone = false, without = leftOut.toSet()) == Reports.Asked.EMPTY
+            soon = reports.isIncomplete(topics)
+            if (!soon) empty = reports.ask(topics, alone = false, without = leftOut.toSet()) == Reports.Asked.EMPTY
         }
     }
+    if (soon) LaunchedEffect(topics) { if (!reports.isIncomplete(topics)) ask() }
     // « Mettre à jour » ou « Refaire » remplacerait ses corrections.
     fun askAgain() = if (report?.edited == true) question = Question.REDO else ask()
 

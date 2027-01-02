@@ -232,7 +232,7 @@ class Reports(private val app: PixelYearApplication) {
      */
     fun ask(topics: StoryTopics, alone: Boolean, without: Set<String> = emptySet()): Asked {
         val scope = topics.scopeKey
-        if (!topics.isEnough || topics.recap.partial || !canWrite(topics.scope) || isWriting || scope in arrived.value) return Asked.REFUSED
+        if (!topics.isEnough || isIncomplete(topics) || !canWrite(topics.scope) || isWriting || scope in arrived.value) return Asked.REFUSED
         if (alone && (isTried(topics) || scope in app.onlineWriter.interrupted.value)) return Asked.REFUSED
         val (ai, order) = when (writer.value) {
             ReportWriter.PHONE -> if (app.phoneWriter.isReady) app.phoneWriter to RecapOrder(topics, text = null) else return Asked.REFUSED
@@ -255,6 +255,9 @@ class Reports(private val app: PixelYearApplication) {
         ai.write(order)
         return Asked.STARTED
     }
+
+    /** Les villes doivent partir, et ne sont pas encore lues : dans un instant. */
+    fun isIncomplete(topics: StoryTopics): Boolean = topics.recap.partial && ReportPart.CITIES in parts.value && writer.value == ReportWriter.ONLINE
 
     private val isWriting: Boolean get() = app.phoneWriter.state.value is AiState.Writing || app.onlineWriter.state.value is AiState.Writing
 
