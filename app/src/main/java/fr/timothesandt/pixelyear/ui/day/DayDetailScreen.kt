@@ -48,6 +48,8 @@ import fr.timothesandt.pixelyear.ui.components.BigScore
 import fr.timothesandt.pixelyear.ui.components.moodWord
 import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.fullLabel
+import fr.timothesandt.pixelyear.ui.place.PlaceText
+import fr.timothesandt.pixelyear.ui.tag.TagLinks
 import fr.timothesandt.pixelyear.ui.theme.PixelShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import fr.timothesandt.pixelyear.ui.year.yearViewModel
@@ -59,7 +61,9 @@ fun DayDetailScreen(
     onEdit: () -> Unit,
     onOpenPeriod: (Long) -> Unit,
     onOpenPeriodPhoto: (PeriodRecord, Int) -> Unit,
+    onSelectPeriodPhoto: (PeriodRecord, Int) -> Unit,
     photos: @Composable () -> Unit,
+    onOpenTag: (Long) -> Unit,
     onBack: () -> Unit,
 ) {
     val stored by model.stored.collectAsStateWithLifecycle()
@@ -74,8 +78,17 @@ fun DayDetailScreen(
         Column(Modifier.padding(horizontal = 20.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
             day.quickNote?.let { QuickNoteNotice(it, model::validateQuickNote, model::undoQuickNote) }
             if (state.reason.isNotEmpty()) Text(state.reason, style = MaterialTheme.typography.bodyLarge)
+            TagLinks(day.record?.tags.orEmpty().sortedBy { it.key }.map { it.id to it.name }, onOpenTag)
             photos()
-            DayPeriods(day.periods, day.allCriteria, model.date.year, onOpenPeriod, onOpenPeriodPhoto)
+            day.record?.place?.let { noted ->
+                noted.place?.let { place ->
+                    Column {
+                        SectionTitle(R.string.place_title)
+                        PlaceText(noted, place)
+                    }
+                }
+            }
+            DayPeriods(day.periods, day.allCriteria, model.date.year, onOpenPeriod, onOpenPeriodPhoto, onSelectPeriodPhoto)
             CategoryList(state.categories.filter { it.score != null || it.fromPeriods != null })
             if (state.moments.isNotEmpty()) {
                 Column {
