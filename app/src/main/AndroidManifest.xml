@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Seulement ce qu'il faut aux rappels et, si la personne l'accepte, à la lecture de son sommeil et de ses photos. Jamais INTERNET : les données restent sur le téléphone. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<!-- Seulement ce qu'il faut aux rappels et, si la personne l'accepte, à la lecture de son sommeil, de ses photos et de ses vidéos, et au rapport écrit en ligne. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -9,13 +10,37 @@
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
-    <!-- Proposer les photos d'une journée, en lecture seule. Demandé au premier ajout, jamais avant ; refusé, le
-         sélecteur d'Android suffit. Ni position (ACCESS_MEDIA_LOCATION), ni appareil photo. -->
+    <!-- Proposer les photos et les vidéos d'une journée, en lecture seule. Demandé au premier ajout, jamais avant ; refusé, le
+         sélecteur d'Android suffit. ACCESS_MEDIA_LOCATION sert à garder le lieu avec la copie et à le montrer dans ses informations et sur la carte, jamais à l'envoyer. -->
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+
+    <!-- Le lieu d'une note donnée le jour même, une seule mesure au moment de l'enregistrer. Facultatif, demandé après une
+         note. Jamais ACCESS_BACKGROUND_LOCATION : l'app ne suit personne. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-feature
+        android:name="android.hardware.location"
+        android:required="false" />
+
+    <!-- Deux usages, jamais sans un toucher : le rapport écrit par un service en ligne (`online/Gateway.kt`, coupé au départ), et
+         les fichiers demandés par « Télécharger » (`download/Fetcher.kt`, sites de `domain/DownloadRules.kt`).
+         `NetworkRulesTest` garde ces deux portes ; rien en clair (`network_security_config`). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Demandées par la bibliothèque de la carte, qui n'en a pas besoin : tout ce qu'elle montre est sur le téléphone.
+         Sans elles, `MapLibre.setConnected(false)` est obligatoire (voir `ui/map/MapLibreSurface.kt`). -->
+    <uses-permission
+        android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.ACCESS_WIFI_STATE"
+        tools:node="remove" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
@@ -28,6 +53,7 @@
         android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.PixelYear">
         <activity
@@ -40,6 +66,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Recevoir la réponse d'une app d'IA. Coupé tant que la personne n'a pas choisi cette façon (voir `Reports`). -->
+        <activity-alias
+            android:name=".ReceiveReport"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/report_receive"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Explication exigée par Santé Connect : cette adresse jusqu'à Android 13, l'alias ensuite. -->
         <activity
@@ -166,7 +206,7 @@
             android:windowSoftInputMode="adjustResize" />
 
         <receiver
-            android:name=".widget.MidnightReceiver"
+            android:name=".widget.NextDayReceiver"
             android:exported="false" />
     </application>
 </manifest>

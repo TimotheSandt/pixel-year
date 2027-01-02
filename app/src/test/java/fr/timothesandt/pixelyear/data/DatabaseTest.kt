@@ -61,6 +61,47 @@ class DatabaseTest {
     }
 
     @Test
+    fun `une photo se range dans un moment de sa journee, jamais d'une autre, et survit a ce moment`() = runTest {
+        val photos = database.photoDao()
+        val noon = journal.saveMoment(MomentEntity(date = today, time = LocalTime.NOON, globalScore = 60))
+        val evening = journal.saveMoment(MomentEntity(date = today, time = LocalTime.of(20, 0), globalScore = 70))
+        val other = journal.saveMoment(MomentEntity(date = today.plusDays(1), time = LocalTime.NOON, globalScore = 50))
+        photos.add((1..3).map { PhotoEntity(date = today, file = "00000000-0000-0000-0000-00000000000$it.jpg") })
+        val ids = photos.all().map { it.id }
+        suspend fun places() = photos.all().map { it.momentId }
+
+        photos.putIn(ids.take(2), noon)
+        assertEquals(listOf(noon, noon, null), places())
+        photos.putIn(ids, other)
+        photos.putIn(ids, 999)
+        assertEquals("rien n'a bougé", listOf(noon, noon, null), places())
+        photos.putIn(ids.drop(1), evening)
+        photos.putIn(ids.take(1), null)
+        assertEquals(listOf(null, evening, evening), places())
+
+        // Remplacer la copie par celle de l'original retrouvé garde sa place.
+        database.mediaSearchDao().renameDay(photos.all()[1].file, "00000000-0000-0000-0000-000000000009.jpg")
+        assertEquals(listOf(null, evening, evening), places())
+
+        // Corriger le moment ne détache rien ; le supprimer rend ses photos à la journée.
+        journal.saveMoment(MomentEntity(id = evening, date = today, time = LocalTime.of(21, 0), globalScore = 10))
+        assertEquals(2, photos.observeMoment(evening).first().size)
+        journal.deleteMoment(evening)
+        assertEquals(listOf(null, null, null), places())
+    }
+
+    @Test
+    fun `une categorie supprimee emporte son moment, pas les photos qui y etaient`() = runTest {
+        val criterion = firstCriterion()
+        val moment = journal.saveMoment(MomentEntity(date = today, time = LocalTime.NOON), mapOf(criterion to 40))
+        database.photoDao().add(PhotoEntity(date = today, file = "00000000-0000-0000-0000-000000000001.jpg", momentId = moment))
+        criteria.deleteForever(criterion)
+        assertEquals(0, moments().size)
+        assertEquals(listOf<Long?>(null), database.photoDao().all().map { it.momentId })
+        assertTrue(database.photoDao().hasOnlyPhotos(today))
+    }
+
+    @Test
     fun `une note hors limites est refusee sans rien ecrire`() = runTest {
         assertTrue(runCatching { journal.saveDay(today, 101, null) }.exceptionOrNull() is IllegalArgumentException)
         assertTrue(
