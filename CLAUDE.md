@@ -21,7 +21,9 @@ Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui
 - Aucun écran qui fait semblant : ce qui n'existe pas est annoncé comme tel.
 - Bug : branche `fix/`, test qui échoue d'abord.
 - Santé Connect : lecture du sommeil seulement. Jamais d'écriture, même pour un essai : utiliser une app de test à part. Rien de brut dans la base ni l'export.
-- Jamais de permission `INTERNET` ni de sauvegarde cloud (`PrivacyTest` le vérifie).
+- Internet seulement pour l'IA par API, sur action de la personne (accord de Timothe, 2027-01-01) : ni sauvegarde cloud, ni statistiques, ni téléchargement, ni requête au démarrage ou en arrière-plan. `online/Gateway.kt` est la seule porte, `NetworkRulesTest` le vérifie ; toujours HTTPS. Toute autre permission fait échouer `PrivacyTest`, `ACCESS_NETWORK_STATE` compris.
+- La clé d'API ne se montre, ne s'exporte et ne se journalise jamais (`KeyVault`). Le message d'erreur d'un service non plus : il peut en recopier un bout.
+- Autre exception à « rien ne sort du téléphone » : l'option « Adresses des lieux », coupée au départ. `AddressFinder` ne s'appelle que par `Places.findAddress`, qui vérifie l'accord (`PlacesTest`).
 
 ## Architecture
 - `domain/` : règles en Kotlin pur. Aucun import Android, Room ou Compose.
@@ -29,7 +31,13 @@ Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui
 - `reminder/` : alarme et notification du rappel ; ses règles sont dans `domain/ReminderRules.kt`.
 - `sleep/` : lecture de Santé Connect derrière `SleepSource`, et question au réveil. Ses règles sont dans `domain/Sleep.kt`.
 - `photo/` : lecture de la galerie derrière `PhotoLibrary`, copies privées dans `PhotoStore`. Ses règles sont dans `domain/PhotoRules.kt`.
+- `place/` : position mesurée une fois derrière `Locator`, villes et adresses dans `Places`. Ses règles sont dans `domain/PlaceRules.kt` et `domain/CityIndex.kt`.
+- `ui/map/` : la carte. MapLibre n'est connu que de `MapLibreSurface.kt`, derrière `MapSurface` (`app.mapSurface`, remplacée dans les tests). Les regroupements sont dans `domain/PlaceMap.kt`, les données dans `data/MapContent.kt`, les cartes détaillées dans `place/Regions.kt`.
+- `online/` : le rapport écrit par un service en ligne. `OnlineFormat` ne connaît pas le réseau et `OnlineWriter` n'appelle `Gateway` que depuis un bouton. Un autre service se branche dans `OnlineFormat`.
+- `ai/` : modèles locaux facultatifs, derrière `Embedder` (tags) et `Writer` (rapport). `ModelFile` garde et vérifie le fichier de chacun. Le classement des tags est dans `domain/TagRanking.kt`, ce qu'on en fait dans `domain/TagJudge.kt`. `TagPass` lit tout, tant que l'app est à l'écran.
+- `report/` : le rapport d'une année écrit par une IA. `Reports` tient le choix et la réponse à relire, `PhoneWriter` fait écrire l'IA du téléphone. À part du récap, qui marche toujours sans elle.
 - `widget/` : écran d'accueil, en `RemoteViews`. Données dans `WidgetData`, images dans `WidgetImages`.
+- `data/RecapStory.kt` : les phrases du récap, écrites en Kotlin parce qu'elles s'accordent. Seule exception à « textes dans `strings.xml` ».
 - `ui/` : Compose. Textes dans `strings.xml`, couleurs par `PixelYearTheme.colors`, couleurs des notes par `MoodGradient`.
 
 ## Terminé
@@ -50,12 +58,16 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - Robolectric simule l'API 36 (`robolectric.properties`), pas la 37.
 - Base : tout changement d'entité demande une nouvelle version, une migration dans `data/Migrations.kt` avec un test dans `MigrationTest` et le nouveau schéma versionné dans `app/schemas/`. La CI échoue si le schéma n'est pas à jour.
 - L'heure vient de `PixelYearApplication.now`, jamais de `LocalDate.now()` : les tests la remplacent.
+- « Aujourd'hui » est `app.today()` (ou `app.days`), jamais `now().toLocalDate()` : la journée peut finir jusqu'à 6 h. La date du calendrier ne sert qu'au sommeil, à l'installation, au nom de l'export et à la date d'une photo montrée.
+- Moments : les trier par `afterMidnight` puis par heure (`StoredDay.moments`). Ce champ se calcule par `DayEnd.isAfterMidnight`, avec l'ancien moment quand on en corrige un.
 - Room répond hors du fil de l'interface : dans un test d'écran, attendre le texte avec `waitUntil`.
 - Fichier d'export (`BackupFile`) : tout changement de contenu demande une nouvelle `VERSION`, et l'ancienne doit rester lisible. `org.json` convertit les types en silence : passer par ses lecteurs stricts.
 - Tout nouveau code qui modifie une journée, un seuil ou une catégorie doit appeler `app.widgets.refresh()`.
 - `app.quickNotes` retient les notes venues de la barre du widget, par jour. Tout code qui écrit une note globale choisie par la personne doit appeler `quickNotes.validate(date)`.
+- Un moment venu du widget s'enregistre par `app.widgets.saveQuickMoment`, qui rend aussi à la journée la note d'avant les cases. Un moment de l'app passe par `journal.saveMoment`.
 - Présentation d'un widget : elle dépend de sa taille, pas du modèle choisi dans la liste (`SMALL_WIDTH`). Un texte qui peut manquer de place passe par `TextFit`.
 - Un `PendingIntent` de widget se distingue par son adresse, jamais par ses extras.
+- Test d'écran : un champ de texte dans une fenêtre ne se stabilise jamais avec `w411dp-h891dp` sous Robolectric. Garder la taille par défaut pour ces tests.
 - Mise en page de widget : seulement les vues acceptées par `RemoteViews` (pas de `Space`, `View` ni Compose). Couleurs par ressources `widget_*`, pour suivre le thème sans mise à jour.
 - Alarmes : Android remplace deux `PendingIntent` qui ne diffèrent que par leurs extras. Chaque catégorie a donc sa propre adresse (`pixelyear:category/<id>`). Tout code qui change les catégories ou leurs heures appelle `app.categoryReminders.sync()`.
 - Pas de Glance ni de WorkManager : ils ajoutent des permissions (`PrivacyTest` échouerait).
@@ -68,7 +80,41 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - `YearScreen` : tout état à garder d'une année à l'autre se déclare avant `loaded ?: return`, sinon il est perdu au chargement.
 - La valeur d'une journée se lit par `daySummaries(records, periods)` (note globale, sinon moyenne des périodes, sinon estimation), et ses catégories par `completedDays(...)`, qui ajoutent aussi les jours couverts sans rien d'enregistré. `DayRecord.summary()` et `categoryValue()` sans `PeriodValues` ignorent les périodes. Pour proposer une note à enregistrer, utiliser `ownEstimate`, jamais une valeur venue d'une période. `DayEntity.globalScore` seul ne sert qu'à savoir si elle est close.
 - Photos : toute écriture ou suppression passe par `app.photos` (`PhotoStore`), qui garde base et fichiers ensemble. Supprimer une ligne sans lui laisse un fichier, enlevé au lancement suivant par `sweep()`. Un nom de fichier lu dans une archive n'est jamais utilisé sans être validé.
+- Photos d'un moment : `photos.moment_id`, toujours un moment du même jour (`PhotoDao.putIn` et `PhotoStore.add` le vérifient, la base non). Un moment se corrige par `UPDATE` : le remplacer (`REPLACE`) détacherait ses photos. Dans un import, les moments s'écrivent avant les photos.
+- Vidéos : mêmes tables et mêmes écrans que les photos, `duration` non nul. Une vidéo est copiée telle quelle. Un original se lit par `openOriginal`, jamais par `openInputStream` : sinon Android efface le lieu, ou laisse des zéros dans une photo. `VideoReader` se remplace dans les tests (`FakeVideos`), et Robolectric annonce un téléphone plein sans `ShadowStatFs.registerStats`.
+- Pas de Media3 ni ExoPlayer : ils ajoutent `ACCESS_NETWORK_STATE`. Le lecteur est celui d'Android.
+- Informations d'une photo : tout vient d'un fichier étranger. Elles passent par `MediaInfo.of`, qui les borne, et se lisent par ses propriétés, qui rendent nul ce qui n'a pas de sens. Table `media_info`, sans lien : toute suppression de photo appelle `deleteOrphans()` dans la même transaction (`PhotoStore` le fait).
+- `toComplete` n'est vrai que pour les photos d'avant la base version 13, ou venues d'un ancien export. Ne jamais le mettre sur une nouvelle photo.
+- `PhotoFiles.reduce` sert aussi de preuve pour retrouver l'original d'une ancienne copie (`PhotoCompleter`) : changer la taille, la qualité ou la façon de réduire rendrait toutes ces recherches douteuses.
 - Écrans de photos : communs aux journées et aux périodes par `PhotoSource`. Supprimer une période passe par `app.photos.removePeriod`, l'enregistrer avec des photos par `savePeriod`. Une nouvelle table de photos doit entrer dans `PhotoDao.files()`, sinon `sweep()` effacerait ses fichiers.
+- Lieux : seul un enregistrement de la journée en cours en mesure un (`app.places.onNoted`), une fois, sans que rien ne l'attende. Jamais `ACCESS_BACKGROUND_LOCATION` : Android ne donne pas la position à une app fermée, donc une case du widget n'a son lieu qu'à la validation. `PlaceDao.setAutomatic` ne remplace jamais rien, et `PlaceSource.REMOVED` garde la trace d'un lieu retiré.
+- Les coordonnées sont la référence. Un nom (`place_names`) vaut par la distance, une adresse (`addresses`) par `PlaceRules.spot` : ni l'un ni l'autre n'est rangé avec la note. Écrire le lieu d'une photo passe par `MediaInfoDao.save` ou `PhotoStore.readPlace`.
+- `AddressFiles` : un fichier par département dans `filesDir/addresses`, au format d'`AddressIndex`. Changer ce format demande de changer `MARK` : les anciens fichiers seront ignorés, à redonner.
+- `assets/places.bin` : trié par latitude, format décrit dans `CityIndex`. Le refaire demande de garder ce tri.
+- Carte : MapLibre n'a pas à se servir d'Internet. Son client HTTP est remplacé par `NO_NETWORK`, qui refuse tout, et sa permission de lire l'état du réseau est retirée dans le manifeste. Sans `MapLibre.setConnected(false)` juste après `getInstance`, elle plante. Une mise à jour peut en ajouter d'autres : `PrivacyTest` le dira.
+- Carte : pas de code natif sous Robolectric. Un test qui ouvre la carte remplace d'abord `app.mapSurface` (`MapScreenTest`).
+- Carte : la vue native meurt avec l'écran. Tout ce qu'il faut garder est dans `MapCamera` ou en `rememberSaveable`, déclaré avant le chargement.
+- Carte : `MapStyle.kt` ne nomme que des fichiers du téléphone (`MapStyleTest`). Un fichier MBTiles est contrôlé par `RegionRules.boundsOf` avant d'être donné à MapLibre, qui lit ses nombres sans les vérifier.
+- `assets/map/` : Natural Earth, terres au 1:10m et lacs et frontières au 1:50m, simplifiés à 0,022° partout. Un polygone par objet, et non un seul objet pour tout, pour que chaque case de la carte n'ait que les siens à découper. Polices : plages de Noto Sans au format de MapLibre ; une plage absente ne gêne que ses propres lettres.
+- Le lieu d'une note choisi ou retiré par la personne passe par `Places.choose` et `Places.remove`, jamais par `PlaceDao` seul : une journée vide resterait.
+- Tags : `DayRecord.tags` et la vue `tagged_days` réunissent ceux de la journée, de ses moments et de ses photos ; `TagDao.observe(target)` ne donne que ceux posés à cet endroit. Jours d'un tag : `YearSource.daysTagged`. Photos d'un tag : `YearSource.filesTagged`. Ne pas refaire ce calcul ailleurs.
+- Tags posés : `run_id` nul veut dire « par la personne ». Tout geste d'elle passe par `TagDao.add` et `remove`, qui retiennent aussi ce qu'elle a retiré (`removalOf`). Un passage n'écrit que par `TagRunDao.record` et `settle`.
+- Tags de photos : par nom de fichier, sans lien. Supprimer une photo appelle `TagDao.deleteOrphanMedia`, et la renommer `renameMedia`, dans la même transaction.
+- Vues de la base (`tagged_days`, `period_media_tags`) : une migration qui recrée une table qu'elles lisent doit d'abord les supprimer, puis les recréer mot pour mot.
+- `TagJudge` : ses seuils viennent d'une mesure (`essai-tags-tout/`, hors du dépôt). Changer le modèle, ses phrases, le moteur LiteRT-LM, la taille des photos ou `KeywordTags` demande de la refaire.
+- `LocalAi.keepOpen` garde le modèle en mémoire : seul `TagPass` s'en sert, et `release` passe dans un `finally`.
+- IA : `assets/tag_vectors.bin` ne vaut que pour la révision du modèle et les phrases de `LocalAi`. Changer l'un demande de refaire l'autre (`essai-tags-ia/scripts/actif.py`, hors du dépôt) et `tag_ranking.bin` des tests. Le modèle prend 1 Go de mémoire : toujours le fermer.
+- Rapport : aucune réponse d'une IA n'entre dans la base sans que la personne l'ait relue. Elle attend dans `Reports.incoming`, une par année et même après une fermeture, jamais dans un écran, qui peut exister deux fois.
+- L'IA du téléphone ne reçoit jamais un texte de la personne : seulement des phrases justes de l'app, dont les nombres, dates et noms sont entre crochets (`PageFacts`). `PageCheck` refuse la page au premier mot imprévu, et l'app garde ses phrases. Elle n'écrit que les pages de `PageKind`, les seules sans erreur pendant la mesure. Ces trois fichiers (`PageFacts`, `PagePrompt`, `PageCheck`) ont été mesurés ensemble, hors du dépôt (`essai-recap-ia/v2`) : en changer un demande de refaire la mesure.
+- `\b` et `\w` ne comptent pas les accents de la même façon sur Android et dans les tests : écrire les classes en toutes lettres (`PageCheck`).
+- L'alias `ReceiveReport` du manifeste fait apparaître Pixel Year dans le partage des autres apps. `Reports.setWriter` l'allume seulement pour « Mon app d'IA ».
+- L'APK n'a que les architectures des téléphones (`abiFilters`). Dans l'émulateur d'un PC, construire avec `-Pemulateur`, sinon l'installation est refusée. En 32 bits, ni l'IA ni la carte n'ont leur code natif : passer par `LocalAi.isSupported` et `app.mapSurface`.
+- Récap : « quels jours et quelles photos pour quel tag » ne se demande qu'à `TagLinks` (`data/TagLinks.kt`), construit sur `YearSource.daysTagged`. Un nouveau porteur de tags se branche là.
+- Récap : tout écart affirmé passe par `Chance` et entre dans la même famille de comparaisons. Une nouvelle sorte de `RecapPage` qui contient un tag ou une ville ne va jamais dans la partie « chiffres » de `ReportRequest` (`YearRecapTest`).
+- Récap : l'ordre de la page est celui de `Part` (`ui/recap/RecapScreen.kt`), ses dessins sont dans `RecapCharts.kt`. Au retour, la page se retrouve par la clé de son morceau, pas par son rang.
+- Récap : les journées ouvertes depuis un chiffre sont un `DayGroup` écrit en texte, recherché à nouveau à chaque calcul : il peut ne plus exister.
+- Tags : la base les retrouve par `TagRules.key` (sans accents ni majuscules). Les propositions viennent de `app.tagSource` (`TagSource`) : une autre source se branche là, sans toucher aux écrans. Dans `KeywordTags`, tout mot qui change de sens sans accent (« mère », « mer ») se cherche avec son voisin.
+- Une règle « il ne reste rien » (journée ou période vide) existe en SQL à plusieurs endroits (`DELETE_EMPTY_DAY`, `PeriodDao`, `CriterionDao`, `TagDao`) et dans `PeriodRecord.hasContent` : tout nouveau contenu doit entrer dans chacune.
 - Images : toujours lues hors du fil de l'interface et réduites (`PhotoFiles`), jamais en taille réelle.
 - Clé de signature : la release et les APK du PC de Timothe ont la même, sa clé de debug (empreinte dans `.github/scripts/check-apk.sh`), et se remplacent sans perte. L'APK de debug de la CI a une autre clé : passer de l'un à l'autre demande de désinstaller, ce qui efface les données. Perdre ou changer cette clé aurait le même effet.
 - `release.yml` : seul un tag `v*` le lance, et lui seul peut lire la clé, dans l'environnement GitHub `release`. Ne jamais ajouter la clé à `ci.yml`, qui tourne sur des PR de n'importe qui. Actions épinglées par commit, pas de cache Gradle.

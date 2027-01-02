@@ -24,7 +24,7 @@ data class StoredDay(
     val fromPeriods: PeriodValues = PeriodValues(periods)
 
     val moments: List<MomentRecord>
-        get() = record?.moments.orEmpty().sortedWith(compareBy({ it.moment.time }, { it.moment.id }))
+        get() = record?.moments.orEmpty().sortedWith(compareBy({ it.moment.afterMidnight }, { it.moment.time }, { it.moment.id }))
 }
 
 /** Ce que l'écran montre : la base, recouverte par les modifications en cours. */

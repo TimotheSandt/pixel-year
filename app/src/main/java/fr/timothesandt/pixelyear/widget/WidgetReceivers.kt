@@ -74,7 +74,7 @@ class TodayWidget : PixelYearWidget() {
 class TodaySmallWidget : PixelYearWidget()
 
 /** Le jour a changé. */
-class MidnightReceiver : BroadcastReceiver() {
+class NextDayReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) = refreshWidgets(context)
 }
 

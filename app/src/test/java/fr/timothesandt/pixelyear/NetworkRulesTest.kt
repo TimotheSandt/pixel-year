@@ -1,0 +1,63 @@
+package fr.timothesandt.pixelyear
+
+import android.content.pm.ApplicationInfo
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import fr.timothesandt.pixelyear.ui.map.NO_NETWORK
+import okhttp3.Request
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.xmlpull.v1.XmlPullParser
+import java.io.File
+import java.io.IOException
+
+/** Internet ne sert qu'au rapport écrit en ligne. Android ne sait pas le limiter : ces tests gardent la porte. */
+@RunWith(AndroidJUnit4::class)
+class NetworkRulesTest {
+    private val sources = File("src/main/java").walkTopDown().filter { it.extension == "kt" }.toList()
+    private fun using(pattern: String) = sources.filter { Regex(pattern).containsMatchIn(it.readText()) }.map { it.name }.toSet()
+
+    @Test
+    fun `une seule porte vers Internet, et un seul appelant`() {
+        assertTrue("les fichiers sont bien lus", sources.size > 100)
+        val network = "openConnection|openStream\\(|HttpsURLConnection|java\\.net\\.(\\*|Socket\\b|ServerSocket|Datagram|MulticastSocket|http)|java\\.nio\\.channels\\.(\\*|Socket|Datagram|Asynchronous)|" +
+            "javax\\.net\\.(\\*|SocketFactory|ssl\\.SSLSocket)|SSLSocketFactory|DownloadManager|WebView\\b|CronetEngine|HttpEngine|ConnectivityManager|android\\.net\\.(http|wifi|Network)\\b"
+        assertEquals(setOf("Gateway.kt"), using(network))
+        assertEquals(setOf("Gateway.kt", "OnlineWriter.kt"), using("\\bGateway\\b|gateway\\."))
+        assertEquals("OkHttp ne sert qu'à lui refuser le réseau", setOf("MapLibreSurface.kt"), using("okhttp3"))
+        assertEquals("aucune adresse d'Internet à ouvrir ailleurs", setOf("Gateway.kt", "OnlineFormat.kt"), using("java\\.net\\.(URL|URLConnection|\\*)\\b|java\\.net\\.\\*|toURL\\(|\\bURL\\("))
+        assertEquals(
+            "seuls ces écrans touchent au service, et l'app ne fait que le créer",
+            setOf("PixelYearApplication.kt", "ReportScreen.kt", "OnlineScreen.kt", "SettingsScreen.kt"), using("onlineWriter"),
+        )
+        assertEquals(
+            "un seul envoie, d'un seul endroit",
+            mapOf("ReportScreen.kt" to 1),
+            sources.filter { "onlineWriter" in it.readText() }.associate { it.name to Regex("\\.send\\(").findAll(it.readText()).count() }.filterValues { it > 0 },
+        )
+    }
+
+    @Test
+    fun `la carte refuse toute adresse avant de se connecter`() {
+        val refused = assertThrows(IOException::class.java) { NO_NETWORK.newCall(Request.Builder().url("http://127.0.0.1:9/").build()).execute() }
+        assertEquals("La carte n'utilise pas Internet", refused.message)
+        val surface = sources.single { it.name == "MapLibreSurface.kt" }.readText()
+        assertTrue("MapLibre.setConnected(false)" in surface && "HttpRequestUtil.setOkHttpClient(NO_NETWORK)" in surface)
+    }
+
+    @Test
+    fun `rien ne part en clair, et seuls les certificats d'Android comptent`() {
+        val app = ApplicationProvider.getApplicationContext<PixelYearApplication>()
+        assertEquals(0, app.applicationInfo.flags and ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC)
+        val parser = app.resources.getXml(R.xml.network_security_config)
+        val tags = generateSequence { parser.next().takeIf { it != XmlPullParser.END_DOCUMENT } }.filter { it == XmlPullParser.START_TAG }
+            .map { parser.name to (0 until parser.attributeCount).map(parser::getAttributeValue) }.toList()
+        assertEquals(
+            listOf("network-security-config" to emptyList(), "base-config" to listOf("false"), "trust-anchors" to emptyList(), "certificates" to listOf("system")),
+            tags,
+        )
+    }
+}

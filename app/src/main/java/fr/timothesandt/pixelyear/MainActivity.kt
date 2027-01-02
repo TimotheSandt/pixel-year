@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
         }
         // Ni après une rotation, ni en revenant par les apps récentes : le lien a déjà été suivi.
         val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (savedInstanceState == null && !fromHistory) destination = Destination.of(intent)
+        if (savedInstanceState == null && !fromHistory) destination = destinationOf(intent)
         setContent {
             PixelYearTheme { PixelYearApp(destination, onOpened = { destination = null }) }
         }
@@ -39,11 +39,26 @@ class MainActivity : ComponentActivity() {
             // Rattrape un affichage qu'Android n'aurait pas mis à jour.
             widgets.refresh()
             sleep.check(SleepWatch.Reading.APP_OPEN)
+            tagPass.onShown()
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Une rotation ne quitte pas l'app.
+        if (!isChangingConfigurations) (application as PixelYearApplication).tagPass.onHidden()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        destination = Destination.of(intent)
+        destination = destinationOf(intent)
     }
+
+    /** Un texte partagé est la réponse d'une app d'IA, si on en attend une. Il peut arriver avec sa mise en forme. */
+    private fun destinationOf(intent: Intent): Destination? =
+        if (intent.action == Intent.ACTION_SEND) {
+            (application as PixelYearApplication).reports.receive(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())?.let(Destination::Report)
+        } else {
+            Destination.of(intent)
+        }
 }
