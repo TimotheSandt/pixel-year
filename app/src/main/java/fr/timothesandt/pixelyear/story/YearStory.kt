@@ -84,12 +84,12 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<Strin
     val stories = mutableListOf<YearStory>()
     val said = mutableListOf<String>()
 
-    fun refusalOf(text: String, known: String, longest: Int, way: Int = 0, words: List<Words> = emptyList()): Refusal? = when {
+    fun refusalOf(text: String, known: String, longest: Int, way: Int = 0, words: List<Words> = emptyList(), names: List<Words> = emptyList()): Refusal? = when {
         text.isBlank() || StoryCheck.plain(text).length > (if (trusted) StoryCheck.LONGEST_TRUSTED else longest) -> Refusal.LENGTH
         said.any { StoryCheck.alike(it, text) } -> Refusal.REPEATED
         trusted -> null
         StoryCheck.isReversed(text, way) -> Refusal.WRONG_WAY
-        else -> StoryCheck.refusal(text, known, quotes.map { it.quote.text } + words.map { it.text }, year, words.joinToString(" ") { "${it.head} ${it.tags.joinToString(" ") { tag -> "« $tag »" }} ${it.text}" })
+        else -> StoryCheck.refusal(text, known, quotes.map { it.quote.text } + words.map { it.text }, year, words.joinToString(" ") { "${it.head} ${it.tags.joinToString(" ") { tag -> "« $tag »" }} ${it.text}" }, names.joinToString(" ") { "${it.head} ${it.text}" }, words.size)
     }
 
     reading.pieces.forEach { piece ->
@@ -102,7 +102,7 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<Strin
                     return@forEach
                 }
                 // « La moyenne de chaque mois » sous le dessin des mois : la liste de la demande, recopiée.
-                val no = piece.phrase?.let { said -> Refusal.REPEATED.takeIf { !trusted && StoryCheck.repeats(said, topic.summary) } ?: refusalOf(said, knownOf(topic), StoryCheck.LONGEST_PHRASE, wayOf(topic)) }
+                val no = piece.phrase?.let { said -> Refusal.REPEATED.takeIf { !trusted && StoryCheck.repeats(said, topic.summary) } ?: refusalOf(said, knownOf(topic), StoryCheck.LONGEST_PHRASE, wayOf(topic), names = wordsOn(topic.dates)) }
                 if (no != null) refused += Refused(piece.phrase, no)
                 val phrase = piece.phrase?.takeIf { no == null }?.also { said += it }
                 stories += YearStory.Classic(topic, phrase)
@@ -140,6 +140,9 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<Strin
     val phrases = complete.filterIsInstance<YearStory.Classic>().mapNotNull { story -> story.phrase?.let { story.topic.id to it } }.toMap()
     return Telling(complete + YearStory.Closing(question, byAi = true), null, refused, phrases, written(complete, question))
 }
+
+/** Ce que la personne a écrit ces jours-là : une phrase sous un dessin peut nommer qui y était. */
+private fun StoryTopics.wordsOn(dates: List<LocalDate>): List<Words> = dates.toSet().let { days -> findings.filter { finding -> finding.words != null && finding.dates.any { it in days } }.mapNotNull { it.words } }
 
 /** La note du premier calcul cité ; sinon la moyenne de celles des textes. */
 private fun moodOf(support: List<Finding>): Int? = support.firstNotNullOfOrNull { finding -> finding.mood.takeIf { finding.words == null } } ?: DayRules.mean(support.mapNotNull { it.mood })

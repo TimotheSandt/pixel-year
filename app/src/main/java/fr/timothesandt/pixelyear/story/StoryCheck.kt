@@ -62,10 +62,14 @@ object StoryCheck {
     /**
      * [known] : tout ce sur quoi la phrase peut s'appuyer. [quotes] : les textes exacts qu'elle peut citer. [year] : celle dont on
      * parle, qu'elle peut toujours nommer. [words] : ce que la personne a écrit et que la phrase cite. Ses noms, ses dates et ses
-     * nombres sont repris librement, mais « mon meilleur repas » ne fait pas une meilleure journée. Nul si rien ne cloche.
+     * nombres sont repris librement, mais « mon meilleur repas » ne fait pas une meilleure journée.
+     * [names] : d'autres textes, dont seuls les noms sont permis. [cited] : combien de textes la phrase cite ; elle peut dire « deux
+     * fois » de deux textes. Nul si rien ne cloche.
      */
-    fun refusal(text: String, known: String, quotes: List<String> = emptyList(), year: Int? = null, words: String = ""): Refusal? {
+    fun refusal(text: String, known: String, quotes: List<String> = emptyList(), year: Int? = null, words: String = "", names: String = "", cited: Int = 0): Refusal? {
         val said = plain(text)
+        // Un guillemet seul : ce qui suit passerait pour les mots de l'IA.
+        if (said.count { it == '«' } != said.count { it == '»' }) return Refusal.WRONG_QUOTE
         val measured = plain(known).lowercase()
         val given = plain("$known $words")
         quotesOf(said).forEach { quoted ->
@@ -75,17 +79,22 @@ object StoryCheck {
         // Une citation qui finit sa phrase la finit encore une fois retirée, sinon le mot d'après passerait pour un nom.
         val free = said.replace(quoted) { if (it.groupValues[1].trim().lastOrNull() in ENDINGS) " . " else " " }
         val lower = free.lowercase()
-        if (numbersOf(lower.replace(SCALE, "$1")).any { it != "$year" && it !in numbersOf(given.lowercase()) }) return Refusal.WRONG_NUMBER
+        if (numbersOf(lower.replace(SCALE, "$1").replace(TIMES) { if ((SPELLED[it.groupValues[1]] ?: it.groupValues[1].toIntOrNull() ?: 0) in 1..cited) " " else it.value }).any { it != "$year" && it !in numbersOf(given.lowercase()) }) return Refusal.WRONG_NUMBER
         if (datesOf(lower).any { it !in datesOf(given.lowercase()) }) return Refusal.WRONG_NUMBER
         if (SHARES.containsMatchIn(lower) && SHARES.findAll(lower).any { it.value !in given.lowercase() }) return Refusal.WRONG_NUMBER
         if (HIGHEST.containsMatchIn(lower) && !BEST.containsMatchIn(measured) || LOWEST.containsMatchIn(lower) && !WORST.containsMatchIn(measured)) return Refusal.WRONG_RANK
         if (ADVICE.containsMatchIn(lower) || HEALTH.findAll(lower).any { it.value !in given.lowercase() }) return Refusal.ADVICE
         if (sentences(free).map { it.lowercase() }.any { CAUSE.containsMatchIn(it) && !CAREFUL.containsMatchIn(it) }) return Refusal.CAUSE
-        if (namesOf(free).any { name -> !given.contains(name, ignoreCase = true) }) return Refusal.UNKNOWN_NAME
+        if (namesOf(free).any { name -> !given.contains(name, ignoreCase = true) && name !in names }) return Refusal.UNKNOWN_NAME
         return null
     }
 
-    fun sentences(text: String): List<String> = text.split(sentenceEnd).map { it.trim() }.filter { it.isNotEmpty() }
+    /** Une phrase ne s'arrête pas au milieu d'une citation. */
+    fun sentences(text: String): List<String> = text.split(sentenceEnd).fold(mutableListOf<String>()) { all, part ->
+        val last = all.lastOrNull()
+        if (last != null && last.count { it == '«' } > last.count { it == '»' }) all[all.lastIndex] = "$last $part" else all += part
+        all
+    }.map { it.trim() }.filter { it.isNotEmpty() }
 
     /** Sans étoiles, avec une seule sorte d'apostrophe, d'espace et de guillemets. */
     fun plain(text: String): String = text.replace("**", "").replace('’', '\'').replace(Regex("""["“”]([^"“”]*)["“”]"""), "« $1 »").replace(spaces, " ").trim()
@@ -129,10 +138,11 @@ object StoryCheck {
     private val quoted = Regex("""«\s*([^«»]*?)\s*»""")
     private val word = Regex("""\p{L}+""")
     private val number = Regex("""\d+(?:[,.]\d+)?""")
-    private val sentenceEnd = Regex("""(?<=[.!?…])\s+(?=[\p{Lu}«\d])""")
+    private val sentenceEnd = Regex("""(?<=[.!?…]|[.!?…]\s?»)\s+(?=[\p{Lu}«\d])""")
 
     /** « Les deux semblent aller ensemble », « une année à deux visages » : rien n'y est compté. */
-    private val bothOf = Regex("""${START}(?:(?:les|ces|tous|toutes|des|entre)[ -]deux|deux (?:visages|faces|côtés|temps|rythmes|vitesses|parties))$END""")
+    private val bothOf = Regex("""${START}(?:(?:les|ces|tous|toutes|des|entre)[ -]deux|deux (?:endroits|lieux|mondes|pôles|choses|visages|faces|côtés|temps|rythmes|vitesses|parties))$END""")
+    private val TIMES = Regex("""$START(\p{L}+|\d+) fois$END(?! (?:plus|moins|mieux|sur))""")
     private val SPELLED = "deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize".split(' ').withIndex().associate { (i, it) -> it to i + 2 } +
         mapOf("vingt" to 20, "trente" to 30, "quarante" to 40, "cinquante" to 50, "soixante" to 60, "cent" to 100, "dizaine" to 10, "quinzaine" to 15, "vingtaine" to 20, "trentaine" to 30, "centaine" to 100)
     private val DATES = ("janvier février mars avril mai juin juillet août septembre octobre novembre décembre " +
@@ -152,7 +162,7 @@ object StoryCheck {
     private val DOWN = Regex("""$START(?:moins (?:bien|bonn?e?s?|lég(?:er|ère)s?|doux|heureu|agréable|facile|haut)|plus (?:dur|difficile|bas|lourd|sombre|pénible)|pire|pès|peser|plombe|te coût)""")
     private val CAUSE = Regex(
         START + """(?:parce qu|à cause d|grâce (?:à|au)|car |puisqu|donc$END|c'est pour(?:quoi| ça)|en raison d|provoqu|entraîn|caus(?:e|ent|é|ée)$END|expliqu|responsable|""" +
-            """rend(?:ent|u)? |fait que|font que|prouv|preuve|dû à|due à|effet de|influenc|améliore|aggrav|t'aide|te (?:font|fait) (?:du bien|du mal)|te coût|te port)""",
+            """rend(?:ent|u)? (?:tes?|ta|ton|les?|la|ces|tout|plus|moins|heureu|triste) ?|fait que|font que|prouv|preuve|dû à|due à|effet de|influenc|améliore|aggrav|t'aide|te (?:font|fait) (?:du bien|du mal)|te coût|te port)""",
     )
     private val CAREFUL = Regex("""$START(?:peut-être|sans doute|sembl|probablement|on dirait|pourrai|peut-on|paraî|possible|à première vue|difficile à dire|rien ne dit|pas une preuve|pas (?:forcément )?(?:la|une) cause)|\?""")
     private val ADVICE = Regex(

@@ -303,6 +303,7 @@
     <string name="report_online_change">Changer d’IA ou de modèle</string>
     <string name="report_online_leaves">Ce texte sortira de ton téléphone, chiffré pendant le trajet. Le service le lira et le gardera un temps.</string>
     <string name="report_online_to">À %1$s (%2$s), modèle « %3$s »</string>
+    <string name="report_online_strong">Pour interpréter une année, un grand modèle fait bien mieux qu’un petit : dans nos essais, le petit récitait surtout des chiffres.</string>
     <string name="report_online_cost">Coût estimé : %1$s, et au plus %2$s si l’IA réfléchit longtemps. Prix du 1er janvier 2027.</string>
     <string name="report_online_cost_unknown">Coût : inconnu, car l’app n’a pas le prix de ce modèle. Tu peux l’écrire dans les réglages de la connexion.</string>
     <string name="report_online_kept_claude">Anthropic annonce effacer le texte sous 30 jours, plus tard s’il est signalé comme un abus, et ne pas entraîner ses modèles avec, sauf si tu l’acceptes chez lui.</string>

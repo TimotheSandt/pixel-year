@@ -589,6 +589,7 @@ private fun AskOnline(topics: StoryTopics, onSetUp: () -> Unit) {
     PrepareText(topics, R.string.report_online_leaves, StoryFormat.JSON) { order ->
         Heading(R.string.report_step_send)
         Text(stringResource(R.string.report_online_to, connection.name, connection.target.host, connection.model), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        Muted(R.string.report_online_strong)
         if (connection.provider == Provider.OLLAMA) Muted(stringResource(R.string.report_ollama_window, "%,d".format(Locale.FRENCH, Price.tokens(order?.text.orEmpty()) + OnlineFormat.MOST_TOKENS)))
         val cost = connection.price?.estimate(order?.text.orEmpty(), tries = 2)
         Muted(

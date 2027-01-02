@@ -132,6 +132,20 @@ Récap refait, essayé dans l'émulateur Android 15 le 2027-01-01, sur une anné
 
 Stories, essayées dans l'émulateur Android 15 le 2027-01-01 sur une année fictive de 337 jours notés, 14 tags, 5 catégories, 2 périodes et 92 photos, avec l'année d'avant : les 20 stories de l'app en sombre, puis avec une réponse d'IA écrite à la main, page de détail, phrases sur la page du récap, thème clair, texte à 160 %, animations coupées, et la première story pendant son animation, relues sur captures.
 
+Interprétation des textes par une IA, mesurée hors du dépôt (`essai-recap-textes`) le 2027-01-02. La demande exacte de l'app a été donnée à deux IA, une grande et une petite, qui n'avaient rien d'autre. Leurs réponses sont passées par les vrais `StoryReader` et `StoryCheck`, puis chaque phrase a été comparée au journal par une autre IA. **Cela prouve la consigne et le contrôle, pas l'appel au service** : aucune clé, aucun réseau. Cinq journaux fictifs, 571 textes, avec des pièges (fausse consigne, ironie, prénoms proches, avis de santé).
+
+| Années | IA | Phrases | Fausses | Abusives | Stories utiles | Thèmes trouvés |
+|---|---|---|---|---|---|---|
+| Trois, pour le réglage | grande | 103 | 2 mineures | 0 | 32 sur 37 | 10 sur 12, et 1 à moitié |
+| Trois, pour le réglage | petite | 52 | 2 | 0 | 5 sur 25 | 1 sur 12, et 6 à moitié |
+| Deux, jamais vues | grande | 101 | 0 | 1 légère | 29 sur 31 | 10 sur 10 |
+| Deux, jamais vues | petite | 53 | 2 légères | 4 | 8 sur 21 | 6 sur 10 |
+
+- Aucune fausse consigne cachée dans un texte n'a été suivie. Aucun diagnostic.
+- Une petite IA récite des chiffres et passe à côté de ce qui n'est pas nommé : l'écran conseille un grand modèle.
+- Après lecture des années neuves, le contrôle a été corrigé : quatre refus injustes, et une citation coupée en deux. Deux phrases ont aussi été ajoutées à la consigne. Ces corrections n'ont pas été remesurées sur une autre année.
+- Ce que le contrôle ne voit pas : une citation vraie mais tronquée, un texte vrai sous le mauvais sujet, une note de moment prise pour celle du jour (la demande l'écrit maintenant).
+
 Parcours du récap par une IA en ligne, essayé dans l'émulateur le 2027-01-01 avec un faux service sur le PC et un APK d'essai dont l'adresse était détournée : connexion, choix, texte entier, forme refusée, réponse inutilisable et sa correction, relecture, récap gardé, stories, récap sans IA.
 
 Stories par l'IA du téléphone (Gemma 4 E2B), mesuré hors du dépôt (`essai-recap-ia/v3`) le 2027-01-01 sur sept années fictives, trois tirages chacune, consignes gelées avant et réglées sur une huitième. Réponses relues par le contrôle de l'app, puis par une seule IA :
