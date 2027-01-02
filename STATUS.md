@@ -409,6 +409,7 @@ Récaps, essayés dans l'émulateur Android 15 le 2027-01-02 avec des journées 
 ## Manque
 - L'IA du téléphone n'écrit que sur une année entière. Un mois et « depuis le début » sont alors faits par l'app, et l'écran le dit.
 - Récap par IA : photos décrites. Mesuré hors du dépôt le 2027-01-02 (`essai-photos-decrites`) sur 40 photos libres, avec quatre petits modèles du téléphone. Le meilleur, Gemma 4 E2B, décrit bien 25 photos sur 40 ; il en fallait 34, fixé avant. Rien n'a été ajouté à l'app.
+- Récap par IA du téléphone avec les textes de la personne. Mesuré hors du dépôt le 2027-01-02 (`essai-recap-ia/v4`) sur deux années fictives neuves, 42 demandes par modèle, l'app choisissant le sujet et l'IA écrivant une story à la fois. Seuils fixés avant : 5 % de fausses au plus et 70 % d'utiles parmi les acceptées, 40 % d'acceptées. Gemma 4 E4B : 10 acceptées, 3 fausses, 3 utiles. Gemma 4 E2B : 3, 2 et 1. Qwen3.5-4B : 8, 7 et 0. Aucun ne passe, rien n'a été ajouté à l'app. Une seule IA a jugé, et rien n'a tourné sur un téléphone.
 - Stories : aucune réponse d'un vrai service n'a encore été lue. Tout a été essayé avec un faux.
 - « Créer tous les tags » s'arrête quand on quitte l'app : continuer derrière demanderait un service et une permission de plus.
 - Une lecture en cours et ses propositions ne sont pas dans l'export : il faut la relancer après un import. Les tags posés et leur origine y sont.
