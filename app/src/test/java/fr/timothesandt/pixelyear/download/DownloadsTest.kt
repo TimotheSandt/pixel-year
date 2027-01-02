@@ -171,6 +171,16 @@ class DownloadsTest {
     }
 
     @Test
+    fun `reprendre un fichier a l'instant ou il finit n'est jamais ignore`() {
+        fetcher.first = { Fetched.Done(copy()) }
+        repeat(40) { round ->
+            downloads.start(tags, mobileData = false)
+            done(tags.id)
+            assertEquals(round + 1, fetcher.asked.size)
+        }
+    }
+
+    @Test
     fun `arrete juste apres le rangement, c'est fini et non interrompu`() {
         val mayotte = app.downloadLists.maps.single { it.matches("mayotte") }.asDownload()
         fetcher.first = { Fetched.Done(copy(mapFile(app))) }

@@ -9,6 +9,7 @@ import fr.timothesandt.pixelyear.data.BackupFile
 import fr.timothesandt.pixelyear.domain.Place
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONException
@@ -149,6 +150,27 @@ class OnlineMapTest {
         assertNull("la carte a seulement bougé", online.state.value.failure)
         val patient = online.gate.client.newBuilder().callTimeout(200, TimeUnit.MILLISECONDS).build()
         assertThrows(IOException::class.java) { patient.newCall(Request.Builder().url(street).build()).execute() }
+        assertEquals(MapFailure.NO_NETWORK, online.state.value.failure)
+    }
+
+    @Test
+    fun `un carre quitte apres 28 secondes d'attente n'arrete pas la carte, un delai depasse si`() {
+        online.accept()
+        fun leaveAfter(seconds: Long, client: OkHttpClient = online.gate.client) {
+            var now = 0L
+            online.gate.clock = { now }
+            online.gate.answer = Interceptor { chain ->
+                now = TimeUnit.SECONDS.toNanos(seconds)
+                chain.call().cancel()
+                throw IOException("Canceled")
+            }
+            assertThrows(IOException::class.java) { client.newCall(Request.Builder().url(street).build()).execute() }
+        }
+        leaveAfter(28)
+        assertNull("la carte a seulement bougé", online.state.value.failure)
+        leaveAfter(3_600, online.gate.client.newBuilder().callTimeout(0, TimeUnit.SECONDS).build())
+        assertNull("sans délai, rien ne peut le dépasser", online.state.value.failure)
+        leaveAfter(30)
         assertEquals(MapFailure.NO_NETWORK, online.state.value.failure)
     }
 

@@ -31,6 +31,10 @@ class MapGate(private val mayPass: (MapService) -> Boolean, private val onFailur
     @Volatile
     internal var answer: Interceptor? = null
 
+    /** Remplacée dans les tests. */
+    @Volatile
+    internal var clock: () -> Long = System::nanoTime
+
     /** Donné à MapLibre, et à personne d'autre. */
     val client: OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(::guard)
@@ -57,13 +61,15 @@ class MapGate(private val mayPass: (MapService) -> Boolean, private val onFailur
         // Une demande neuve : MapLibre annonce la version d'Android et le processeur.
         val request = Request.Builder().url(url).header("User-Agent", AGENT)
             .apply { KEPT.forEach { name -> asked.header(name)?.let { header(name, it) } } }.build()
-        val start = System.nanoTime()
+        val start = clock()
         val reply = try {
             chain.proceed(request).use { bounded(it) }
         } catch (e: IOException) {
             val failure = (e as? MapGateException)?.failure ?: MapFailure.NO_NETWORK
             // Après un délai dépassé, OkHttp annule lui-même la demande : ce n'est pas la carte qui y a renoncé.
-            val isExpired = System.nanoTime() - start >= chain.call().timeout().timeoutNanos() * 9 / 10
+            // Son minuteur part un peu avant le nôtre, d'où la petite marge.
+            val limit = chain.call().timeout().timeoutNanos()
+            val isExpired = limit > 0 && clock() - start >= limit - minOf(limit / 10, TimeUnit.SECONDS.toNanos(1))
             if (isExpired || !chain.call().isCanceled()) onFailure(service, failure)
             // Toujours cette erreur : MapLibre réessaierait sans fin après celle d'un réseau absent.
             throw MapGateException(failure)
