@@ -245,6 +245,8 @@ Photos d'un moment, essayées dans l'émulateur Android 15 le 2027-01-01 avec de
 
 Téléchargements, essayés dans l'émulateur Android 15 le 2027-01-01 avec les vrais sites : carte de Monaco (1,7 Mo) installée en 5 secondes ; carte d'Albanie (89 Mo) avec réseau coupé à 11 % puis app fermée, reprise seule par Android et installée à la réouverture ; IA des tags (388 Mo) en 75 secondes, empreinte exacte. Aucun reste dans le dossier de téléchargement. Pas vérifié : un vrai téléphone, l'attente du Wi-Fi sur un réseau mobile réel, et le fichier de 2,5 Go.
 
+Récaps, essayés dans l'émulateur Android 15 le 2027-01-02 avec des journées fictives, une fausse clé et le réseau coupé. Base version 17 mise à jour en version 21 : 360 journées, notes, périodes et catégories identiques. Puis récap d'un mois, « depuis le début », « Tous mes récaps », annonce du 1er du mois, réglages, accord d'envoi avec le texte en plein écran, et échec d'envoi avec « Réessayer ». Aucun plantage. Pas vérifié : un vrai téléphone, un vrai service en ligne, la notification réelle, ces écrans en thème clair et en grand texte.
+
 ## Choix à connaître
 - Un moment n'est mémorable que par son étoile, jamais par sa seule note : une note extrême ne rend mémorable que la journée. Dans la petite fenêtre du widget, l'étoile est celle de ce qu'on enregistre : tout de suite pour la journée, avec le reste pour un moment.
 - Les phrases du récap ne disent que ce que les chiffres de la page disent déjà : ni cause, ni conseil, ni jugement. Une journée est « bonne » à partir de 7. Les mots de la personne sont cités tels quels, à part, entre guillemets : ceux de la meilleure journée et de la plus dure, et chaque moment marquant.
