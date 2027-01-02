@@ -34,6 +34,10 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Écarts dus au hasard écartés, même avec beaucoup de tags et de catégories | `domain/Chance.kt` | `ChanceTest` : valeurs des tables, et 200 années tirées au hasard |
 | Récap : jours de la semaine, parties de la journée, suites, périodes et villes | `domain/Recap.kt` (`SlicesRecap`), `Places.daysByCity` | `TagInsightsTest`, `YearRecapTest`, `RecapScreenTest` |
 | Récap raconté : phrases écrites par l'app, et textes de la personne cités mot pour mot | `data/RecapStory.kt`, `domain/French.kt`, `domain/Recap.kt` | `RecapStoryTest`, `RecapScreenTest` |
+| Stories de l'année, sans IA : sujets qui ont assez de jours, faits secondaires, égalités nommées, page de détail avec ses jours | `domain/StoryRules.kt`, `story/StoryTopics.kt`, `story/StoryDetail.kt`, `ui/story/` | `StoryRulesTest`, `StoryTopicsTest`, `StoryScreenTest` |
+| Lecteur de stories : toucher, maintien, pause, rotation, dernière story, animations coupées, lecteur d'écran, grand texte | `ui/story/StoryPlayer.kt`, `StoryMotion.kt` | `StoryScreenTest` |
+| Réponse d'une IA mise en stories, en JSON ou en lignes : lecture tolérante, constats exigés, contrôle des chiffres, dates, noms, citations, causes, conseils et doublons, stories de l'app en secours | `story/StoryReader.kt`, `StoryCheck.kt`, `YearStory.kt`, `StoryRequest.kt` | `TellTest`, avec une fausse IA |
+| Petites phrases de l'IA sur la page du récap, et réglage pour les masquer | `ui/recap/RecapScreen.kt`, `data/Settings.kt` | `StoryScreenTest` |
 | Rapport d'une année par « mon app d'IA » : choix de ce qui part, texte montré en entier, partage, réponse collée ou partagée, relue avant d'être gardée, corrigée, effacée, exportée | `data/ReportRequest.kt`, `report/Reports.kt`, `data/ReportDao.kt`, `ui/report/ReportScreen.kt` | `ReportRequestTest`, `ReportScreenTest`, `MigrationTest`, `BackupTest` |
 | Rapport écrit en partie par l'IA du téléphone (moyenne et tags), relu par l'app, phrases de l'app pour le reste et en cas de doute | `report/PhoneWriter.kt`, `report/PageFacts.kt`, `report/PagePrompt.kt`, `report/PageCheck.kt`, `ai/Writer.kt`, `ai/ModelFile.kt` | `PhoneWriterTest` avec une fausse IA, `PageCheckTest`, `PageFactsTest`, `ReportScreenTest`, mesures ci-dessous |
 | Rapport écrit par un service en ligne (Claude, ou format d'OpenAI) : texte, destinataire, coût et conservation montrés avant l'envoi, clé chiffrée, erreurs expliquées | `online/`, `ui/ai/OnlineScreen.kt`, `ui/report/ReportScreen.kt` | `OnlineFormatTest`, `OnlineWriterTest` avec un faux serveur local, `ReportScreenTest` |
@@ -225,6 +229,11 @@ Téléchargements, essayés dans l'émulateur Android 15 le 2027-01-01 avec les 
 - Récap, écart d'un tag : au moins 5 jours notés avec lui, 5 sans lui, un demi-point d'écart, et un écart trop grand pour être un hasard. Toutes les comparaisons de l'année (chaque tag avec la note et avec chaque catégorie) sont jugées ensemble, par la méthode de Benjamini et Hochberg à 5 % : plus il y en a, plus il faut un écart net. Deux jours voisins se ressemblant souvent, une semaine de vacances compte pour moins de sept jours (correction de Bartlett). Les jours de la semaine, l'évolution des tags et les tags qui vont ensemble passent le même contrôle. L'app dit que c'est une coïncidence. Un petit effet réel peut donc ne pas être montré.
 - Récap, journées extrêmes : le dixième le mieux et le moins bien noté, égalités comprises, à partir de 50 journées notées une par une. Ce sont des comptes, sans conclusion.
 - Récap : une période donne la même note à tous ses jours, donc elle ne compte ni pour les jours de la semaine ni pour les journées extrêmes.
+- Stories : à partir de 5 jours notés, 4 à 20 selon ce que l'année contient. Une année qui a moins de sujets en a moins, sans remplissage. Sans IA, « Voir en stories » joue celles de l'app : choix du coordinateur, pas de Timothe.
+- Stories, seuils : 5 jours pour une moyenne ; « peu de jours » dit sous 30 ; 3 mois comparables pour un meilleur mois ; 3 jours pour une série ; 5 jours de la semaine ; 3 retours pour le temps de remonter, sans silence de plus de 7 jours ; 20 jours communs pour deux catégories ; 20 jours dans chaque année pour comparer deux années, aux mêmes dates.
+- Stories, nuits : seulement si une catégorie reçoit la note de la nuit, et sur les journées qui ont leur propre note. Une note estimée vient en partie du sommeil : elle se comparerait à elle-même.
+- Stories, contrôle d'une IA : il ne comprend pas le sens. Il refuse un chiffre, une date, un nom ou une citation absents des constats cités, une cause sans mot prudent, un conseil et un mot de santé. Une phrase qui dit l'inverse d'un constat sans chiffre peut passer : d'où l'étiquette « IA » et l'avertissement final.
+- Stories : une citation prend la couleur de sa journée, comme sur la maquette. Toutes les autres stories de l'app gardent le fond de l'app.
 - Récap : 12 photos et vidéos au plus, réparties sur l'année ; pas de partie en dessous de 3, et un filtre pour chaque tag qui en a au moins 3. Toucher une image ouvre sa journée ou sa période.
 - L'année est « en cours » jusqu'au 31 décembre compris, et jusqu'à la fin de cette journée si elle est réglée après minuit.
 
@@ -324,6 +333,8 @@ Téléchargements, essayés dans l'émulateur Android 15 le 2027-01-01 avec les 
 - Le téléchargeur d'Android reprend seul après une coupure ou un redémarrage, et montre sa notification. L'installation se fait quand l'app est ouverte : sans service ni WorkManager, rien ne tourne autrement.
 
 ## Manque
+- Stories : aucune vraie IA n'est encore branchée. La demande (`StoryRequest`) n'est envoyée par aucun écran, et l'écran du rapport montre toujours le texte gardé tel quel. L'essai de correction et son coût restent à faire, avec les nouvelles connexions.
+- Stories par l'IA du téléphone : pas mesuré. Rien ne dit encore si elle sait interpréter et placer les repères.
 - « Créer tous les tags » s'arrête quand on quitte l'app : continuer derrière demanderait un service et une permission de plus.
 - Une lecture en cours et ses propositions ne sont pas dans l'export : il faut la relancer après un import. Les tags posés et leur origine y sont.
 - Rien n'avertit dans l'app qu'une nouvelle version existe : Internet ne sert qu'au rapport écrit en ligne et aux fichiers demandés.

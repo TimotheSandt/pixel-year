@@ -37,8 +37,9 @@ Lire `STATUS.md` avant de travailler : ce qui est prouvé, ce qui manque, ce qui
 - `ai/` : modèles locaux facultatifs, derrière `Embedder` (tags) et `Writer` (rapport). `ModelFile` garde et vérifie le fichier de chacun. Le classement des tags est dans `domain/TagRanking.kt`, ce qu'on en fait dans `domain/TagJudge.kt`. `TagPass` lit tout, tant que l'app est à l'écran.
 - `download/` : les fichiers pris d'un toucher, par le téléchargeur d'Android (`PhoneFetcher`, aucune permission de plus). `Downloads` suit, puis donne le fichier à son `Installer` (`ModelFile`, `Regions`, `AddressFiles`), qui vérifie et range. Ce qu'on peut prendre est dans `assets/downloads/`.
 - `report/` : le rapport d'une année écrit par une IA. `Reports` tient le choix et la réponse à relire, `PhoneWriter` fait écrire l'IA du téléphone. À part du récap, qui marche toujours sans elle.
+- `story/` : l'année en stories, en Kotlin pur. `StoryTopics` calcule ce dont l'année peut parler (stories possibles et constats numérotés), `StoryRequest` écrit la demande, `StoryReader` lit la réponse, `StoryCheck` la contrôle, et `tell` est le SEUL point de branchement d'une réponse d'IA, quelle que soit l'IA. Seuils dans `domain/StoryRules.kt`. Écran dans `ui/story/`.
 - `widget/` : écran d'accueil, en `RemoteViews`. Données dans `WidgetData`, images dans `WidgetImages`.
-- `data/RecapStory.kt` : les phrases du récap, écrites en Kotlin parce qu'elles s'accordent. Seule exception à « textes dans `strings.xml` ».
+- `data/RecapStory.kt` et `story/StoryTopics.kt` : les phrases du récap et des stories, écrites en Kotlin parce qu'elles s'accordent. Seules exceptions à « textes dans `strings.xml` », avec la demande à l'IA.
 - `ui/` : Compose. Textes dans `strings.xml`, couleurs par `PixelYearTheme.colors`, couleurs des notes par `MoodGradient`.
 
 ## Terminé
@@ -117,6 +118,10 @@ Build et lint sans avertissement (les avertissements sont des erreurs), tests aj
 - Récap : tout écart affirmé passe par `Chance` et entre dans la même famille de comparaisons. Une nouvelle sorte de `RecapPage` qui contient un tag ou une ville ne va jamais dans la partie « chiffres » de `ReportRequest` (`YearRecapTest`).
 - Récap : l'ordre de la page est celui de `Part` (`ui/recap/RecapScreen.kt`), ses dessins sont dans `RecapCharts.kt`. Au retour, la page se retrouve par la clé de son morceau, pas par son rang.
 - Récap : les journées ouvertes depuis un chiffre sont un `DayGroup` écrit en texte, recherché à nouveau à chaque calcul : il peut ne plus exister.
+- Stories : tout ce qui nomme un tag, une ville ou un texte (`Topic`, `Finding`, `Fact`) porte son `ReportPart`, sinon il partirait sans accord (`StoryTopicsTest`). Une nouvelle `Scene` avec du texte entre aussi dans `knownOf`, sinon le contrôle refuse une phrase qui en parle.
+- Stories : un récap gardé cite les constats par leur clé, jamais par leur numéro, qui change avec les journées. Il est relu par `tell` à chaque affichage. Ne pas renommer une clé ni un identifiant de story : d'anciens récaps les citent.
+- Stories : toute animation lit `StoryClock`, jamais une animation Compose à part : sinon la pause ne l'arrête pas, et les animations coupées non plus.
+- Test d'un écran de stories : `mainClock.autoAdvance = false`, sinon les stories défilent toutes seules jusqu'à la dernière ; mais `performScrollToNode` y tourne sans fin, le remettre à vrai le temps de défiler (`StoryScreenTest`).
 - Tags : la base les retrouve par `TagRules.key` (sans accents ni majuscules). Les propositions viennent de `app.tagSource` (`TagSource`) : une autre source se branche là, sans toucher aux écrans. Dans `KeywordTags`, tout mot qui change de sens sans accent (« mère », « mer ») se cherche avec son voisin.
 - Une règle « il ne reste rien » (journée ou période vide) existe en SQL à plusieurs endroits (`DELETE_EMPTY_DAY`, `PeriodDao`, `CriterionDao`, `TagDao`) et dans `PeriodRecord.hasContent` : tout nouveau contenu doit entrer dans chacune.
 - Images : toujours lues hors du fil de l'interface et réduites (`PhotoFiles`), jamais en taille réelle.
