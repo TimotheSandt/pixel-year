@@ -167,6 +167,7 @@ class OnlineFormatTest {
         fun why(status: Int, body: String, schema: Boolean = true) = (OnlineFormat.read(openai, status, body, schema) as OnlineAnswer.Failed).why
         assertEquals(AiFailure.NO_SCHEMA, why(400, """{"error":{"message":"Invalid parameter: 'response_format' of type 'json_schema' is not supported with this model.","param":"response_format"}}"""))
         assertEquals(AiFailure.NO_SCHEMA, why(404, """{"error":{"message":"No endpoints found that can handle the requested parameters."}}"""))
+        assertEquals("trop long, dit par un refus ordinaire", AiFailure.TOO_LONG, why(400, """{"error":{"message":"This model's maximum context length is 8192 tokens","code":"context_length_exceeded"}}""", schema = false))
         assertEquals("rien d'imposé", AiFailure.REJECTED, why(400, """{"error":{"message":"response_format"}}""", schema = false))
         assertEquals(AiFailure.UNKNOWN_MODEL, why(404, """{"error":{"message":"The model does not exist"}}"""))
         assertEquals(AiFailure.KEY_REFUSED, why(401, """{"error":{"message":"response_format"}}"""))

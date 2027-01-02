@@ -23,6 +23,7 @@ import fr.timothesandt.pixelyear.domain.YearStats
 import fr.timothesandt.pixelyear.domain.spread
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
 /** Une page du récap. Elle n'existe que s'il y a assez de données pour elle. */
@@ -106,6 +107,12 @@ data class MemorableItem(val memorable: Memorable, val photos: List<StoredPhoto>
 /** [date] : celle de la journée, ou le premier jour de la période dans l'année. [rated] : la journée a une note à relire. */
 data class DatedPhoto(val photo: StoredPhoto, val date: LocalDate, val rated: Boolean = false, val period: PeriodRecord? = null)
 
+/**
+ * Un texte de la personne, en entier. [id] : sa journée, son moment ou sa période, comme dans une citation. [from] et [to] : ses
+ * jours. [tags] : ceux posés au même endroit.
+ */
+data class Writing(val id: String, val text: String, val from: LocalDate, val to: LocalDate, val time: LocalTime?, val score: Int?, val tags: List<TagEntity>)
+
 /** L'année racontée avec les mêmes calculs que l'écran Année. [ongoing] : elle n'est pas finie, le 31 décembre compris. */
 data class YearRecap(
     val year: Int,
@@ -117,6 +124,8 @@ data class YearRecap(
     /** La même année que l'écran Année, pour la dessiner en pixels. */
     val data: YearData? = null,
     val photos: Map<LocalDate, List<StoredPhoto>> = emptyMap(),
+    /** Tout ce que la personne a écrit, dans l'ordre. */
+    val writings: List<Writing> = emptyList(),
 ) {
     inline fun <reified P : RecapPage> pageOf(): P? = pages.firstNotNullOfOrNull { it as? P }
 
@@ -153,8 +162,24 @@ data class YearRecap(
                 memorables(source, data, photos),
                 photos(links),
             )
-            return YearRecap(year, lastDay, ongoing = source.today.year == year, pages, data.days, data, photos.groupBy { it.date })
+            return YearRecap(year, lastDay, ongoing = source.today.year == year, pages, data.days, data, photos.groupBy { it.date }, writings(source, data, first, lastDay))
         }
+
+        private fun writings(source: YearSource, data: YearData, first: LocalDate, lastDay: LocalDate): List<Writing> {
+            val periods = source.periods.filter { it.period.start <= lastDay }.map { record ->
+                record.period.let { writing("periode-${it.id}", it.text, it.start, it.end, null, record.value, record.tags) }
+            }
+            val days = source.records.filter { it.day.date in first..lastDay }.flatMap { record ->
+                val date = record.day.date
+                val moments = record.moments.sortedWith(compareBy({ it.moment.afterMidnight }, { it.moment.time }))
+                moments.map { writing("moment-${it.moment.id}", it.moment.reason, date, date, it.moment.time, it.value, it.tags) } +
+                    writing("jour-$date", record.day.reason, date, date, null, data.days[date]?.score, record.tags)
+            }
+            return (periods + days).filterNotNull().sortedBy { it.from }
+        }
+
+        private fun writing(id: String, text: String?, from: LocalDate, to: LocalDate, time: LocalTime?, score: Int?, tags: List<TagEntity>): Writing? =
+            text?.trim()?.takeIf { it.isNotEmpty() }?.let { Writing(id, it, from, to, time, score, tags) }
 
         private fun quotes(stats: YearStats, data: YearData): List<Quote> {
             fun said(extreme: Extreme, title: String): Quote? = extreme.dates.firstNotNullOfOrNull { date ->

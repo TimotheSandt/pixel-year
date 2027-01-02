@@ -70,6 +70,7 @@ class ReportScreenTest {
 
     private val app = ApplicationProvider.getApplicationContext<PixelYearApplication>()
     private val today = LocalDate.of(2026, 9, 16)
+    private val first = today.minusDays(5)
     private val clipboard = app.getSystemService(ClipboardManager::class.java)
     private var scenario: ActivityScenario<MainActivity>? = null
 
@@ -78,7 +79,7 @@ class ReportScreenTest {
         app.now = { today.atTime(20, 0) }
         runBlocking {
             app.database.journalDao().saveDay(today, 90, "Mot intime, écrit ce soir.")
-            listOf(40, 55, 62, 71, 58).forEachIndexed { i, score -> app.database.journalDao().saveDay(today.minusDays(i + 1L), score, null) }
+            listOf(40, 55, 62, 71, 58).forEachIndexed { i, score -> app.database.journalDao().saveDay(today.minusDays(i + 1L), score, if (i == 4) "Journal du matin, à garder pour moi." else null) }
         }
     }
 
@@ -134,13 +135,18 @@ class ReportScreenTest {
     }
 
     @Test
-    fun `ce qui part se voit en entier, et rien d'intime n'est coche`() {
+    fun `ce qui part se voit en entier, et un texte se retire avant l'envoi`() {
         app.reports.setWriter(ReportWriter.APP)
         open(Destination.Report(2026))
         waitFor("Raconte mon année 2026 en stories")
-        assertFalse("« Mot intime »", isShown("Mot intime"))
-        press(hasText("Mes textes") and isToggleable())
-        waitFor("Mot intime")
+        waitFor("« Mot intime, écrit ce soir. »")
+        waitFor("Textes qui partent : 2 sur 2")
+        press("Retirer des textes")
+        press(hasText("Journal du matin, à garder pour moi.") and isToggleable())
+        waitFor("Textes qui partent : 1 sur 2")
+        waitUntilIdle { !isShown("« Journal du matin") }
+        // Gardé pour la fois suivante, même si un import change le numéro d'un moment.
+        assertEquals(1, Reports(app).without.value.count { it == "jour-$first" })
         press("Envoyer à mon app d’IA")
         val sent = shadowOf(app).nextStartedActivity
         assertEquals(Intent.ACTION_CHOOSER, sent.action)
@@ -222,10 +228,9 @@ class ReportScreenTest {
         app.reports.setWriter(ReportWriter.APP)
         open(Destination.Report(2026))
         press(hasText("Mes chiffres, et le nom de mes catégories") and isToggleable())
+        press(hasText("Mes textes, en entier") and isToggleable())
         waitFor("Il n’y a rien à envoyer dans ce que tu as coché")
-        press(hasText("Mes tags") and isToggleable())
-        waitFor("Il n’y a rien à envoyer dans ce que tu as coché")
-        press(hasText("Mes textes") and isToggleable())
+        press(hasText("Mes textes, en entier") and isToggleable())
         waitFor("« Mot intime, écrit ce soir. »")
         clipboard.setPrimaryClip(ClipData.newPlainText("", "Réponse"))
         press("Coller la réponse")
@@ -319,7 +324,7 @@ class ReportScreenTest {
             waitFor("Calme semble être le mot ici.")
             waitFor("D’après 6 jours notés")
             assertEquals(1, service.requests.size)
-            assertFalse("rien d'intime sans le cocher", "Mot intime" in service.requests.single().body)
+            assertTrue("ses textes partent, puisqu'ils sont cochés", "Mot intime" in service.requests.single().body)
         }
         assertNull("rien avant l'accord", report())
         press("Garder ce récap")

@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.story
 
+import fr.timothesandt.pixelyear.domain.DayRules
 import fr.timothesandt.pixelyear.domain.French
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.StoryRules
@@ -18,6 +19,7 @@ sealed interface YearStory {
     /** Ce que l'IA a écrit. Tous les chiffres à côté viennent des constats [support], jamais de son texte. */
     data class Written(val title: String?, val text: String, val support: List<Finding>, val figure: Finding?, val facts: List<Fact>, val mood: Int) : YearStory {
         override val key get() = "texte:" + support.joinToString(",") { it.key }
+        /** Les jours des calculs et ceux des textes. */
         val dates: List<LocalDate> get() = support.flatMap { it.dates }.distinct().sorted()
     }
 
@@ -82,12 +84,12 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<Strin
     val stories = mutableListOf<YearStory>()
     val said = mutableListOf<String>()
 
-    fun refusalOf(text: String, known: String, longest: Int, way: Int = 0): Refusal? = when {
+    fun refusalOf(text: String, known: String, longest: Int, way: Int = 0, words: List<Words> = emptyList()): Refusal? = when {
         text.isBlank() || StoryCheck.plain(text).length > (if (trusted) StoryCheck.LONGEST_TRUSTED else longest) -> Refusal.LENGTH
         said.any { StoryCheck.alike(it, text) } -> Refusal.REPEATED
         trusted -> null
         StoryCheck.isReversed(text, way) -> Refusal.WRONG_WAY
-        else -> StoryCheck.refusal(text, known, quotes.map { it.quote.text }, year)
+        else -> StoryCheck.refusal(text, known, quotes.map { it.quote.text } + words.map { it.text }, year, words.joinToString(" ") { "${it.head} ${it.tags.joinToString(" ") { tag -> "« $tag »" }} ${it.text}" })
     }
 
     reading.pieces.forEach { piece ->
@@ -108,12 +110,12 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<Strin
                 // Trop de phrases : les premières suffisent. Une phrase coupée au milieu, non.
                 val text = if (trusted) piece.text else StoryCheck.sentences(piece.text).take(StoryCheck.MOST_SENTENCES).joinToString(" ")
                 // Un texte tout simple ne cite rien : on lui cherche les constats dont il reprend les nombres et les noms.
-                val support = piece.support?.mapNotNull(::finding)?.distinct() ?: supportOf(text)
+                val support = piece.support?.mapNotNull(::finding)?.distinct()?.take(StoryCheck.MOST_SUPPORT) ?: supportOf(text)
                 val title = piece.title?.takeIf { it.length <= StoryCheck.LONGEST_TITLE }
                 val why = when {
                     support.isEmpty() -> Refusal.NO_SUPPORT
                     stories.any { it is YearStory.Written && it.support.toSet() == support.toSet() } -> Refusal.REPEATED
-                    else -> refusalOf(listOfNotNull(title?.trimEnd('.')?.plus("."), text).joinToString(" "), knownOf(support), StoryCheck.LONGEST_TEXT + StoryCheck.LONGEST_TITLE, wayOf(support))
+                    else -> refusalOf(listOfNotNull(title?.trimEnd('.')?.plus("."), text).joinToString(" "), knownOf(support), StoryCheck.LONGEST_TEXT + StoryCheck.LONGEST_TITLE, wayOf(support), support.mapNotNull { it.words })
                 }
                 if (why != null) {
                     refused += Refused(title ?: text.take(60), why)
@@ -122,12 +124,12 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<Strin
                 said += text
                 val figure = piece.figure?.let(::finding)?.takeIf { it.fact != null }
                 val facts = support.mapNotNull { it.fact }.filter { it != figure?.fact }.distinct().take(MOST_FACTS)
-                stories += YearStory.Written(title, text, support, figure, facts, support.firstNotNullOfOrNull { it.mood } ?: average)
+                stories += YearStory.Written(title, text, support, figure, facts, moodOf(support) ?: average)
             }
         }
     }
     val question = reading.question?.takeIf { asked ->
-        val why = refusalOf(asked, findings.joinToString(" ") { it.text }, StoryCheck.LONGEST_QUESTION) ?: Refusal.LENGTH.takeIf { !asked.trim().endsWith('?') }
+        val why = refusalOf(asked, findings.filter { it.words == null }.joinToString(" ") { it.text }, StoryCheck.LONGEST_QUESTION, words = findings.mapNotNull { it.words }) ?: Refusal.LENGTH.takeIf { !asked.trim().endsWith('?') }
         if (why != null) refused += Refused(asked, why)
         why == null
     }
@@ -138,13 +140,16 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<Strin
     return Telling(complete + YearStory.Closing(question, byAi = true), null, refused, phrases, written(complete, question))
 }
 
+/** La note du premier calcul cité ; sinon la moyenne de celles des textes. */
+private fun moodOf(support: List<Finding>): Int? = support.firstNotNullOfOrNull { finding -> finding.mood.takeIf { finding.words == null } } ?: DayRules.mean(support.mapNotNull { it.mood })
+
 private val StoryTopics.average: Int get() = findings.firstOrNull { it.key == "annee" }?.mood ?: 50
 
 /** 1 ou -1 quand une story ne compare qu'un groupe de jours aux autres, 0 sinon. */
 private fun wayOf(topic: Topic): Int = (topic.scene as? Scene.Versus)?.takeIf { topic.id.startsWith("graphique:tag:") || topic.id == "graphique:nuits" }?.let { (it.first.score - it.second.score).sign } ?: 0
 
 /** De même pour une story rédigée, si elle ne s'appuie que sur ce groupe-là. */
-private fun StoryTopics.wayOf(support: List<Finding>): Int = support.map { "graphique:" + it.key.replace('.', ':').removeSuffix(":semaine") }.distinct().singleOrNull()?.let(::topic)?.let { wayOf(it) } ?: 0
+private fun StoryTopics.wayOf(support: List<Finding>): Int = support.filter { it.words == null }.map { "graphique:" + it.key.replace('.', ':').removeSuffix(":semaine") }.distinct().singleOrNull()?.let(::topic)?.let { wayOf(it) } ?: 0
 
 private fun knownOf(topic: Topic) = listOf(topic.title, topic.summary, topic.note.orEmpty()).plus(topic.facts.flatMap { listOf(it.value, it.label) }).joinToString(" ") + " " + when (val scene = topic.scene) {
     is Scene.Bars -> scene.rows.joinToString(" ") { "${it.name} ${it.value}" }
@@ -158,13 +163,13 @@ private fun knownOf(topic: Topic) = listOf(topic.title, topic.summary, topic.not
     is Scene.Pixels, is Scene.Photos -> ""
 }
 
-private fun knownOf(support: List<Finding>) = support.joinToString(" ") { "${it.text} ${it.fact?.let { fact -> "${fact.value} ${fact.label}" }.orEmpty()}" }
+private fun knownOf(support: List<Finding>) = support.filter { it.words == null }.joinToString(" ") { "${it.text} ${it.fact?.let { fact -> "${fact.value} ${fact.label}" }.orEmpty()}" }
 
 /** Les constats qui suffisent à justifier un texte sans appui écrit : ceux dont il reprend un nom ou un chiffre. */
 private fun StoryTopics.supportOf(text: String): List<Finding> {
     val plain = StoryCheck.plain(text).lowercase()
     val decimals = Regex("""\d+,\d""").findAll(plain).map { it.value }.toSet()
-    return findings.filter { finding ->
+    return findings.filter { it.words == null }.filter { finding ->
         val known = StoryCheck.plain(finding.text).lowercase()
         val names = Regex("""« ([^»]*) »""").findAll(known).map { it.groupValues[1] }.toList()
         val month = finding.key.removePrefix("mois.").toIntOrNull()?.takeIf { finding.key.startsWith("mois.") }?.let { French.month(it) }

@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.online
 
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -30,9 +31,12 @@ class ProviderTest {
         assertEquals(0.324, cost.most, 0.0001)
         // La seconde demande relit la première et sa réponse.
         val twice = checkNotNull(Provider.CLAUDE.priceOf("claude-opus-5-6")).estimate("a".repeat(3_000), tries = 2)
-        assertEquals(0.064 to 0.712, twice.likely to twice.most)
+        assertEquals(0.064, twice.likely, 0.0001)
+        assertEquals(0.712, twice.most, 0.0001)
         assertEquals("un prix inconnu d'un côté l'est pour le tout", Spent(3, 5, null), Spent(1, 2, 0.1) + Spent(2, 3, null))
         assertNull(Provider.CLAUDE.priceOf("autre"))
+        val haiku = checkNotNull(Provider.CLAUDE.priceOf("claude-haiku-5-5"))
+        assertEquals("cinq fois plus cher au-delà de 100 000 jetons lus", listOf(10, 50), listOf(haiku.dollars(100_000, 0), haiku.dollars(100_001, 0)).map { (it * 1_000).roundToInt() })
         assertNull(connection(Provider.OTHER, "claude-opus-5-6").price)
         assertEquals(Spent(1_000, 2_000, 0.044), Usage(1_000, 2_000).spent(Price(4.0, 20.0)))
         assertEquals("le coût du service passe avant le calcul", 0.5, Usage(1, 1, 0.5).spent(Price(4.0, 20.0)).dollars!!, 0.0)

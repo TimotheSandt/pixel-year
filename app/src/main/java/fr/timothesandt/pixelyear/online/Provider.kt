@@ -4,20 +4,25 @@ package fr.timothesandt.pixelyear.online
 enum class WireFormat { CLAUDE, OPENAI }
 
 /** Dollars par million de jetons, [read] pour ce qui est envoyé et [written] pour ce que l'IA écrit, réflexion comprise. */
-data class Price(val read: Double, val written: Double) {
+/** [beyond] : combien de fois plus cher quand une demande dépasse [LONG] jetons lus. */
+data class Price(val read: Double, val written: Double, val beyond: Double = 1.0) {
     /**
      * Une estimation : le service compte, pas l'app. [likely] et [most] : jetons que l'IA écrirait. [tries] : demandes au plus.
      * La seconde relit la première et sa réponse.
      */
     fun estimate(text: String, likely: Int = LIKELY_TOKENS, most: Int = OnlineFormat.MOST_TOKENS, tries: Int = 1): CostEstimate {
-        val read = text.length / LETTERS_PER_TOKEN
-        return CostEstimate(dollars(read, likely), dollars(read * tries + most * (tries - 1), most * tries))
+        val read = tokens(text)
+        return CostEstimate(dollars(read, likely), (0 until tries).sumOf { dollars(read + most * it, most) })
     }
 
-    fun dollars(read: Int, written: Int): Double = (read * this.read + written * this.written) / 1_000_000
+    fun dollars(read: Int, written: Int): Double = (read * this.read + written * this.written) / 1_000_000 * if (read > LONG) beyond else 1.0
 
     companion object {
         private const val LETTERS_PER_TOKEN = 3
+        private const val LONG = 100_000
+
+        /** Plutôt trop que pas assez : en français, un jeton fait trois à quatre lettres. */
+        fun tokens(text: String): Int = text.length / LETTERS_PER_TOKEN
 
         /** Une quinzaine de stories, et autant de réflexion. */
         private const val LIKELY_TOKENS = 3_000
@@ -26,10 +31,10 @@ data class Price(val read: Double, val written: Double) {
 
 data class CostEstimate(val likely: Double, val most: Double)
 
-/** Ce qu'une demande a vraiment compté, d'après le service. [dollars] : nul si l'app ne connaît pas le prix. [atLeast] : le service peut compter plus qu'il ne le dit. [partial] : une des deux demandes est partie sans qu'il dise ce qu'elle a compté. */
-data class Spent(val read: Int, val written: Int, val dollars: Double?, val atLeast: Boolean = false, val partial: Boolean = false) {
+/** Ce qu'une demande a vraiment compté, d'après le service. [dollars] : nul si l'app ne connaît pas le prix. [atLeast] : le service peut compter plus qu'il ne le dit. [partial] : une des deux demandes est partie sans qu'il dise ce qu'elle a compté. [unread] : il dit avoir lu bien moins que le texte envoyé. */
+data class Spent(val read: Int, val written: Int, val dollars: Double?, val atLeast: Boolean = false, val partial: Boolean = false, val unread: Boolean = false) {
     operator fun plus(other: Spent?): Spent =
-        if (other == null) this else Spent(read + other.read, written + other.written, dollars?.let { mine -> other.dollars?.let { mine + it } }, atLeast || other.atLeast, partial || other.partial)
+        if (other == null) this else Spent(read + other.read, written + other.written, dollars?.let { mine -> other.dollars?.let { mine + it } }, atLeast || other.atLeast, partial || other.partial, unread || other.unread)
 }
 
 /** Un modèle que l'app connaît, avec son prix. [suggested] : proposé, le premier d'abord. Les autres ne servent qu'à leur prix. */
@@ -52,12 +57,12 @@ enum class Provider(
     val known: List<KnownPrice> = emptyList(),
     val schema: Boolean = false,
 ) {
-    // Au-delà de 100 000 jetons lus, Haiku coûte cinq fois plus. Un récap n'en approche pas.
+    // Au-delà de 100 000 jetons lus, Haiku coûte cinq fois plus.
     CLAUDE(
         "Claude", WireFormat.CLAUDE, "https://api.anthropic.com", needsKey = true, "https://platform.claude.com/keys/api-keys",
         listOf(
             KnownPrice("claude-opus-5-6", Price(4.0, 20.0)), KnownPrice("claude-sonnet-5-6", Price(2.0, 10.0)),
-            KnownPrice("claude-haiku-5-5", Price(0.1, 0.5)), KnownPrice("claude-fable-5-2", Price(8.0, 40.0)),
+            KnownPrice("claude-haiku-5-5", Price(0.1, 0.5, beyond = 5.0)), KnownPrice("claude-fable-5-2", Price(8.0, 40.0)),
             KnownPrice("claude-opus-5-5", Price(4.0, 20.0), suggested = false), KnownPrice("claude-sonnet-5-5", Price(2.0, 10.0), suggested = false),
         ),
         schema = true,

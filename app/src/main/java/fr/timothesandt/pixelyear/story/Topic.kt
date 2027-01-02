@@ -26,7 +26,12 @@ data class Finding(
     val mood: Int? = null,
     val fact: Fact? = null,
     val part: ReportPart = ReportPart.FIGURES,
+    /** Un texte de la personne, et non un calcul. */
+    val words: Words? = null,
 )
+
+/** [id] : voir `Writing`. [head] : sa date, son heure et sa note. [text] : ses mots, sur une seule ligne. */
+data class Words(val id: String, val head: String, val tags: List<String>, val text: String)
 
 /** Ce qu'une story dessine. Tout vient des données : une IA ne fait que choisir laquelle montrer. */
 sealed interface Scene {

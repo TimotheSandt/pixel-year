@@ -96,7 +96,8 @@ class OnlineWriter(private val app: PixelYearApplication) {
             var answer = ask(connection, listOf(text), OnlineFormat.MOST_TOKENS, call, schema, trace)
             ensureActive()
             if ((answer as? OnlineAnswer.Failed)?.why == AiFailure.NO_SCHEMA) plain.edit { putBoolean(connection.plainKey, true) }
-            var spent = answer.usage?.spent(connection.price)
+            // Certains serveurs, dont Ollama, coupent sans le dire ce qui dépasse la mémoire du modèle. Seul leur compte le montre.
+            var spent = answer.usage?.let { it.spent(connection.price).copy(unread = it.read in 1 until text.length / MOST_LETTERS_PER_TOKEN) }
             val again = topics?.let { correction(text, answer, it, keys) }
             if (again != null) {
                 current.value = AiState.Writing(year, service = connection.service, correcting = true)
@@ -281,6 +282,9 @@ class OnlineWriter(private val app: PixelYearApplication) {
     private fun OnlineAnswer.Failed.by(connection: Connection) = AiFailed(why, status, connection.id, usage?.spent(connection.price), connection.service)
 
     private companion object {
+        /** Aucun texte français ne tient en si peu de jetons. */
+        const val MOST_LETTERS_PER_TOKEN = 7
+
         const val SEND = "send"
         val NEVER_SENT = setOf(AiFailure.NO_KEY, AiFailure.VAULT, AiFailure.NO_NETWORK, AiFailure.NOT_SECURE)
 

@@ -322,7 +322,7 @@ class OnlineWriterTest {
     }
 
     private val year = FakeYear.full()
-    private val parts = ReportPart.entries.toSet()
+    private val parts = setOf(ReportPart.FIGURES)
     private val order = checkNotNull(StoryRequest.of(year, parts, StoryFormat.JSON))
     private fun quoted(text: String) = JSONObject.quote(text)
     private fun claude(text: String, stop: String = "end_turn") = """{"content":[{"type":"text","text":${quoted(text)}}],"stop_reason":"$stop","usage":{"input_tokens":1000,"output_tokens":2000}}"""
@@ -393,7 +393,7 @@ class OnlineWriterTest {
     @Test
     fun `une phrase refusee, une reponse coupee, un refus ou une panne ne valent pas une seconde demande`() {
         val claude = add()
-        val late = checkNotNull(year.findings.find { it.key == "tag.2" }).number
+        val late = checkNotNull(year.findings.find { it.key == "mois.5" }).number
         val partly = """{"stories":[{"id":"graphique:mois","phrase":"Un mois à part."},{"titre":"A","texte":"C’est 9,9 partout.","constats":[$late]}]}"""
         mapOf(claude(partly) to null, claude("{", "max_tokens") to AiFailure.CUT, claude("", "refusal") to AiFailure.DECLINED, claude(order) to AiFailure.ECHO).forEach { (body, why) ->
             val fake = serve(FakeService(body = body))
@@ -424,6 +424,18 @@ class OnlineWriterTest {
         online.gateway.open = { url -> if (calls++ == 0) fake.open(url) else throw java.net.UnknownHostException() }
         tell(claude)
         assertEquals(Spent(1_000, 2_000, 0.044), idle().failure?.spent)
+    }
+
+    @Test
+    fun `un service qui n'a lu qu'un bout du texte se voit a son compte`() {
+        val whole = add()
+        val answer = claude(FakeStoryteller.answer(order))
+        serve(FakeService(body = answer.replace("\"input_tokens\":1000", "\"input_tokens\":${order.length / 4}")))
+        tell(whole)
+        assertEquals(false, idle().spent?.unread)
+        serve(FakeService(body = answer.replace("\"input_tokens\":1000", "\"input_tokens\":${order.length / 20}")))
+        tell(whole)
+        assertEquals(true, idle().spent?.unread)
     }
 
     @Test

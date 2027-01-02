@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear.ui.story
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -63,9 +65,21 @@ internal fun StoryDetailPage(story: YearStory, recap: YearRecap, onOpenDay: (Loc
             }
             if (phrase != null) item { AiPhrase(phrase, PixelYearTheme.colors.text, MaterialTheme.typography.bodyLarge.fontSize.value, Modifier.padding(bottom = 20.dp)) }
             if (story is YearStory.Written) {
-                // Ce que l'app a calculé, à côté de ce que l'IA en a compris.
-                item { Heading(stringResource(R.string.story_findings)) }
-                items(story.support) { Text(it.text, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyMedium) }
+                // Ce que l'app a calculé et ce que la personne a écrit, à côté de ce que l'IA en a compris.
+                val (words, figures) = story.support.partition { it.words != null }
+                if (figures.isNotEmpty()) item { Heading(stringResource(R.string.story_findings)) }
+                items(figures) { Text(it.text, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyMedium) }
+                if (words.isNotEmpty()) item { Heading(stringResource(R.string.story_words)) }
+                items(words) { finding ->
+                    val date = finding.dates.firstOrNull() ?: return@items
+                    val (_, head, _, text) = finding.words ?: return@items
+                    Column(
+                        Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.recap_open_day)) { onOpenDay(date, recap.days[date]?.score != null) }.heightIn(min = 48.dp).padding(vertical = 8.dp),
+                    ) {
+                        Muted(head)
+                        Text("« $text »", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
             if (detail.months.count { it.days > 0 } > 1) item { MonthByMonth(detail) }
             if (detail.tags.isNotEmpty()) {

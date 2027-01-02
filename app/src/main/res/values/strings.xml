@@ -331,7 +331,7 @@
     <string name="online_error_credit">Il n’y a plus de crédit sur ton compte chez %1$s.</string>
     <string name="online_error_many">%1$s reçoit trop de demandes, ou ton plafond de dépense est atteint. Réessaie plus tard.</string>
     <string name="online_error_model">%1$s ne connaît pas ce modèle, ou l’adresse est fausse.</string>
-    <string name="online_error_long">Le texte est trop long pour %1$s. Décoche une partie.</string>
+    <string name="online_error_long">Le texte est trop long pour %1$s. Rien n’a été coupé. Retire des textes, décoche une partie, ou choisis un modèle qui lit plus.</string>
     <string name="online_error_rejected">%1$s refuse cette demande. Vérifie le modèle, l’adresse et ton crédit.</string>
     <string name="online_error_down">%1$s est en panne ou débordé. Réessaie plus tard.</string>
     <string name="online_error_network">Impossible de joindre %1$s : vérifie ta connexion et l’adresse. Rien n’a été envoyé.</string>
@@ -385,6 +385,7 @@
     <string name="spent">Coût réel : %1$s (%2$s jetons lus, %3$s écrits).</string>
     <string name="spent_at_least">Coût réel : au moins %1$s (%2$s jetons lus, %3$s écrits). Le service ne dit pas s’il compte ici la réflexion de l’IA, qu’il fait payer aussi.</string>
     <string name="spent_least">Coût réel : au moins %1$s (%2$s jetons lus, %3$s écrits).</string>
+    <string name="spent_unread">Attention : le service dit avoir lu bien moins que ton texte. Il en a sans doute coupé une partie.</string>
     <string name="spent_partial">Le service n’a pas dit ce qu’il a compté pour l’autre des deux demandes.</string>
     <string name="spent_unknown">Le service a compté %1$s jetons lus et %2$s écrits. L’app n’a pas le prix de ce modèle.</string>
     <string name="spent_unsaid">Le service n’a pas dit ce qu’il a compté.</string>
@@ -470,7 +471,23 @@
     <string name="report_leaves">Ce texte sortira de ton téléphone. L’app que tu choisiras le gardera selon ses propres règles.</string>
     <string name="report_part_figures">Mes chiffres, et le nom de mes catégories</string>
     <string name="report_part_tags">Mes tags</string>
-    <string name="report_part_texts">Mes textes</string>
+    <string name="report_part_texts">Mes textes, en entier</string>
+    <plurals name="report_texts_sent">
+        <item quantity="one">Textes qui partent : %1$s sur %2$s</item>
+        <item quantity="many">Textes qui partent : %1$s sur %2$s</item>
+        <item quantity="other">Textes qui partent : %1$s sur %2$s</item>
+    </plurals>
+    <string name="report_texts_choose">Retirer des textes</string>
+    <string name="report_texts_close">Fermer la liste</string>
+    <string name="report_texts_search">Chercher dans mes textes</string>
+    <string name="report_texts_all">Tout envoyer</string>
+    <string name="report_texts_none">Tout retirer</string>
+    <string name="report_texts_marked">Seulement les jours marquants</string>
+    <string name="report_texts_not_found">Aucun texte ne contient ces mots.</string>
+    <string name="report_size">Taille : %1$s caractères, environ %2$s jetons.</string>
+    <string name="report_too_long_shared">Ce texte est trop long pour passer d’une app à l’autre. Rien n’a été coupé : retire des textes, ou garde seulement les jours marquants. Une IA en ligne l’accepterait peut-être en entier.</string>
+    <string name="report_long_chat">Ce texte est long. Certaines apps d’IA le refusent ou n’en lisent qu’une partie : si la réponse ignore la fin de ton année, retire des textes.</string>
+    <string name="report_ollama_window">Ollama coupe sans le dire un texte plus long que la mémoire donnée au modèle. Pour tout lire, règle OLLAMA_CONTEXT_LENGTH à au moins %1$s sur ton ordinateur.</string>
     <string name="report_part_cities">Les villes où j’étais</string>
     <string name="report_never_photos">Jamais de photo, d’adresse ni de position exacte.</string>
     <string name="report_step_read">2. Le texte entier</string>
@@ -659,6 +676,15 @@
     </plurals>
     <string name="story_detail">Voir le détail</string>
     <string name="story_detail_of">Le détail de cette story</string>
+    <string name="story_source_only">D’après %1$s</string>
+    <string name="story_source_one">ton texte %1$s</string>
+    <string name="story_source_both">%1$s et %2$s</string>
+    <plurals name="story_source_texts">
+        <item quantity="one">%1$d de tes textes</item>
+        <item quantity="many">%1$d de tes textes</item>
+        <item quantity="other">%1$d de tes textes</item>
+    </plurals>
+    <string name="story_words">Ce que tu as écrit</string>
     <string name="story_findings">Ce que l’app a calculé</string>
     <string name="story_tags">Les tags de ces jours-là</string>
     <string name="story_other_tags">Avec d’autres tags</string>

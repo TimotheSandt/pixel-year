@@ -30,6 +30,12 @@ object StoryCheck {
     /** Pour un texte que la personne a corrigé, ou relu autrement. */
     const val LONGEST_TRUSTED = 600
 
+    /** Une courte reprise des mots de la personne. Plus long, c'est une story « citation ». */
+    const val LONGEST_QUOTED = 90
+
+    /** Appuis gardés par story : au-delà, le récap entier ne tiendrait plus dans ce que la base accepte. */
+    const val MOST_SUPPORT = 24
+
     /**
      * [way] : 1 si ces jours sont mieux notés que les autres, -1 s'ils le sont moins. Vrai si la phrase ne dit que l'inverse. Une
      * phrase qui dit les deux, ou rien de tel, passe : elle peut comparer. Une phrase sur les jours « sans », ou avec une négation,
@@ -55,13 +61,15 @@ object StoryCheck {
 
     /**
      * [known] : tout ce sur quoi la phrase peut s'appuyer. [quotes] : les textes exacts qu'elle peut citer. [year] : celle dont on
-     * parle, qu'elle peut toujours nommer. Nul si rien ne cloche.
+     * parle, qu'elle peut toujours nommer. [words] : ce que la personne a écrit et que la phrase cite. Ses noms, ses dates et ses
+     * nombres sont repris librement, mais « mon meilleur repas » ne fait pas une meilleure journée. Nul si rien ne cloche.
      */
-    fun refusal(text: String, known: String, quotes: List<String> = emptyList(), year: Int? = null): Refusal? {
+    fun refusal(text: String, known: String, quotes: List<String> = emptyList(), year: Int? = null, words: String = ""): Refusal? {
         val said = plain(text)
-        val given = plain(known)
+        val measured = plain(known).lowercase()
+        val given = plain("$known $words")
         quotesOf(said).forEach { quoted ->
-            if (quotesOf(given).none { it.equals(quoted, ignoreCase = true) } && quotes.none { plain(it).contains(quoted, ignoreCase = true) && quoted.length >= SHORTEST_QUOTE }) return Refusal.WRONG_QUOTE
+            if (quotesOf(given).none { it.equals(quoted, ignoreCase = true) } && quotes.none { plain(it).contains(quoted, ignoreCase = true) && quoted.length in SHORTEST_QUOTE..LONGEST_QUOTED }) return Refusal.WRONG_QUOTE
         }
         // Ce qui est cité est juste : un tag « Médecin » n'est pas un avis médical.
         val free = said.replace(quoted, " ")
@@ -69,7 +77,7 @@ object StoryCheck {
         if (numbersOf(lower.replace(SCALE, "$1")).any { it != "$year" && it !in numbersOf(given.lowercase()) }) return Refusal.WRONG_NUMBER
         if (datesOf(lower).any { it !in datesOf(given.lowercase()) }) return Refusal.WRONG_NUMBER
         if (SHARES.containsMatchIn(lower) && SHARES.findAll(lower).any { it.value !in given.lowercase() }) return Refusal.WRONG_NUMBER
-        if (HIGHEST.containsMatchIn(lower) && !BEST.containsMatchIn(given.lowercase()) || LOWEST.containsMatchIn(lower) && !WORST.containsMatchIn(given.lowercase())) return Refusal.WRONG_RANK
+        if (HIGHEST.containsMatchIn(lower) && !BEST.containsMatchIn(measured) || LOWEST.containsMatchIn(lower) && !WORST.containsMatchIn(measured)) return Refusal.WRONG_RANK
         if (ADVICE.containsMatchIn(lower) || HEALTH.findAll(lower).any { it.value !in given.lowercase() }) return Refusal.ADVICE
         if (sentences(free).map { it.lowercase() }.any { CAUSE.containsMatchIn(it) && !CAREFUL.containsMatchIn(it) }) return Refusal.CAUSE
         if (namesOf(free).any { name -> !given.contains(name, ignoreCase = true) }) return Refusal.UNKNOWN_NAME
@@ -88,7 +96,7 @@ object StoryCheck {
     }
 
     private fun wordsOf(text: String) = word.findAll(plain(text).lowercase()).map { it.value }.filter { it.length > 3 }.toSet()
-    private fun quotesOf(text: String) = quoted.findAll(text).map { it.groupValues[1].trim().trimEnd('.', '…', ',') }.toList()
+    private fun quotesOf(text: String) = quoted.findAll(text).map { it.groupValues[1].trim().trimEnd('.', '…', ',', '!', '?', ' ') }.toList()
 
     /** En chiffres ou en lettres. « 7,0 » et « 7 » sont le même. */
     private fun numbersOf(text: String): Set<String> {

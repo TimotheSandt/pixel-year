@@ -316,9 +316,13 @@ internal fun Corrected(from: LocalDate, color: Color, modifier: Modifier = Modif
 /** « D'après 37 jours avec « Sport » ». */
 @Composable
 internal fun sourceOf(story: YearStory.Written): String {
-    val count = story.dates.size
-    val about = story.support.singleOrNull()?.about
-    return pluralStringResource(R.plurals.story_source, count, count) + about?.let { " $it" }.orEmpty()
+    val (words, figures) = story.support.partition { it.words != null }
+    val texts = pluralStringResource(R.plurals.story_source_texts, words.size, words.size)
+    if (figures.isEmpty()) return stringResource(R.string.story_source_only, words.singleOrNull()?.let { stringResource(R.string.story_source_one, it.words?.head.orEmpty().replaceFirstChar(Char::lowercase).let { head -> if (head.startsWith("du ")) head else "du $head" }) } ?: texts)
+    val count = figures.flatMap { it.dates }.distinct().size
+    val about = figures.singleOrNull()?.about
+    val days = pluralStringResource(R.plurals.story_source, count, count) + about?.let { " $it" }.orEmpty()
+    return if (words.isEmpty()) days else stringResource(R.string.story_source_both, days, texts)
 }
 
 @Composable

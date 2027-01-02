@@ -15,9 +15,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -58,9 +61,13 @@ import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.ai.ModelFile
 import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.ReportPart
+import fr.timothesandt.pixelyear.data.Writing
 import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.domain.StoryRules
-import fr.timothesandt.pixelyear.online.Connection
+import fr.timothesandt.pixelyear.domain.TagRules
+import fr.timothesandt.pixelyear.online.OnlineFormat
+import fr.timothesandt.pixelyear.online.Price
+import fr.timothesandt.pixelyear.online.Provider
 import fr.timothesandt.pixelyear.online.Spent
 import fr.timothesandt.pixelyear.report.AiFailed
 import fr.timothesandt.pixelyear.report.AnswerCheck
@@ -68,6 +75,7 @@ import fr.timothesandt.pixelyear.report.AiState
 import fr.timothesandt.pixelyear.report.RecapOrder
 import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.report.Reports
+import fr.timothesandt.pixelyear.report.isRemoved
 import fr.timothesandt.pixelyear.story.KeptPart
 import fr.timothesandt.pixelyear.story.KeptText
 import fr.timothesandt.pixelyear.story.StoryCheck
@@ -97,6 +105,7 @@ import fr.timothesandt.pixelyear.ui.story.tell
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 /** Le rapport de [year] écrit par une IA : le lire, le corriger, l'effacer, ou en demander un. */
@@ -126,8 +135,6 @@ fun ReportScreen(
     val topics = recap?.let { rememberTopics(it) }
     var correcting by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf(false) }
-    // Ici et pas plus bas : un envoi raté ou une réponse annulée ne doit pas remettre les cases comme au départ.
-    var chosen by rememberSaveable { mutableStateOf(ReportPart.DEFAULT.map { it.name }) }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             BackButton(onBack)
@@ -180,9 +187,9 @@ fun ReportScreen(
                 )
                 recap.pages.isEmpty() -> Muted(R.string.recap_empty)
                 !from.isEnough -> Muted(stringResource(R.string.report_few, "${StoryRules.YEAR_DAYS}"))
-                writer == ReportWriter.APP -> AskMyApp(from, chosen, { chosen = it }) { held = listOf(ReportAuthor.APP.name, it) + app.reports.askedKeys(year).orEmpty() }
+                writer == ReportWriter.APP -> AskMyApp(from) { held = listOf(ReportAuthor.APP.name, it) + app.reports.askedKeys(year).orEmpty() }
                 writer == ReportWriter.PHONE -> AskPhone(from, onPrepare)
-                writer == ReportWriter.ONLINE -> AskOnline(from, chosen, { chosen = it }, onSetUp)
+                writer == ReportWriter.ONLINE -> AskOnline(from, onSetUp)
                 else -> Muted(R.string.report_nobody)
             }
         }
@@ -365,20 +372,23 @@ private fun Field(value: String, label: String, longest: Int, onChange: (String)
 @Composable
 private fun PrepareText(
     topics: StoryTopics,
-    chosen: List<String>,
-    onChoose: (List<String>) -> Unit,
     @StringRes leaves: Int,
     format: StoryFormat,
     then: @Composable (RecapOrder?) -> Unit,
 ) {
-    val parts = ReportPart.entries.filter { it.name in chosen }.toSet()
-    val order = remember(topics, parts, format) { StoryRequest.of(topics, parts, format)?.let { RecapOrder(topics, it, StoryRequest.keys(topics, parts)) } }
+    val reports = (LocalContext.current.applicationContext as PixelYearApplication).reports
+    val parts by reports.parts.collectAsStateWithLifecycle()
+    val removed by reports.without.collectAsStateWithLifecycle()
+    val order = remember(topics, parts, removed, format) {
+        val without = topics.recap.writings.filter { it.isRemoved(removed) }.map { it.id }.toSet()
+        StoryRequest.of(topics, parts, format, without)?.let { RecapOrder(topics, it, StoryRequest.keys(topics, parts, without)) }
+    }
 
     Heading(R.string.report_step_choose)
     Muted(leaves)
     ReportPart.entries.forEach { part ->
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(part in parts, role = Role.Checkbox) { onChoose(if (it) chosen + part.name else chosen - part.name) },
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(part in parts, role = Role.Checkbox) { reports.setParts(if (it) parts + part else parts - part) },
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -386,25 +396,89 @@ private fun PrepareText(
             Text(stringResource(part.label), style = MaterialTheme.typography.bodyMedium)
         }
     }
+    if (ReportPart.TEXTS in parts && topics.recap.writings.isNotEmpty()) MyTexts(topics, removed, reports::setSent)
     Muted(R.string.report_never_photos)
     Heading(R.string.report_step_read)
     if (order == null) Muted(R.string.report_nothing_chosen)
     order?.text?.let {
-        SelectionContainer {
-            Text(it, Modifier.fillMaxWidth().background(PixelYearTheme.colors.surface, ButtonShape).padding(14.dp), style = MaterialTheme.typography.bodySmall)
-        }
+        WholeText(it)
+        Muted(stringResource(R.string.report_size, "%,d".format(Locale.FRENCH, it.length), "%,d".format(Locale.FRENCH, Price.tokens(it))))
     }
     then(order)
 }
 
+/** Tout ce qui part, au mot près. Une année très écrite défile dans son cadre : d'un seul bloc, elle figerait l'écran. */
+@Composable
+private fun WholeText(text: String) {
+    val frame = Modifier.fillMaxWidth().background(PixelYearTheme.colors.surface, ButtonShape)
+    if (text.length <= LONGEST_BLOCK) {
+        SelectionContainer { Text(text, frame.padding(14.dp), style = MaterialTheme.typography.bodySmall) }
+        return
+    }
+    val lines = remember(text) { text.lines() }
+    LazyColumn(frame.heightIn(max = 420.dp), contentPadding = PaddingValues(14.dp)) {
+        items(lines) { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+/** Retirer un texte avant l'envoi. Ce choix est gardé. */
+@Composable
+private fun MyTexts(topics: StoryTopics, removed: Set<String>, onSend: (List<Writing>, Boolean) -> Unit) {
+    val all = topics.recap.writings
+    val heads = remember(topics) { topics.findings.mapNotNull { it.words }.associate { it.id to it.head } }
+    var open by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val sent = all.count { !it.isRemoved(removed) }
+    Muted(pluralStringResource(R.plurals.report_texts_sent, all.size, "$sent", "${all.size}"))
+    TextButton(onClick = { open = !open }) { Text(stringResource(if (open) R.string.report_texts_close else R.string.report_texts_choose)) }
+    if (!open) return
+    if (all.size > FEW_TEXTS) OutlinedTextField(query, { query = it.take(60) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.report_texts_search)) }, singleLine = true, shape = ButtonShape)
+    val shown = remember(all, query) { TagRules.key(query).let { wanted -> if (wanted.isEmpty()) all else all.filter { wanted in TagRules.key(it.text) } } }
+    val marked = remember(topics) { topics.quotes.map { it.id.removePrefix("citation:") }.toSet() }
+    FlowRow {
+        TextButton(onClick = { onSend(shown, true) }, enabled = shown.any { it.isRemoved(removed) }) { Text(stringResource(R.string.report_texts_all)) }
+        TextButton(onClick = { onSend(shown, false) }, enabled = shown.any { !it.isRemoved(removed) }) { Text(stringResource(R.string.report_texts_none)) }
+        if (marked.isNotEmpty()) TextButton(
+                onClick = {
+                    val (kept, others) = all.partition { it.id in marked }
+                    onSend(others, false)
+                    onSend(kept, true)
+                },
+            ) { Text(stringResource(R.string.report_texts_marked)) }
+    }
+    if (shown.isEmpty()) Muted(R.string.report_texts_not_found)
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+        items(shown, key = { it.id }) { writing ->
+            val sends = !writing.isRemoved(removed)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(sends, role = Role.Checkbox) { onSend(listOf(writing), it) }.padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Checkbox(sends, null)
+                Column(Modifier.weight(1f)) {
+                    Muted(heads[writing.id].orEmpty())
+                    Text(writing.text, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+/** Un texte trop long : le dire et proposer, jamais le couper. */
+@Composable
+private fun TooLong(text: String) = Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+
 /** Partager le texte avec une autre app, puis rapporter la réponse. */
 @Composable
-private fun AskMyApp(topics: StoryTopics, chosen: List<String>, onChoose: (List<String>) -> Unit, onAnswer: (String) -> Unit) = PrepareText(topics, chosen, onChoose, R.string.report_leaves, StoryFormat.LINES) { order ->
+private fun AskMyApp(topics: StoryTopics, onAnswer: (String) -> Unit) = PrepareText(topics, R.string.report_leaves, StoryFormat.LINES) { order ->
     val context = LocalContext.current
     val app = context.applicationContext as PixelYearApplication
     val text = order?.text
+    // Android refuse de passer un texte trop gros d'une app à l'autre, et l'app plante.
+    val fits = text != null && text.length <= LONGEST_SHARED
     var nothing by remember { mutableStateOf(false) }
     Heading(R.string.report_step_send)
+    if (text != null && !fits) TooLong(stringResource(R.string.report_too_long_shared)) else if (text != null && text.length > LONG_CHAT) Muted(R.string.report_long_chat)
     BigButton(
         stringResource(R.string.report_send),
         {
@@ -413,14 +487,14 @@ private fun AskMyApp(topics: StoryTopics, chosen: List<String>, onChoose: (List<
             // Pixel Year attend une réponse, pas sa propre demande.
             context.startActivity(chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context.packageName, Reports.RECEIVER))))
         },
-        enabled = text != null,
+        enabled = fits,
     )
     TextButton(
         onClick = {
             app.sharedAi.write(checkNotNull(order))
             context.clipboard.setPrimaryClip(ClipData.newPlainText("Pixel Year", text))
         },
-        enabled = text != null,
+        enabled = fits,
     ) { Text(stringResource(R.string.report_copy)) }
     Heading(R.string.report_step_back)
     Muted(R.string.report_how_back)
@@ -487,7 +561,7 @@ private fun Failure(failed: AiFailed) {
 
 /** Envoyer le texte à un service en ligne. Tout ce qui compte est au-dessus du bouton : à qui, combien, combien de temps. */
 @Composable
-private fun AskOnline(topics: StoryTopics, chosen: List<String>, onChoose: (List<String>) -> Unit, onSetUp: () -> Unit) {
+private fun AskOnline(topics: StoryTopics, onSetUp: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val connections by app.connections.list.collectAsStateWithLifecycle()
     val picked by app.connections.chosen.collectAsStateWithLifecycle()
@@ -510,9 +584,10 @@ private fun AskOnline(topics: StoryTopics, chosen: List<String>, onChoose: (List
         return
     }
     val ai = remember(connection) { app.onlineWriter.ai(connection) }
-    PrepareText(topics, chosen, onChoose, R.string.report_online_leaves, StoryFormat.JSON) { order ->
+    PrepareText(topics, R.string.report_online_leaves, StoryFormat.JSON) { order ->
         Heading(R.string.report_step_send)
         Text(stringResource(R.string.report_online_to, connection.name, connection.target.host, connection.model), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        if (connection.provider == Provider.OLLAMA) Muted(stringResource(R.string.report_ollama_window, "%,d".format(Locale.FRENCH, Price.tokens(order?.text.orEmpty()) + OnlineFormat.MOST_TOKENS)))
         val cost = connection.price?.estimate(order?.text.orEmpty(), tries = 2)
         Muted(
             when {
@@ -558,6 +633,16 @@ private fun AskPhone(topics: StoryTopics, onPrepare: () -> Unit) {
 
 @Composable
 private fun Heading(@StringRes text: Int) = Text(stringResource(text), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+
+/** Au-delà, un seul bloc de texte met l'écran à l'arrêt. */
+private const val LONGEST_BLOCK = 20_000
+
+/** En caractères. Android s'arrête vers 500 000, copies comprises. */
+private const val LONGEST_SHARED = 200_000
+
+/** Plus long que ce que certaines apps d'IA acceptent en un message. */
+private const val LONG_CHAT = 30_000
+private const val FEW_TEXTS = 10
 
 private val ReportPart.label: Int
     get() = when (this) {

@@ -6,14 +6,14 @@ enum class ReportPart {
     FIGURES,
     TAGS,
 
-    /** Ses propres textes : ceux des moments marquants, de la meilleure journée et de la plus dure. */
+    /** Tout ce qu'elle a écrit cette année-là, en entier : journées, moments et périodes. Elle peut en retirer un par un. */
     TEXTS,
 
     /** Le nom des villes, jamais une adresse, un point ou un nom donné à un endroit. */
     CITIES;
 
     companion object {
-        /** Coché au départ : rien d'écrit par la personne, et aucun lieu. */
-        val DEFAULT = setOf(FIGURES)
+        /** Coché au départ, sauf les lieux : une IA qui ne lit pas les textes n'a que des chiffres à raconter (demande de Timothe). */
+        val DEFAULT = setOf(FIGURES, TAGS, TEXTS)
     }
 }

@@ -96,7 +96,7 @@ fun spentText(spent: Spent?): String {
         spent.partial -> stringResource(R.string.spent_least, dollars(cost), "${spent.read}", "${spent.written}")
         else -> stringResource(R.string.spent, dollars(cost), "${spent.read}", "${spent.written}")
     }
-    return if (spent.partial) said + " " + stringResource(R.string.spent_partial) else said
+    return said + (if (spent.partial) " " + stringResource(R.string.spent_partial) else "") + if (spent.unread) " " + stringResource(R.string.spent_unread) else ""
 }
 
 /** [service] : le nom du service qui a échoué. */

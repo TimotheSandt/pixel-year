@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear.story
 
 import fr.timothesandt.pixelyear.data.ReportPart
+import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.domain.StoryRules
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -181,6 +182,41 @@ class TellTest {
         assertNull("un groupe ne classe rien", why("Ça semble aller avec tes journées les plus basses."))
         assertEquals(Refusal.ADVICE, why("Tu devrais travailler moins."))
         assertEquals(Refusal.ADVICE, why("Ça semble être une dépression."))
+    }
+
+    @Test
+    fun `une story s'appuie sur les textes de la personne, et rien au-dela`() {
+        val year = FakeYear.written()
+        fun number(id: String) = year.findings.first { it.words?.id == id }.number
+        val (run, late, doctor) = Triple(number("jour-2026-01-04"), number("moment-7"), number("jour-2026-01-13"))
+        fun tell(text: String, vararg support: Int) = year.tell("## Un titre\n$text\n[jours:${support.joinToString()}]")
+        fun why(text: String, vararg support: Int) = tell(text, *support).refused.singleOrNull()?.why
+        assertNull("un nom, un nombre et un mois de ses textes", why("Inès court avec toi 10 km en janvier, puis elle semble manquer.", run, late))
+        assertEquals("absent du texte cité", Refusal.UNKNOWN_NAME, why("Ces jours-là, Jeanne semble loin.", run))
+        assertEquals(Refusal.WRONG_NUMBER, why("Tu sembles courir 12 km.", run))
+        assertEquals(Refusal.WRONG_NUMBER, why("En mars, tu sembles courir.", run))
+        assertNull(why("Tu l’as « attendu une heure » ? Non : « Attendu Inès une heure ».".substringAfter("Non : ").let { "Tu écris $it" }, late))
+        assertEquals("des mots qui ne sont pas les siens", Refusal.WRONG_QUOTE, why("Tu écris « attendu deux heures ».", late))
+        assertEquals("un texte entier passe par une citation", Refusal.WRONG_QUOTE, why("Tu écris « ${FakeYear.LONG_TEXT.take(120)} ».", number("jour-2026-01-06")))
+        assertEquals("son meilleur footing n'est pas sa meilleure journée", Refusal.WRONG_RANK, why("C’est peut-être ta meilleure journée.", run))
+        assertNull("le mot est le sien", why("Le médecin semble te rassurer.", doctor))
+        assertEquals(Refusal.ADVICE, why("Le médecin semble ignorer ta dépression.", doctor))
+        assertEquals(Refusal.CAUSE, why("Tu vas mieux grâce à Inès.", run))
+        val story = tell("Inès semble compter.", late, number("periode-3"), 1).stories.filterIsInstance<YearStory.Written>().single()
+        assertEquals("la couleur d'un calcul d'abord", year.findings.first().mood, story.mood)
+        assertEquals("sinon celle de ses textes", 30, tell("Inès semble compter.", late).stories.filterIsInstance<YearStory.Written>().single().mood)
+    }
+
+    @Test
+    fun `un recap plein d'appuis tient dans la base et se relit`() {
+        val year = FakeYear.simple(List(365) { 30 + it % 50 }) { "Un texte du jour, toujours le même." }
+        val words = year.findings.filter { it.words != null }.map { it.number }
+        val letters = "abcdefghijklmnopqrstuvwxyz"
+        val answer = (0 until 19).joinToString("\n\n") { i -> "## ${letters[i].toString().repeat(58)}\n${List(30) { j -> letters[(i + j * 7) % 26].toString().repeat(9) + letters[i] }.joinToString(" ").take(318)}.\n[jours:${words.drop(i).take(60).joinToString()}]" }
+        val told = year.tell(answer)
+        assertEquals(19, told.stories.count { it is YearStory.Written })
+        assertTrue("${told.text?.length}", checkNotNull(told.text).length <= YearReportEntity.LONGEST)
+        assertEquals(told.stories, year.tell(told.text).stories)
     }
 
     @Test

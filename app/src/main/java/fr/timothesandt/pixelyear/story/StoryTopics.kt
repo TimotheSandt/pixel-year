@@ -10,6 +10,7 @@ import fr.timothesandt.pixelyear.data.RecapPage
 import fr.timothesandt.pixelyear.data.ReportPart
 import fr.timothesandt.pixelyear.data.TagEntity
 import fr.timothesandt.pixelyear.data.TagPortrait
+import fr.timothesandt.pixelyear.data.Writing
 import fr.timothesandt.pixelyear.data.YearRecap
 import fr.timothesandt.pixelyear.data.scored
 import fr.timothesandt.pixelyear.domain.Chance
@@ -122,6 +123,7 @@ class StoryTopics private constructor(
                 memorables()
                 topics += quotes.map(::words)
                 yearBefore()
+                recap.writings.forEach(::written)
             }
             return make(recap, topics, findings, quotes, all.filter { one -> quotes.none { it.id == one.id } }.map { words(it).copy(quote = null) })
         }
@@ -554,6 +556,18 @@ class StoryTopics private constructor(
 
         private var offeredIds: Set<String> = emptySet()
 
+        /** Un texte entier, que l'IA peut citer comme appui au même titre qu'un constat. */
+        private fun written(writing: Writing) {
+            val (id, said, from, to, time, score) = writing
+            fun far(date: LocalDate) = French.day(date) + if (date.year == recap.year) "" else " ${date.year}"
+            val date = if (from == to) full(from) else "Du ${far(from)} au ${far(to)}"
+            val head = listOfNotNull(date, time?.let { "${it.hour} h" + if (it.minute == 0) "" else " %02d".format(it.minute) }, score?.let(Score::format)).joinToString(", ")
+            // Une seule ligne, et pas de guillemets qui fermeraient les siens : un texte ne peut pas se faire passer pour la demande.
+            val text = said.replace(Regex("\\s+"), " ").replace('«', '“').replace('»', '”')
+            val dates = generateSequence(maxOf(from, LocalDate.of(recap.year, 1, 1))) { it.plusDays(1) }.takeWhile { it <= minOf(to, recap.lastDay) }.toList()
+            findings += Finding(findings.size + 1, WORDS + id, "$head : « $text »", dates, mood = score, part = ReportPart.TEXTS, words = Words(id, head, writing.tags.map { it.name }, text))
+        }
+
         private fun citation(id: String, from: String, said: String?, start: LocalDate, end: LocalDate, score: Int?): Citation? =
             said?.trim()?.takeIf { it.length in SHORTEST_QUOTE..LONGEST_QUOTE }?.let { Citation(0, "citation:$id", Quote(from, it), start, end, score) }
 
@@ -619,6 +633,9 @@ internal fun label(season: Season): String = when (season) {
 
 private const val COINCIDENCE = "Une coïncidence, pas forcément une cause."
 private const val RUN = 12
+
+/** Ce qui commence la clé d'un texte de la personne. */
+private const val WORDS = "mots."
 
 /** Un mot seul ne fait pas une story, et un très long texte n'y tient pas : il reste dans sa journée. */
 private const val SHORTEST_QUOTE = 12

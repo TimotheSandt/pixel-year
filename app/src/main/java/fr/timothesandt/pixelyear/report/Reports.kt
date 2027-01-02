@@ -6,11 +6,21 @@ import android.content.pm.PackageManager
 import androidx.core.content.edit
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.ReportAuthor
+import fr.timothesandt.pixelyear.data.ReportPart
+import fr.timothesandt.pixelyear.data.Writing
 import fr.timothesandt.pixelyear.online.Connection
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+
+/**
+ * De quoi reconnaître un texte retiré : par sa place, et par ses mots avec sa date. Un import peut donner un autre numéro à un
+ * moment ; un seul des deux suffit, car envoyer par erreur un texte retiré serait pire que d'en oublier un.
+ */
+private val Writing.marks: List<String> get() = listOf(id, "$from ${text.hashCode()}")
+
+fun Writing.isRemoved(without: Set<String>): Boolean = marks.any { it in without }
 
 /** Qui écrit le rapport d'une année. Le récap calculé par l'app, lui, est toujours là. */
 enum class ReportWriter { NOBODY, PHONE, APP, ONLINE }
@@ -47,6 +57,28 @@ class Reports(private val app: PixelYearApplication) {
     fun delete(connection: Connection) {
         if (writer.value == ReportWriter.ONLINE && app.connections.chosen.value == connection.id) setWriter(ReportWriter.NOBODY)
         app.connections.delete(connection.id)
+    }
+
+    private val sentParts = MutableStateFlow(preferences.getStringSet(PARTS, null)?.mapNotNull { name -> ReportPart.entries.find { it.name == name } }?.toSet() ?: ReportPart.DEFAULT)
+
+    /** Ce que la personne accepte de confier : son dernier choix, gardé. */
+    val parts: StateFlow<Set<ReportPart>> = sentParts.asStateFlow()
+
+    fun setParts(parts: Set<ReportPart>) {
+        preferences.edit { putStringSet(PARTS, parts.map { it.name }.toSet()) }
+        sentParts.value = parts
+    }
+
+    private val removed = MutableStateFlow(preferences.getStringSet(REMOVED, null).orEmpty().toSet())
+
+    /** Les textes qu'elle a retirés un par un. Ils le restent la fois suivante. */
+    val without: StateFlow<Set<String>> = removed.asStateFlow()
+
+    fun setSent(writings: List<Writing>, sent: Boolean) {
+        val marks = writings.flatMap { it.marks }.toSet()
+        val now = if (sent) removed.value - marks else removed.value + marks
+        preferences.edit { putStringSet(REMOVED, now) }
+        removed.value = now
     }
 
     /** L'année et l'empreinte du dernier texte confié : la réponse parle de cette année, et n'est pas ce texte. */
@@ -115,6 +147,8 @@ class Reports(private val app: PixelYearApplication) {
 
     companion object {
         private const val WRITER = "writer"
+        private const val PARTS = "parts"
+        private const val REMOVED = "without"
         private const val ASKED = "asked"
         private const val ASKED_TEXT = "asked_text"
         private const val ASKED_KEYS = "asked_keys_"

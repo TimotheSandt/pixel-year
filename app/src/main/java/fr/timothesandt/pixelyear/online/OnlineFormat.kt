@@ -219,12 +219,16 @@ object OnlineFormat {
 
     private val SCHEMA_WORDS = listOf("response_format", "output_config", "output_format", "schema", "structured output", "structured_output", "requested parameters")
 
+    private val LONG_WORDS = listOf("context_length", "context length", "context window", "too long", "too many tokens", "maximum context", "input token count")
+
     private fun failure(status: Int, body: String): AiFailure = when (status) {
         401, 403 -> AiFailure.KEY_REFUSED
         402 -> AiFailure.NO_CREDIT
         404 -> AiFailure.UNKNOWN_MODEL
         408, 504 -> AiFailure.TIMEOUT
         413 -> AiFailure.TOO_LONG
+        // Ces services disent qu'un texte dépasse ce que le modèle peut lire par un refus ordinaire.
+        400, 422 -> if (LONG_WORDS.any { it in body.lowercase() }) AiFailure.TOO_LONG else AiFailure.REJECTED
         // OpenAI répond aussi 429 quand le crédit est épuisé, et ne le dit que dans ce code.
         429 -> if (errorCode(body) == "insufficient_quota") AiFailure.NO_CREDIT else AiFailure.TOO_MANY
         in 500..599 -> AiFailure.SERVICE_DOWN
