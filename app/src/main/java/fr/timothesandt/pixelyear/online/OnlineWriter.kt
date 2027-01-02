@@ -69,7 +69,7 @@ class OnlineWriter(private val app: PixelYearApplication) {
         if (running != null && (work != SEND || current.value is AiState.Writing)) running else run {
             before()
             scope.launch(start = CoroutineStart.LAZY) {
-                running?.join()
+                if (running?.isCancelled == false) running.join()
                 action()
             }.also { job ->
                 works[work] = job
@@ -142,13 +142,17 @@ class OnlineWriter(private val app: PixelYearApplication) {
             app.reports.remember(scope, result.failure)
             current.value = result
         } catch (e: CancellationException) {
-            current.value = AiState.Idle()
+            if (isLast()) current.value = AiState.Idle()
             throw e
         } finally {
-            sending.edit { remove(scope) }
+            // Sauf si la suivante est pour le même récap : cette trace est alors la sienne.
+            if (isLast() || (current.value as? AiState.Writing)?.scope != scope) sending.edit { remove(scope) }
             logged?.let { if (left) app.sentLog.finish(it, spent) else app.sentLog.forget(it) }
         }
     }
+
+    /** Une demande annulée peut finir après que la suivante a commencé : elle ne doit toucher ni à son état, ni à sa trace. */
+    private suspend fun isLast(): Boolean = currentCoroutineContext()[Job].let { job -> synchronized(works) { works[SEND] === job } }
 
     /** La conversation à renvoyer, ou nul si cette réponse peut servir ou ne peut pas être corrigée. */
     private fun correction(text: String, answer: OnlineAnswer, topics: StoryTopics, keys: List<String>): List<String>? = when (answer) {
@@ -178,6 +182,8 @@ class OnlineWriter(private val app: PixelYearApplication) {
     fun cancel() {
         synchronized(works) { works[SEND] }?.cancel()
         call.cancel()
+        // Une connexion en train de s'ouvrir peut mettre longtemps à s'arrêter : l'écran n'a pas à l'attendre.
+        current.update { if (it is AiState.Writing) AiState.Idle() else it }
     }
 
     sealed interface Test {
