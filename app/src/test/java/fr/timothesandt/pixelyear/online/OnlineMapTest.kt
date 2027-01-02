@@ -7,9 +7,8 @@ import fr.timothesandt.pixelyear.data.AppSettings
 import fr.timothesandt.pixelyear.data.Backup
 import fr.timothesandt.pixelyear.data.BackupFile
 import fr.timothesandt.pixelyear.domain.Place
-import java.io.IOException
-import java.net.UnknownHostException
 import kotlinx.coroutines.runBlocking
+import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONException
@@ -21,6 +20,10 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.IOException
+import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 @RunWith(AndroidJUnit4::class)
 class OnlineMapTest {
@@ -131,6 +134,22 @@ class OnlineMapTest {
         internet.status = 404
         ask(street).close()
         assertNull("un carré absent n'est pas une panne", online.state.value.failure)
+    }
+
+    @Test
+    fun `un reseau qui ne repond jamais est une panne, une demande abandonnee non`() {
+        online.accept()
+        online.gate.answer = Interceptor { chain ->
+            while (!chain.call().isCanceled()) Thread.sleep(5)
+            throw IOException("Canceled")
+        }
+        val abandoned = online.gate.client.newCall(Request.Builder().url(street).build())
+        thread { Thread.sleep(100); abandoned.cancel() }
+        assertThrows(IOException::class.java) { abandoned.execute() }
+        assertNull("la carte a seulement bougé", online.state.value.failure)
+        val patient = online.gate.client.newBuilder().callTimeout(200, TimeUnit.MILLISECONDS).build()
+        assertThrows(IOException::class.java) { patient.newCall(Request.Builder().url(street).build()).execute() }
+        assertEquals(MapFailure.NO_NETWORK, online.state.value.failure)
     }
 
     @Test
