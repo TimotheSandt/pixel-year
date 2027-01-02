@@ -10,6 +10,9 @@ enum class MoodLevel(private val below: Int) {
     VERY_GOOD(90),
     EXCEPTIONAL(Score.MAX + 1);
 
+    /** Les notes de ce niveau. */
+    val scores: IntRange get() = (entries.getOrNull(ordinal - 1)?.below ?: Score.MIN)..<below
+
     companion object {
         fun of(score: Int): MoodLevel {
             Score.requireValid(score)

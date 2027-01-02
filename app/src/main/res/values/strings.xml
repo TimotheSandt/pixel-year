@@ -40,55 +40,471 @@
     <string name="category_add_short">Catégorie</string>
     <string name="clear_score">%1$s : effacer la note</string>
     <string name="estimated">estimée</string>
-    <string name="photos">Photos</string>
+    <string name="media">Photos et vidéos</string>
+    <string name="media_both">%1$s et %2$s</string>
+    <plurals name="video_count">
+        <item quantity="one">%1$d vidéo</item>
+        <item quantity="many">%1$d vidéos</item>
+        <item quantity="other">%1$d vidéos</item>
+    </plurals>
+    <string name="media_add">Ajouter %1$s</string>
+    <string name="media_add_size">Ajouter %1$s (%2$s)</string>
+    <string name="media_add_question">Ajouter %1$s ?</string>
+    <string name="media_add_detail">L’app en garde une copie : environ %1$s, pour %2$s libres.</string>
+    <string name="media_no_room">Pas assez de place : il faut environ %1$s, et il reste %2$s utilisables.</string>
+    <string name="media_failed_room">Pas assez de place sur le téléphone. Rien n’a été ajouté.</string>
+    <string name="media_copying">Copie en cours : %1$s %% de %2$s</string>
+    <string name="media_drag_hint">Maintiens une image et glisse pour en choisir plusieurs.</string>
+    <string name="media_also_videos">Proposer aussi les vidéos</string>
+    <string name="media_also_photos">Proposer aussi les photos</string>
+    <string name="video_of">Vidéo %1$s sur %2$s</string>
+    <string name="video_from">Vidéo du %1$s, %2$s</string>
+    <string name="video_play">Lire</string>
+    <string name="video_pause">Mettre en pause</string>
+    <string name="video_position">Position dans la vidéo</string>
+    <string name="video_failed">Cette vidéo ne se lit pas sur ce téléphone.</string>
+    <string name="video_remove">Retirer la vidéo</string>
+    <string name="video_remove_question">Retirer cette vidéo ?</string>
+    <string name="period_media_no_room">Pas assez de place pour les photos et vidéos choisies. Rien n’est encore enregistré.</string>
+    <string name="period_saving">Enregistrement…</string>
+    <string name="export_media_title">Que mettre dans l’export ?</string>
+    <string name="export_media_detail">Sans tes photos ou tes vidéos, l’export ne permettra pas de les retrouver sur un autre téléphone.</string>
+    <string name="export_places">Ce fichier contiendra aussi les informations de tes photos et vidéos : lieux, dates et appareil. Fais attention à qui tu l’envoies.</string>
+    <string name="export_media_size">Fichier d’environ %1$s</string>
+    <string name="export_media_none">Ni photo ni vidéo</string>
+    <string name="backup_exporting">Export en cours</string>
+    <string name="backup_reading">Lecture du fichier</string>
+    <string name="backup_progress">%1$s sur %2$s</string>
+    <string name="backup_export_cancelled">Export annulé. Le fichier commencé est incomplet : tu peux le supprimer.</string>
+    <string name="backup_file_media">Il contient aussi %1$s.</string>
+    <string name="backup_current_media">Ce que tu as ajouté dans l’app (%1$s) sera effacé. Les originaux restent dans ta galerie.</string>
     <string name="photos_add">Ajouter</string>
-    <string name="photos_add_title">Ajouter des photos</string>
-    <string name="photos_why">Autorise l’accès aux images pour que l’app te propose celles de cette journée et des 7 jours suivants. Elle les lit seulement : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
-    <string name="photos_denied">Accès refusé. Tu peux l’accorder plus tard dans les réglages d’Android, ou choisir tes photos ci-dessous.</string>
-    <string name="photos_allow">Proposer mes photos</string>
-    <string name="photos_partial">Tu ne montres que certaines photos à l’app.</string>
+    <string name="photos_add_title">Ajouter des photos ou des vidéos</string>
+    <string name="photos_why">Autorise l’accès à tes photos et vidéos pour que l’app te propose celles de cette journée et des 7 jours suivants. Elle les lit seulement, avec leurs informations (lieu, date, appareil) pour les garder dans l’app : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
+    <string name="photos_denied">Accès refusé. Tu peux l’accorder plus tard dans les réglages d’Android, ou choisir ci-dessous.</string>
+    <string name="photos_allow">Proposer mes photos et vidéos</string>
+    <string name="photos_places_hidden">Android cache le lieu des photos et vidéos : il ne sera pas gardé.</string>
+    <string name="photos_places_allow">Garder le lieu</string>
+    <string name="photos_partial">Tu ne montres que certaines photos et vidéos à l’app.</string>
     <string name="photos_partial_change">Changer</string>
     <string name="photos_same_day">Ce jour-là</string>
     <string name="photos_during">Pendant ces jours</string>
-    <string name="photos_none_during">Aucune photo de ces jours.</string>
-    <string name="photos_searching">Recherche des photos…</string>
-    <string name="photos_why_period">Autorise l’accès aux images pour que l’app te propose celles de ces jours et des 7 jours suivants. Elle les lit seulement : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
+    <string name="photos_none_during">Aucune photo ni vidéo de ces jours.</string>
+    <string name="photos_searching">Recherche en cours…</string>
+    <string name="photos_why_period">Autorise l’accès à tes photos et vidéos pour que l’app te propose celles de ces jours et des 7 jours suivants. Elle les lit seulement, avec leurs informations (lieu, date, appareil) pour les garder dans l’app : rien n’est modifié, rien ne quitte ton téléphone. Tu peux aussi choisir sans donner d’accès.</string>
     <string name="photo_favorite">favori</string>
-    <string name="photo_remove_period_detail">Elle disparaît de cette période. L’original reste dans ta galerie.</string>
-    <string name="period_photos">Photos de la période</string>
+    <string name="photo_remove_period_detail">Elle disparaît de cette période. Ta galerie n’est pas touchée. Si l’original n’y est plus, cette copie sera perdue.</string>
+    <string name="period_photos">Photos et vidéos de la période</string>
     <plurals name="period_photo_count">
         <item quantity="one">%1$d photo</item>
         <item quantity="many">%1$d photos</item>
         <item quantity="other">%1$d photos</item>
     </plurals>
     <plurals name="period_delete_photos">
-        <item quantity="one">%1$d photo ajoutée sera effacée de l’app. L’original reste dans ta galerie.</item>
-        <item quantity="many">%1$d photos ajoutées seront effacées de l’app. Les originaux restent dans ta galerie.</item>
-        <item quantity="other">%1$d photos ajoutées seront effacées de l’app. Les originaux restent dans ta galerie.</item>
+        <item quantity="one">%1$d photo ou vidéo ajoutée sera effacée de l’app. L’original reste dans ta galerie.</item>
+        <item quantity="many">%1$d photos ou vidéos ajoutées seront effacées de l’app. Les originaux restent dans ta galerie.</item>
+        <item quantity="other">%1$d photos ou vidéos ajoutées seront effacées de l’app. Les originaux restent dans ta galerie.</item>
     </plurals>
     <plurals name="period_photos_lost">
-        <item quantity="one">%1$d photo choisie ne se lit plus et a été retirée. Rien n’est encore enregistré.</item>
-        <item quantity="many">%1$d photos choisies ne se lisent plus et ont été retirées. Rien n’est encore enregistré.</item>
-        <item quantity="other">%1$d photos choisies ne se lisent plus et ont été retirées. Rien n’est encore enregistré.</item>
+        <item quantity="one">%1$d photo ou vidéo choisie ne se lit pas et a été retirée. Rien n’est encore enregistré.</item>
+        <item quantity="many">%1$d photos ou vidéos choisies ne se lisent pas et ont été retirées. Rien n’est encore enregistré.</item>
+        <item quantity="other">%1$d photos ou vidéos choisies ne se lisent pas et ont été retirées. Rien n’est encore enregistré.</item>
     </plurals>
-    <string name="photos_none_same_day">Aucune photo de ce jour.</string>
+    <string name="photos_none_same_day">Aucune photo ni vidéo de ce jour.</string>
     <string name="photos_next_days">Les 7 jours suivants</string>
-    <string name="photos_none_next_days">Aucune photo des jours suivants.</string>
-    <string name="photos_other">Choisir une autre photo</string>
+    <string name="photos_none_next_days">Aucune photo ni vidéo des jours suivants.</string>
+    <string name="photos_other">Choisir autre chose</string>
+    <string name="photos_other_no_place">Choisies ainsi, elles n’ont pas leur lieu : Android le cache.</string>
     <string name="photos_adding">Ajout en cours…</string>
-    <plurals name="photos_add_count">
-        <item quantity="one">Ajouter %1$d photo</item>
-        <item quantity="other">Ajouter %1$d photos</item>
-    </plurals>
     <plurals name="photos_failed">
-        <item quantity="one">%1$d photo n’a pas pu être ajoutée.</item>
-        <item quantity="other">%1$d photos n’ont pas pu être ajoutées.</item>
+        <item quantity="one">%1$d photo ou vidéo n’a pas pu être ajoutée.</item>
+        <item quantity="other">%1$d photos ou vidéos n’ont pas pu être ajoutées.</item>
     </plurals>
     <string name="photo_position">Photo %1$s sur %2$s</string>
     <string name="photo_from">Photo du %1$s, %2$s</string>
+    <string name="media_all">Tout voir</string>
+    <string name="media_select">Sélectionner</string>
+    <string name="media_unselect">Quitter la sélection</string>
+    <string name="media_select_all">Tout sélectionner</string>
+    <string name="media_remove">Retirer</string>
+    <string name="media_freed">%1$s à libérer</string>
+    <string name="media_remove_question">Retirer %1$s ?</string>
+    <string name="media_remove_detail">Seules les copies gardées par l’app sont retirées. Ta galerie n’est pas touchée. Si un original n’y est plus, sa copie sera perdue.</string>
+    <string name="media_remove_day_vanishes">Cette journée n’a rien d’autre : elle disparaîtra aussi.</string>
+    <string name="media_remove_period_vanishes">Cette période n’a rien d’autre : elle disparaîtra aussi.</string>
+    <string name="complete_title">Compléter mes photos</string>
+    <string name="complete_row">Compléter mes anciennes photos</string>
+    <plurals name="complete_waiting">
+        <item quantity="one">%1$d photo ou vidéo à compléter</item>
+        <item quantity="many">%1$d photos ou vidéos à compléter</item>
+        <item quantity="other">%1$d photos ou vidéos à compléter</item>
+    </plurals>
+    <plurals name="complete_row_detail">
+        <item quantity="one">%1$d ajoutée sans sa date, son lieu ni ses réglages</item>
+        <item quantity="many">%1$d ajoutées sans leur date, leur lieu ni leurs réglages</item>
+        <item quantity="other">%1$d ajoutées sans leur date, leur lieu ni leurs réglages</item>
+    </plurals>
+    <plurals name="complete_offer">
+        <item quantity="one">%1$d photo ou vidéo a été ajoutée sans ses informations (date, appareil, lieu). L’app peut les retrouver dans ta galerie.</item>
+        <item quantity="many">%1$d photos ou vidéos ont été ajoutées sans leurs informations (date, appareil, lieu). L’app peut les retrouver dans ta galerie.</item>
+        <item quantity="other">%1$d photos ou vidéos ont été ajoutées sans leurs informations (date, appareil, lieu). L’app peut les retrouver dans ta galerie.</item>
+    </plurals>
+    <string name="complete_offer_open">Voir</string>
+    <string name="complete_offer_later">Plus tard</string>
+    <string name="complete_why">L’app cherche l’original de chacune dans ta galerie pour reprendre sa date, son lieu et ses réglages. L’image gardée ne change pas, et rien n’est repris au moindre doute.</string>
+    <string name="complete_access">Il faut pouvoir lire toutes tes photos et leur lieu.</string>
+    <string name="complete_partial">Tu ne montres que certaines photos à l’app : les autres ne seront pas trouvées.</string>
+    <string name="complete_start">Chercher</string>
+    <string name="complete_running">Recherche : %1$s sur %2$s</string>
+    <string name="complete_running_detail">Tu peux quitter cet écran. Si l’app se ferme, la recherche reprendra là où elle en était.</string>
+    <string name="complete_pause">Arrêter</string>
+    <string name="complete_done">Tout est complété.</string>
+    <plurals name="complete_not_found">
+        <item quantity="one">%1$d photo introuvable</item>
+        <item quantity="many">%1$d photos introuvables</item>
+        <item quantity="other">%1$d photos introuvables</item>
+    </plurals>
+    <plurals name="complete_row_left">
+        <item quantity="one">%1$d laissée sans ses informations</item>
+        <item quantity="many">%1$d laissées sans leurs informations</item>
+        <item quantity="other">%1$d laissées sans leurs informations</item>
+    </plurals>
+    <string name="complete_not_found_detail">L’app a cherché dans toute ta galerie. Si tu reconnais l’original, montre-le-lui : elle reprendra sa date, son lieu et ses réglages.</string>
+    <string name="complete_again">Chercher encore</string>
+    <string name="complete_leave">Laisser comme ça</string>
+    <string name="complete_leave_all">Toutes les laisser comme ça</string>
+    <string name="complete_left">Laissées comme ça</string>
+    <string name="complete_reason_none">Aucune photo visible dans ta galerie.</string>
+    <string name="complete_reason_shape">Aucune photo n’a la même forme : l’original a peut-être été recadré ou supprimé.</string>
+    <string name="complete_reason_lookalike">Aucune photo ne semble être la même : l’original a peut-être été supprimé ou beaucoup retouché.</string>
+    <string name="complete_reason_partial">L’app ne voit qu’une partie de tes photos.</string>
+    <string name="complete_reason_unreadable">La copie gardée par l’app ne se lit plus.</string>
+    <string name="complete_reason_rejected">Tu n’as reconnu aucune de celles qui lui ressemblent.</string>
+    <string name="complete_mark">Infos non conservées</string>
+    <string name="complete_pick">Choisir l’original</string>
+    <string name="complete_pick_detail">Touche l’original dans ta galerie. Elle s’ouvre sur ce jour-là.</string>
+    <string name="complete_pick_denied">Sans accès à tes photos, il reste le sélecteur d’Android, qui cache toujours le lieu.</string>
+    <string name="complete_allow">Autoriser</string>
+    <string name="complete_picker">Ouvrir le sélecteur d’Android</string>
+    <string name="complete_compare">Comparer</string>
+    <string name="complete_original">Dans ta galerie</string>
+    <string name="complete_different">Ces deux images semblent différentes. Si c’est bien l’original, recadré ou retouché depuis, tu peux quand même le choisir.</string>
+    <string name="complete_no_place">Android cache le lieu de cette photo : il ne sera pas repris.</string>
+    <string name="complete_with_image">Remplacer aussi l’image gardée par l’app par celle-ci</string>
+    <string name="complete_confirm">C’est l’original</string>
+    <string name="complete_other">En choisir une autre</string>
+    <string name="complete_failed">Cette photo n’a pas pu être lue. Rien n’a changé.</string>
+    <string name="complete_chosen">Informations reprises.</string>
+    <plurals name="complete_choose">
+        <item quantity="one">%1$d photo à reconnaître</item>
+        <item quantity="many">%1$d photos à reconnaître</item>
+        <item quantity="other">%1$d photos à reconnaître</item>
+    </plurals>
+    <string name="complete_choose_detail">Ces photos se ressemblent, mais l’app n’est pas certaine. Choisis l’original si tu le reconnais.</string>
+    <string name="complete_copy">Dans l’app, %1$s</string>
+    <string name="complete_candidate">Dans ta galerie, n° %1$d</string>
+    <string name="complete_this_one">C’est elle</string>
+    <string name="complete_none">Aucune</string>
+    <string name="place_title">Lieu</string>
+    <string name="place_remove">Retirer le lieu</string>
+    <string name="place_from_photo">Reprendre le lieu d’une photo</string>
+    <string name="place_origin_automatic">Enregistré avec la note</string>
+    <string name="place_origin_photo">D’après une photo</string>
+    <string name="place_origin_manual">Choisi par toi</string>
+    <string name="place_accuracy">à %1$d m près</string>
+    <string name="place_offer">Garder aussi le lieu où tu donnes tes notes ? Une seule mesure quand tu enregistres, jamais de suivi, et rien ne quitte ton téléphone.</string>
+    <string name="place_offer_yes">Oui</string>
+    <string name="place_offer_no">Non merci</string>
+    <string name="place_near">Près %1$s</string>
+    <string name="place_name">Donner un nom</string>
+    <string name="place_rename">Changer le nom</string>
+    <string name="place_name_title">Nom de cet endroit</string>
+    <string name="place_name_hint">Maison, bureau…</string>
+    <string name="place_name_detail">Il servira pour tous tes lieux à moins de %1$d m. Vide, il disparaît. Le point ne bouge pas.</string>
+    <string name="place_name_save">Enregistrer</string>
+    <string name="place_address_find">Chercher l’adresse</string>
+    <string name="place_address_searching">Recherche…</string>
+    <string name="place_address_missing">Adresse introuvable pour l’instant.</string>
+    <string name="place_pick">Choisir un lieu sur la carte</string>
+    <string name="place_move">Changer le lieu sur la carte</string>
+    <string name="place_online_title">Chercher les adresses ?</string>
+    <string name="place_online_detail">L’app demande au service d’adresses de ton téléphone, le plus souvent celui de Google : les coordonnées du lieu sortent alors du téléphone. Ni tes notes, ni tes textes, ni tes photos.\n\nEnsuite, l’adresse sera cherchée pour chaque nouveau lieu, et pour un ancien seulement si tu le demandes. Tu peux couper cela dans Réglages.</string>
+    <string name="place_online_accept">Accepter</string>
+    <string name="settings_address">Adresses des lieux</string>
+    <string name="settings_address_off">Coupé : l’app donne la ville la plus proche, trouvée sur ton téléphone.</string>
+    <string name="settings_address_on">Les coordonnées des nouveaux lieux sont envoyées au service d’adresses du téléphone.</string>
+    <string name="report_writer">Qui écrit le récap ?</string>
+    <string name="report_writer_detail">En plus du récap de l’app, qui marche sans IA.</string>
+    <string name="report_writer_nobody">Personne</string>
+    <string name="report_writer_nobody_detail">Le récap de l’app suffit. Rien ne sort du téléphone.</string>
+    <string name="report_writer_phone">L’IA du téléphone</string>
+    <string name="report_writer_phone_detail">Une petite IA qui tourne ici, sans Internet. Elle écrit peu, et l’app relit chaque page.</string>
+    <string name="report_writer_app">Mon app d’IA</string>
+    <string name="report_writer_app_detail">Claude, ChatGPT, Gemini… avec ton abonnement. Tu choisis ce que tu lui envoies, puis tu rapportes sa réponse.</string>
+    <string name="report_writer_online">IA par API</string>
+    <string name="report_writer_online_detail">Un service en ligne, avec ta propre clé, payé à l’usage. Rien ne part sans que tu touches « Envoyer ».</string>
+    <string name="report_receive">Rapport de Pixel Year</string>
+    <string name="report_title">Rapport %1$s</string>
+    <string name="report_nobody">Personne n’écrit de rapport. Cela se choisit dans Réglages, « Qui écrit le récap ? ».</string>
+    <string name="report_by_app">Écrit par ton app d’IA, le %1$s</string>
+    <string name="report_by_phone">Écrit par l’IA du téléphone, le %1$s</string>
+    <string name="report_by_api">Écrit par une IA en ligne, le %1$s</string>
+    <string name="report_edited">, corrigé par toi</string>
+    <string name="report_may_be_wrong">Une IA peut se tromper, ou écrire des choses fausses. Les chiffres justes sont dans le récap.</string>
+    <string name="report_correct">Corriger</string>
+    <string name="report_redo">Refaire</string>
+    <string name="report_delete">Effacer</string>
+    <string name="report_delete_question">Effacer ce rapport ?</string>
+    <string name="report_delete_detail">Le récap de l’app et tes journées ne changent pas.</string>
+    <string name="report_phone_no_model">L’IA du téléphone n’a pas encore son fichier.</string>
+    <string name="report_phone_prepare">Préparer l’IA</string>
+    <string name="report_phone_how">L’IA écrit la page de ta moyenne et celle de tes tags. Les autres gardent les phrases de l’app : pendant les essais, elle s’y trompait ou n’apportait rien. Elle ne lit pas tes textes, cités tels quels. Rien ne sort du téléphone.</string>
+    <string name="report_phone_warning">Elle peut se tromper. L’app refuse une page qui contient un chiffre, un nom ou un mot imprévu et garde alors ses propres phrases, mais ce contrôle n’est pas parfait : relis le rapport.</string>
+    <string name="report_phone_cost">Cela prend quelques minutes, environ 2 Go de mémoire et de la batterie.</string>
+    <string name="report_phone_write">Écrire le rapport</string>
+    <string name="report_phone_writing">L’IA écrit… Pages faites : %1$s sur %2$s</string>
+    <string name="report_phone_leave">Tu peux quitter cet écran, mais garde Pixel Year ouverte.</string>
+    <string name="report_phone_little">Il n’y a pas encore assez de journées pour que l’IA ait quelque chose à raconter.</string>
+    <string name="report_nothing_chosen">Il n’y a rien à envoyer dans ce que tu as coché.</string>
+    <string name="report_other_year">C’est le rapport %1$s, pas celui de cette année-ci.</string>
+    <string name="report_phone_stopping">L’IA s’arrête après la page en cours…</string>
+    <string name="report_phone_nothing">L’IA n’a rien écrit d’assez sûr. Le récap de l’app reste là. Tu peux réessayer.</string>
+    <string name="report_phone_broken">L’IA s’est arrêtée, peut-être par manque de mémoire. Ferme d’autres apps, puis réessaie.</string>
+    <string name="report_online_not_ready">Il manque ta clé, ou l’adresse et le modèle du service.</string>
+    <string name="report_online_set_up">Régler le service</string>
+    <string name="report_online_change">Changer de service ou de modèle</string>
+    <string name="report_online_leaves">Ce texte sortira de ton téléphone, chiffré pendant le trajet. Le service le lira et le gardera un temps.</string>
+    <string name="report_online_to">À %1$s, modèle « %2$s »</string>
+    <string name="report_online_cost">Coût estimé : %1$s, et au plus %2$s si l’IA réfléchit longtemps. Prix du 1er janvier 2027.</string>
+    <string name="report_online_cost_unknown">Coût : inconnu de l’app pour ce modèle. Regarde les prix du service.</string>
+    <string name="report_online_kept_claude">Anthropic annonce effacer le texte sous 30 jours, plus tard s’il est signalé comme un abus, et ne pas entraîner ses modèles avec, sauf si tu l’acceptes chez lui.</string>
+    <string name="report_online_kept_openai">OpenAI annonce garder le texte jusqu’à 30 jours contre les abus, et ne pas entraîner ses modèles avec, sauf si tu l’acceptes chez lui.</string>
+    <string name="report_online_kept_unknown">L’app ne sait pas combien de temps ce service garde le texte, ni ce qu’il en fait. Lis ses règles avant.</string>
+    <string name="report_online_send">Envoyer</string>
+    <string name="report_online_waiting">Envoyé à %1$s. L’IA écrit, souvent pendant une minute ou deux. Garde Pixel Year ouverte : sinon Android peut couper la connexion, et la demande serait perdue.</string>
+    <string name="report_online_cancel_detail">Si tu annules, le service a peut-être déjà reçu le texte et peut compter cette demande.</string>
+    <string name="report_online_code"> (code %1$d)</string>
+    <string name="report_online_recap_stays">Le récap de l’app est toujours là, sans IA.</string>
+    <string name="online_title">Service d’IA en ligne</string>
+    <string name="online_row_key">Ta clé est gardée, chiffrée, sur ce téléphone.</string>
+    <string name="online_row_no_key">Choisis le service et donne ta clé.</string>
+    <string name="online_what">Un service en ligne peut écrire ton rapport. Il écrit mieux que l’IA du téléphone, mais le texte que tu envoies sort du téléphone.</string>
+    <string name="online_billing">Ce n’est pas ton abonnement à une app comme Claude ou ChatGPT : une clé d’API se paie à l’usage. Pour ton abonnement, choisis plutôt « Mon app d’IA ».</string>
+    <string name="online_claude">Claude (Anthropic)</string>
+    <string name="online_compatible">Autre service, au format d’OpenAI</string>
+    <string name="online_address">Adresse du service</string>
+    <string name="online_address_detail">Ainsi : https://api.openai.com/v1. Seules les adresses chiffrées (https) sont acceptées, même pour un ordinateur chez toi.</string>
+    <string name="online_address_wrong">Il faut une adresse qui commence par https://</string>
+    <string name="online_model">Modèle</string>
+    <string name="online_model_claude">%1$s écrit avec le plus de soin. %2$s coûte moitié moins.</string>
+    <string name="online_key">Clé d’API</string>
+    <string name="online_key_replace">Remplacer la clé</string>
+    <string name="online_key_wrong">Une clé n’a ni espace ni accent.</string>
+    <string name="online_key_kept">Clé gardée</string>
+    <string name="online_key_kept_ending">Clé gardée, qui finit par %1$s</string>
+    <string name="online_key_delete">Effacer la clé</string>
+    <string name="online_key_claude">Elle se crée sur platform.claude.com. Fais-en une pour Pixel Year seulement, avec un plafond de dépense bas.</string>
+    <string name="online_key_compatible">Facultative si le service n’en demande pas. Si tu changes de serveur, l’ancienne clé est effacée.</string>
+    <string name="online_key_safe">La clé est chiffrée par le téléphone, jamais affichée en entier, et jamais dans l’export.</string>
+    <string name="online_save">Enregistrer</string>
+    <string name="online_saved">Enregistré. Rien n’a été envoyé.</string>
+    <string name="online_error_no_key">La clé n’est plus là. Redonne-la.</string>
+    <string name="online_error_key">Le service refuse ta clé. Vérifie-la, ou fais-en une autre.</string>
+    <string name="online_error_credit">Il n’y a plus de crédit sur ton compte chez ce service.</string>
+    <string name="online_error_many">Trop de demandes, ou ton plafond de dépense est atteint. Réessaie plus tard.</string>
+    <string name="online_error_model">Le service ne connaît pas ce modèle, ou l’adresse est fausse.</string>
+    <string name="online_error_long">Le texte est trop long pour ce service. Décoche une partie.</string>
+    <string name="online_error_rejected">Le service refuse cette demande. Vérifie le modèle, l’adresse et ton crédit.</string>
+    <string name="online_error_down">Le service est en panne ou débordé. Réessaie plus tard.</string>
+    <string name="online_error_network">Impossible de joindre le service : vérifie ta connexion et l’adresse. Rien n’a été envoyé.</string>
+    <string name="online_error_timeout">Le service a mis trop de temps. Il a peut-être compté la demande.</string>
+    <string name="online_error_secure">La connexion n’est pas sûre : le certificat du service est refusé. Rien n’a été envoyé.</string>
+    <string name="online_error_vault">Le téléphone n’arrive pas à chiffrer ou à relire la clé. Réessaie, ou redonne-la.</string>
+    <string name="online_error_interrupted">La connexion s’est coupée en route. Le service a peut-être reçu le texte, et compté la demande.</string>
+    <string name="online_error_cut">La réponse est coupée avant la fin. Elle n’est pas gardée.</string>
+    <string name="online_error_declined">L’IA a refusé d’écrire ce rapport.</string>
+    <string name="online_error_unreadable">La réponse du service est illisible.</string>
+    <string name="writer_title">IA du téléphone pour le rapport</string>
+    <string name="writer_row_ready">Prête. Touche pour l’effacer et libérer de la place.</string>
+    <string name="writer_row_absent">Il lui manque son fichier (2,5 Go).</string>
+    <string name="writer_what">Une petite IA écrit une partie du rapport de ton année, sur ton téléphone : la page de ta moyenne et celle de tes tags. Elle reçoit les phrases du récap et les relie.</string>
+    <string name="writer_limits">Attends-toi à peu de différence avec le récap de l’app : elle écrit bien moins bien qu’une grande IA, et elle peut se tromper. Il faut environ 3,4 Go libres en plus du fichier téléchargé, que tu pourras effacer ensuite, et 2 Go de mémoire pendant qu’elle écrit.</string>
+    <string name="writer_ready_detail">Ouvre le récap d’une année, puis « Rapport ».</string>
+    <string name="writer_delete_detail">Son fichier quitte l’app. Les rapports déjà gardés restent.</string>
+    <string name="writer_source">Gemma 4 E2B de Google, licence Apache 2.0, avec LiteRT-LM. Ce fichier n’entre pas dans l’export.</string>
+    <string name="report_read_first">Relis-le avant de le garder. Tu peux le corriger.</string>
+    <string name="report_read_replaces">Relis-le avant de le garder. Il remplacera le rapport actuel.</string>
+    <string name="report_text">Rapport</string>
+    <string name="report_keep">Garder ce rapport</string>
+    <string name="report_step_choose">1. Ce que tu confies</string>
+    <string name="report_leaves">Ce texte sortira de ton téléphone. L’app que tu choisiras le gardera selon ses propres règles.</string>
+    <string name="report_part_figures">Mes chiffres, et le nom de mes catégories</string>
+    <string name="report_part_tags">Mes tags</string>
+    <string name="report_part_texts">Mes textes</string>
+    <string name="report_part_cities">Les villes où j’étais</string>
+    <string name="report_never_photos">Jamais de photo, d’adresse ni de position exacte.</string>
+    <string name="report_step_read">2. Le texte entier</string>
+    <string name="report_step_send">3. Envoyer</string>
+    <string name="report_send">Envoyer à mon app d’IA</string>
+    <string name="report_copy">Copier le texte</string>
+    <string name="report_step_back">4. Rapporter la réponse</string>
+    <string name="report_how_back">Dans ton app d’IA, copie la réponse, puis reviens ici. Ou partage-la vers Pixel Year, si ton app le permet.</string>
+    <string name="report_paste">Coller la réponse</string>
+    <string name="report_nothing_to_paste">Il n’y a pas de réponse à coller. Copie-la d’abord dans ton app d’IA.</string>
+    <string name="ai_title">IA pour les tags</string>
+    <string name="ai_row_detail">Facultative. Elle propose des tags, et peut lire tes textes et tes photos pour en créer.</string>
+    <string name="ai_what">L’IA lit tes textes et regarde tes photos pour trouver leurs tags. Elle te montre les cinq plus probables quand tu en choisis un, et elle peut tout parcourir avec « Créer tous les tags ». Tout se passe sur ton téléphone.</string>
+    <string name="ai_limits">Elle se trompe souvent, surtout avec « pas de… ». Dans le choix d’un tag, elle n’ajoute rien. Dans « Créer tous les tags », elle pose seulement ce dont elle est assez sûre, le marque « IA », et te demande pour le reste. Elle prend environ 1 Go de mémoire pendant qu’elle travaille.</string>
+    <string name="ai_unsupported">Ce téléphone ne peut pas la faire tourner.</string>
+    <string name="ai_step_download">1. Télécharge son fichier avec ton navigateur (%1$s, sans compte). De préférence en Wi-Fi.</string>
+    <string name="ai_download">Ouvrir le téléchargement</string>
+    <string name="ai_no_browser">Aucun navigateur ne répond. Voici la page :</string>
+    <string name="ai_step_choose">2. Choisis-le ensuite ici. Il s’appelle « %1$s ». L’app en garde sa copie : tu pourras effacer celui des téléchargements.</string>
+    <string name="ai_choose">Choisir le fichier</string>
+    <string name="ai_importing">Copie et vérification : %1$d %%</string>
+    <string name="ai_wrong_file">Ce n’est pas le bon fichier, ou il est incomplet.</string>
+    <string name="ai_no_room">Il n’y a pas assez de place sur le téléphone : il faut %1$s libres, en plus du fichier téléchargé.</string>
+    <string name="ai_unreadable">Ce fichier n’a pas pu être lu.</string>
+    <string name="ai_ready">L’IA est prête.</string>
+    <string name="ai_ready_detail">Touche « Tag » sur une journée ou une période : ses idées arrivent en haut de la liste. Chaque photo est regardée une seule fois.</string>
+    <string name="ai_delete">Effacer l’IA (%1$s)</string>
+    <string name="ai_delete_question">Effacer l’IA ?</string>
+    <string name="ai_delete_detail">Son fichier quitte l’app. Tes tags restent.</string>
+    <string name="ai_delete_confirm">Effacer</string>
+    <string name="ai_source">EmbeddingGemma 2 de Google, licence Apache 2.0, avec LiteRT-LM. Ce fichier n’entre pas dans l’export.</string>
+    <string name="ai_working">L’IA cherche…</string>
+    <string name="ai_likely">Idées de l’IA</string>
+    <string name="ai_failed">L’IA n’a pas pu répondre.</string>
+    <string name="address_files_title">Adresses sans rien envoyer</string>
+    <string name="address_files_row">Pour la France seulement : un fichier par département, gardé sur ton téléphone.</string>
+    <string name="address_files_what">Pour tes lieux en France seulement. Avec le fichier du département, l’app trouve l’adresse exacte toute seule, et aucune coordonnée ne sort du téléphone. Ailleurs, elle donne la ville la plus proche.</string>
+    <string name="address_files_here">Déjà là</string>
+    <string name="address_files_department">Département %1$s</string>
+    <plurals name="address_files_count">
+        <item quantity="one">%1$s adresse</item>
+        <item quantity="many">%1$s adresses</item>
+        <item quantity="other">%1$s adresses</item>
+    </plurals>
+    <string name="address_files_delete">Effacer le département %1$s</string>
+    <string name="address_files_reading">Lecture du fichier… Quelques dizaines de secondes.</string>
+    <string name="address_files_download">1. Ouvre la page officielle et télécharge le fichier du département : « adresses-69.csv.gz » pour le Rhône. Entre 1 et 36 Mo, sans compte.</string>
+    <string name="address_files_open">Ouvrir la page</string>
+    <string name="address_files_then">2. Choisis ce fichier ici. L’app en garde l’essentiel : tu pourras effacer celui des téléchargements.</string>
+    <string name="address_files_choose">Choisir le fichier</string>
+    <string name="address_files_wrong">Ce n’est pas un fichier d’adresses. Prends celui qui s’appelle « adresses-… .csv.gz ».</string>
+    <string name="address_files_too_many">Ce fichier est trop gros. Prends celui d’un seul département, pas de toute la France.</string>
+    <string name="address_files_no_room">Il n’y a pas assez de place sur le téléphone.</string>
+    <string name="address_files_unreadable">Ce fichier n’a pas pu être lu. Il est peut-être incomplet.</string>
+    <string name="address_files_source">Base Adresse Nationale, Licence Ouverte 2.0. Ces fichiers n’entrent pas dans l’export.</string>
+    <string name="settings_place">Lieu des notes</string>
+    <string name="settings_place_detail">Une mesure quand tu notes la journée en cours, jamais de suivi.</string>
+    <string name="settings_place_denied">Android refuse la position à l’app. Touche pour l’autoriser.</string>
+    <string name="info_open">Infos</string>
+    <string name="info_title">Informations</string>
+    <string name="info_all">Toutes les informations</string>
+    <string name="info_essential">Revenir à l’essentiel</string>
+    <string name="info_date">Date et heure</string>
+    <string name="info_size">Résolution</string>
+    <string name="info_original_size">Résolution d’origine</string>
+    <string name="info_copy_size">Copie gardée par l’app</string>
+    <string name="info_lost">Non conservée</string>
+    <string name="info_camera">Appareil</string>
+    <string name="info_lens">Objectif</string>
+    <string name="info_exposure">Réglages</string>
+    <string name="info_duration">Durée</string>
+    <string name="info_video">Image</string>
+    <string name="info_audio">Son</string>
+    <string name="info_where">Endroit</string>
+    <string name="info_place">Lieu</string>
+    <string name="info_altitude">altitude %1$d m</string>
+    <string name="info_file">Fichier d’origine</string>
+    <string name="info_before">Ajoutée avant que l’app garde les informations de l’original : voici seulement ce qu’il reste dans la copie.</string>
+    <string name="info_before_video">Ajoutée avant que l’app garde les informations de l’original : voici ce que dit la copie, qui est entière.</string>
+    <string name="info_nothing">Ce fichier ne contient aucune information.</string>
+    <!-- Nom technique, puis nom affiché. -->
+    <string-array name="media_field_names">
+        <item>Make|Marque de l’appareil</item>
+        <item>Model|Modèle de l’appareil</item>
+        <item>LensMake|Marque de l’objectif</item>
+        <item>LensModel|Objectif</item>
+        <item>LensSpecification|Plage de l’objectif</item>
+        <item>LensSerialNumber|Numéro de série de l’objectif</item>
+        <item>BodySerialNumber|Numéro de série de l’appareil</item>
+        <item>CameraOwnerName|Propriétaire de l’appareil</item>
+        <item>DateTimeOriginal|Date de prise de vue</item>
+        <item>DateTimeDigitized|Date de numérisation</item>
+        <item>DateTime|Date de modification</item>
+        <item>OffsetTimeOriginal|Fuseau de la prise de vue</item>
+        <item>OffsetTimeDigitized|Fuseau de la numérisation</item>
+        <item>OffsetTime|Fuseau de la modification</item>
+        <item>SubSecTimeOriginal|Fraction de seconde</item>
+        <item>ExposureTime|Temps de pose, en secondes</item>
+        <item>FNumber|Ouverture</item>
+        <item>PhotographicSensitivity|Sensibilité ISO</item>
+        <item>FocalLength|Focale, en mm</item>
+        <item>FocalLengthIn35mmFilm|Focale équivalente 24×36</item>
+        <item>ExposureBiasValue|Correction d’exposition</item>
+        <item>ExposureProgram|Programme d’exposition</item>
+        <item>ExposureMode|Mode d’exposition</item>
+        <item>MeteringMode|Mesure de la lumière</item>
+        <item>Flash|Flash</item>
+        <item>WhiteBalance|Balance des blancs</item>
+        <item>LightSource|Source de lumière</item>
+        <item>DigitalZoomRatio|Zoom numérique</item>
+        <item>SceneCaptureType|Type de scène</item>
+        <item>BrightnessValue|Luminosité</item>
+        <item>MaxApertureValue|Ouverture maximale</item>
+        <item>ApertureValue|Ouverture (APEX)</item>
+        <item>ShutterSpeedValue|Vitesse (APEX)</item>
+        <item>SubjectDistance|Distance du sujet</item>
+        <item>Orientation|Sens de l’image</item>
+        <item>ImageWidth|Largeur annoncée</item>
+        <item>ImageLength|Hauteur annoncée</item>
+        <item>PixelXDimension|Largeur EXIF</item>
+        <item>PixelYDimension|Hauteur EXIF</item>
+        <item>ColorSpace|Espace de couleur</item>
+        <item>Software|Logiciel</item>
+        <item>Artist|Auteur</item>
+        <item>Copyright|Droits</item>
+        <item>ImageDescription|Description</item>
+        <item>UserComment|Commentaire</item>
+        <item>ImageUniqueID|Identifiant de l’image</item>
+        <item>MakerNote|Données du fabricant</item>
+        <item>Xmp|Données XMP</item>
+        <item>GPSLatitude|Latitude EXIF</item>
+        <item>GPSLatitudeRef|Nord ou sud</item>
+        <item>GPSLongitude|Longitude EXIF</item>
+        <item>GPSLongitudeRef|Est ou ouest</item>
+        <item>GPSAltitude|Altitude EXIF</item>
+        <item>GPSSpeed|Vitesse de déplacement</item>
+        <item>GPSImgDirection|Direction de la photo</item>
+        <item>GPSDateStamp|Date GPS</item>
+        <item>GPSTimeStamp|Heure GPS (UTC)</item>
+        <item>GPSHPositioningError|Précision du lieu, en mètres</item>
+        <item>GPSProcessingMethod|Méthode de localisation</item>
+        <item>FileName|Nom du fichier</item>
+        <item>FileType|Type de fichier</item>
+        <item>FileSize|Taille, en octets</item>
+        <item>Width|Largeur de l’original</item>
+        <item>Height|Hauteur de l’original</item>
+        <item>Latitude|Latitude</item>
+        <item>Longitude|Longitude</item>
+        <item>Altitude|Altitude, en mètres</item>
+        <item>GalleryDate|Date dans la galerie, en millisecondes</item>
+        <item>VideoDate|Date de la vidéo (UTC)</item>
+        <item>Duration|Durée, en millisecondes</item>
+        <item>Rotation|Rotation, en degrés</item>
+        <item>FrameRate|Images par seconde</item>
+        <item>Bitrate|Débit, en bits par seconde</item>
+        <item>VideoCodec|Format d’image</item>
+        <item>AudioCodec|Format du son</item>
+        <item>Hdr|HDR</item>
+        <item>Title|Titre</item>
+        <item>Author|Auteur de la vidéo</item>
+    </string-array>
     <string name="photo_remove">Retirer la photo</string>
     <string name="photo_remove_question">Retirer cette photo ?</string>
-    <string name="photo_remove_detail">Elle disparaît de cette journée. L’original reste dans ta galerie.</string>
+    <string name="photo_remove_detail">Elle disparaît de cette journée. Ta galerie n’est pas touchée. Si l’original n’y est plus, cette copie sera perdue.</string>
     <string name="period_word">Période : %1$s</string>
     <string name="period_short">Période</string>
     <string name="period_from">note de la période</string>
@@ -96,6 +512,237 @@
     <string name="score_from_period">d’après la période</string>
     <string name="period_without_score">Sans note</string>
     <string name="period_memorable">Période mémorable</string>
+    <string name="recap_open">Voir le récap</string>
+    <string name="recap_title">Récap %1$s</string>
+    <string name="recap_ongoing">Année en cours, comptée jusqu’au %1$s.</string>
+    <string name="recap_empty">Pas encore de quoi raconter cette année. Il faut au moins une journée notée.</string>
+    <string name="recap_open_day">Ouvrir la journée</string>
+    <string name="recap_open_period">Ouvrir la période</string>
+    <string name="recap_photo">Photo, %1$s</string>
+    <string name="recap_video">Vidéo, %1$s</string>
+    <string name="recap_average">Ton année</string>
+    <plurals name="recap_counted_of">
+        <item quantity="one">%1$d jour compté sur %2$d.</item>
+        <item quantity="many">%1$d jours comptés sur %2$d.</item>
+        <item quantity="other">%1$d jours comptés sur %2$d.</item>
+    </plurals>
+    <string name="recap_counted_how">Les jours d’une période et les notes estimées comptent, comme dans l’année.</string>
+    <string name="recap_rhythm">Ton rythme</string>
+    <string name="recap_months">Mois par mois</string>
+    <plurals name="recap_days">
+        <item quantity="one">%1$d jour</item>
+        <item quantity="many">%1$d jours</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
+    <string name="recap_categories">Tes catégories</string>
+    <string name="recap_trend_up">En hausse, de %1$s à %2$s</string>
+    <string name="recap_trend_steady">Stable, de %1$s à %2$s</string>
+    <string name="recap_trend_down">En baisse, de %1$s à %2$s</string>
+    <string name="recap_memorables">Ce qui t’a marqué</string>
+    <string name="recap_photos">En images</string>
+    <string name="recap_photos_some">%1$s photos et vidéos sur %2$s, réparties sur l’année.</string>
+    <string name="recap_jump">Aller à…</string>
+    <string name="recap_pixels">Ton année en pixels</string>
+    <string name="recap_best">Ton plus beau jour</string>
+    <string name="recap_worst">Ton jour le plus dur</string>
+    <string name="recap_same_score">La même note</string>
+    <string name="recap_write_report">Faire écrire mon récap</string>
+    <string name="recap_read_report">Lire mon rapport</string>
+    <string name="recap_tags_axis">L’axe du milieu, ce sont les journées sans le tag : à droite, c’est mieux noté avec lui ; à gauche, moins bien.</string>
+    <string name="recap_peak_tags">Les tags qui y reviennent le plus</string>
+    <string name="recap_tag_best">Ses meilleures journées</string>
+    <string name="recap_tag_days">Toutes ses journées</string>
+    <string name="recap_levels">Comment tes journées se répartissent</string>
+    <string name="recap_level_range">%1$s à %2$s</string>
+    <string name="recap_see_days">Voir les journées</string>
+    <string name="recap_see_tag">Voir ce tag</string>
+    <string name="recap_months_note">Une moyenne sur moins de %1$s jours ne compte ni comme meilleur mois ni comme mois le plus dur.</string>
+    <string name="recap_weekdays">Jours de la semaine</string>
+    <string name="recap_parts">Au fil de la journée</string>
+    <string name="recap_parts_note">D’après les notes de tes moments.</string>
+    <string name="recap_around">Le trait du milieu est ta moyenne, %1$s. À droite, c’est mieux noté ; à gauche, moins bien.</string>
+    <string name="recap_streaks">Tes plus longues suites</string>
+    <string name="recap_streak_good">à 7 ou plus</string>
+    <string name="recap_streak_rated">notés sans interruption</string>
+    <string name="recap_periods">Tes périodes notées</string>
+    <string name="recap_periods_some">Les %1$s plus longues sur %2$s.</string>
+    <string name="recap_part_morning">Matin</string>
+    <string name="recap_part_afternoon">Après-midi</string>
+    <string name="recap_part_evening">Soir</string>
+    <string name="recap_part_night">Nuit</string>
+    <string name="recap_categories_note">Un carré par mois, de janvier à décembre. Une catégorie est suivie à partir de %1$s jours notés : la moyenne de leur première moitié, puis celle de la seconde.</string>
+    <string name="recap_tags_most">Tes tags dans l’année</string>
+    <string name="recap_tags_most_note">Une colonne par mois, de janvier à décembre : plus elle est haute, plus le tag a de jours.</string>
+    <string name="recap_tags_gaps">Avec un tag, et sans</string>
+    <string name="recap_tags_warning">Ce sont des coïncidences, pas des explications : le tag n’est pas forcément la cause.</string>
+    <string name="recap_tags_no_gap">Aucun tag ne va avec des journées nettement mieux ou moins bien notées. Il faut %1$s jours notés avec lui et autant sans, et un écart trop grand pour être un hasard.</string>
+    <string name="recap_tags_rule">Montrés seulement si l’écart atteint un demi-point sur au moins %1$s jours, et s’il reste trop grand pour être un hasard une fois tous tes tags et toutes tes catégories comparés.</string>
+    <string name="recap_tags_categories">Et sur tes catégories</string>
+    <string name="recap_tag_on_category">%1$s, avec « %2$s »</string>
+    <string name="recap_tag_gap_days">%1$s sur %2$s avec, %3$s sur %4$s sans</string>
+    <string name="recap_tags_pairs">Tags souvent ensemble</string>
+    <string name="recap_pair">%1$s + %2$s</string>
+    <string name="recap_peak_best">Tes %1$s journées à %2$s ou plus</string>
+    <string name="recap_peak_worst">Tes %1$s journées à %2$s ou moins</string>
+    <string name="recap_peak_share">%1$s sur %2$s</string>
+    <string name="recap_peak_all">Sur toute l’année : %1$s jours sur %2$s</string>
+    <string name="recap_more">Voir les %1$s autres</string>
+    <string name="recap_less">En voir moins</string>
+    <string name="recap_tag_year">Dans ton année</string>
+    <string name="recap_tag_scores">Ses journées et tes notes</string>
+    <string name="recap_tag_global">Note de la journée</string>
+    <string name="recap_tag_unsure">L’écart est trop petit, ou porte sur trop peu de jours, pour y voir autre chose qu’un hasard.</string>
+    <string name="recap_tag_few">Il faut %1$s jours notés avec ce tag, et autant sans, pour comparer.</string>
+    <string name="recap_tag_with">Souvent avec lui</string>
+    <string name="recap_tag_photos">Ses images</string>
+    <string name="recap_tag_everything">Toutes années confondues</string>
+    <string name="recap_places">Tes endroits</string>
+    <string name="recap_places_rule">La ville la plus proche de chaque journée notée qui a un lieu, à partir de %1$s jours. Une journée passée dans deux villes compte pour les deux.</string>
+    <string name="recap_all_photos">Toutes</string>
+    <string name="recap_album">%1$s, %2$d</string>
+    <string name="recap_average_of">%1$s de moyenne</string>
+    <string name="recap_moments_average">%1$s de moyenne pour ces moments</string>
+    <string name="recap_city">Près %1$s</string>
+    <plurals name="recap_days_together">
+        <item quantity="one">%1$d jour ensemble</item>
+        <item quantity="many">%1$d jours ensemble</item>
+        <item quantity="other">%1$d jours ensemble</item>
+    </plurals>
+    <plurals name="recap_days_rated">
+        <item quantity="one">%1$d jour noté</item>
+        <item quantity="many">%1$d jours notés</item>
+        <item quantity="other">%1$d jours notés</item>
+    </plurals>
+    <string name="tags">Tags</string>
+    <string name="tag">Tag</string>
+    <string name="tag_add">Ajouter un tag</string>
+    <string name="tag_remove">Retirer le tag %1$s</string>
+    <string name="tag_proposed">Proposés d’après ton texte</string>
+    <string name="tag_accept">Ajouter le tag proposé %1$s</string>
+    <string name="tag_refuse">Ne pas proposer %1$s</string>
+    <string name="tag_new">Nouveau tag</string>
+    <string name="tag_search">Chercher ou créer un tag</string>
+    <string name="tag_name">Nom du tag</string>
+    <string name="tag_taken">Ce tag existe déjà.</string>
+    <string name="tag_create">Créer un tag</string>
+    <string name="tag_create_confirm">Créer</string>
+    <string name="tag_create_named">Créer « %1$s »</string>
+    <string name="tag_rename">Renommer le tag</string>
+    <string name="tag_none">Aucun tag pour l’instant. Crée-en un ici, ou en notant une journée.</string>
+    <string name="tag_unused">Pas encore utilisé</string>
+    <string name="tag_days_and_periods">%1$s et %2$s</string>
+    <plurals name="tag_days">
+        <item quantity="one">%1$d journée</item>
+        <item quantity="many">%1$d journées</item>
+        <item quantity="other">%1$d journées</item>
+    </plurals>
+    <plurals name="tag_periods">
+        <item quantity="one">%1$d période</item>
+        <item quantity="many">%1$d périodes</item>
+        <item quantity="other">%1$d périodes</item>
+    </plurals>
+    <string name="tag_show_year">Voir dans l’année</string>
+    <string name="tag_see_all">Voir les tags</string>
+    <string name="tag_see_list">Voir la liste</string>
+    <string name="tag_year_filter">Tag à montrer dans l’année</string>
+    <plurals name="tag_year_days">
+        <item quantity="one">%1$s : %2$d jour cette année</item>
+        <item quantity="many">%1$s : %2$d jours cette année</item>
+        <item quantity="other">%1$s : %2$d jours cette année</item>
+    </plurals>
+    <string name="tag_ai_mark">IA</string>
+    <string name="tag_words_mark">auto</string>
+    <string name="tag_by_ai">ajouté par l’IA</string>
+    <string name="tag_by_words">ajouté d’après les mots de ton texte</string>
+    <string name="tag_elsewhere">Par un moment ou une photo : %1$s</string>
+    <string name="media_tags_none">Aucun tag</string>
+    <string name="media_tags_change">Changer les tags de cette image</string>
+    <string name="pass_title">Créer tous les tags</string>
+    <string name="pass_what">L’app lit tes journées, tes moments et tes périodes, et regarde tes photos et tes vidéos, pour leur trouver des tags. Elle se sert d’abord des tiens.</string>
+    <string name="pass_no_ai">Sans l’IA, seuls les mots de tes textes sont lus.</string>
+    <string name="pass_no_ai_detail">Tes photos et tes vidéos n’auront pas de tag.</string>
+    <string name="pass_get_ai">Installer l’IA</string>
+    <string name="pass_nothing">Il n’y a encore rien à lire.</string>
+    <string name="pass_to_read">À lire</string>
+    <string name="pass_results">%1$s et %2$s</string>
+    <string name="pass_start">Commencer</string>
+    <string name="pass_again">Tout relire</string>
+    <string name="pass_open_only">L’app doit rester ouverte : elle s’arrête quand tu la quittes, et reprend quand tu reviens. L’écran reste allumé pendant ce temps. Elle s’arrête aussi à %1$d %% de batterie si le téléphone n’est pas branché.</string>
+    <string name="pass_progress">%1$s sur %2$s</string>
+    <string name="pass_percent">%1$d %%</string>
+    <string name="pass_days">Textes des journées</string>
+    <string name="pass_moments">Textes des moments</string>
+    <string name="pass_periods">Textes des périodes</string>
+    <string name="pass_photos">Photos</string>
+    <string name="pass_videos">Vidéos</string>
+    <plurals name="pass_to_review">
+        <item quantity="one">%1$d à relire</item>
+        <item quantity="many">%1$d à relire</item>
+        <item quantity="other">%1$d à relire</item>
+    </plurals>
+    <string name="pass_pause">Mettre en pause</string>
+    <string name="pass_stop">Arrêter là</string>
+    <string name="pass_resume">Reprendre</string>
+    <string name="pass_paused">En pause</string>
+    <string name="pass_paused_away">Arrêté quand l’app s’est fermée</string>
+    <string name="pass_paused_battery">En pause : il reste moins de %1$d %% de batterie</string>
+    <string name="pass_paused_writer">En pause : l’IA écrit ton rapport</string>
+    <string name="pass_paused_failed">L’IA n’a pas pu continuer</string>
+    <string name="pass_paused_detail">Rien n’est perdu : la lecture reprend là où elle en était.</string>
+    <string name="pass_done">Terminé : %1$s</string>
+    <string name="pass_done_none">Terminé : aucun tag de plus</string>
+    <plurals name="pass_unreadable">
+        <item quantity="one">%1$d image n’a pas pu être ouverte.</item>
+        <item quantity="many">%1$d images n’ont pas pu être ouvertes.</item>
+        <item quantity="other">%1$d images n’ont pas pu être ouvertes.</item>
+    </plurals>
+    <string name="pass_done_ai">Ces tags portent la marque « IA ». Tu peux retirer ceux qui sont faux : ils ne reviendront pas.</string>
+    <string name="pass_done_words">Ces tags portent la marque « auto ». Tu peux retirer ceux qui sont faux : ils ne reviendront pas.</string>
+    <string name="pass_added_new">%1$s, avec %2$s</string>
+    <string name="pass_undo">Annuler tout</string>
+    <string name="pass_keep">Tout garder</string>
+    <string name="pass_undo_question">Annuler ce que l’app vient de faire ?</string>
+    <string name="pass_undo_detail">Les tags posés par cette lecture sont retirés, et ses propositions aussi. Ceux que tu as mis ou acceptés restent.</string>
+    <string name="pass_review">À toi de voir</string>
+    <string name="pass_review_detail">L’app n’est pas assez sûre de ceux-là. Décoche ce qui est faux, puis accepte ou refuse le tag.</string>
+    <string name="pass_refuse">Non merci</string>
+    <string name="pass_refuse_named">Refuser le tag %1$s partout</string>
+    <string name="pass_photo_of">Photo du %1$s</string>
+    <string name="pass_video_of">Vidéo du %1$s</string>
+    <plurals name="pass_added">
+        <item quantity="one">%1$d tag posé</item>
+        <item quantity="many">%1$d tags posés</item>
+        <item quantity="other">%1$d tags posés</item>
+    </plurals>
+    <plurals name="pass_created">
+        <item quantity="one">%1$d nouveau</item>
+        <item quantity="many">%1$d nouveaux</item>
+        <item quantity="other">%1$d nouveaux</item>
+    </plurals>
+    <plurals name="pass_places">
+        <item quantity="one">%1$d endroit</item>
+        <item quantity="many">%1$d endroits</item>
+        <item quantity="other">%1$d endroits</item>
+    </plurals>
+    <plurals name="pass_show_more">
+        <item quantity="one">Voir %1$d de plus</item>
+        <item quantity="many">Voir %1$d de plus</item>
+        <item quantity="other">Voir %1$d de plus</item>
+    </plurals>
+    <plurals name="pass_accept">
+        <item quantity="one">Ajouter « %1$s » à %2$d endroit</item>
+        <item quantity="many">Ajouter « %1$s » à %2$d endroits</item>
+        <item quantity="other">Ajouter « %1$s » à %2$d endroits</item>
+    </plurals>
+    <string name="tag_delete">Supprimer le tag</string>
+    <string name="tag_delete_question">Supprimer « %1$s » ?</string>
+    <string name="tag_delete_uses">Il sera retiré de : %1$s.</string>
+    <plurals name="tag_delete_emptied">
+        <item quantity="one">Dont %1$d période qui n’a rien d’autre : elle sera supprimée en entier.</item>
+        <item quantity="many">Dont %1$d périodes qui n’ont rien d’autre : elles seront supprimées en entier.</item>
+        <item quantity="other">Dont %1$d périodes qui n’ont rien d’autre : elles seront supprimées en entier.</item>
+    </plurals>
+    <string name="tag_delete_detail">Les notes, les textes et les photos restent. Le tag ne pourra pas être récupéré.</string>
     <string name="period_see_all">Voir les périodes</string>
     <string name="period_show">Montrer dans l’année</string>
     <string name="period_change">Modifier</string>
@@ -132,7 +779,7 @@
     <string name="period_save">Enregistrer la période</string>
     <string name="period_save_too_short">Choisis au moins deux jours</string>
     <string name="period_save_future">Pas de jours à venir</string>
-    <string name="period_save_empty">Donne une note ou un texte</string>
+    <string name="period_save_empty">Donne une note, un texte ou un tag</string>
     <string name="period_delete">Supprimer la période</string>
     <string name="period_delete_question">Supprimer cette période ?</string>
     <string name="period_delete_detail">Ses notes et son texte seront effacés. Les notes et commentaires de chaque jour restent.</string>
@@ -145,7 +792,7 @@
     <string name="day_save_without_global">Enregistrer sans note globale</string>
     <string name="day_save_changes">Enregistrer les changements</string>
     <string name="day_saved">Journée enregistrée</string>
-    <string name="day_past_midnight">Minuit est passé : tu notes encore le %1$s.</string>
+    <string name="day_past_midnight">La journée a changé : tu notes encore le %1$s.</string>
     <string name="day_discard">Passer à aujourd’hui sans enregistrer</string>
     <string name="yesterday_open">Hier n’a pas encore de note globale.</string>
     <string name="yesterday_close">Noter hier</string>
@@ -205,10 +852,17 @@
     <string name="memorable_lowest">Plus bas de l’année</string>
     <string name="memorable_extreme">Note extrême</string>
     <string name="memorable_by_you">ajouté par toi</string>
-    <string name="memorable_empty">Aucun jour mémorable pour l’instant. Les notes extrêmes, et les journées ou périodes marquées d’une étoile apparaîtront ici.</string>
+    <string name="memorable_empty">Rien de mémorable pour l’instant. Les notes extrêmes, et les journées, moments ou périodes marqués d’une étoile apparaîtront ici.</string>
     <string name="memorable_empty_filter">Rien ne correspond à ce filtre.</string>
 
     <string name="settings_title">Réglages</string>
+    <string name="settings_day">Journée</string>
+    <string name="settings_day_end">Fin de la journée</string>
+    <string name="settings_day_end_midnight">Ce que tu notes après minuit compte pour le nouveau jour.</string>
+    <string name="settings_day_end_late">Ce que tu notes avant %1$s compte pour la veille.</string>
+    <string name="settings_day_end_note">Les journées et les moments déjà notés ne bougent pas.</string>
+    <string name="midnight">Minuit</string>
+    <string name="hour">%1$d h</string>
     <string name="settings_reminder">Rappel du soir</string>
     <string name="settings_notifications_off">Notifications bloquées : aucun rappel ne s’affichera.</string>
     <string name="settings_notifications_allow">Autoriser</string>
@@ -278,7 +932,7 @@
     <string name="settings_high">Note haute à partir de</string>
     <string name="settings_low">Note basse jusqu’à</string>
     <string name="settings_data">Tes données</string>
-    <string name="settings_data_detail">Tout reste sur ce téléphone. L’app n’a pas de compte et pas d’accès à Internet. Exporte tes données avant de changer de téléphone.</string>
+    <string name="settings_data_detail">Tout reste sur ce téléphone, sauf si tu actives « Adresses des lieux » (les coordonnées de tes lieux) ou si tu envoies toi-même un texte à une IA. L’app n’a pas de compte et n’utilise Internet que pour cet envoi. L’export contient aussi les lieux de tes notes. Exporte tes données avant de changer de téléphone.</string>
     <string name="settings_export">Exporter</string>
     <string name="settings_import">Importer</string>
 
@@ -302,22 +956,7 @@
         <item quantity="many">Tes %1$d journées enregistrées sur ce téléphone seront effacées.</item>
         <item quantity="other">Tes %1$d journées enregistrées sur ce téléphone seront effacées.</item>
     </plurals>
-    <plurals name="backup_file_photos">
-        <item quantity="one">Il contient aussi %1$d photo.</item>
-        <item quantity="other">Il contient aussi %1$d photos.</item>
-    </plurals>
-    <plurals name="backup_current_photos">
-        <item quantity="one">La photo ajoutée dans l’app (%1$d) sera effacée. L’original reste dans ta galerie.</item>
-        <item quantity="other">Les %1$d photos ajoutées dans l’app seront effacées. Les originaux restent dans ta galerie.</item>
-    </plurals>
-    <string name="export_photos_title">Avec tes photos ?</string>
-    <plurals name="export_photos_detail">
-        <item quantity="one">Tu as ajouté %1$d photo (%2$s). Sans elle, l’export ne permettra pas de la retrouver sur un autre téléphone.</item>
-        <item quantity="other">Tu as ajouté %1$d photos (%2$s). Sans elles, l’export ne permettra pas de les retrouver sur un autre téléphone.</item>
-    </plurals>
-    <string name="export_with_photos">Avec les photos</string>
-    <string name="export_without_photos">Sans</string>
-    <string name="backup_no_space">Pas assez de place sur le téléphone pour les photos de ce fichier. Rien n’a été modifié.</string>
+    <string name="backup_no_space">Pas assez de place sur le téléphone pour les photos et vidéos de ce fichier. Rien n’a été modifié.</string>
     <string name="backup_period">(du %1$s au %2$s)</string>
     <string name="backup_confirm_title">Remplacer tes données ?</string>
     <string name="backup_replace_detail">Tes catégories et tes réglages seront remplacés aussi. Pour garder les données actuelles, annule et exporte-les d’abord.</string>
@@ -330,6 +969,12 @@
     <string name="backup_no_picker">Aucune app de ce téléphone ne permet de choisir un fichier.</string>
 
     <string name="moments_title">Moments du jour</string>
+    <string name="quick_save_as">Enregistrer pour</string>
+    <string name="quick_as_day">Journée</string>
+    <string name="quick_as_moment">Moment</string>
+    <string name="quick_moment_status">Nouveau moment : la journée ne change pas</string>
+    <string name="quick_moment_note_before">La note du widget ira au moment. La journée retrouvera sa note d’avant : %1$s.</string>
+    <string name="quick_moment_note_none">La note du widget ira au moment. La journée redeviendra sans note globale.</string>
     <string name="moment_new">Nouveau moment</string>
     <string name="moment_edit">Modifier le moment</string>
     <string name="moment_edit_action">Modifier</string>
@@ -337,6 +982,8 @@
     <string name="moment_score">Note du moment</string>
     <string name="moment_time">Heure : %1$s</string>
     <string name="moment_time_change">Changer l’heure</string>
+    <string name="after_midnight">Après minuit</string>
+    <string name="moment_after_midnight">Après minuit, compte pour le %1$s</string>
     <string name="moment_add">Noter ce moment</string>
     <string name="moment_save">Enregistrer le moment</string>
     <string name="moment_delete">Supprimer</string>
@@ -478,4 +1125,95 @@
         <item>Énergie</item>
         <item>@string/category_sleep</item>
     </string-array>
+
+    <!-- Carte -->
+    <string name="map_open">Voir la carte</string>
+    <string name="map_title">Carte</string>
+    <string name="map_as_list">Voir en liste</string>
+    <string name="map_years">Année</string>
+    <string name="map_all_years">Toutes</string>
+    <string name="map_see_all">Voir tous mes lieux</string>
+    <string name="map_description">Carte de tes lieux. « Voir en liste » les donne en texte.</string>
+    <string name="map_empty">Aucun lieu pour l’instant. Il en vient de trois façons : en notant ta journée si tu acceptes d’enregistrer le lieu, avec les photos qui en ont un, ou en le choisissant toi-même dans une journée.</string>
+    <string name="map_unsupported">Ce téléphone ne peut pas dessiner la carte. Tes lieux se voient en liste, et tu peux toujours en choisir un en cherchant une ville.</string>
+    <string name="map_close">Fermer</string>
+    <string name="map_open_day">Ouvrir la journée</string>
+    <string name="map_no_score">Pas encore de note ici</string>
+    <string name="map_no_day">Jour inconnu</string>
+    <string name="map_last">Dernière fois : %1$s</string>
+    <string name="map_around">Lieux regroupés, jusqu’à %1$s km autour</string>
+    <string name="map_around_metres">Lieux regroupés, jusqu’à %1$d m autour</string>
+    <plurals name="map_average">
+        <item quantity="one">Moyenne %1$s, sur %2$d jour noté</item>
+        <item quantity="many">Moyenne %1$s, sur %2$d jours notés</item>
+        <item quantity="other">Moyenne %1$s, sur %2$d jours notés</item>
+    </plurals>
+    <plurals name="map_days">
+        <item quantity="one">%1$d jour</item>
+        <item quantity="many">%1$d jours</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
+    <plurals name="map_from_moments">
+        <item quantity="one">Note de ton moment ici</item>
+        <item quantity="many">Moyenne de tes moments ici</item>
+        <item quantity="other">Moyenne de tes moments ici</item>
+    </plurals>
+    <string name="map_osm">© les contributeurs d’OpenStreetMap</string>
+    <string name="map_background">Fond de carte</string>
+    <string name="map_sources">Sources</string>
+    <string name="map_sources_detail">Terres, lacs et frontières : Natural Earth. Villes : geo.api.gouv.fr (Licence Ouverte) et GeoNames (CC BY 4.0). Dessin : MapLibre. Police : Noto Sans.</string>
+
+    <!-- Cartes détaillées -->
+    <string name="region_intro">La carte de base montre les côtes, les pays et les villes. Pour voir aussi les rues, ajoute une carte détaillée de ta région, dans n’importe quel pays. Elle reste sur ton téléphone et n’entre pas dans tes exports.</string>
+    <string name="region_add">Ajouter un fichier</string>
+    <string name="region_copying">Copie : %1$d %% de %2$s</string>
+    <string name="region_copying_unknown">Copie : %1$s</string>
+    <string name="region_unreadable">Ce fichier ne se lit pas. Télécharge-le à nouveau.</string>
+    <string name="region_not_a_map">Ce fichier n’est pas une carte utilisable, ou il est incomplet. Son nom doit finir par « shortbread-1.0.mbtiles ».</string>
+    <string name="region_no_room">Pas assez de place libre sur le téléphone. Rien n’a été ajouté.</string>
+    <string name="region_delete">Supprimer</string>
+    <string name="region_delete_named">Supprimer %1$s</string>
+    <string name="region_delete_question">Supprimer la carte « %1$s » ?</string>
+    <string name="region_delete_detail">Tes lieux et tes notes ne changent pas. Tu pourras l’ajouter à nouveau.</string>
+    <string name="region_how">Où trouver ce fichier</string>
+    <string name="region_how_page">L’app ne télécharge rien : c’est ton navigateur qui le fait. Ouvre cette page :</string>
+    <string name="region_address" translatable="false">https://download.geofabrik.de/</string>
+    <string name="region_browser">Ouvrir dans le navigateur</string>
+    <string name="region_no_browser">Aucun navigateur trouvé. Copie l’adresse.</string>
+    <string name="region_how_steps">1. Touche ton continent, puis ton pays, puis ta région s’il y en a. Le site est en anglais.\n2. Touche « vector tile package ». Sa taille va de quelques Mo à plusieurs centaines. Un grand pays ne le propose que par région, et quelques pays ne l’ont pas.\n3. Reviens ici, touche « Ajouter un fichier » et choisis-le dans tes téléchargements.\n4. Une fois la carte ajoutée, tu peux effacer le fichier téléchargé.</string>
+    <string name="region_refused">Le site répond parfois « accès refusé » (403 Forbidden). Attends un peu et réessaie.</string>
+
+    <!-- Choisir un lieu -->
+    <string name="pick_place_title">Choisir le lieu</string>
+    <string name="pick_place_search">Chercher une ville</string>
+    <string name="pick_place_clear">Effacer la recherche</string>
+    <string name="pick_place_none">Aucune ville de ce nom.</string>
+    <string name="pick_place_people">%1$s, %2$s habitants</string>
+    <string name="pick_place_map">Carte à faire glisser sous l’épingle. Au lecteur d’écran, cherche plutôt une ville.</string>
+    <string name="pick_place_nowhere">Loin de toute ville</string>
+    <string name="pick_place_choose">Choisir ce lieu</string>
+    <string name="photo_of_moment">, moment de %1$s</string>
+    <string name="photo_of_moment_score">, noté %1$s</string>
+    <string name="photo_of_moment_estimate">, estimé à %1$s</string>
+    <string name="media_filter_all">Tout</string>
+    <string name="media_filter_day">Journée</string>
+    <string name="media_filter_empty">Aucune photo ni vidéo ici.</string>
+    <string name="photo_in_day">Dans la journée</string>
+    <string name="photo_in_moment">Dans le moment de %1$s, et dans la journée</string>
+    <string name="photo_move">Ranger dans…</string>
+    <string name="photo_move_action">Ranger</string>
+    <string name="photo_move_day">La journée seulement</string>
+    <string name="photo_remove_moment_detail">La copie de l’app quitte aussi la journée. Pour la garder dans la journée, utilise plutôt « Ranger ». Ta galerie n’est pas touchée. Si l’original n’y est plus, cette copie sera perdue.</string>
+    <string name="moment_add_photos">Ajouter des photos ou des vidéos</string>
+    <string name="moment_add_photos_detail">Le moment s’enregistre d’abord.</string>
+    <string name="moment_add_photos_needs">Note d’abord le moment pour y ajouter des photos ou des vidéos.</string>
+    <string name="moment_delete_detail">Ses photos et vidéos restent dans la journée.</string>
+    <string name="memorable_days">Jours</string>
+    <string name="memorable_moments">Moments</string>
+    <string name="memorable_periods">Périodes</string>
+    <string name="memorable_any_reason">toutes</string>
+    <string name="memorable_why">Raison : %1$s</string>
+    <string name="memorable_moment_of">Moment de %1$s, %2$s</string>
+    <string name="moment_memorable">Moment mémorable</string>
+    <string name="moment_memorable_detail">Ta journée ne le devient pas pour autant.</string>
 </resources>

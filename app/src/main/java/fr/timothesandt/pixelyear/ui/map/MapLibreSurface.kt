@@ -1,0 +1,219 @@
+package fr.timothesandt.pixelyear.ui.map
+
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.RectF
+import android.view.View
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.gson.JsonObject
+import fr.timothesandt.pixelyear.domain.MapView
+import fr.timothesandt.pixelyear.domain.Place
+import fr.timothesandt.pixelyear.domain.Town
+import fr.timothesandt.pixelyear.place.Region
+import okhttp3.OkHttpClient
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
+import org.maplibre.android.maps.MapView as NativeMapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.module.http.HttpRequestUtil
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Point
+import java.io.IOException
+
+/** Refuse toute demande avant la moindre connexion. */
+internal val NO_NETWORK: OkHttpClient by lazy { OkHttpClient.Builder().addInterceptor { throw IOException("La carte n'utilise pas Internet") }.build() }
+
+/** La vraie carte, dessinée par MapLibre à partir de fichiers du téléphone. */
+object MapLibreSurface : MapSurface {
+    @Composable
+    override fun Show(camera: MapCamera, markers: List<Marker>, towns: List<Town>, regions: List<Region>, onTap: (String?) -> Unit, modifier: Modifier) {
+        val context = LocalContext.current
+        val dark = isSystemInDarkTheme()
+        val view = remember { create(context, camera.view, seaColor(dark)) }
+        FollowLifecycle(view)
+        var map by remember { mutableStateOf<MapLibreMap?>(null) }
+        var style by remember { mutableStateOf<Style?>(null) }
+        // Tant qu'un déplacement demandé n'est pas parti, la position de la vue est encore l'ancienne.
+        val followed = remember { intArrayOf(camera.moves) }
+        val tapped by rememberUpdatedState(onTap)
+        val reach = with(LocalDensity.current) { TOUCH.toPx() }
+        DisposableEffect(view) {
+            var gone = false
+            view.getMapAsync { ready ->
+                if (gone) return@getMapAsync
+                ready.addOnCameraMoveStartedListener { camera.moving = true }
+                ready.addOnCameraIdleListener {
+                    camera.moving = false
+                    if (followed[0] == camera.moves) ready.cameraPosition.toView()?.let(camera::onMoved)
+                }
+                ready.addOnMapClickListener { at ->
+                    val point = ready.projection.toScreenLocation(at)
+                    val around = RectF(point.x - reach, point.y - reach, point.x + reach, point.y + reach)
+                    val nearest = ready.queryRenderedFeatures(around, CIRCLES).minByOrNull { feature ->
+                        val center = feature.geometry() as Point
+                        val drawn = ready.projection.toScreenLocation(LatLng(center.latitude(), center.longitude()))
+                        (drawn.x - point.x) * (drawn.x - point.x) + (drawn.y - point.y) * (drawn.y - point.y)
+                    }
+                    tapped(nearest?.getStringProperty(KEY))
+                    true
+                }
+                map = ready
+            }
+            onDispose {
+                gone = true
+                camera.moving = false
+            }
+        }
+        LaunchedEffect(map, dark, regions) {
+            style = null
+            map?.setStyle(Style.Builder().fromJson(mapStyle(dark, regions))) { style = it }
+        }
+        LaunchedEffect(style, markers) { style?.source(MARKERS)?.setGeoJson(markers.toFeatures()) }
+        LaunchedEffect(style, towns) { style?.source(TOWNS)?.setGeoJson(towns.toTownFeatures()) }
+        LaunchedEffect(map, camera.moves) {
+            val ready = map
+            // La première position est déjà dans les options de la vue.
+            if (ready != null && followed[0] != camera.moves) {
+                followed[0] = camera.moves
+                ready.animateCamera(CameraUpdateFactory.newLatLngZoom(camera.view.center.toLatLng(), camera.view.zoom), MOVE)
+            }
+        }
+        AndroidView({ view }, modifier)
+    }
+
+    private fun create(context: Context, start: MapView, sea: Int): NativeMapView {
+        MapLibre.getInstance(context)
+        // Sans ceci, la bibliothèque demande l'état du réseau, que l'app n'a pas le droit de lire, et s'arrête net.
+        MapLibre.setConnected(false)
+        // Et si un style nommait un jour une adresse, elle ne partirait pas : Internet ne sert qu'au rapport en ligne.
+        HttpRequestUtil.setOkHttpClient(NO_NETWORK)
+        val options = MapLibreMapOptions.createFromAttributes(context)
+            .camera(CameraPosition.Builder().target(start.center.toLatLng()).zoom(start.zoom).build())
+            // Une vue comme les autres, qui suit les transitions et passe bien sous les panneaux.
+            .textureMode(true)
+            // En attendant le fond : sinon un écran beige, même en sombre.
+            .foregroundLoadColor(sea)
+            .logoEnabled(false)
+            // Ses liens vers Internet sont remplacés par les mentions de l'écran.
+            .attributionEnabled(false)
+            .compassEnabled(false)
+            .rotateGesturesEnabled(false)
+            .tiltGesturesEnabled(false)
+            .maxZoomPreference(MOST_ZOOM)
+        return NativeMapView(context, options).apply {
+            onCreate(null)
+            // Illisible au lecteur d'écran : la liste dit la même chose.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+    }
+
+    /** Fait vivre la vue avec l'écran, et la détruit avec lui. Sans cela, elle garderait sa mémoire et ses fils. */
+    @Composable
+    private fun FollowLifecycle(view: NativeMapView) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        DisposableEffect(view, lifecycle) {
+            var (started, resumed) = false to false
+            fun pause() {
+                if (resumed) view.onPause()
+                resumed = false
+            }
+            fun stop() {
+                pause()
+                if (started) view.onStop()
+                started = false
+            }
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> if (!started) {
+                        view.onStart()
+                        started = true
+                    }
+                    Lifecycle.Event.ON_RESUME -> if (!resumed) {
+                        view.onResume()
+                        resumed = true
+                    }
+                    Lifecycle.Event.ON_PAUSE -> pause()
+                    Lifecycle.Event.ON_STOP -> stop()
+                    else -> Unit
+                }
+            }
+            val memory = object : ComponentCallbacks2 {
+                override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+                @Deprecated("Remplacé par onTrimMemory", ReplaceWith("onTrimMemory(level)"))
+                override fun onLowMemory() = view.onLowMemory()
+                override fun onTrimMemory(level: Int) {
+                    if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) view.onLowMemory()
+                }
+            }
+            lifecycle.addObserver(observer)
+            view.context.registerComponentCallbacks(memory)
+            onDispose {
+                lifecycle.removeObserver(observer)
+                view.context.unregisterComponentCallbacks(memory)
+                stop()
+                view.onDestroy()
+            }
+        }
+    }
+
+    private fun Style.source(id: String): GeoJsonSource? = if (isFullyLoaded) getSourceAs(id) else null
+    private fun Place.toLatLng() = LatLng(latitude, longitude)
+    private fun CameraPosition.toView(): MapView? = target?.wrap()?.let { MapView(Place(it.latitude, it.longitude), zoom) }
+
+    private fun List<Marker>.toFeatures() = FeatureCollection.fromFeatures(
+        map { marker ->
+            val properties = JsonObject().apply {
+                addProperty(KEY, marker.key)
+                addProperty("count", marker.count)
+                addProperty("color", marker.color.toCss())
+                addProperty("ink", marker.ink.toCss())
+                addProperty("edge", marker.edge.toCss())
+                addProperty("radius", if (marker.count.length > 2) 22 else 18)
+                addProperty("open", marker.open)
+            }
+            Feature.fromGeometry(Point.fromLngLat(marker.place.longitude, marker.place.latitude), properties)
+        },
+    )
+
+    private fun List<Town>.toTownFeatures() = FeatureCollection.fromFeatures(
+        map { town ->
+            val properties = JsonObject().apply {
+                addProperty("name", town.name)
+                addProperty("people", town.people)
+            }
+            Feature.fromGeometry(Point.fromLngLat(town.place.longitude, town.place.latitude), properties)
+        },
+    )
+
+    private fun Int.toCss(): String = "#%06x".format(this and 0xFFFFFF)
+
+    /** Autour du doigt, pour qu'un petit rond se touche aussi bien qu'un bouton. */
+    private val TOUCH = 22.dp
+    private const val KEY = "key"
+    private const val MOVE = 500
+    private const val MOST_ZOOM = 18.0
+}

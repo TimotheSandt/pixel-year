@@ -73,4 +73,19 @@ class PhotoRulesTest {
         assertEquals("panorama", 2048 to 1, PhotoRules.fit(50_000, 10, 2048))
         assertEquals(listOf(1, 1, 2, 4), listOf(2048, 4000, 4096, 12_000).map { PhotoRules.sampling(it, 100, 2048) })
     }
+
+    @Test
+    fun `une photo prise avant la fin de la journee compte pour la veille, et n'est perdue pour personne`() {
+        fun taken(name: String, at: LocalDateTime) = photo(name, at, at)
+        val photos = listOf(
+            taken("cette nuit-la, debut", day.atTime(3, 59)),
+            taken("matin", day.atTime(4, 0)),
+            taken("fete", day.plusDays(1).atTime(2, 0)),
+            taken("lendemain", day.plusDays(1).atTime(4, 0)),
+            taken("septieme nuit", day.plusDays(8).atTime(3, 0)),
+        )
+        fun of(date: LocalDate) = PhotoRules.suggest(photos, date, date, zone, DayEnd(4)).let { found -> found.during.values.flatten().map { it.address } to found.nextDays.map { it.address } }
+        assertEquals(listOf("matin", "fete") to listOf("lendemain", "septieme nuit"), of(day))
+        assertEquals(listOf("cette nuit-la, debut"), of(day.minusDays(1)).first)
+    }
 }
