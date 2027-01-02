@@ -68,7 +68,27 @@ internal fun rememberTold(from: StoryTopics, kept: RecapEntity?, withAi: Boolean
 @Composable
 fun rememberTopics(about: RecapScope, today: LocalDate): StoryTopics? = when (about) {
     is RecapScope.Year -> rememberRecap(about.year, today, withPlaces = true)?.let { rememberTopics(it) }
-    is RecapScope.Month, RecapScope.All -> TODO()
+    is RecapScope.Month -> rememberMonth(about, today)
+    RecapScope.All -> rememberAll(today)
+}
+
+@Composable
+private fun rememberMonth(about: RecapScope.Month, today: LocalDate): StoryTopics? {
+    val recap = rememberRecap(about.month.year, today, withPlaces = true)
+    val before by yearViewModel(about.month.year - 1).source.collectAsStateWithLifecycle()
+    val topics by produceState<StoryTopics?>(null, about, recap, before) {
+        val (from, last) = (recap ?: return@produceState) to (before ?: return@produceState)
+        value = withContext(Dispatchers.Default) { StoryTopics.of(about.month, from, last.copy(today = LocalDate.of(about.month.year - 1, 12, 31)).data(null).days.values.toList().scored()) }
+    }
+    return topics
+}
+
+/** Toutes les années, relues à chaque changement du journal. */
+@Composable
+private fun rememberAll(today: LocalDate): StoryTopics? {
+    val recaps = (LocalContext.current.applicationContext as PixelYearApplication).recaps
+    val topics by produceState<StoryTopics?>(null, today) { recaps.changes.collect { value = recaps.topics(RecapScope.All) } }
+    return topics
 }
 
 /** Ce dont l'année de [recap] peut parler. Nul tant que tout n'est pas lu. */

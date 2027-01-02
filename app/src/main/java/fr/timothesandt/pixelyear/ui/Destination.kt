@@ -32,6 +32,9 @@ sealed interface Destination {
     /** Jouer un récap. */
     data class Recap(val about: RecapScope) : Destination
 
+    /** Tous les récaps. */
+    data object Recaps : Destination
+
     fun intent(context: Context): Intent = Intent(context, MainActivity::class.java)
         // Android ne compare pas les extras : l'action distingue les liens entre eux.
         .setAction("$PREFIX$text")
@@ -51,6 +54,7 @@ sealed interface Destination {
             is Read -> "read/$date"
             is Period -> "period/$id"
             is Report -> "report/${about.key}"
+            Recaps -> "recaps"
             is Recap -> "recap/${about.key}"
         }
 
@@ -74,6 +78,7 @@ sealed interface Destination {
                 "today" -> Today
                 "year" -> Year
                 "memorable" -> Memorable
+                "recaps" -> Recaps
                 "rate" -> date?.let(::Rate)
                 "read" -> date?.let(::Read)
                 "category" -> parts.getOrNull(2)?.toLongOrNull()?.let { id -> date?.let { RateCategory(it, id) } }

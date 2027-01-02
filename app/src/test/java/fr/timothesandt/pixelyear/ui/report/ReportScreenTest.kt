@@ -30,6 +30,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import fr.timothesandt.pixelyear.domain.RecapScope
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.ai.expect
@@ -124,7 +125,7 @@ class ReportScreenTest {
         assertFalse(isShown("Récap par IA"))
         assertFalse(isReceiving())
         assertNull(app.reports.receive("Un texte"))
-        assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
+        assertEquals(emptyMap<String, Reports.Answer>(), app.reports.incoming.value)
     }
 
     @Test
@@ -143,7 +144,7 @@ class ReportScreenTest {
     @Test
     fun `ce qui part se voit en entier, et un texte se retire avant l'envoi`() {
         app.reports.setWriter(ReportWriter.APP)
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         waitFor("Raconte mon année 2026 en stories")
         waitFor("« Mot intime, écrit ce soir. »")
         waitFor("Textes qui partent : 2 sur 2")
@@ -163,7 +164,7 @@ class ReportScreenTest {
     @Test
     fun `coller la reponse, la relire, la garder, la corriger, l'effacer`() {
         app.reports.setWriter(ReportWriter.APP)
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         press("Copier le texte")
         press("Coller la réponse")
         waitFor("Il n’y a pas de réponse à coller")
@@ -189,7 +190,7 @@ class ReportScreenTest {
     @Test
     fun `une reponse partagee s'ouvre a relire, pour l'annee demandee`() {
         app.reports.setWriter(ReportWriter.APP)
-        app.reports.markAsked(2025, "demande")
+        app.reports.markAsked("2025", "demande")
         launch(shared("Réponse de l’IA"))
         waitFor("Récap par IA 2025")
         waitFor("Réponse de l’IA")
@@ -201,20 +202,20 @@ class ReportScreenTest {
     @Test
     fun `une reponse arrivee alors que le rapport est deja ouvert n'est pas perdue`() {
         app.reports.setWriter(ReportWriter.APP)
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         press("Copier le texte")
         scenario!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, shared("Réponse tardive")) }
         waitFor("Réponse tardive")
         press("Garder ce récap")
         waitUntilIdle { report()?.text == "Réponse tardive" }
-        assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
+        assertEquals(emptyMap<String, Reports.Answer>(), app.reports.incoming.value)
     }
 
     @Test
     fun `une reponse attend sa propre annee, meme apres une fermeture, et n'est pas la demande`() {
         app.reports.setWriter(ReportWriter.APP)
         app.reports.offer(Reports.Answer("2025", "Pour 2025", ReportAuthor.PHONE))
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         press("Copier le texte")
         val asked = clipboard.primaryClip!!.getItemAt(0).text
         scenario!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, shared(asked.toString())) }
@@ -225,14 +226,14 @@ class ReportScreenTest {
         waitFor("Pour 2026")
         press("Garder ce récap")
         waitUntilIdle { report()?.text == "Pour 2026" }
-        assertEquals("celle de 2025 attend toujours", setOf(2025), app.reports.incoming.value.keys)
-        assertEquals("même relue depuis le téléphone", mapOf(2025 to Reports.Answer("2025", "Pour 2025", ReportAuthor.PHONE)), Reports(app).incoming.value)
+        assertEquals("celle de 2025 attend toujours", setOf("2025"), app.reports.incoming.value.keys)
+        assertEquals("même relue depuis le téléphone", mapOf("2025" to Reports.Answer("2025", "Pour 2025", ReportAuthor.PHONE)), Reports(app).incoming.value)
     }
 
     @Test
     fun `les cases restent comme elles sont apres une reponse annulee, et rien de vide ne part`() {
         app.reports.setWriter(ReportWriter.APP)
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         press(hasText("Mes chiffres, et le nom de mes catégories") and isToggleable())
         press(hasText("Mes textes, en entier") and isToggleable())
         waitFor("Il n’y a rien à envoyer dans ce que tu as coché")
@@ -250,7 +251,7 @@ class ReportScreenTest {
     fun `un texte non attendu ou demesure est sans effet`() {
         launch(shared("Spam"))
         waitFor("Mercredi 16 septembre")
-        assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
+        assertEquals(emptyMap<String, Reports.Answer>(), app.reports.incoming.value)
         app.reports.setWriter(ReportWriter.APP)
         assertNull(app.reports.receive("  "))
         app.reports.receive("a".repeat(90_000))
@@ -275,7 +276,7 @@ class ReportScreenTest {
         waitFor("Attends-toi à peu de différence")
         scenario!!.close()
 
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         waitUntilIdle {
             // L'écran vient de charger : un premier toucher peut se perdre.
             if (isShown("Préparer l’IA")) press("Préparer l’IA")
@@ -309,7 +310,7 @@ class ReportScreenTest {
     @Test
     fun `IA en ligne - lire a qui et combien, envoyer, comprendre une erreur, garder`() {
         app.reports.setWriter(ReportWriter.ONLINE)
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         waitFor("Aucune IA")
         authorize(connect(Provider.CLAUDE))
         val online = app.onlineWriter
@@ -356,26 +357,26 @@ class ReportScreenTest {
     @Test
     fun `rien d'utilisable - deux demandes, leur cout, et rien a garder`() {
         authorize(connect(Provider.CLAUDE))
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         answering({ "Désolé, non." }) { service ->
             press("Envoyer")
             waitFor("rien n’a pu en être gardé")
             waitFor("Coût réel : 0,09 $ (2000 jetons lus, 4000 écrits)")
             assertEquals(2, service.requests.size)
         }
-        assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
+        assertEquals(emptyMap<String, Reports.Answer>(), app.reports.incoming.value)
     }
 
     @Test
     fun `un passage refuse se dit, et la personne corrige avant de garder`() {
         app.reports.offer(Reports.Answer("2026", "$kept\n\n## Faux\nUne moyenne de 9,9 partout.\n[jours:annee]", ReportAuthor.API))
         app.reports.setWriter(ReportWriter.APP)
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         waitFor("Un début calme")
-        assertEquals(mapOf(2026 to 1), app.reports.removedPassages.value)
+        assertEquals(mapOf("2026" to 1), app.reports.removedPassages.value)
         assertFalse("9,9" in report()!!.text)
         scenario!!.close()
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         press("Corriger")
         waitUntilIdle { compose.onAllNodes(hasSetTextAction() and hasText("Ce début semble calme.")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasSetTextAction() and hasText("Ce début semble calme.")).performTextReplacement("Mes mots [à moi].")
@@ -388,7 +389,7 @@ class ReportScreenTest {
     @Test
     fun `une reponse payee arrivee pendant une correction attend son tour`() {
         keep(kept)
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         press("Corriger")
         waitUntilIdle { compose.onAllNodes(hasSetTextAction() and hasText("Ce début semble calme.")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasSetTextAction() and hasText("Ce début semble calme.")).performTextReplacement("Mes mots.")
@@ -397,13 +398,13 @@ class ReportScreenTest {
         waitUntilIdle { report()?.edited == true }
         assertEquals(Triple(true, ReportAuthor.API, true), report()?.let { Triple("Mes mots." in it.text, it.author, it.edited) })
         waitFor("Réponse suivante")
-        assertEquals("Réponse suivante", app.reports.incoming.value[2026]?.text)
+        assertEquals("Réponse suivante", app.reports.incoming.value["2026"]?.text)
     }
 
     @Test
     fun `une correction n'est pas ecrasee par une reponse demandee avant, sauf si on la prend`() {
         keep(kept)
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         press("Corriger")
         waitUntilIdle { compose.onAllNodes(hasSetTextAction() and hasText("Ce début semble calme.")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasSetTextAction() and hasText("Ce début semble calme.")).performTextReplacement("Mes mots.")
@@ -421,18 +422,18 @@ class ReportScreenTest {
 
     @Test
     fun `les cles des constats d'une annee survivent a une demande pour une autre`() {
-        app.reports.markAsked(2026, "a", listOf("annee", "mois.1"))
-        app.reports.markAsked(2025, "b", listOf("serie"))
-        assertEquals(listOf("annee", "mois.1"), app.reports.askedKeys(2026))
-        assertEquals(listOf("serie"), app.reports.askedKeys(2025))
-        assertNull(app.reports.askedKeys(2024))
+        app.reports.markAsked("2026", "a", listOf("annee", "mois.1"))
+        app.reports.markAsked("2025", "b", listOf("serie"))
+        assertEquals(listOf("annee", "mois.1"), app.reports.askedKeys("2026"))
+        assertEquals(listOf("serie"), app.reports.askedKeys("2025"))
+        assertNull(app.reports.askedKeys("2024"))
     }
 
     @Test
     fun `voir en stories, puis recap sans IA, et rien n'est efface`() {
         keep(kept)
         app.settings.saveAiPhrases(false)
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         waitFor("Un début calme")
         press("Voir en stories")
         waitFor("Ce début semble calme.")
@@ -450,7 +451,7 @@ class ReportScreenTest {
     fun `un ancien rapport se lit et se corrige tel quel`() {
         val old = "Une année à part.\n\nLe 1er mai, 9,5 : « Plage [avec Lou] »"
         keep(old)
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         waitFor(old)
         press("Corriger")
         waitUntilIdle { compose.onAllNodes(hasSetTextAction() and hasText(old)).fetchSemanticsNodes().isNotEmpty() }
@@ -463,7 +464,7 @@ class ReportScreenTest {
     fun `une reponse d'app sans rien de vrai - demander une correction, sans rien garder`() {
         app.reports.setWriter(ReportWriter.APP)
         app.reports.offer(Reports.Answer("2026", "## Faux\nUne moyenne de 9,9 partout.\n[jours:1]", ReportAuthor.APP))
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         waitFor("n’a pu être confirmé par tes données")
         assertFalse(isShown("9,9"))
         press("Copier la demande de correction")
@@ -478,7 +479,7 @@ class ReportScreenTest {
         val claude = connect(Provider.CLAUDE)
         connect(Provider.MISTRAL)
         authorize(claude)
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         FakeService(500).use { service ->
             app.onlineWriter.gateway.open = service::open
             press("Envoyer")
@@ -505,7 +506,7 @@ class ReportScreenTest {
         val claude = connect(Provider.CLAUDE)
         val mistral = connect(Provider.MISTRAL)
         authorize(claude)
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         val answers = CountDownLatch(1)
         FakeService(500, beforeAnswer = { answers.await(20, TimeUnit.SECONDS) }).use { service ->
             app.onlineWriter.gateway.open = service::open
@@ -523,14 +524,14 @@ class ReportScreenTest {
     @Test
     fun `l'echec d'une annee ne se montre pas sur une autre`() {
         authorize(connect(Provider.CLAUDE))
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         FakeService(500).use { service ->
             app.onlineWriter.gateway.open = service::open
             press("Envoyer")
             waitFor("Claude est en panne ou débordé")
         }
         scenario!!.close()
-        open(Destination.Report(2025))
+        open(Destination.Report(RecapScope.Year(2025)))
         waitFor("Pas encore de quoi raconter cette année")
         assertFalse(isShown("Claude est en panne"))
     }
@@ -538,11 +539,11 @@ class ReportScreenTest {
     @Test
     fun `une reponse arrivee derriere un texte colle n'est ni effacee, ni melangee avec lui`() {
         app.reports.setWriter(ReportWriter.APP)
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         clipboard.setPrimaryClip(ClipData.newPlainText("", "Texte collé"))
         press("Coller la réponse")
         waitFor("est un simple texte")
-        app.reports.accept(2026, "Réponse payée", ReportAuthor.API)
+        app.reports.accept("2026", "Réponse payée", ReportAuthor.API)
         press("Garder ce récap")
         waitUntilIdle { report() != null }
         assertEquals("signé par la bonne IA", "Texte collé" to ReportAuthor.APP, report()?.let { it.text to it.author })
@@ -551,14 +552,14 @@ class ReportScreenTest {
         press("Garder ce récap")
         waitUntilIdle { report()?.text == "Réponse payée, corrigée" }
         assertEquals(ReportAuthor.API, report()?.author)
-        assertEquals("vue, elle n'attend plus", emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
+        assertEquals("vue, elle n'attend plus", emptyMap<String, Reports.Answer>(), app.reports.incoming.value)
     }
 
     @Test
     fun `apres une fermeture pendant l'envoi, le dire avant de pouvoir renvoyer`() {
         app.getSharedPreferences("sending", Context.MODE_PRIVATE).edit(commit = true) { putString("2026", "Claude") }
         authorize(connect(Provider.CLAUDE))
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         waitFor("Pixel Year s’est fermée pendant l’envoi à Claude")
         assertFalse(isShown("3. Envoyer"))
         press("J’ai compris")

@@ -130,14 +130,14 @@ internal fun GroupScreen(
 }
 
 @Composable
-internal fun DayRow(date: LocalDate, score: Int?, reason: String?, onOpen: () -> Unit) = Row(
+internal fun DayRow(date: LocalDate, score: Int?, reason: String?, withYear: Boolean = false, onOpen: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.recap_open_day), onClick = onOpen).heightIn(min = 60.dp).padding(vertical = 6.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     ScoreTile(score, 48.dp, 30.dp)
     Column(Modifier.weight(1f)) {
-        Muted(date.fullLabel())
+        Muted(date.fullLabel() + if (withYear) " ${date.year}" else "")
         Text(
             reason?.takeIf { it.isNotBlank() }?.let { "« ${it.trim()} »" } ?: score?.let { moodWord(it) } ?: stringResource(R.string.day_not_rated),
             style = MaterialTheme.typography.bodyMedium,

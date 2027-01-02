@@ -9,11 +9,13 @@ import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.ReportPart
 import fr.timothesandt.pixelyear.data.Writing
 import fr.timothesandt.pixelyear.data.RecapEntity
+import fr.timothesandt.pixelyear.domain.RecapScope
 import fr.timothesandt.pixelyear.online.Connection
 import fr.timothesandt.pixelyear.story.StoryFormat
 import fr.timothesandt.pixelyear.story.StoryRequest
 import fr.timothesandt.pixelyear.story.StoryTopics
 import fr.timothesandt.pixelyear.story.tell
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,7 +33,7 @@ private val Writing.marks: List<String> get() = listOf(id, "$from ${text.hashCod
 fun Writing.isRemoved(without: Set<String>): Boolean = marks.any { it in without }
 
 /** La portée de ces sujets, telle qu'un récap gardé la nomme. */
-val StoryTopics.scopeKey: String get() = "${recap.year}"
+val StoryTopics.scopeKey: String get() = scope.key
 
 /** Une période en cours et la même, finie, sont deux récaps à demander. */
 val StoryTopics.period: String get() = if (recap.ongoing) "$scopeKey en cours" else scopeKey
@@ -92,10 +94,21 @@ class Reports(private val app: PixelYearApplication) {
         turn(writer != ReportWriter.NOBODY)
     }
 
+    /** Depuis quel jour l'IA est autorisée : ce qui était déjà fini ne se fait qu'à la demande. */
+    fun allowedSince(today: LocalDate): LocalDate = preferences.getString(SINCE, null)?.let(LocalDate::parse)
+        ?: today.also { preferences.edit { putString(SINCE, it.toString()) } }
+
+    /** L'IA du téléphone n'a été essayée que sur une année. */
+    fun canWrite(about: RecapScope, writer: ReportWriter = this.writer.value): Boolean = writer != ReportWriter.NOBODY && (writer != ReportWriter.PHONE || about is RecapScope.Year)
+
     /** L'interrupteur des réglages. Le couper arrête aussi une demande en cours. */
     fun turn(on: Boolean) {
+        val wasOn = isOn
         isOn = on && chosen.value != ReportWriter.NOBODY
-        preferences.edit(commit = true) { putBoolean(ALLOWED, isOn) }
+        preferences.edit(commit = true) {
+            putBoolean(ALLOWED, isOn)
+            if (!wasOn || !isOn) putString(SINCE, app.today().toString())
+        }
         review()
     }
 
@@ -217,15 +230,15 @@ class Reports(private val app: PixelYearApplication) {
      * Demande un récap à l'IA autorisée. [alone] : sans geste de la personne. Une seule fois par période, retenue avant le départ :
      * ni une panne, ni une fermeture au milieu n'en font partir une seconde. Une réponse déjà payée qui attend en tient lieu.
      */
-    fun ask(topics: StoryTopics, alone: Boolean): Asked {
+    fun ask(topics: StoryTopics, alone: Boolean, without: Set<String> = emptySet()): Asked {
         val scope = topics.scopeKey
-        if (!topics.isEnough || topics.recap.partial || isWriting || scope in arrived.value) return Asked.REFUSED
+        if (!topics.isEnough || topics.recap.partial || !canWrite(topics.scope) || isWriting || scope in arrived.value) return Asked.REFUSED
         if (alone && (isTried(topics) || scope in app.onlineWriter.interrupted.value)) return Asked.REFUSED
         val (ai, order) = when (writer.value) {
             ReportWriter.PHONE -> if (app.phoneWriter.isReady) app.phoneWriter to RecapOrder(topics, text = null) else return Asked.REFUSED
             ReportWriter.ONLINE -> {
                 val connection = app.connections.find(app.connections.chosen.value)?.takeIf { it.isReady } ?: return Asked.REFUSED
-                app.onlineWriter.ai(connection) to (orderOf(topics, StoryFormat.JSON) ?: return Asked.EMPTY)
+                app.onlineWriter.ai(connection) to (orderOf(topics, StoryFormat.JSON, without) ?: return Asked.EMPTY)
             }
             // Le partage se fait à la main.
             ReportWriter.APP, ReportWriter.NOBODY -> return Asked.REFUSED
@@ -259,9 +272,9 @@ class Reports(private val app: PixelYearApplication) {
     /** L'app a-t-elle déjà demandé ce récap ? Si oui, elle attend un geste. */
     fun isTried(topics: StoryTopics): Boolean = preferences.getBoolean(TRIED + topics.period, false)
 
-    /** Ce qui part, avec les parts et les textes que la personne a laissés. Nul s'il n'y a rien. */
-    fun orderOf(topics: StoryTopics, format: StoryFormat): RecapOrder? {
-        val gone = topics.recap.writings.filter { it.isRemoved(without.value) }.map { it.id }.toSet()
+    /** Ce qui part, avec les parts et les textes que la personne a laissés, moins [besides]. Nul s'il n'y a rien. */
+    fun orderOf(topics: StoryTopics, format: StoryFormat, besides: Set<String> = emptySet()): RecapOrder? {
+        val gone = topics.recap.writings.filter { it.isRemoved(without.value) }.map { it.id }.toSet() + besides
         return StoryRequest.of(topics, parts.value, format, gone)?.let { RecapOrder(topics, it, StoryRequest.keys(topics, parts.value, gone)) }
     }
 
@@ -319,6 +332,7 @@ class Reports(private val app: PixelYearApplication) {
         private const val WRITER = "writer"
         private const val ALLOWED = "allowed"
         private const val CONSENT = "consent"
+        private const val SINCE = "allowed_since"
         private const val TRIED = "tried_"
         private const val MADE = "made_"
         private const val ASKED_PRINT = "asked_print_"

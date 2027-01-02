@@ -73,8 +73,8 @@ class PhoneWriterTest {
     @Test
     fun `l'IA relie les phrases, l'app les pose sur ses stories, sans jamais lui montrer un texte`() {
         val fake = write(FakeWriter.COPY)
-        val answer = checkNotNull(app.reports.incoming.value[2026])
-        assertEquals(2026 to ReportAuthor.PHONE, answer.year to answer.author)
+        val answer = checkNotNull(app.reports.incoming.value["2026"])
+        assertEquals("2026" to ReportAuthor.PHONE, answer.scope to answer.author)
         val told = year.tell(answer.text, trusted = true)
         assertEquals("les stories et l'ordre sont ceux de l'app", year.classic().stories.map { it.key }, told.stories.map { it.key })
         val phrase = told.phrases.getValue("graphique:annee")
@@ -88,7 +88,7 @@ class PhoneWriterTest {
     fun `un passage refuse deux fois laisse sa story sans phrase`() {
         val fake = write({ if ("« Plage »" in it) "Une année de rêve avec Lina." else it }, tagged)
         assertEquals("refusé, redemandé une fois", 2, fake.asked.count { "« Plage »" in it })
-        val told = tagged.tell(checkNotNull(app.reports.incoming.value[2026]).text, trusted = true)
+        val told = tagged.tell(checkNotNull(app.reports.incoming.value["2026"]).text, trusted = true)
         assertEquals(setOf("graphique:annee"), told.phrases.keys)
         assertFalse("rêve" in told.text.orEmpty())
     }
@@ -96,19 +96,19 @@ class PhoneWriterTest {
     @Test
     fun `rien de sur, trop peu, panne - aucun rapport, et la raison`() {
         write({ "Bravo, tu as eu 12 belles journées !" })
-        assertEquals(AiState.Idle(AiFailed(AiFailure.NOTHING_SURE), 2026), phone.state.value)
+        assertEquals(AiState.Idle(AiFailed(AiFailure.NOTHING_SURE), "2026"), phone.state.value)
         phone.open = { error("mémoire") }
         runBlocking { phone.write(year).join() }
-        assertEquals(AiState.Idle(AiFailed(AiFailure.BROKEN), 2026), phone.state.value)
+        assertEquals(AiState.Idle(AiFailed(AiFailure.BROKEN), "2026"), phone.state.value)
         runBlocking { phone.write(topics(Triple(0, 50, null), Triple(1, 90, null))).join() }
-        assertEquals(AiState.Idle(AiFailed(AiFailure.TOO_LITTLE), 2026), phone.state.value)
-        assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
+        assertEquals(AiState.Idle(AiFailed(AiFailure.TOO_LITTLE), "2026"), phone.state.value)
+        assertEquals(emptyMap<String, Reports.Answer>(), app.reports.incoming.value)
     }
 
     @Test
     fun `une phrase dont les chiffres ont change quitte sa story`() {
         write(FakeWriter.COPY, tagged)
-        val text = checkNotNull(app.reports.incoming.value[2026]).text
+        val text = checkNotNull(app.reports.incoming.value["2026"]).text
         assertEquals("rien n'a changé", text, tagged.withCurrentPhrases(text))
         val later = topics(*Array(41) { Triple(it * 2, if (it == 1) 97 else if (it == 3) 5 else if (it % 4 == 0) 80 else if (it % 4 == 2) 75 else 40 + it % 3, null) })
         val told = later.tell(later.withCurrentPhrases(text), trusted = true)
@@ -128,7 +128,7 @@ class PhoneWriterTest {
         assertEquals(1, fake.asked.size)
         assertEquals(1, fake.closed)
         assertEquals(AiState.Idle(), phone.state.value)
-        assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
+        assertEquals(emptyMap<String, Reports.Answer>(), app.reports.incoming.value)
     }
 
     @Test

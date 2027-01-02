@@ -34,6 +34,7 @@ import fr.timothesandt.pixelyear.story.Scene
 import fr.timothesandt.pixelyear.story.StoryDetail
 import fr.timothesandt.pixelyear.story.YearStory
 import fr.timothesandt.pixelyear.story.detailOf
+import fr.timothesandt.pixelyear.story.isOfTag
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.recap.DayRow
 import fr.timothesandt.pixelyear.ui.recap.Muted
@@ -82,14 +83,18 @@ internal fun StoryDetailPage(story: YearStory, recap: YearRecap, onOpenDay: (Loc
                 }
             }
             if (detail.months.count { it.days > 0 } > 1) item { MonthByMonth(detail) }
+            if (detail.years.isNotEmpty()) {
+                item { Heading(stringResource(R.string.story_years)) }
+                items(detail.years.toList()) { (year, there) -> TileRow(Scene.Tile(there.average, "$year", days(there.days)), Modifier.padding(vertical = 6.dp), neutralColors()) }
+            }
             if (detail.tags.isNotEmpty()) {
-                item { Heading(stringResource(if (story is YearStory.Classic && story.topic.id.startsWith("graphique:tag:")) R.string.story_other_tags else R.string.story_tags)) }
+                item { Heading(stringResource(if (story is YearStory.Classic && story.topic.isOfTag) R.string.story_other_tags else R.string.story_tags)) }
                 items(detail.tags) { (tag, average, count) -> TileRow(Scene.Tile(average, tag.name, days(count)), Modifier.padding(vertical = 6.dp), neutralColors()) }
             }
             item { Heading(stringResource(R.string.story_days, days(detail.dates.size))) }
             items(detail.dates, key = { "$it" }) { date ->
                 val day = recap.days[date]
-                DayRow(date, day?.score, day?.reason) { onOpenDay(date, day?.score != null) }
+                DayRow(date, day?.score, day?.reason, withYear = detail.years.isNotEmpty()) { onOpenDay(date, day?.score != null) }
             }
             if (detail.tags.isNotEmpty()) item { Muted(stringResource(R.string.recap_tags_warning), Modifier.padding(top = 16.dp)) }
         }

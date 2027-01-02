@@ -67,7 +67,7 @@ class OnlineWriterTest {
         if (added.model.isEmpty()) app.connections.setModel(added.id, model)
         return checkNotNull(app.connections.find(added.id))
     }
-    private fun send(connection: Connection, text: String = "Mon texte exact") = runBlocking { online.send(2026, text, connection).join() }
+    private fun send(connection: Connection, text: String = "Mon texte exact") = runBlocking { online.send("2026", text, connection).join() }
     private fun idle() = online.state.value as AiState.Idle
 
     @Test
@@ -82,8 +82,8 @@ class OnlineWriterTest {
         assertEquals("2026-10-21", request.headers["anthropic-version"])
         assertEquals("PixelYear", request.headers["user-agent"])
         assertEquals(OnlineFormat.body(claude.target, "Mon texte exact, « é »"), request.body)
-        assertEquals(Triple(2026, "Ton année.", ReportAuthor.API), app.reports.incoming.value[2026]?.let { Triple(it.year, it.text, it.author) })
-        assertEquals("ce que cela a vraiment coûté", AiState.Idle(null, 2026, Spent(1_000, 2_000, 0.044)), online.state.value)
+        assertEquals(Triple("2026", "Ton année.", ReportAuthor.API), app.reports.incoming.value["2026"]?.let { Triple(it.scope, it.text, it.author) })
+        assertEquals("ce que cela a vraiment coûté", AiState.Idle(null, "2026", Spent(1_000, 2_000, 0.044)), online.state.value)
     }
 
     @Test
@@ -122,7 +122,7 @@ class OnlineWriterTest {
         send(claude)
         assertEquals(AiFailed(AiFailure.KEY_REFUSED, 401, claude.id, service = "Claude"), idle().failure)
         assertEquals(1 to 1, fake.requests.size to refused.requests.size)
-        assertNull(app.reports.incoming.value[2026])
+        assertNull(app.reports.incoming.value["2026"])
     }
 
     @Test
@@ -134,7 +134,7 @@ class OnlineWriterTest {
         serve(FakeService(body = answer))
         send(claude, "Ton année.")
         assertEquals(AiFailure.ECHO, idle().failure?.why)
-        assertNull(app.reports.incoming.value[2026])
+        assertNull(app.reports.incoming.value["2026"])
     }
 
     @Test
@@ -159,7 +159,7 @@ class OnlineWriterTest {
         serve(FakeService(body = answer, beforeAnswer = { online.cancel() }))
         send(add())
         assertEquals(AiState.Idle(), online.state.value)
-        assertNull(app.reports.incoming.value[2026])
+        assertNull(app.reports.incoming.value["2026"])
     }
 
     @Test
@@ -181,7 +181,7 @@ class OnlineWriterTest {
     fun `annuler avant le depart ne laisse pas une attente sans fin`() {
         val later = StandardTestDispatcher()
         online.scope = CoroutineScope(SupervisorJob() + later)
-        online.send(2026, "texte", add())
+        online.send("2026", "texte", add())
         assertTrue(online.state.value is AiState.Writing)
         online.cancel()
         later.scheduler.advanceUntilIdle()
@@ -199,9 +199,9 @@ class OnlineWriterTest {
         }))
         send(claude)
         assertEquals("rien ne reste une fois la réponse là", emptyMap<String, Any>(), kept())
-        assertEquals("l'app rouverte le sait", mapOf(2026 to "Claude"), closed?.interrupted?.value)
-        closed?.forgetInterrupted(2026)
-        assertEquals(emptyMap<Int, String>(), closed?.interrupted?.value)
+        assertEquals("l'app rouverte le sait", mapOf("2026" to "Claude"), closed?.interrupted?.value)
+        closed?.forgetInterrupted("2026")
+        assertEquals(emptyMap<String, String>(), closed?.interrupted?.value)
         serve(FakeService(500))
         send(claude)
         assertEquals(emptyMap<String, Any>(), kept())
@@ -256,7 +256,7 @@ class OnlineWriterTest {
         val fake = serve(FakeService(body = compatible))
         send(add(Provider.OLLAMA, key = ""))
         assertFalse("authorization" in fake.requests.single().headers)
-        assertEquals("Oui.", app.reports.incoming.value[2026]?.text)
+        assertEquals("Oui.", app.reports.incoming.value["2026"]?.text)
     }
 
     @Test
@@ -269,7 +269,7 @@ class OnlineWriterTest {
         assertEquals(OnlineFormat.TEST_TOKENS, sent.getInt("max_tokens"))
         assertEquals("Réponds seulement : prêt.", sent.getJSONArray("messages").getJSONObject(0).getString("content"))
         assertEquals(OnlineWriter.Test.Worked(claude, Spent(1_000, 2_000, 0.044)), online.tests.value[claude.id])
-        assertEquals("ni rapport, ni état d'envoi", AiState.Idle() to null, online.state.value to app.reports.incoming.value[2026])
+        assertEquals("ni rapport, ni état d'envoi", AiState.Idle() to null, online.state.value to app.reports.incoming.value["2026"])
         serve(FakeService(body = answer.replace("end_turn", "max_tokens")))
         runBlocking { online.test(claude).join() }
         assertTrue("coupée, mais elle a répondu", online.tests.value[claude.id] is OnlineWriter.Test.Worked)
@@ -327,7 +327,7 @@ class OnlineWriterTest {
     private fun quoted(text: String) = JSONObject.quote(text)
     private fun claude(text: String, stop: String = "end_turn") = """{"content":[{"type":"text","text":${quoted(text)}}],"stop_reason":"$stop","usage":{"input_tokens":1000,"output_tokens":2000}}"""
     private fun other(text: String) = """{"choices":[{"finish_reason":"stop","message":{"content":${quoted(text)}}}],"usage":{"prompt_tokens":1000,"completion_tokens":2000}}"""
-    private fun tell(connection: Connection, keys: List<String> = StoryRequest.keys(year, parts)) = runBlocking { online.send(2026, order, connection, year, keys).join() }
+    private fun tell(connection: Connection, keys: List<String> = StoryRequest.keys(year, parts)) = runBlocking { online.send("2026", order, connection, year, keys).join() }
 
     @Test
     fun `chaque service - une demande, des stories, et la forme imposee a ceux qui savent`() {
@@ -339,7 +339,7 @@ class OnlineWriterTest {
             assertEquals("$provider", provider.schema, body.has("output_config") || body.has("response_format"))
             assertEquals(order, body.getJSONArray("messages").getJSONObject(0).getString("content"))
             assertNull("$provider", idle().failure)
-            val answer = checkNotNull(app.reports.incoming.value[2026])
+            val answer = checkNotNull(app.reports.incoming.value["2026"])
             assertTrue("$provider", year.tell(answer.text, keys = answer.keys).byAi)
             app.reports.forgetIncoming(answer)
         }
@@ -369,7 +369,7 @@ class OnlineWriterTest {
         assertEquals(listOf("user", "assistant", "user"), List(3) { messages.getJSONObject(it).getString("role") })
         assertEquals(order to "Désolé, je préfère ne pas.", messages.getJSONObject(0).getString("content") to messages.getJSONObject(1).getString("content"))
         assertEquals("les deux sont comptées", AiFailed(AiFailure.UNUSABLE, null, claude.id, Spent(2_000, 4_000, 0.088), "Claude"), idle().failure)
-        assertNull(app.reports.incoming.value[2026])
+        assertNull(app.reports.incoming.value["2026"])
     }
 
     @Test
@@ -386,8 +386,8 @@ class OnlineWriterTest {
         tell(claude)
         assertEquals(emptyMap<String, Any>(), trace())
         assertEquals(listOf(false, true), seen)
-        assertEquals(AiState.Idle(null, 2026, Spent(2_000, 4_000, 0.088)), online.state.value)
-        assertTrue(app.reports.incoming.value[2026] != null)
+        assertEquals(AiState.Idle(null, "2026", Spent(2_000, 4_000, 0.088)), online.state.value)
+        assertTrue(app.reports.incoming.value["2026"] != null)
     }
 
     @Test

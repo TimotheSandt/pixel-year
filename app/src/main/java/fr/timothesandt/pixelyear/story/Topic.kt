@@ -7,6 +7,7 @@ import fr.timothesandt.pixelyear.domain.ScoredDay
 import fr.timothesandt.pixelyear.domain.Season
 import fr.timothesandt.pixelyear.domain.Slice
 import java.time.LocalDate
+import java.time.YearMonth
 
 /** Un chiffre à lire en gros et ce qu'il compte. [part] : ce que la personne doit avoir coché pour qu'il parte à une IA. */
 data class Fact(val value: String, val label: String, val part: ReportPart = ReportPart.FIGURES)
@@ -35,7 +36,14 @@ data class Words(val id: String, val head: String, val tags: List<String>, val t
 
 /** Ce qu'une story dessine. Tout vient des données : une IA ne fait que choisir laquelle montrer. */
 sealed interface Scene {
-    data class Pixels(val average: Int) : Scene
+    /** L'année du récap, ou un seul [month]. */
+    data class Pixels(val average: Int, val month: YearMonth? = null) : Scene
+
+    /** Une bande par année, toutes années confondues. [average] : leur moyenne. */
+    data class Years(val average: Int, val rows: List<OneYear>) : Scene
+
+    /** [days] : la note de chaque jour, du 1er janvier au 31 décembre, nulle sans note. */
+    data class OneYear(val year: Int, val days: List<Int?>)
     data class Months(val months: List<MonthAverage>, val seasons: List<Slice<Season>>) : Scene
 
     /** Un grand chiffre. [score] : faux, c'est un nombre. */
@@ -72,3 +80,6 @@ data class Topic(
     /** La date et la note d'une citation partent ; son texte aussi, mais par la liste des citations. */
     val quote: Int? = null,
 )
+
+/** Les jours d'un tag à côté des autres, quelle que soit la portée. */
+val Topic.isOfTag: Boolean get() = id.startsWith("graphique:") && ":tag:" in id

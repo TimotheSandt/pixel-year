@@ -73,8 +73,9 @@ class Reminders(private val app: PixelYearApplication) {
         alarms.setWindow(AlarmManager.RTC_WAKEUP, at, WINDOW.toMillis(), pending)
     }
 
-    /** Envoie [reminder] s'il a toujours lieu d'être. */
+    /** Envoie [reminder] s'il a toujours lieu d'être, et dit aussi qu'un récap est prêt. */
     suspend fun remind(reminder: Reminder) {
+        app.recaps.announce()
         val day = app.database.journalDao().observeDay(reminder.day).first()
         // Une période notée répond pour la veille, jamais pour le jour même : la note du soir reste demandée.
         val fromPeriod = app.database.periodDao().all()

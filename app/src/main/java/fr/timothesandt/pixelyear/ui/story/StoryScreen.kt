@@ -5,16 +5,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -44,17 +49,24 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.ai.ModelFile
 import fr.timothesandt.pixelyear.domain.RecapScope
+import fr.timothesandt.pixelyear.domain.StoryRules
+import fr.timothesandt.pixelyear.domain.inTitle
 import fr.timothesandt.pixelyear.online.Spent
 import fr.timothesandt.pixelyear.report.AiFailed
 import fr.timothesandt.pixelyear.report.AiState
 import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.report.Reports
+import fr.timothesandt.pixelyear.story.Lack
+import fr.timothesandt.pixelyear.story.StoryFormat
+import fr.timothesandt.pixelyear.story.StoryTopics
 import fr.timothesandt.pixelyear.ui.ai.failureText
 import fr.timothesandt.pixelyear.ui.ai.spentText
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.components.ScoreColors
+import fr.timothesandt.pixelyear.ui.report.OnlineCost
 import fr.timothesandt.pixelyear.ui.report.ReportScreen
+import fr.timothesandt.pixelyear.ui.report.TextSize
 import fr.timothesandt.pixelyear.ui.report.Waiting
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
@@ -88,13 +100,17 @@ fun StoryScreen(about: RecapScope, today: LocalDate, mode: StoryMode, links: Sto
         return
     }
     if (!topics.isEnough) {
-        // Trop peu de jours pour des stories : la page dit ce qu'il y a.
-        Box(Modifier.fillMaxSize().background(PixelYearTheme.colors.background))
-        LaunchedEffect(Unit) { (links.onPage ?: links.onClose)() }
+        // Trop peu de jours pour des stories : la page de l'année dit ce qu'il y a.
+        if (links.onPage == null) {
+            Lacking(about, topics.lack, links.onClose)
+        } else {
+            Box(Modifier.fillMaxSize().background(PixelYearTheme.colors.background))
+            LaunchedEffect(Unit) { links.onPage() }
+        }
         return
     }
     val report = loaded.first()
-    val withAi = wish == StoryMode.AI || wish == StoryMode.AUTO && writer != ReportWriter.NOBODY
+    val withAi = wish == StoryMode.AI || wish == StoryMode.AUTO && reports.canWrite(about, writer)
     val now = rememberAi(key, writer)
     // Rien de coché n'a de contenu : attendre une réponse n'aurait pas de fin.
     var empty by remember(topics) { mutableStateOf(false) }
@@ -104,6 +120,10 @@ fun StoryScreen(about: RecapScope, today: LocalDate, mode: StoryMode, links: Sto
     val settled = checked?.takeIf { it.first == answer }?.second
     val useless = settled == Reports.Settled.USELESS
     val sharing = withAi && writer == ReportWriter.APP && !useless && (asking || report == null)
+
+    // « Depuis le début » peut peser dix fois une année : le coût et le choix des textes passent alors avant.
+    var sized by rememberSaveable { mutableStateOf(about != RecapScope.All) }
+    var leftOut by rememberSaveable { mutableStateOf(emptyList<String>()) }
 
     fun ask() {
         wish = StoryMode.AI
@@ -116,17 +136,28 @@ fun StoryScreen(about: RecapScope, today: LocalDate, mode: StoryMode, links: Sto
         } else {
             // Rien n'a pu en être fait : elle ne doit pas barrer la route à la suivante.
             if (useless && answer != null) reports.forgetIncoming(answer)
-            empty = reports.ask(topics, alone = false) == Reports.Asked.EMPTY
+            empty = reports.ask(topics, alone = false, without = leftOut.toSet()) == Reports.Asked.EMPTY
         }
     }
     // « Mettre à jour » ou « Refaire » remplacerait ses corrections.
     fun askAgain() = if (report?.edited == true) question = Question.REDO else ask()
 
     if (withAi && answer != null && !sharing) LaunchedEffect(answer, topics) { checked = answer to reports.settle(answer, topics) }
-    if (withAi && report == null && answer == null) LaunchedEffect(topics, now.ready, now.busy) { if (now.ready && !now.busy) empty = reports.ask(topics, alone = true) == Reports.Asked.EMPTY }
-    val starting = withAi && report == null && answer == null && now.ready && !now.busy && !empty && now.interrupted == null && !reports.isTried(topics)
+    val whole = remember(topics, writer, sized) { if (sized || writer != ReportWriter.ONLINE) null else reports.orderOf(topics, StoryFormat.JSON)?.text }
+    val choosing = withAi && now.writing == null && answer == null && !reports.isTried(topics) && report == null && whole != null && whole.length > LARGE
+    if (withAi && report == null && answer == null && !choosing) LaunchedEffect(topics, now.ready, now.busy) { if (now.ready && !now.busy) empty = reports.ask(topics, alone = true) == Reports.Asked.EMPTY }
+    val starting = !choosing && withAi && report == null && answer == null && now.ready && !now.busy && !empty && now.interrupted == null && !reports.isTried(topics)
 
     when {
+        choosing -> LargeScreen(
+            about, topics,
+            onStart = { without ->
+                leftOut = without
+                sized = true
+                ask()
+            },
+            onWithoutAi = { wish = StoryMode.PLAIN }, links.onClose,
+        )
         sharing -> {
             BackHandler(enabled = asking && report != null) { asking = false }
             ReportScreen(
@@ -145,7 +176,7 @@ fun StoryScreen(about: RecapScope, today: LocalDate, mode: StoryMode, links: Sto
         else -> {
             val data = rememberTold(topics, report, withAi)
             val byAi = withAi && report != null
-            val canAsk = writer != ReportWriter.NOBODY
+            val canAsk = reports.canWrite(about, writer)
             val failure = (now.failed ?: reports.lastFailure(key).takeIf { now.writing == null })?.let { failureText(it, it.service) }
             val notice = when {
                 !withAi -> null
@@ -197,6 +228,49 @@ fun StoryScreen(about: RecapScope, today: LocalDate, mode: StoryMode, links: Sto
 
 private enum class Question { REDO, DELETE }
 
+/** En caractères : nettement plus qu'une année très écrite. */
+private const val LARGE = 120_000
+
+/** Pas assez de jours, ou une seule année : le dire, et pas de stories qui répètent celles de l'année. */
+@Composable
+private fun Lacking(about: RecapScope, lack: Lack?, onClose: () -> Unit) = Framed(about, onClose) {
+    Text(if (lack == Lack.ONE_YEAR) stringResource(R.string.story_one_year) else stringResource(R.string.report_few, "${StoryRules.YEAR_DAYS}"), style = MaterialTheme.typography.bodyLarge)
+}
+
+/** Avant d'envoyer toutes les années : combien, pour combien, et avec quels textes. */
+@Composable
+private fun LargeScreen(about: RecapScope, topics: StoryTopics, onStart: (List<String>) -> Unit, onWithoutAi: () -> Unit, onClose: () -> Unit) = Framed(about, onClose) {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    val connections by app.connections.list.collectAsStateWithLifecycle()
+    val chosen by app.connections.chosen.collectAsStateWithLifecycle()
+    val connection = connections.find { it.id == chosen } ?: return@Framed
+    val choices = remember(topics) { listOf(R.string.story_large_all to emptySet(), R.string.story_large_marked to topics.ordinary.toSet(), R.string.story_large_none to topics.recap.writings.map { it.id }.toSet()) }
+    var picked by rememberSaveable { mutableIntStateOf(0) }
+    Text(stringResource(R.string.story_large), style = MaterialTheme.typography.bodyLarge)
+    choices.forEachIndexed { i, (label) ->
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(i == picked, role = Role.RadioButton) { picked = i }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            RadioButton(i == picked, null)
+            Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+    val text = remember(topics, picked) { app.reports.orderOf(topics, StoryFormat.JSON, choices[picked].second)?.text.orEmpty() }
+    TextSize(text)
+    OnlineCost(connection, text)
+    BigButton(stringResource(R.string.story_large_start), { onStart(choices[picked].second.toList()) }, enabled = text.isNotEmpty())
+    BigButton(stringResource(R.string.story_without_ai), onWithoutAi, colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text))
+}
+
+@Composable
+private fun Framed(about: RecapScope, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxSize().background(PixelYearTheme.colors.background).statusBarsPadding().navigationBarsPadding(),
+) {
+    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        BackButton(onClose)
+        Text(stringResource(R.string.recap_title, about.inTitle), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+    }
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
+}
+
 @Composable
 private fun Confirm(title: Int, detail: Int, yes: Int, onClose: () -> Unit, onYes: () -> Unit) = AlertDialog(
     onDismissRequest = onClose,
@@ -240,23 +314,15 @@ private fun rememberAi(key: String, writer: ReportWriter): AiNow {
 
 /** L'IA écrit. On peut partir, l'arrêter, ou regarder les stories de l'app en attendant. */
 @Composable
-private fun WritingScreen(about: RecapScope, now: AiNow, onCancel: () -> Unit, onWithoutAi: () -> Unit, onClose: () -> Unit) = Column(
-    Modifier.fillMaxSize().background(PixelYearTheme.colors.background).statusBarsPadding().navigationBarsPadding(),
-) {
-    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        BackButton(onClose)
-        Text(stringResource(R.string.recap_title, about.title), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-    }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        now.writing?.let {
-            if (it.service.isEmpty()) {
-                Waiting(it, about.key, stringResource(R.string.report_phone_writing, "${it.done}", "${it.total}"), if (it.stopping) R.string.report_phone_stopping else R.string.report_phone_leave, onCancel)
-            } else {
-                Waiting(it, about.key, stringResource(if (it.correcting) R.string.report_online_correcting else R.string.report_online_waiting, it.service), R.string.report_online_cancel_detail, onCancel)
-            }
+private fun WritingScreen(about: RecapScope, now: AiNow, onCancel: () -> Unit, onWithoutAi: () -> Unit, onClose: () -> Unit) = Framed(about, onClose) {
+    now.writing?.let {
+        if (it.service.isEmpty()) {
+            Waiting(it, about.key, stringResource(R.string.report_phone_writing, "${it.done}", "${it.total}"), if (it.stopping) R.string.report_phone_stopping else R.string.report_phone_leave, onCancel)
+        } else {
+            Waiting(it, about.key, stringResource(if (it.correcting) R.string.report_online_correcting else R.string.report_online_waiting, it.service), R.string.report_online_cancel_detail, onCancel)
         }
-        BigButton(stringResource(R.string.story_without_ai), onWithoutAi, colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text))
     }
+    BigButton(stringResource(R.string.story_without_ai), onWithoutAi, colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text))
 }
 
 /** Joue [data], où que l'on en soit : rotation, page de détail, autre app. */

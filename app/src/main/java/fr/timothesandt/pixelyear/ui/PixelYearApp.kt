@@ -95,6 +95,8 @@ import fr.timothesandt.pixelyear.ui.photo.momentPhotoViewModel
 import fr.timothesandt.pixelyear.ui.photo.photoViewModel
 import fr.timothesandt.pixelyear.ui.place.AddressFilesScreen
 import fr.timothesandt.pixelyear.ui.place.ApplyPlaceScreen
+import fr.timothesandt.pixelyear.ui.recap.FreshRecapCard
+import fr.timothesandt.pixelyear.ui.recap.RecapListScreen
 import fr.timothesandt.pixelyear.ui.recap.RecapScreen
 import fr.timothesandt.pixelyear.ui.report.ReportScreen
 import fr.timothesandt.pixelyear.ui.story.StoryLinks
@@ -159,6 +161,7 @@ private fun storiesRoute(about: RecapScope, mode: StoryMode = StoryMode.AUTO) = 
 private const val ABOUT = "about"
 private fun aboutOf(entry: NavBackStackEntry): RecapScope = checkNotNull(RecapScope.of(checkNotNull(entry.arguments?.getString(ABOUT))))
 private const val MODE = "mode"
+private const val RECAPS = "recaps"
 private const val CONSENT = "ais/consent"
 private const val SENT = "ais/sent"
 private fun reportRoute(about: RecapScope) = "report/${about.key}"
@@ -208,11 +211,19 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
     var handed by remember { mutableStateOf<HandedDraft?>(null) }
     fun focusOn(date: LocalDate) = focus?.takeIf { it.date == date }?.categoryId
 
+    // Un mois a pu finir depuis la dernière ouverture, ou finir maintenant.
+    LaunchedEffect(today) { app.recaps.check() }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             // Les écrans ouverts depuis un onglet prennent toute la place.
-            if (Tab.entries.any { it.route == currentRoute }) TabBar(currentRoute, navController::openTab)
+            if (Tab.entries.any { it.route == currentRoute }) {
+                Column {
+                    FreshRecapCard({ navController.navigate(storiesRoute(it)) }) { navController.navigate(RECAPS) }
+                    TabBar(currentRoute, navController::openTab)
+                }
+            }
         },
     ) { padding ->
         NavHost(
@@ -256,7 +267,8 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onListPeriods = { navController.navigate(PERIODS) },
                     onListTags = { navController.navigate(TAGS) },
                     onOpenTag = { navController.navigate(tagRoute(it)) },
-                    onOpenRecap = { navController.navigate(storiesRoute(RecapScope.Year(it))) },
+                    onOpenRecap = { navController.navigate(storiesRoute(it)) },
+                    onListRecaps = { navController.navigate(RECAPS) },
                     onOpenMap = { navController.navigate(MAP) },
                     show = shownPeriod,
                     showTag = shownTag,
@@ -289,6 +301,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onBack = { navController.closeScreen(entry) },
                 )
             }
+            composable(RECAPS) { entry -> RecapListScreen(today, { navController.navigate(storiesRoute(it)) }) { navController.closeScreen(entry) } }
             composable("recap/{$YEAR}") { entry ->
                 RecapScreen(
                     year = checkNotNull(entry.arguments?.getString(YEAR)).toInt(),
@@ -541,6 +554,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onListTags = {},
                     onOpenTag = {},
                     onOpenRecap = {},
+                    onListRecaps = {},
                     onOpenMap = {},
                     change = DaysToChange(DaySelection(entry.date(), entry.end())) { days ->
                         if (navController.currentBackStackEntry?.id == entry.id) {
@@ -574,7 +588,13 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 focus = destination
                 navController.rate(destination.date, today)
             }
+            Destination.Recaps -> {
+                navController.showTab(Tab.YEAR)
+                navController.navigate(RECAPS) { launchSingleTop = true }
+            }
             is Destination.Recap -> {
+                // La carte dirait la même chose au retour.
+                app.recaps.dismiss()
                 navController.showTab(Tab.YEAR)
                 navController.navigate(storiesRoute(destination.about)) { launchSingleTop = true }
             }

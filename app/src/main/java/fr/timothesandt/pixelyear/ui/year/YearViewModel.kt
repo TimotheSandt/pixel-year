@@ -17,15 +17,13 @@ import fr.timothesandt.pixelyear.data.MediaTagEntity
 import fr.timothesandt.pixelyear.data.PeriodDao
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.YearSource
-import fr.timothesandt.pixelyear.data.decodeInfo
+import fr.timothesandt.pixelyear.data.yearSources
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.ZoneId
 
 class YearViewModel(
     year: Int,
@@ -51,21 +49,7 @@ class YearViewModel(
     }
 
     /** Nul tant que la base n'a pas répondu. */
-    val source: StateFlow<YearSource?> = combine(
-        journal.observeRecords(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)),
-        journal.observeFirstDay(),
-        criteria.observeAll(),
-        settings,
-        periods.observeAll(),
-    ) { records, first, all, current, allPeriods ->
-        YearSource(year, records, current.thresholds, first?.year, all, allPeriods, today())
-    }.let { sources ->
-        combine(sources, mediaTags, dayTags, periodPhotos, settings) { source, tags, own, infos, current ->
-            val zone = ZoneId.systemDefault()
-            val days = infos.mapNotNull { info -> decodeInfo(info.fields)?.shownDate(zone)?.first?.let { info.file to current.dayEnd.dayOf(it) } }
-            source.copy(mediaTags = tags, periodPhotoDays = days.toMap(), dayTags = own)
-        }
-    }
+    val source: StateFlow<YearSource?> = yearSources(year, journal, criteria, periods, settings, mediaTags, dayTags, periodPhotos, today)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 }
 

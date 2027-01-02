@@ -66,6 +66,7 @@ import fr.timothesandt.pixelyear.data.RecapEntity
 import fr.timothesandt.pixelyear.domain.RecapScope
 import fr.timothesandt.pixelyear.domain.StoryRules
 import fr.timothesandt.pixelyear.domain.TagRules
+import fr.timothesandt.pixelyear.domain.inTitle
 import fr.timothesandt.pixelyear.online.Connection
 import fr.timothesandt.pixelyear.online.OnlineFormat
 import fr.timothesandt.pixelyear.online.Price
@@ -144,7 +145,7 @@ fun ReportScreen(
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             BackButton(onBack)
-            Text(stringResource(R.string.report_title, about.title), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.report_title, about.inTitle), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         }
         val report = (loaded ?: return@Column).first()
         Column(
@@ -173,6 +174,7 @@ fun ReportScreen(
             }
             if (onWithoutAi != null) BigButton(stringResource(R.string.story_without_ai), onWithoutAi, colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text))
             when {
+                !app.reports.canWrite(about, if (writer == ReportWriter.NOBODY) ReportWriter.APP else writer) && report == null && answer == null -> Muted(R.string.report_phone_year_only)
                 // Une réponse arrivée passe après la correction en cours, sans la perdre.
                 correcting && report != null -> Correction(report.text, from, { correcting = false }) { text ->
                     correcting = false
@@ -408,7 +410,7 @@ internal fun PrepareText(
     if (order == null) Muted(R.string.report_nothing_chosen)
     order?.text?.let {
         WholeText(it)
-        Muted(stringResource(R.string.report_size, "%,d".format(Locale.FRENCH, it.length), "%,d".format(Locale.FRENCH, Price.tokens(it))))
+        TextSize(it)
     }
     then(order)
 }
@@ -429,6 +431,9 @@ internal fun PartsChoice() {
         }
     }
 }
+
+@Composable
+internal fun TextSize(text: String) = Muted(stringResource(R.string.report_size, "%,d".format(Locale.FRENCH, text.length), "%,d".format(Locale.FRENCH, Price.tokens(text))))
 
 /** Tout ce qui part, au mot près. Une année très écrite défile dans son cadre : d'un seul bloc, elle figerait l'écran. */
 @Composable

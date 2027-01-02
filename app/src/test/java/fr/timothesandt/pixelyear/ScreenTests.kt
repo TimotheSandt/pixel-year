@@ -11,6 +11,7 @@ fun PixelYearApplication.closeAfterWork() {
     runBlocking {
         categoryReminders.sync(CategoryReminders.Sync.MISSING_ONLY).join()
         widgets.refresh().join()
+        recaps.check().join()
     }
     database.close()
 }

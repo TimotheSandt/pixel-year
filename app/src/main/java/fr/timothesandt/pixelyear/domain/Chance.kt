@@ -41,6 +41,38 @@ object Chance {
         if (squareX < TINY || squareY < TINY) return 1.0
         val likeness = product * product / (squareX * squareY)
         val alike = if (neighbours == 0) 0.0 else (nextX / neighbours / (squareX / count)).coerceIn(0.0, 1.0) * (nextY / neighbours / (squareY / count)).coerceIn(0.0, 1.0)
+        return student(likeness, count, alike)
+    }
+
+    /**
+     * De même entre deux morceaux du temps, [first] puis [second] : deux mois, deux années. « Être dans le second » se ressemble
+     * toujours d'un jour à l'autre, et un vrai changement de niveau aussi : [probability] prendrait le changement lui-même pour de la
+     * ressemblance, et n'en verrait jamais. Ici, les jours voisins se comparent à la moyenne de leur propre morceau.
+     */
+    fun between(first: DoubleArray, firstFollows: BooleanArray, second: DoubleArray, secondFollows: BooleanArray): Double {
+        val count = first.size + second.size
+        val whole = (first.sum() + second.sum()) / count
+        var inside = 0.0
+        var next = 0.0
+        var neighbours = 0
+        for ((scores, follows) in listOf(first to firstFollows, second to secondFollows)) {
+            val mean = scores.average()
+            for (i in scores.indices) {
+                inside += (scores[i] - mean) * (scores[i] - mean)
+                if (i > 0 && follows[i]) {
+                    next += (scores[i] - mean) * (scores[i - 1] - mean)
+                    neighbours++
+                }
+            }
+        }
+        val apart = first.size * (first.average() - whole).let { it * it } + second.size * (second.average() - whole).let { it * it }
+        if (apart < TINY) return 1.0
+        val alike = if (neighbours == 0 || inside < TINY) 0.0 else (next / neighbours / (inside / count)).coerceIn(0.0, 1.0)
+        return student(apart / (apart + inside), count, alike)
+    }
+
+    /** [likeness] : le carré de la corrélation. [alike] : combien deux jours voisins se ressemblent, de 0 à 1. */
+    private fun student(likeness: Double, count: Int, alike: Double): Double {
         val freedom = count * (1 - alike) / (1 + alike) - 2
         if (freedom < 1) return 1.0
         if (likeness > 1 - TINY) return 0.0

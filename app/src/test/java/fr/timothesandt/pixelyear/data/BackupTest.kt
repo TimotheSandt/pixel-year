@@ -170,6 +170,11 @@ class BackupTest {
         fun read(reports: String) = BackupFile.read(valid.replaceFirst("\"days\":", "\"reports\":[$reports],\"days\":")).content.reports
         val good = """{"year":2026,"text":"Une année.","author":"PHONE","writtenOn":"2027-01-01","edited":false}"""
         assertEquals(ReportAuthor.PHONE, read(good).single().author)
+        assertEquals("une année, avant la version 19", "2026", read(good).single().scope)
+        val scoped = valid.replace("\"version\":3", "\"version\":19")
+        fun readNow(scope: String) = BackupFile.read(scoped.replaceFirst("\"days\":", "\"reports\":[${good.replace("\"year\":2026", "\"scope\":\"$scope\"")}],\"days\":")).content.reports.single().scope
+        assertEquals(listOf("2026", "2026-02", "tout"), listOf("2026", "2026-02", "tout").map(::readNow))
+        listOf("2026-13", "26", "", "année").forEach { assertThrows(it, BackupException.Invalid::class.java) { readNow(it) } }
         listOf("$good,$good", good.replace("PHONE", "MOI"), good.replace("Une année.", "  "), good.replace("2027-01-01", "hier"), good.replace("false", "0"), good.replace("Une année.", "a".repeat(20_001)))
             .forEach { assertThrows(it.take(120), BackupException.Invalid::class.java) { read(it) } }
     }

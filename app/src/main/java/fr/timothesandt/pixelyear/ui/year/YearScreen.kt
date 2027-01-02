@@ -59,6 +59,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import fr.timothesandt.pixelyear.ui.recap.MonthButtons
+import fr.timothesandt.pixelyear.domain.StoryRules
+import fr.timothesandt.pixelyear.domain.RecapScope
+import fr.timothesandt.pixelyear.data.scored
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.PeriodRecord
@@ -79,6 +83,7 @@ import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.Jersey10
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import kotlinx.coroutines.launch
+import java.time.YearMonth
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
@@ -103,7 +108,8 @@ fun YearScreen(
     onListPeriods: () -> Unit,
     onListTags: () -> Unit,
     onOpenTag: (Long) -> Unit,
-    onOpenRecap: (year: Int) -> Unit,
+    onOpenRecap: (RecapScope) -> Unit,
+    onListRecaps: () -> Unit,
     onOpenMap: () -> Unit,
     show: Long? = null,
     onShown: () -> Unit = {},
@@ -290,13 +296,21 @@ fun YearScreen(
             FlowRow(Modifier.padding(start = 8.dp, bottom = 12.dp)) {
                 // Des photos ou une étoile sans note se racontent aussi.
                 if (data.days.isNotEmpty() || source.periods.isNotEmpty()) {
-                    TextButton(onClick = { onOpenRecap(year) }) { Text(stringResource(R.string.recap_open)) }
+                    TextButton(onClick = { onOpenRecap(RecapScope.Year(year)) }) { Text(stringResource(R.string.recap_open)) }
                 }
+                if (data.firstYear != null) TextButton(onClick = onListRecaps) { Text(stringResource(R.string.recaps_title)) }
                 TextButton(onClick = onOpenMap) { Text(stringResource(R.string.map_open)) }
                 if (source.allPeriods.isNotEmpty()) {
                     TextButton(onClick = onListPeriods) { Text(stringResource(R.string.period_see_all)) }
                 }
                 TextButton(onClick = onListTags) { Text(stringResource(R.string.tag_see_all)) }
+            }
+            val months = remember(data) {
+                data.days.values.toList().scored().groupingBy { YearMonth.from(it.date) }.eachCount().filterValues { it >= StoryRules.YEAR_DAYS }.keys.sorted().map(RecapScope::Month)
+            }
+            if (months.isNotEmpty()) Column(Modifier.padding(start = 8.dp, bottom = 12.dp)) {
+                Text(stringResource(R.string.recap_months_open), Modifier.padding(start = 12.dp), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
+                MonthButtons(months, onOpenRecap)
             }
         }
     }

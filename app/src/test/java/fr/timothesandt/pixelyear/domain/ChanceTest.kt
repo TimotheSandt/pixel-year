@@ -70,4 +70,17 @@ class ChanceTest {
         }
         assertTrue("$wrong années sur 200 avec un écart inventé", wrong <= 20)
     }
+
+    @Test
+    fun `entre deux mois - un vrai changement se voit, et le hasard passe rarement`() {
+        val all = BooleanArray(30) { it > 0 }
+        fun series(random: java.util.Random, level: Double) = DoubleArray(30).also { days ->
+            // Chaque jour ressemble un peu à celui d'avant.
+            var last = random.nextGaussian() * 10
+            days.indices.forEach { i -> last = 0.4 * last + random.nextGaussian() * 10; days[i] = level + last }
+        }
+        fun share(gap: Double) = java.util.Random(7).let { random -> (1..2_000).count { Chance.between(series(random, 50.0), all, series(random, 50.0 + gap), all) <= Chance.FALSE_SHARE } / 2_000.0 }
+        assertTrue("sans changement : ${share(0.0)}", share(0.0) < 0.1)
+        assertTrue("deux points de plus : ${share(20.0)}", share(20.0) > 0.95)
+    }
 }

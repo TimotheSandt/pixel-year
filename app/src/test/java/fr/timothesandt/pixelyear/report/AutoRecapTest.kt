@@ -324,7 +324,7 @@ class AutoRecapTest {
             press("Voir sans IA")
             waitStories()
             answers.countDown()
-            waitUntilIdle { 2026 in app.reports.incoming.value }
+            waitUntilIdle { "2026" in app.reports.incoming.value }
             toEnd()
             press("Voir avec l’IA")
             waitFor("Calme semble être le mot ici.")
@@ -358,7 +358,7 @@ class AutoRecapTest {
             val turns = JSONObject(service.requests.last().body).getJSONArray("messages")
             val sent = checkNotNull(app.sentLog.text(app.sentLog.list.value.single().id))
             repeat(3) { assertTrue("$it", turns.getJSONObject(it).getString("content") in sent) }
-            assertEquals(AiFailure.UNUSABLE to "Claude", Reports(app).lastFailure(2026)?.let { it.why to it.service })
+            assertEquals(AiFailure.UNUSABLE to "Claude", Reports(app).lastFailure("2026")?.let { it.why to it.service })
         }
     }
 

@@ -117,6 +117,7 @@ fun SettingsScreen(
             OnlineMapRow()
             AiRow(onOpenAi)
             ReportRow(onOpenAis)
+            RecapNoticeRow()
             CriteriaSection(categories, model)
             ThresholdSection(settings.thresholds, model::setThresholds)
             BackupSection(model)
@@ -196,6 +197,18 @@ private fun AddressRow() {
             app.places.setOnline(true)
         }
     }
+}
+
+/** Une notification quand un mois ou une année finit, avec le rappel du soir ou du matin. */
+@Composable
+private fun RecapNoticeRow() {
+    val recaps = (LocalContext.current.applicationContext as PixelYearApplication).recaps
+    val on by recaps.notice.collectAsStateWithLifecycle()
+    SettingRow(
+        title = stringResource(R.string.settings_recap_notice),
+        detail = stringResource(R.string.settings_recap_notice_detail),
+        modifier = Modifier.toggleable(on, role = Role.Switch, onValueChange = recaps::setNotice),
+    ) { Switch(on, onCheckedChange = null) }
 }
 
 /** Qui écrit le rapport d'une année. Personne au départ : le récap de l'app n'en a pas besoin. */

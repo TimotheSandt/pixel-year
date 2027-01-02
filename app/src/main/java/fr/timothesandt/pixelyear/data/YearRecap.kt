@@ -113,6 +113,17 @@ data class DatedPhoto(val photo: StoredPhoto, val date: LocalDate, val rated: Bo
  */
 data class Writing(val id: String, val text: String, val from: LocalDate, val to: LocalDate, val time: LocalTime?, val score: Int?, val tags: List<TagEntity>)
 
+/**
+ * Ce que les pages résument, en entier et sans seuil : de quoi refaire les mêmes calculs sur un mois, ou sur plusieurs années. Un
+ * tag posé deux jours par an ne fait pas une page de l'année, mais compte sur dix ans.
+ */
+data class RecapMaterial(
+    val tagged: Map<TagEntity, Set<LocalDate>> = emptyMap(),
+    val cities: Map<String, Set<LocalDate>> = emptyMap(),
+    val categories: Map<CriterionEntity, List<ScoredDay>> = emptyMap(),
+    val photos: List<DatedPhoto> = emptyList(),
+)
+
 /** L'année racontée avec les mêmes calculs que l'écran Année. [ongoing] : elle n'est pas finie, le 31 décembre compris. */
 data class YearRecap(
     val year: Int,
@@ -126,6 +137,7 @@ data class YearRecap(
     val photos: Map<LocalDate, List<StoredPhoto>> = emptyMap(),
     /** Tout ce que la personne a écrit, dans l'ordre. */
     val writings: List<Writing> = emptyList(),
+    val material: RecapMaterial = RecapMaterial(),
     /** Montré en attendant les villes, dont la première lecture est longue. À ne pas confier à une IA. */
     val partial: Boolean = false,
 ) {
@@ -172,7 +184,7 @@ data class YearRecap(
                 memorables(source, data, photos),
                 photos(links),
             )
-            return YearRecap(year, lastDay, ongoing = source.today.year == year, pages, data.days, data, photos.groupBy { it.date }, writings(source, data, first, lastDay))
+            return YearRecap(year, lastDay, ongoing = source.today.year == year, pages, data.days, data, photos.groupBy { it.date }, writings(source, data, first, lastDay), RecapMaterial(links.tags.associateWith { links.days.getValue(it.id) }, cities, byCategory, links.photos))
         }
 
         private fun writings(source: YearSource, data: YearData, first: LocalDate, lastDay: LocalDate): List<Writing> {
@@ -256,7 +268,7 @@ data class YearRecap(
             return RecapPage.Tags(recap.better.named(), recap.worse.named())
         }
 
-        private fun places(scored: List<ScoredDay>, cities: Map<String, Set<LocalDate>>): RecapPage? {
+        internal fun places(scored: List<ScoredDay>, cities: Map<String, Set<LocalDate>>): RecapPage? {
             val shown = cities.mapNotNull { (city, dates) ->
                 val there = scored.filter { it.date in dates }
                 if (there.size < RecapRules.SLICE_DAYS) null else Slice(city, checkNotNull(DayRules.mean(there.map { it.score })), there.map { it.date })

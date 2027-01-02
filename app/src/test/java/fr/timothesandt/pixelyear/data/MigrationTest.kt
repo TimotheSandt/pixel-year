@@ -438,6 +438,19 @@ class MigrationTest {
         assertEquals(listOf(true), database.backupDao().readAll().moments.map { it.memorable })
     }
 
+    @Test
+    fun `version 20 - les recaps d'annee gardent leur texte, et un mois peut s'y ajouter`() = runTest {
+        createOld(20) {
+            execSQL("INSERT INTO year_reports VALUES (2025, '[texte] Une année.', 'API', '2026-01-01', 1)")
+            execSQL("INSERT INTO year_reports VALUES (2026, 'L’autre.', 'PHONE', '2027-01-01', 0)")
+        }
+        val database = openCurrent()
+        val old = listOf(RecapEntity("2025", "[texte] Une année.", ReportAuthor.API, LocalDate.of(2026, 1, 1), edited = true), RecapEntity("2026", "L’autre.", ReportAuthor.PHONE, LocalDate.of(2027, 1, 1)))
+        assertEquals(old, database.backupDao().readAll().reports)
+        database.reportDao().put(old.last().copy(scope = "2026-12"))
+        assertEquals(listOf("2025", "2026", "2026-12"), database.backupDao().readAll().reports.map { it.scope })
+    }
+
     private companion object {
         const val NAME = "migration-test.db"
     }

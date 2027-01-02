@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.YearRecap
+import fr.timothesandt.pixelyear.domain.RecapScope
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.YearCalendar
 import fr.timothesandt.pixelyear.story.Fact
@@ -66,6 +67,7 @@ import fr.timothesandt.pixelyear.ui.shortDayAndMonth
 import fr.timothesandt.pixelyear.ui.theme.Jersey10
 import fr.timothesandt.pixelyear.ui.theme.PixelShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import java.time.YearMonth
 import kotlin.math.ceil
 
 /** Le fond d'une story et ce qui s'écrit dessus. */
@@ -88,7 +90,8 @@ internal fun PixelText(text: String, size: Dp, color: Color, modifier: Modifier 
 /** Ce que l'app dessine, animé une fois. */
 @Composable
 internal fun SceneView(scene: Scene, recap: YearRecap, clock: StoryClock, colors: StoryColors) = when (scene) {
-    is Scene.Pixels -> Pixels(scene, recap, clock, colors)
+    is Scene.Pixels -> scene.month?.let { MonthPixels(scene.average, it, recap, clock, colors) } ?: Pixels(scene, recap, clock, colors)
+    is Scene.Years -> Years(scene, clock, colors)
     is Scene.Months -> Months(scene, clock, colors)
     is Scene.Big -> Big(scene.value, scene.label, clock, colors)
     is Scene.Run -> Run(scene, clock, colors)
@@ -119,11 +122,59 @@ private fun Pixels(scene: Scene.Pixels, recap: YearRecap, clock: StoryClock, col
                 drawRoundRect(color, Offset(i % PIXEL_COLUMNS * cell + inset, i / PIXEL_COLUMNS * cell + inset), Size(side * shown, side * shown), CornerRadius(3.dp.toPx()), alpha = shown)
             }
         }
-        Row(Modifier.rises(clock, 1.6f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            PixelText(Score.format(scene.average), 76.dp, colors.ink)
-            Text(stringResource(R.string.story_average), Modifier.padding(bottom = 6.dp), color = colors.muted, style = MaterialTheme.typography.bodyLarge)
+        Average(scene.average, clock, colors)
+    }
+}
+
+@Composable
+private fun Average(average: Int, clock: StoryClock, colors: StoryColors) = Row(Modifier.rises(clock, 1.6f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    PixelText(Score.format(average), 76.dp, colors.ink)
+    Text(stringResource(R.string.story_average), Modifier.padding(bottom = 6.dp), color = colors.muted, style = MaterialTheme.typography.bodyLarge)
+}
+
+/** Le mois en semaines, du lundi au dimanche, comme un calendrier. */
+@Composable
+private fun MonthPixels(average: Int, month: YearMonth, recap: YearRecap, clock: StoryClock, colors: StoryColors) = Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val empty = PixelYearTheme.colors.futureDay
+    val days = remember(recap, month) { (1..month.lengthOfMonth()).map { recap.data?.scoreOf(month.atDay(it))?.let(::scoreColor) ?: empty } }
+    val offset = month.atDay(1).dayOfWeek.value - 1
+    val rows = ceil((offset + days.size) / 7f).toInt()
+    val description = RecapScope.Month(month).title
+    Canvas(Modifier.fillMaxWidth().aspectRatio(7 / rows.toFloat()).semantics { contentDescription = description }) {
+        val cell = size.width / 7
+        val side = cell - 6.dp.toPx()
+        days.forEachIndexed { i, color ->
+            val shown = clock.progress(0.1f + i * 0.04f, 0.35f)
+            if (shown <= 0f) return@forEachIndexed
+            val inset = side * (1 - shown) / 2
+            drawRoundRect(color, Offset((i + offset) % 7 * cell + inset, (i + offset) / 7 * cell + inset), Size(side * shown, side * shown), CornerRadius(6.dp.toPx()), alpha = shown)
         }
     }
+    Average(average, clock, colors)
+}
+
+/** Une bande par année, de haut en bas, et dans chacune les jours colonne par colonne. Plus il y a d'années, plus la bande est basse. */
+@Composable
+private fun Years(scene: Scene.Years, clock: StoryClock, colors: StoryColors) = Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val empty = PixelYearTheme.colors.futureDay
+    val lines = if (scene.rows.size <= 4) 10 else if (scene.rows.size <= 12) 5 else 3
+    val columns = ceil(366f / lines).toInt()
+    val tints = remember(scene) { scene.rows.map { row -> row.days.map { it?.let(::scoreColor) ?: empty } } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        scene.rows.forEachIndexed { i, row ->
+            Row(Modifier.spoken("${row.year}, ${row.days.count { it != null }}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PixelText("${row.year}", 24.dp, colors.ink, Modifier.width(42.dp).rises(clock, 0.1f + i * 0.12f))
+                Canvas(Modifier.weight(1f).aspectRatio(columns / lines.toFloat())) {
+                    val shown = clock.progress(0.2f + i * 0.12f, 0.5f)
+                    if (shown <= 0f) return@Canvas
+                    val cell = size.width / columns
+                    val side = cell * 0.8f
+                    tints[i].forEachIndexed { day, color -> drawRect(color, Offset(day / lines * cell, day % lines * cell), Size(side, side), alpha = shown) }
+                }
+            }
+        }
+    }
+    Average(scene.average, clock, colors)
 }
 
 /** Des colonnes depuis zéro : un petit écart reste petit. */
@@ -234,13 +285,15 @@ internal fun TileRow(row: Scene.Tile, modifier: Modifier, colors: StoryColors) =
 
 @Composable
 private fun Bars(scene: Scene.Bars, clock: StoryClock, colors: StoryColors) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Une semaine tient en grand ; dix années, non.
+    val (tall, size) = if (scene.rows.size > 7) 30.dp to 24.dp else 46.dp to 32.dp
     scene.rows.forEachIndexed { i, row ->
         val tint = if (row.score == null) PixelYearTheme.colors.let { it.mutedText to it.background } else scoreColors(row.score).let { it.background to it.ink }
         val bar = @Composable { modifier: Modifier ->
             Box(modifier, contentAlignment = Alignment.CenterStart) {
                 Box(Modifier.fillMaxWidth(row.share.coerceIn(0.2f, 1f)), contentAlignment = Alignment.CenterEnd) {
-                    Spacer(Modifier.fillMaxWidth().height(46.dp).grows(clock, 0.2f + i * 0.12f, upward = false).background(tint.first, RoundedCornerShape(8.dp)))
-                    PixelText(row.value, 32.dp, tint.second, Modifier.padding(end = 12.dp).rises(clock, 0.6f + i * 0.12f))
+                    Spacer(Modifier.fillMaxWidth().height(tall).grows(clock, 0.2f + i * 0.12f, upward = false).background(tint.first, RoundedCornerShape(8.dp)))
+                    PixelText(row.value, size, tint.second, Modifier.padding(end = 12.dp).rises(clock, 0.6f + i * 0.12f))
                 }
             }
         }
