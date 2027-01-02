@@ -347,7 +347,8 @@
     <string name="online_key_optional">Clé, si le service en demande une</string>
     <string name="online_key_get">Obtenir une clé sur %1$s</string>
     <string name="online_key_server">Si tu changes de serveur, la clé gardée est effacée : elle ne va qu’à celui que tu as choisi.</string>
-    <string name="report_online_service">ton service</string>
+    <string name="report_online_closed">Pixel Year s’est fermée pendant l’envoi à %1$s. La réponse est perdue, mais la demande a peut-être été comptée. Regarde ta dépense chez ce service avant de renvoyer.</string>
+    <string name="report_online_closed_ok">J’ai compris</string>
     <string name="report_online_cost_yours">Coût estimé : %1$s, et au plus %2$s si l’IA réfléchit longtemps. D’après le prix que tu as écrit.</string>
     <string name="report_online_cost_listed">Coût estimé : %1$s, et au plus %2$s si l’IA réfléchit longtemps. D’après le prix donné par le service.</string>
     <string name="report_online_kept_openrouter">OpenRouter annonce ne pas garder le texte, sauf si tu l’acceptes chez lui. Le service qui fait tourner le modèle a ses propres règles : lis-les avant.</string>

@@ -99,9 +99,11 @@ class Reports(private val app: PixelYearApplication) {
         arrived.update { it + (answer.year to answer) }
     }
 
-    fun forgetIncoming(year: Int) {
-        preferences.edit { remove(ARRIVED + year) }
-        arrived.update { it - year }
+    /** [seen] : la réponse que la personne a eue sous les yeux. Une autre, arrivée depuis, attend encore. */
+    fun forgetIncoming(seen: Answer) {
+        if (arrived.value[seen.year] != seen) return
+        preferences.edit { remove(ARRIVED + seen.year) }
+        arrived.update { it - seen.year }
     }
 
     /** Les villes où les journées de [year] se sont passées, de la plus fréquente à la moins fréquente. */

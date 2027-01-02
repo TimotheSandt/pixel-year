@@ -8,7 +8,10 @@ import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.report.AiFailed
 import fr.timothesandt.pixelyear.report.AiFailure
 import fr.timothesandt.pixelyear.report.AiState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -95,9 +98,10 @@ class OnlineWriterTest {
             assertEquals(connection.model, body.getString("model"))
             assertEquals("$provider", OnlineFormat.MOST_TOKENS, body.getInt(if (provider == Provider.OPENAI) "max_completion_tokens" else "max_tokens"))
             assertEquals("$provider", dollars, idle().spent?.dollars)
+            assertEquals("$provider", provider == Provider.GEMINI, idle().spent?.atLeast)
             serve(FakeService(429, """{"error":{"code":"insufficient_quota"}}"""))
             send(connection)
-            assertEquals(AiFailed(AiFailure.NO_CREDIT, 429, connection.id), idle().failure)
+            assertEquals(AiFailed(AiFailure.NO_CREDIT, 429, connection.id, service = connection.service), idle().failure)
         }
     }
 
@@ -107,10 +111,10 @@ class OnlineWriterTest {
         val claude = add()
         add(Provider.MISTRAL)
         send(claude)
-        assertEquals(AiFailed(AiFailure.REJECTED, 302, claude.id), idle().failure)
+        assertEquals(AiFailed(AiFailure.REJECTED, 302, claude.id, service = "Claude"), idle().failure)
         val refused = serve(FakeService(401, """{"error":{"message":"bad key $key"}}"""))
         send(claude)
-        assertEquals(AiFailed(AiFailure.KEY_REFUSED, 401, claude.id), idle().failure)
+        assertEquals(AiFailed(AiFailure.KEY_REFUSED, 401, claude.id, service = "Claude"), idle().failure)
         assertEquals(1 to 1, fake.requests.size to refused.requests.size)
         assertNull(app.reports.incoming.value[2026])
     }
@@ -120,7 +124,7 @@ class OnlineWriterTest {
         val claude = add()
         serve(FakeService(body = answer.replace("end_turn", "max_tokens")))
         send(claude)
-        assertEquals(AiFailed(AiFailure.CUT, null, claude.id, Spent(1_000, 2_000, 0.044)), idle().failure)
+        assertEquals(AiFailed(AiFailure.CUT, null, claude.id, Spent(1_000, 2_000, 0.044), "Claude"), idle().failure)
         serve(FakeService(body = answer))
         send(claude, "Ton année.")
         assertEquals(AiFailure.ECHO, idle().failure?.why)
@@ -150,6 +154,54 @@ class OnlineWriterTest {
         send(add())
         assertEquals(AiState.Idle(), online.state.value)
         assertNull(app.reports.incoming.value[2026])
+    }
+
+    @Test
+    fun `annuler pendant que la cle se dechiffre, ou juste avant l'envoi - rien ne part`() {
+        val claude = add()
+        val fake = serve(FakeService(body = answer))
+        val works = app.connections.vault.secret
+        app.connections.vault.secret = { works().also { online.cancel() } }
+        send(claude)
+        assertEquals("annulé pendant le déchiffrement", 0, fake.requests.size)
+        app.connections.vault.secret = works
+        online.gateway.open = { url -> fake.open(url).also { online.cancel() } }
+        send(claude)
+        assertEquals("annulé une fois la connexion prête", 0, fake.requests.size)
+        assertEquals(AiState.Idle(), online.state.value)
+    }
+
+    @Test
+    fun `annuler avant le depart ne laisse pas une attente sans fin`() {
+        val later = StandardTestDispatcher()
+        online.scope = CoroutineScope(SupervisorJob() + later)
+        online.send(2026, "texte", add())
+        assertTrue(online.state.value is AiState.Writing)
+        online.cancel()
+        later.scheduler.advanceUntilIdle()
+        assertEquals(AiState.Idle(), online.state.value)
+    }
+
+    @Test
+    fun `un envoi coupe par la fermeture de l'app laisse une trace, sans rien du texte`() {
+        val claude = add()
+        var closed: OnlineWriter? = null
+        fun kept() = app.getSharedPreferences("sending", Context.MODE_PRIVATE).all
+        serve(FakeService(body = answer, beforeAnswer = {
+            assertEquals(mapOf("2026" to "Claude"), kept())
+            closed = OnlineWriter(app)
+        }))
+        send(claude)
+        assertEquals("rien ne reste une fois la réponse là", emptyMap<String, Any>(), kept())
+        assertEquals("l'app rouverte le sait", mapOf(2026 to "Claude"), closed?.interrupted?.value)
+        closed?.forgetInterrupted(2026)
+        assertEquals(emptyMap<Int, String>(), closed?.interrupted?.value)
+        serve(FakeService(500))
+        send(claude)
+        assertEquals(emptyMap<String, Any>(), kept())
+        serve(FakeService(body = answer, beforeAnswer = { online.cancel() }))
+        send(claude)
+        assertEquals("annulé : la personne l'a déjà lu", emptyMap<String, Any>(), kept())
     }
 
     @Test
@@ -217,7 +269,7 @@ class OnlineWriterTest {
         assertTrue("coupée, mais elle a répondu", online.tests.value[claude.id] is OnlineWriter.Test.Worked)
         serve(FakeService(404))
         runBlocking { online.test(claude).join() }
-        assertEquals(OnlineWriter.Test.Failed(claude, AiFailed(AiFailure.UNKNOWN_MODEL, 404, claude.id)), online.tests.value[claude.id])
+        assertEquals(OnlineWriter.Test.Failed(claude, AiFailed(AiFailure.UNKNOWN_MODEL, 404, claude.id, service = "Claude")), online.tests.value[claude.id])
     }
 
     @Test
@@ -240,7 +292,7 @@ class OnlineWriterTest {
         app.now = { LocalDateTime.of(2027, 1, 2, 0, 0) }
         serve(FakeService(500))
         read()
-        assertEquals(AiFailed(AiFailure.SERVICE_DOWN, 500, router.id), online.models.value[router.id]?.failed)
+        assertEquals(AiFailed(AiFailure.SERVICE_DOWN, 500, router.id, service = "OpenRouter"), online.models.value[router.id]?.failed)
         assertEquals("l'ancienne sert encore", listOf("a/b"), ids())
     }
 

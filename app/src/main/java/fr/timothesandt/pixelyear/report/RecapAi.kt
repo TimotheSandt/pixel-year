@@ -28,15 +28,15 @@ enum class AiFailure {
     BROKEN,
 }
 
-/** [status] : le code HTTP du service, s'il a répondu. [connection] : celle qui a échoué. [spent] : compté quand même. */
-data class AiFailed(val why: AiFailure, val status: Int? = null, val connection: String? = null, val spent: Spent? = null)
+/** [status] : le code HTTP du service, s'il a répondu. [connection] et [service] : celle qui a échoué, et son nom. [spent] : compté quand même. */
+data class AiFailed(val why: AiFailure, val status: Int? = null, val connection: String? = null, val spent: Spent? = null, val service: String = "")
 
 sealed interface AiState {
-    /** [failure] : pourquoi la dernière demande n'a rien donné. [spent] : ce que la dernière réponse, pour [year], a compté. */
+    /** [failure] : pourquoi la dernière demande n'a rien donné. [spent] : ce que la dernière réponse a compté. Les deux pour [year]. */
     data class Idle(val failure: AiFailed? = null, val year: Int? = null, val spent: Spent? = null) : AiState
 
-    /** [done] pages sur [total], ou zéro si l'IA ne le dit pas. [stopping] : annulé, mais la page en cours se termine d'abord. */
-    data class Writing(val year: Int, val done: Int = 0, val total: Int = 0, val stopping: Boolean = false) : AiState
+    /** [done] pages sur [total], ou zéro si l'IA ne le dit pas. [stopping] : annulé, mais la page en cours se termine d'abord. [service] : à qui le texte est parti. */
+    data class Writing(val year: Int, val done: Int = 0, val total: Int = 0, val stopping: Boolean = false, val service: String = "") : AiState
 }
 
 /**

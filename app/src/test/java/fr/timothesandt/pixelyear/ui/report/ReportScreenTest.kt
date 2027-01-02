@@ -3,6 +3,7 @@ package fr.timothesandt.pixelyear.ui.report
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -55,6 +57,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowStatFs
 import java.io.File
 import java.time.LocalDate
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.crypto.KeyGenerator
 
 @RunWith(AndroidJUnit4::class)
@@ -339,5 +343,71 @@ class ReportScreenTest {
             waitFor("4. Rapporter la réponse")
             assertEquals(2, service.requests.size)
         }
+    }
+
+    @Test
+    fun `changer d'IA pendant l'envoi ne change ni le nom du service, ni celui de son echec`() {
+        val claude = connect(Provider.CLAUDE)
+        val mistral = connect(Provider.MISTRAL)
+        app.reports.setWriter(claude)
+        open(Destination.Report(2026))
+        val answers = CountDownLatch(1)
+        FakeService(500, beforeAnswer = { answers.await(20, TimeUnit.SECONDS) }).use { service ->
+            app.onlineWriter.gateway.open = service::open
+            press("Envoyer")
+            waitFor("Envoyé à Claude")
+            app.reports.setWriter(mistral)
+            waitUntilIdle { app.connections.chosen.value == mistral.id }
+            assertTrue(isShown("Envoyé à Claude"))
+            answers.countDown()
+            waitFor("Claude est en panne ou débordé")
+            waitFor("À Mistral (api.mistral.ai)")
+        }
+    }
+
+    @Test
+    fun `l'echec d'une annee ne se montre pas sur une autre`() {
+        app.reports.setWriter(connect(Provider.CLAUDE))
+        open(Destination.Report(2026))
+        FakeService(500).use { service ->
+            app.onlineWriter.gateway.open = service::open
+            press("Envoyer")
+            waitFor("Claude est en panne ou débordé")
+        }
+        scenario!!.close()
+        open(Destination.Report(2025))
+        waitFor("Pas encore de quoi raconter cette année")
+        assertFalse(isShown("Claude est en panne"))
+    }
+
+    @Test
+    fun `une reponse arrivee derriere un texte colle n'est ni effacee, ni melangee avec lui`() {
+        app.reports.setWriter(ReportWriter.APP)
+        open(Destination.Report(2026))
+        clipboard.setPrimaryClip(ClipData.newPlainText("", "Texte collé"))
+        press("Coller la réponse")
+        waitFor("Relis-le avant de le garder")
+        app.reports.accept(2026, "Réponse payée", ReportAuthor.API)
+        press("Garder ce rapport")
+        waitUntilIdle { report() != null }
+        assertEquals("signé par la bonne IA", "Texte collé" to ReportAuthor.APP, report()?.let { it.text to it.author })
+        waitFor("Réponse payée")
+        compose.onNode(hasSetTextAction()).performTextReplacement("Réponse payée, corrigée")
+        press("Garder ce rapport")
+        waitUntilIdle { report()?.text == "Réponse payée, corrigée" }
+        assertEquals(ReportAuthor.API, report()?.author)
+        assertEquals("vue, elle n'attend plus", emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
+    }
+
+    @Test
+    fun `apres une fermeture pendant l'envoi, le dire avant de pouvoir renvoyer`() {
+        app.getSharedPreferences("sending", Context.MODE_PRIVATE).edit(commit = true) { putString("2026", "Claude") }
+        app.reports.setWriter(connect(Provider.CLAUDE))
+        open(Destination.Report(2026))
+        waitFor("Pixel Year s’est fermée pendant l’envoi à Claude")
+        assertFalse(isShown("3. Envoyer"))
+        press("J’ai compris")
+        waitFor("3. Envoyer")
+        assertFalse(isShown("s’est fermée"))
     }
 }
