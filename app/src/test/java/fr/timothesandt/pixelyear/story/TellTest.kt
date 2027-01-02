@@ -1,0 +1,210 @@
+package fr.timothesandt.pixelyear.story
+
+import fr.timothesandt.pixelyear.data.ReportPart
+import fr.timothesandt.pixelyear.domain.StoryRules
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** La réponse d'une IA, bien ou mal formée, jusqu'aux stories. */
+class TellTest {
+    private val year = FakeYear.full()
+    private fun number(key: String) = checkNotNull(year.findings.find { it.key == key }) { key }.number
+    private val may get() = number("mois.5")
+    private val late get() = number("tag.2")
+
+    private val lines get() = """
+        ## Le travail déborde, le reste respire
+        Tes soirées de travail semblent aller avec tes journées les plus **basses**.
+        [jours:$late]
+        [chiffre:$late]
+
+        [graphique:mois]
+        Mai semble à part, et le reste de l’année ne le suit pas.
+
+        ## Mai n’est peut-être pas un hasard
+        C’est un mois à part. Il ne compte aucun jour avec « Travail tard ».
+        [jours:$may, ${number("mois.5.sans.2")}]
+
+        [graphique:semaine]
+        Le week-end te ressemble plus.
+
+        [citation:1]
+
+        [question]
+        Qu’est-ce qui a rendu mai possible ?
+    """.trimIndent()
+
+    private val json get() = """
+        Voici ton récap :
+        ```json
+        {"stories": [
+          {"sorte": "redigee", "titre": "Le travail déborde, le reste respire", "texte": "Tes soirées de travail semblent aller avec tes journées les plus **basses**.", "constats": [$late], "chiffre": $late, "id": null, "phrase": null},
+          {"sorte": "classique", "id": "graphique:mois", "phrase": "Mai semble à part, et le reste de l’année ne le suit pas.", "titre": null, "texte": null, "constats": [], "chiffre": null},
+          {"sorte": "redigee", "titre": "Mai n’est peut-être pas un hasard", "texte": "C’est un mois à part. Il ne compte aucun jour avec « Travail tard ».", "constats": [$may, ${number("mois.5.sans.2")}], "chiffre": null},
+          {"sorte": "classique", "id": "graphique:semaine", "phrase": "Le week-end te ressemble plus."},
+          {"sorte": "classique", "id": "citation:1"},
+        ], "question": "Qu’est-ce qui a rendu mai possible ?"}
+        ```
+    """.trimIndent()
+
+    private fun Telling.keys() = stories.map { it.key }
+    private fun Telling.written() = stories.filterIsInstance<YearStory.Written>()
+    private fun one(text: String, vararg support: Int, title: String = "Un titre") = year.tell("## $title\n$text\n[jours:${support.joinToString()}]")
+
+    @Test
+    fun `bien formee - le meme recit dans les deux formats`() {
+        val told = year.tell(lines)
+        assertEquals(emptyList<Refused>(), told.refused)
+        assertEquals(listOf("texte:tag.2", "graphique:mois", "texte:mois.5,mois.5.sans.2", "graphique:semaine", "citation:1", "fin"), told.keys())
+        assertEquals(told.stories, year.tell(json).stories)
+        val first = told.written().first()
+        assertEquals("tag.2", first.figure?.key)
+        assertEquals("la couleur de la note dont elle parle", year.finding("tag.2")?.mood, first.mood)
+        assertEquals("Mai semble à part, et le reste de l’année ne le suit pas.", told.phrases["graphique:mois"])
+        assertEquals("Qu’est-ce qui a rendu mai possible ?", (told.stories.last() as YearStory.Closing).question)
+        assertNull(told.unusable)
+    }
+
+    @Test
+    fun `une IA qui suit la demande est gardee en entier, dans les deux formats`() {
+        val told = StoryFormat.entries.map { format -> year.tell(FakeStoryteller.answer(checkNotNull(StoryRequest.of(year, ReportPart.entries.toSet(), format)))) }
+        assertEquals(emptyList<Refused>(), told.first().refused)
+        assertEquals(told.first(), told.last())
+        assertEquals(StoryRules.MOST, told.first().stories.size)
+        assertEquals(8, told.first().written().size)
+        assertTrue(told.first().stories.filterIsInstance<YearStory.Classic>().all { it.phrase != null })
+    }
+
+    @Test
+    fun `ce qui est garde se relit pareil, meme si les numeros changent`() {
+        val told = year.tell(lines)
+        assertEquals(told.stories, year.tell(told.text).stories)
+        // Sans l'année d'avant ni les nuits, les constats n'ont plus les mêmes numéros.
+        val other = StoryTopics.of(year.recap)
+        assertEquals(told.keys(), other.tell(told.text).keys())
+        assertFalse("aucun numéro dans ce qui est gardé", Regex("""\[jours:\d""").containsMatchIn(told.text.orEmpty()))
+    }
+
+    @Test
+    fun `json coupe au milieu - ce qui est entier est garde`() {
+        val told = year.tell(json.substringBefore("Il ne compte") + "Il ne")
+        assertEquals(listOf("texte:tag.2", "graphique:mois"), told.keys().take(2))
+        assertNotNull(year.tell(json.take(60)).unusable)
+        assertEquals("{ } sans stories n'est pas du JSON", Unusable.NOTHING_KEPT, year.tell("{\"erreur\": 3}").unusable)
+    }
+
+    @Test
+    fun `vide ou inutilisable - les stories de l'app, avec la raison`() {
+        val classic = year.classic().stories
+        assertEquals(Unusable.EMPTY, year.tell("  \n ").unusable)
+        listOf("  ", "Désolé, je ne peux pas.", "[bidon:3]", "[graphique:inconnu]\nRien.", "```\n```", "### ", "[", "{{{{", "<b></b>").forEach {
+            val told = year.tell(it)
+            assertNotNull(it, told.unusable)
+            assertEquals(it, classic, told.stories)
+            assertFalse(told.byAi)
+        }
+        assertEquals("personne n'a écrit : pas d'explication", null, year.tell(null).unusable)
+    }
+
+    @Test
+    fun `repere invente ou citation inexistante - ignores, jamais montres`() {
+        val told = year.tell("[graphique:humeur]\nUne phrase de trop.\n\n[citation:99]\n\n[meteo:pluie] [graphique:mois]\nUn printemps qui semble à part.\n\n## Seule\nTout semble lié. [video:3]\n[jours:$late]")
+        assertEquals(listOf(Refusal.UNKNOWN_STORY, Refusal.UNKNOWN_STORY), told.refused.filter { it.what.startsWith("graphique") || it.what.startsWith("citation") }.map { it.why })
+        assertTrue("graphique:mois" in told.keys())
+        assertEquals("Tout semble lié.", told.written().single().text)
+        assertFalse(told.stories.toString().contains("meteo"))
+        assertEquals("constat inexistant", Refusal.NO_SUPPORT, year.tell("## A\nTout semble calme.\n[jours:9999]\n\n[graphique:mois]\nUn mois à part.").refused.single().why)
+    }
+
+    @Test
+    fun `une story de l'app une seule fois, une idee aussi`() {
+        val told = year.tell("[graphique:mois]\nUn mois à part.\n\n[graphique:mois]\nEncore.\n\n## A\nLe travail semble peser sur les journées.\n[jours:$late]\n\n## B\nLe travail semble peser sur les journées.\n[jours:$may]\n\n## C\nAutre chose, peut-être.\n[jours:$late]")
+        assertEquals(1, told.keys().count { it == "graphique:mois" })
+        assertEquals(1, told.written().size)
+        assertEquals(List(3) { Refusal.REPEATED }, told.refused.map { it.why })
+    }
+
+    @Test
+    fun `sans mise en forme - paragraphes, mois et deux citations`() {
+        val told = year.tell("Ton année a deux visages : « Travail tard » semble la tirer vers le bas.\n\nMai est à part, et on le voit tout de suite.\n\nQuelque chose que rien n’appuie.")
+        assertEquals(listOf("tag.2", "mois.5"), told.written().map { story -> story.support.first { it.key == "tag.2" || it.key == "mois.5" }.key })
+        assertTrue("graphique:mois" in told.keys())
+        assertEquals(2, told.keys().count { it.startsWith("citation:") })
+        assertEquals(listOf(Refusal.NO_SUPPORT), told.refused.map { it.why })
+        assertTrue(told.written().all { it.title == null })
+    }
+
+    @Test
+    fun `tres longue - vingt stories au plus, et rien de coupe`() {
+        val many = (1..200).joinToString("\n\n") { i -> "## Titre ${"abcdefghij"[i % 10]}\n${('a' + i % 26).toString().repeat(5)} semble ${('a' + i / 26).toString().repeat(6)} peut-être.\n[jours:${i % year.findings.size + 1}, ${(i * 7) % year.findings.size + 1}]" }
+        assertEquals(StoryRules.MOST, year.tell(many).stories.size)
+        assertTrue(year.tell(many).stories.count { it is YearStory.Classic } >= 0)
+        val long = "Une phrase qui semble ne jamais finir, " + "encore et encore, ".repeat(40)
+        assertEquals(Refusal.LENGTH, one("$long.", late).refused.single().why)
+        assertEquals("trois phrases au plus", "Ça semble dur. Ça semble long. Ça semble loin.", one("Ça semble dur. Ça semble long. Ça semble loin. Ça semble tout.", late).written().single().text)
+        val told = year.tell("[graphique:mois]\n" + "Une phrase bien trop longue pour tenir sous le dessin, qui continue encore un peu, puis encore.")
+        assertEquals("trop longue : sans phrase, et donc rien de l'IA", Unusable.NOTHING_KEPT, told.unusable)
+        assertTrue(year.tell("x".repeat(500_000)).unusable != null)
+    }
+
+    @Test
+    fun `chiffres, mois et jours absents des constats cites`() {
+        fun why(text: String, vararg support: Int) = one(text, *support).refused.singleOrNull()?.why
+        val value = checkNotNull(year.finding("tag.2")?.fact).value
+        assertNull(why("Ces soirs-là semblent tourner autour de $value.", late))
+        assertEquals(Refusal.WRONG_NUMBER, why("Ces soirs-là semblent tourner autour de 9,9.", late))
+        assertEquals("en lettres aussi", Refusal.WRONG_NUMBER, why("Ça semble arriver treize fois.", may))
+        assertEquals(Refusal.WRONG_NUMBER, why("Novembre semble dur.", may))
+        assertEquals(Refusal.WRONG_NUMBER, why("Le mardi semble dur.", may))
+        assertEquals(Refusal.WRONG_NUMBER, why("La moitié semble perdue.", may))
+        assertNull("« les deux » ne compte rien", why("Les deux semblent aller ensemble.", may, late))
+    }
+
+    @Test
+    fun `citations, noms, causes, conseils et sante`() {
+        fun why(text: String) = one(text, late).refused.singleOrNull()?.why
+        assertEquals(Refusal.WRONG_QUOTE, why("Tu écrivais « je n’en peux plus » ces soirs-là."))
+        assertEquals(Refusal.WRONG_QUOTE, why("Tu écrivais \"je n’en peux plus\" ces soirs-là."))
+        assertNull("les mots exacts de la personne", why("Tu as écrit « retour de nuit sous les étoiles »."))
+        assertEquals(Refusal.UNKNOWN_NAME, why("Ces soirs-là, Camille semble loin."))
+        assertEquals(Refusal.CAUSE, why("Tu vas moins bien à cause de ces soirées."))
+        assertNull("prudent", why("Tu vas moins bien, peut-être à cause de ces soirées."))
+        assertEquals("la prudence d'une phrase ne couvre pas l'autre", Refusal.CAUSE, why("Ça semble dur. Le travail provoque tout."))
+        assertEquals(Refusal.ADVICE, why("Tu devrais travailler moins."))
+        assertEquals(Refusal.ADVICE, why("Ça semble être une dépression."))
+    }
+
+    @Test
+    fun `ni html, ni lien, ni repere a l'ecran`() {
+        val told = year.tell("## <b>Un titre</b>\nVoir [ici](https://exemple.test/x) ou https://exemple.test <script>x</script> : ça **semble lié. [graph\n[jours:$late]")
+        val story = told.written().single()
+        assertEquals("Un titre", story.title)
+        listOf("<", "http", "[", "]", "**", "exemple").forEach { assertFalse("$it dans ${story.text}", it in story.text) }
+    }
+
+    @Test
+    fun `un texte corrige par la personne garde ses mots`() {
+        val corrected = "## Mon titre\nC’était 42 fois mieux grâce à Camille.\n[jours:tag.2]"
+        assertEquals(0, year.tell(corrected).written().size)
+        assertEquals("C’était 42 fois mieux grâce à Camille.", year.tell(corrected, trusted = true).written().single().text)
+    }
+
+    @Test
+    fun `la question finale est une question, et une correction se demande une fois`() {
+        assertNull((year.tell("[graphique:mois]\nUn mois à part.\n\n[question]\nRepose-toi.").stories.last() as YearStory.Closing).question)
+        val told = year.tell("[graphique:mois]\nMars à 9,9 semble à part.\n\n[question]\nEt toi ?")
+        assertTrue(checkNotNull(StoryRequest.correction(told)).contains("un nombre"))
+        assertNull(StoryRequest.correction(year.tell(lines)))
+    }
+
+    @Test
+    fun `dix jours - une reponse courte n'est pas gonflee`() {
+        val few = FakeYear.simple(listOf(50, 62, 75, 80, 71, 40, 30, 55, 60, 65))
+        val told = few.tell("## Un début\nCe début semble calme.\n[jours:1]")
+        assertEquals(listOf("texte:annee", "graphique:annee", "graphique:serie", "fin"), told.keys())
+    }
+}

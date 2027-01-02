@@ -1,0 +1,179 @@
+package fr.timothesandt.pixelyear.story
+
+import fr.timothesandt.pixelyear.domain.French
+import fr.timothesandt.pixelyear.domain.Score
+import fr.timothesandt.pixelyear.domain.StoryRules
+import java.time.LocalDate
+
+/** Une story de l'année, prête à jouer. [key] : la même d'un calcul à l'autre, pour la retrouver au retour. */
+sealed interface YearStory {
+    val key: String
+
+    /** Ce que l'app dessine. [phrase] : celle de l'IA, en bas, ou nulle. */
+    data class Classic(val topic: Topic, val phrase: String? = null) : YearStory {
+        override val key get() = topic.id
+    }
+
+    /** Ce que l'IA a écrit. Tous les chiffres à côté viennent des constats [support], jamais de son texte. */
+    data class Written(val title: String?, val text: String, val support: List<Finding>, val figure: Finding?, val facts: List<Fact>, val mood: Int) : YearStory {
+        override val key get() = "texte:" + support.joinToString(",") { it.key }
+        val dates: List<LocalDate> get() = support.flatMap { it.dates }.distinct().sorted()
+    }
+
+    /** La dernière, qui ne se ferme pas seule. [byAi] : des phrases d'une IA sont passées avant. */
+    data class Closing(val question: String?, val byAi: Boolean) : YearStory {
+        override val key get() = "fin"
+    }
+}
+
+/** Pourquoi les stories sont celles de l'app alors qu'une IA a répondu. */
+enum class Unusable { EMPTY, NOTHING_KEPT }
+
+data class Refused(val what: String, val why: Refusal)
+
+/**
+ * Une année racontée. [phrases] : les petites phrases de l'IA par story classique, pour la page du récap.
+ * [text] : la réponse après contrôle, en lignes à repères lisibles et corrigeables : c'est elle qu'on garde.
+ */
+data class Telling(val stories: List<YearStory>, val unusable: Unusable? = null, val refused: List<Refused> = emptyList(), val phrases: Map<String, String> = emptyMap(), val text: String? = null) {
+    val byAi: Boolean get() = text != null
+}
+
+/** Sans IA : tout ce que l'app sait montrer, sans deux stories qui se répètent. Vide si l'année n'a pas assez de jours. */
+fun StoryTopics.classic(unusable: Unusable? = null, refused: List<Refused> = emptyList()): Telling {
+    if (!isEnough) return Telling(emptyList(), unusable, refused)
+    var quotes = 0
+    var albums = 0
+    val shown = topics.filter { topic ->
+        when {
+            topic.quote != null -> quotes++ < CLASSIC_QUOTES
+            topic.id.startsWith("photos:tag:") -> albums++ < 1
+            else -> true
+        }
+    }
+    return Telling(shown.take(StoryRules.MOST - 1).map { YearStory.Classic(it) } + YearStory.Closing(null, byAi = false), unusable, refused)
+}
+
+/**
+ * LE point de branchement de la réponse d'une IA : quelle que soit l'IA et le format, sa réponse n'entre dans les stories et dans
+ * la page du récap que par ici. [answer] nulle : personne n'a écrit. [trusted] : la personne a corrigé ce texte elle-même, ses
+ * mots ne sont plus à contrôler. Une réponse inutilisable donne les stories de l'app, avec la raison.
+ */
+fun StoryTopics.tell(answer: String?, trusted: Boolean = false): Telling {
+    if (answer == null || !isEnough) return classic()
+    if (answer.isBlank()) return classic(Unusable.EMPTY)
+    val reading = StoryReader.read(answer)
+    val refused = mutableListOf<Refused>()
+    val stories = mutableListOf<YearStory>()
+    val said = mutableListOf<String>()
+
+    fun refusalOf(text: String, known: String, longest: Int): Refusal? = when {
+        text.isBlank() || StoryCheck.plain(text).length > longest -> Refusal.LENGTH
+        said.any { StoryCheck.alike(it, text) } -> Refusal.REPEATED
+        trusted -> null
+        else -> StoryCheck.refusal(text, known, quotes.map { it.quote.text })
+    }
+
+    reading.pieces.forEach { piece ->
+        when (piece) {
+            is Piece.Classic -> {
+                val topic = topic(piece.id)
+                val why = if (topic == null) Refusal.UNKNOWN_STORY else Refusal.REPEATED.takeIf { stories.any { it.key == topic.id } }
+                if (topic == null || why != null) {
+                    refused += Refused(piece.id, checkNotNull(why))
+                    return@forEach
+                }
+                val no = piece.phrase?.let { refusalOf(it, knownOf(topic), StoryCheck.LONGEST_PHRASE) }
+                if (no != null) refused += Refused(piece.phrase, no)
+                val phrase = piece.phrase?.takeIf { no == null }?.also { said += it }
+                stories += YearStory.Classic(topic, phrase)
+            }
+            is Piece.Written -> {
+                // Trop de phrases : les premières suffisent. Une phrase coupée au milieu, non.
+                val text = StoryCheck.sentences(piece.text).take(StoryCheck.MOST_SENTENCES).joinToString(" ")
+                // Un texte tout simple ne cite rien : on lui cherche les constats dont il reprend les nombres et les noms.
+                val support = piece.support?.mapNotNull(::finding)?.distinct() ?: supportOf(text)
+                val title = piece.title?.takeIf { it.length <= StoryCheck.LONGEST_TITLE }
+                val why = when {
+                    support.isEmpty() -> Refusal.NO_SUPPORT
+                    stories.any { it is YearStory.Written && it.support.toSet() == support.toSet() } -> Refusal.REPEATED
+                    else -> refusalOf(listOfNotNull(title?.trimEnd('.')?.plus("."), text).joinToString(" "), knownOf(support), StoryCheck.LONGEST_TEXT + StoryCheck.LONGEST_TITLE)
+                }
+                if (why != null) {
+                    refused += Refused(title ?: text.take(60), why)
+                    return@forEach
+                }
+                said += text
+                val figure = piece.figure?.let(::finding)?.takeIf { it.fact != null }
+                val facts = support.mapNotNull { it.fact }.filter { it != figure?.fact }.distinct().take(MOST_FACTS)
+                stories += YearStory.Written(title, text, support, figure, facts, support.firstNotNullOfOrNull { it.mood } ?: average)
+            }
+        }
+    }
+    val question = reading.question?.takeIf { asked ->
+        val why = refusalOf(asked, findings.joinToString(" ") { it.text }, StoryCheck.LONGEST_QUESTION) ?: Refusal.LENGTH.takeIf { !asked.trim().endsWith('?') }
+        if (why != null) refused += Refused(asked, why)
+        why == null
+    }
+    val byAi = stories.any { it is YearStory.Written || it is YearStory.Classic && it.phrase != null }
+    if (!byAi && question == null) return classic(Unusable.NOTHING_KEPT, refused)
+    val complete = completed(stories.take(StoryRules.MOST - 1), reading.formatted)
+    val phrases = complete.filterIsInstance<YearStory.Classic>().mapNotNull { story -> story.phrase?.let { story.topic.id to it } }.toMap()
+    return Telling(complete + YearStory.Closing(question, byAi = true), null, refused, phrases, written(complete, question))
+}
+
+private val StoryTopics.average: Int get() = findings.firstOrNull { it.key == "annee" }?.mood ?: 50
+
+private fun knownOf(topic: Topic) = listOf(topic.title, topic.summary, topic.note.orEmpty()).plus(topic.facts.flatMap { listOf(it.value, it.label) }).joinToString(" ") + " " + when (val scene = topic.scene) {
+    is Scene.Bars -> scene.rows.joinToString(" ") { "${it.name} ${it.value}" }
+    is Scene.Tiles -> scene.rows.joinToString(" ") { "${it.score?.let(Score::format).orEmpty()} ${it.title} ${it.detail}" }
+    is Scene.Months -> scene.months.joinToString(" ") { "${French.month(it.month)} ${Score.format(it.average)}" } + " " + scene.seasons.joinToString(" ") { label(it.key) }
+    is Scene.Versus -> "${scene.first.label} ${scene.second.label}"
+    is Scene.Run -> scene.days.joinToString(" ") { French.day(it.date) }
+    is Scene.Big -> "${scene.value} ${scene.label}"
+    is Scene.Pixels, is Scene.Photos, is Scene.Words -> ""
+}
+
+private fun knownOf(support: List<Finding>) = support.joinToString(" ") { "${it.text} ${it.fact?.let { fact -> "${fact.value} ${fact.label}" }.orEmpty()}" }
+
+/** Les constats qui suffisent à justifier un texte sans appui écrit : ceux dont il reprend un nom ou un chiffre. */
+private fun StoryTopics.supportOf(text: String): List<Finding> {
+    val plain = StoryCheck.plain(text).lowercase()
+    val decimals = Regex("""\d+,\d""").findAll(plain).map { it.value }.toSet()
+    return findings.filter { finding ->
+        val known = StoryCheck.plain(finding.text).lowercase()
+        val names = Regex("""« ([^»]*) »""").findAll(known).map { it.groupValues[1] }.toList()
+        val month = finding.key.removePrefix("mois.").toIntOrNull()?.takeIf { finding.key.startsWith("mois.") }?.let { French.month(it) }
+        names.isNotEmpty() && names.all { it in plain } || month != null && Regex("""(?<!\p{L})$month(?!\p{L})""") in plain || decimals.any { it in known }
+    }.take(MOST_SUPPORT)
+}
+
+/** Au moins deux stories de l'app, et quatre en tout si l'année a de quoi. Un texte sans mise en forme reçoit les mois et deux citations. */
+private fun StoryTopics.completed(stories: List<YearStory>, formatted: Boolean): List<YearStory> {
+    val result = stories.toMutableList()
+    fun missing() = topics.filter { topic -> result.none { it.key == topic.id } }
+    if (!formatted) {
+        val wanted = missing().let { all -> all.filter { it.id == "graphique:mois" } + all.filter { it.quote != null }.take(CLASSIC_QUOTES) }
+        // Réparties entre les paragraphes, et non toutes à la fin.
+        wanted.forEachIndexed { i, topic -> if (result.size < StoryRules.MOST - 1) result.add((1 + 2 * i).coerceAtMost(result.size), YearStory.Classic(topic)) }
+    }
+    while (result.size < StoryRules.MOST - 1 && (result.count { it is YearStory.Classic } < StoryRules.FEWEST_CLASSIC || result.size < StoryRules.FEWEST - 1)) {
+        result += YearStory.Classic(missing().firstOrNull() ?: break)
+    }
+    return result
+}
+
+/** La réponse contrôlée, en lignes à repères. Les constats y sont par leur clé : leur numéro change quand une journée change. */
+private fun written(stories: List<YearStory>, question: String?): String = (
+    stories.map { story ->
+        when (story) {
+            is YearStory.Classic -> listOfNotNull("[${story.topic.id}]", story.phrase)
+            is YearStory.Written -> listOfNotNull(story.title?.let { "## $it" }, story.text, "[jours:${story.support.joinToString(", ") { it.key }}]", story.figure?.let { "[chiffre:${it.key}]" })
+            is YearStory.Closing -> emptyList()
+        }.joinToString("\n")
+    } + listOfNotNull(question?.let { "[question]\n$it" })
+    ).joinToString("\n\n")
+
+private const val CLASSIC_QUOTES = 2
+private const val MOST_FACTS = 3
+private const val MOST_SUPPORT = 4
