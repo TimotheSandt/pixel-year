@@ -72,7 +72,8 @@ object StoryCheck {
             if (quotesOf(given).none { it.equals(quoted, ignoreCase = true) } && quotes.none { plain(it).contains(quoted, ignoreCase = true) && quoted.length in SHORTEST_QUOTE..LONGEST_QUOTED }) return Refusal.WRONG_QUOTE
         }
         // Ce qui est cité est juste : un tag « Médecin » n'est pas un avis médical.
-        val free = said.replace(quoted, " ")
+        // Une citation qui finit sa phrase la finit encore une fois retirée, sinon le mot d'après passerait pour un nom.
+        val free = said.replace(quoted) { if (it.groupValues[1].trim().lastOrNull() in ENDINGS) " . " else " " }
         val lower = free.lowercase()
         if (numbersOf(lower.replace(SCALE, "$1")).any { it != "$year" && it !in numbersOf(given.lowercase()) }) return Refusal.WRONG_NUMBER
         if (datesOf(lower).any { it !in datesOf(given.lowercase()) }) return Refusal.WRONG_NUMBER
@@ -95,6 +96,9 @@ object StoryCheck {
         return a.isNotEmpty() && b.isNotEmpty() && a.intersect(b).size >= SAME * a.union(b).size
     }
 
+    /** [said] ne fait que redire [given] : presque tous ses mots en viennent. */
+    fun repeats(said: String, given: String): Boolean = wordsOf(said).let { words -> words.size >= FEWEST_COPIED && words.count { it in wordsOf(given) } >= COPIED * words.size }
+
     private fun wordsOf(text: String) = word.findAll(plain(text).lowercase()).map { it.value }.filter { it.length > 3 }.toSet()
     private fun quotesOf(text: String) = quoted.findAll(text).map { it.groupValues[1].trim().trimEnd('.', '…', ',', '!', '?', ' ') }.toList()
 
@@ -113,7 +117,10 @@ object StoryCheck {
     }
 
     private const val SHORTEST_QUOTE = 4
+    private val ENDINGS = setOf('.', '!', '?', '…')
     private const val SAME = 0.7
+    private const val COPIED = 0.75
+    private const val FEWEST_COPIED = 4
 
     /** `\b` et `\w` ne comptent pas les accents pareil partout : les bords sont écrits en toutes lettres. */
     private const val START = """(?<![\p{L}\p{N}_])"""
@@ -125,7 +132,7 @@ object StoryCheck {
     private val sentenceEnd = Regex("""(?<=[.!?…])\s+(?=[\p{Lu}«\d])""")
 
     /** « Les deux semblent aller ensemble », « une année à deux visages » : rien n'y est compté. */
-    private val bothOf = Regex("""${START}(?:(?:les|ces|tous|toutes|des|entre) deux|deux (?:visages|faces|côtés|temps|rythmes|vitesses|parties))$END""")
+    private val bothOf = Regex("""${START}(?:(?:les|ces|tous|toutes|des|entre)[ -]deux|deux (?:visages|faces|côtés|temps|rythmes|vitesses|parties))$END""")
     private val SPELLED = "deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize".split(' ').withIndex().associate { (i, it) -> it to i + 2 } +
         mapOf("vingt" to 20, "trente" to 30, "quarante" to 40, "cinquante" to 50, "soixante" to 60, "cent" to 100, "dizaine" to 10, "quinzaine" to 15, "vingtaine" to 20, "trentaine" to 30, "centaine" to 100)
     private val DATES = ("janvier février mars avril mai juin juillet août septembre octobre novembre décembre " +

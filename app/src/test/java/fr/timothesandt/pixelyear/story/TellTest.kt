@@ -202,9 +202,18 @@ class TellTest {
         assertNull("le mot est le sien", why("Le médecin semble te rassurer.", doctor))
         assertEquals(Refusal.ADVICE, why("Le médecin semble ignorer ta dépression.", doctor))
         assertEquals(Refusal.CAUSE, why("Tu vas mieux grâce à Inès.", run))
+        assertNull("le mot après une citation finie n'est pas un nom", why("Tu écris « Attendu Inès une heure sous la pluie. » Ton envie de la voir semble là.", late))
+        assertNull("« entre-deux » ne compte rien", why("Inès semble rester dans l’entre-deux.", late))
         val story = tell("Inès semble compter.", late, number("periode-3"), 1).stories.filterIsInstance<YearStory.Written>().single()
         assertEquals("la couleur d'un calcul d'abord", year.findings.first().mood, story.mood)
         assertEquals("sinon celle de ses textes", 30, tell("Inès semble compter.", late).stories.filterIsInstance<YearStory.Written>().single().mood)
+    }
+
+    @Test
+    fun `une phrase qui recopie la liste n'apprend rien`() {
+        val told = year.tell("[graphique:mois]\nLa moyenne de chaque mois et de chaque saison.\n\n[graphique:semaine]\nLe week-end te ressemble plus.")
+        assertEquals(listOf(Refusal.REPEATED), told.refused.map { it.why })
+        assertEquals("la story reste, sans phrase", null, told.stories.filterIsInstance<YearStory.Classic>().first { it.key == "graphique:mois" }.phrase)
     }
 
     @Test

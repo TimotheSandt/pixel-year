@@ -56,7 +56,8 @@ object StoryRequest {
 
     private val RULES = """
         Règles :
-        - Interprète : relie plusieurs constats, dis ce qui surprend ou ce qui se contredit. Ne récite pas les jours un par un.
+        - Interprète : relie plusieurs constats, dis ce qui surprend ou ce qui se contredit. Ne récite pas les jours un par un. Un chiffre appuie une idée, il ne la remplace pas.
+        - La phrase sous une story de l’app ajoute une idée. Elle ne décrit pas le dessin et ne recopie pas la liste : plutôt null, ou rien.
         - Chaque story rédigée cite les numéros de tout ce qui l’appuie. Sans appui, elle sera retirée.
         - N’écris aucun nombre, mois, jour ni nom qui ne soit pas dans ce que tu cites.
         - Un lien n’est pas une cause. Écris « semble », « peut-être », « va souvent avec ». Jamais « grâce à », « à cause de », « parce que ».
@@ -66,7 +67,8 @@ object StoryRequest {
 
     /** Seulement si des textes partent. */
     private val WORDS_RULES = """
-        - Lis tous mes textes avant d’écrire. Cherche ce qui y revient, ce qui change au fil de l’année, ce qui va avec les bonnes ou les mauvaises notes, et relie-le aux constats. Au moins la moitié des stories rédigées s’appuient sur mes textes. N’en résume pas un seul à la fois.
+        - Pars de ce que j’ai écrit, pas des moyennes. Lis tous mes textes, puis cherche ce qui y revient (une personne, un projet, une envie, un souci), ce qui change entre le début et la fin, et ce qui contredit les notes. Au moins deux stories rédigées sur trois s’appuient sur plusieurs de mes textes.
+        - Sois exact : qui a fait quoi, quand, et dans quel ordre. Deux prénoms proches sont deux personnes. Un texte peut être ironique : compare-le à sa note. La note d’un moment n’est pas celle de la journée.
         - Un texte se cite comme un constat, par son numéro, avec les autres : « constats » et [jours:…] acceptent les deux. Cite tous ceux dont tu parles, ${StoryCheck.MOST_SUPPORT} au plus.
         - Tu peux reprendre quelques-uns de mes mots, exactement et entre « », ${StoryCheck.LONGEST_QUOTED} caractères au plus, si tu cites leur texte. Pour en montrer un entier, choisis une story « citation ».
         - Ne compte pas mes textes et ne classe pas ce qu’ils racontent.

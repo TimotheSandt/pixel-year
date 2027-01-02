@@ -438,13 +438,15 @@ private fun MyTexts(topics: StoryTopics, removed: Set<String>, onSend: (List<Wri
     FlowRow {
         TextButton(onClick = { onSend(shown, true) }, enabled = shown.any { it.isRemoved(removed) }) { Text(stringResource(R.string.report_texts_all)) }
         TextButton(onClick = { onSend(shown, false) }, enabled = shown.any { !it.isRemoved(removed) }) { Text(stringResource(R.string.report_texts_none)) }
-        if (marked.isNotEmpty()) TextButton(
+        if (marked.isNotEmpty()) {
+            TextButton(
                 onClick = {
                     val (kept, others) = all.partition { it.id in marked }
                     onSend(others, false)
                     onSend(kept, true)
                 },
             ) { Text(stringResource(R.string.report_texts_marked)) }
+        }
     }
     if (shown.isEmpty()) Muted(R.string.report_texts_not_found)
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {

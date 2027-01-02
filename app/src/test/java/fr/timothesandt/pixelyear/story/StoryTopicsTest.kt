@@ -123,7 +123,7 @@ class StoryTopicsTest {
         assertEquals(7, written.findings.count { it.words != null })
         assertTrue("un mot seul aussi", lines.any { it.endsWith(" : Vendredi 2 janvier, 4,1 : « Bof. »") })
         assertTrue("rien de coupé", lines.any { it.endsWith("« ${FakeYear.LONG_TEXT} »") })
-        assertTrue(lines.any { it.endsWith(" : Mardi 13 janvier, 18 h 30, 3,0, avec « Randonnée » : « Attendu Inès une heure sous la pluie. »") })
+        assertTrue(lines.any { it.endsWith(" : Mardi 13 janvier, moment de 18 h 30, 3,0, avec « Randonnée » : « Attendu Inès une heure sous la pluie. »") })
         assertTrue("une période commencée l'année d'avant", lines.any { it.endsWith(" : Du 28 décembre 2025 au 4 janvier, 6,0 : « Chez les cousins, au calme. »") })
         assertFalse("les tags seulement s'ils sont cochés", "Randonnée" in sent(setOf(ReportPart.FIGURES, ReportPart.TEXTS)))
         assertTrue("des textes seuls suffisent", "Bof." in sent(setOf(ReportPart.TEXTS)))

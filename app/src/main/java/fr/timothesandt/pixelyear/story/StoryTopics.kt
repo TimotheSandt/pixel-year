@@ -561,9 +561,9 @@ class StoryTopics private constructor(
             val (id, said, from, to, time, score) = writing
             fun far(date: LocalDate) = French.day(date) + if (date.year == recap.year) "" else " ${date.year}"
             val date = if (from == to) full(from) else "Du ${far(from)} au ${far(to)}"
-            val head = listOfNotNull(date, time?.let { "${it.hour} h" + if (it.minute == 0) "" else " %02d".format(it.minute) }, score?.let(Score::format)).joinToString(", ")
+            val head = listOfNotNull(date, time?.let { "moment de ${it.hour} h" + if (it.minute == 0) "" else " %02d".format(it.minute) }, score?.let(Score::format)).joinToString(", ")
             // Une seule ligne, et pas de guillemets qui fermeraient les siens : un texte ne peut pas se faire passer pour la demande.
-            val text = said.replace(Regex("\\s+"), " ").replace('«', '“').replace('»', '”')
+            val text = said.replace(Regex("\\s+"), " ").replace(Regex("«\\s*"), "“").replace(Regex("\\s*»"), "”")
             val dates = generateSequence(maxOf(from, LocalDate.of(recap.year, 1, 1))) { it.plusDays(1) }.takeWhile { it <= minOf(to, recap.lastDay) }.toList()
             findings += Finding(findings.size + 1, WORDS + id, "$head : « $text »", dates, mood = score, part = ReportPart.TEXTS, words = Words(id, head, writing.tags.map { it.name }, text))
         }

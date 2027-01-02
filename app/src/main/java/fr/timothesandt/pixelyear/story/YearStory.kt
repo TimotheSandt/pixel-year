@@ -101,7 +101,8 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<Strin
                     refused += Refused(piece.id, checkNotNull(why))
                     return@forEach
                 }
-                val no = piece.phrase?.let { refusalOf(it, knownOf(topic), StoryCheck.LONGEST_PHRASE, wayOf(topic)) }
+                // « La moyenne de chaque mois » sous le dessin des mois : la liste de la demande, recopiée.
+                val no = piece.phrase?.let { said -> Refusal.REPEATED.takeIf { !trusted && StoryCheck.repeats(said, topic.summary) } ?: refusalOf(said, knownOf(topic), StoryCheck.LONGEST_PHRASE, wayOf(topic)) }
                 if (no != null) refused += Refused(piece.phrase, no)
                 val phrase = piece.phrase?.takeIf { no == null }?.also { said += it }
                 stories += YearStory.Classic(topic, phrase)
