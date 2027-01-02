@@ -186,10 +186,10 @@ private fun Pulled(state: ZoneState, stops: List<Dp>, panel: @Composable (grip: 
 private const val LOOK_AHEAD = 0.18f
 
 @Composable
-private fun Header(zone: Zone?, state: ZoneState, grip: Modifier, onPlaces: () -> Unit) {
+private fun Header(zone: Zone?, state: ZoneState, modifier: Modifier, onPlaces: () -> Unit) {
     val (larger, smaller) = stringResource(R.string.zone_larger) to stringResource(R.string.zone_smaller)
     fun go(by: Int): Boolean = ZoneStop.entries.getOrNull(state.stop.ordinal + by)?.also { state.stop = it } != null
-    Column(grip.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth()) {
         Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(36.dp, 4.dp).background(PixelYearTheme.colors.line, RoundedCornerShape(2.dp)))
         Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(

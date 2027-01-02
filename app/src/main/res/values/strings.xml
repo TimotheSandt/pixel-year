@@ -1149,7 +1149,6 @@
 
     <!-- Carte -->
     <string name="map_open">Voir la carte</string>
-    <string name="map_title">Carte</string>
     <string name="map_as_list">Voir la liste</string>
     <string name="map_years">Année</string>
     <string name="map_all_years">Toutes</string>
