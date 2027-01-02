@@ -24,9 +24,11 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,6 +59,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.domain.LibraryPhoto
 import fr.timothesandt.pixelyear.domain.PhotoSuggestions
+import fr.timothesandt.pixelyear.photo.CopyFailure
 import fr.timothesandt.pixelyear.photo.MediaStoreLibrary
 import fr.timothesandt.pixelyear.photo.PhotoAccess
 import fr.timothesandt.pixelyear.ui.components.BackHeader
@@ -65,10 +68,11 @@ import fr.timothesandt.pixelyear.ui.components.ScoreColors
 import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.fullLabel
 import fr.timothesandt.pixelyear.ui.label
+import fr.timothesandt.pixelyear.ui.shortDayAndMonth
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.ZoneId
 
-/** Choisir des photos : d'abord celles du jour ou de la période, puis celles des jours suivants. */
+/** Choisir des photos et des vidéos : d'abord celles du jour ou de la période, puis celles des jours suivants. */
 @Composable
 fun PhotoPickScreen(model: PhotoViewModel, title: String, onBack: () -> Unit) {
     var asked by rememberSaveable { mutableStateOf(false) }
@@ -80,15 +84,19 @@ fun PhotoPickScreen(model: PhotoViewModel, title: String, onBack: () -> Unit) {
     }
     // Le sélecteur d'Android ne donne que les photos choisies, sans aucun accès aux autres.
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { picked ->
-        model.add(picked.map { it.toString() }, onBack)
+        model.pick(picked.map { it.toString() }, onBack)
     }
     val quiet = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text)
+
+    val grid = rememberLazyGridState()
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BackHeader(R.string.photos_add_title, onBack)
         LazyVerticalGrid(
             GridCells.Adaptive(104.dp),
-            Modifier.weight(1f).padding(horizontal = 16.dp),
+            Modifier.weight(1f).padding(horizontal = 16.dp)
+                .dragSelect(grid, model.order, model.chosen, enabled = !model.adding, model::choose),
+            state = grid,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -111,34 +119,94 @@ fun PhotoPickScreen(model: PhotoViewModel, title: String, onBack: () -> Unit) {
                 }
                 PhotoAccess.FULL -> Unit
             }
+            model.missing?.let { missing ->
+                wide {
+                    TextButton(onClick = { ask.launch(MediaStoreLibrary.PERMISSIONS) }) {
+                        Text(stringResource(if (missing == PhotoViewModel.Missing.VIDEOS) R.string.media_also_videos else R.string.media_also_photos))
+                    }
+                }
+            }
+            if (model.placesHidden) {
+                wide {
+                    Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Muted(R.string.photos_places_hidden, Modifier.weight(1f))
+                        TextButton(onClick = { ask.launch(MediaStoreLibrary.PERMISSIONS) }) { Text(stringResource(R.string.photos_places_allow)) }
+                    }
+                }
+            }
+            if (model.order.size > 1) wide { Muted(R.string.media_drag_hint, Modifier.padding(horizontal = 4.dp)) }
             if (model.access != PhotoAccess.DENIED) suggestions(model)
         }
         Column(
             Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (model.failed > 0) {
-                Text(
-                    pluralStringResource(R.plurals.photos_failed, model.failed, model.failed),
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            model.failures.failureText()?.let { Notice(it) }
             BigButton(
                 stringResource(R.string.photos_other),
-                onClick = { pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+                onClick = { pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) },
                 enabled = !model.adding,
                 colors = quiet,
             )
-            val count = model.chosen.size
-            if (count > 0 || model.adding) {
+            if (model.chosen.isEmpty() && !model.adding) Muted(R.string.photos_other_no_place)
+            CopyProgress()
+            if (model.chosen.isNotEmpty() || model.adding) {
+                val size = model.chosenSize
+                val count = mediaCount(size.photos, size.videos)
+                val fits = size.videos == 0 || size.bytes <= model.room
+                if (!fits) Notice(stringResource(R.string.media_no_room, fileSize(size.bytes), fileSize(model.room)))
                 BigButton(
-                    if (model.adding) stringResource(R.string.photos_adding) else pluralStringResource(R.plurals.photos_add_count, count, count),
+                    when {
+                        model.adding -> stringResource(R.string.photos_adding)
+                        size.videos > 0 -> stringResource(R.string.media_add_size, count, fileSize(size.bytes))
+                        else -> stringResource(R.string.media_add, count)
+                    },
                     onClick = { model.add(model.chosen, onBack) },
-                    enabled = !model.adding,
+                    enabled = !model.adding && fits,
                 )
             }
         }
+    }
+    model.picked?.let { PickedDialog(it, model.room, model::forgetPicked) { model.add(it.addresses, onBack) } }
+}
+
+/** Une vidéo peut être lourde : sa taille se dit avant de la copier. */
+@Composable
+private fun PickedDialog(picked: PhotoViewModel.Picked, room: Long, onDismiss: () -> Unit, onAdd: () -> Unit) {
+    val size = picked.size
+    val fits = size.bytes <= room
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.media_add_question, mediaCount(size.photos, size.videos))) },
+        text = {
+            Text(
+                if (fits) {
+                    stringResource(R.string.media_add_detail, fileSize(size.bytes), fileSize(room))
+                } else {
+                    stringResource(R.string.media_no_room, fileSize(size.bytes), fileSize(room))
+                },
+            )
+        },
+        confirmButton = { TextButton(onClick = onAdd, enabled = fits) { Text(stringResource(R.string.photos_add)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun Notice(text: String) = Text(
+    text,
+    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    style = MaterialTheme.typography.bodyMedium,
+)
+
+/** Ce qui n'a pas pu être ajouté, et pourquoi. */
+@Composable
+internal fun Collection<CopyFailure>.failureText(): String? {
+    val unreadable = count { it == CopyFailure.UNREADABLE }
+    return when {
+        CopyFailure.NO_ROOM in this -> stringResource(R.string.media_failed_room)
+        unreadable > 0 -> pluralStringResource(R.plurals.photos_failed, unreadable, unreadable)
+        else -> null
     }
 }
 
@@ -194,7 +262,11 @@ private fun Muted(text: String, modifier: Modifier = Modifier) = Text(
 private fun Suggestion(photo: LibraryPhoto, chosen: Boolean, dated: Boolean, model: PhotoViewModel, onToggle: () -> Unit) {
     val colors = PixelYearTheme.colors
     val moment = photo.moment.atZone(ZoneId.systemDefault())
-    val label = stringResource(R.string.photo_from, moment.toLocalDate().dayAndMonth(), moment.toLocalTime().label()) +
+    val label = stringResource(
+        if (photo.duration != null) R.string.video_from else R.string.photo_from,
+        moment.toLocalDate().dayAndMonth(), moment.toLocalTime().label(),
+    ) +
+        photo.duration?.let { ", ${it.clock()}" }.orEmpty() +
         if (photo.favorite) ", " + stringResource(R.string.photo_favorite) else ""
     val shape = RoundedCornerShape(10.dp)
     BoxWithConstraints(
@@ -208,10 +280,11 @@ private fun Suggestion(photo: LibraryPhoto, chosen: Boolean, dated: Boolean, mod
             rememberImage(photo.address, constraints.maxWidth) { model.thumbnail(photo.address, it) },
             ContentScale.Crop,
             Modifier.fillMaxSize(),
+            isVideo = photo.duration != null,
         )
         if (dated) {
             Text(
-                moment.toLocalDate().dayAndMonth(),
+                moment.toLocalDate().shortDayAndMonth(),
                 Modifier.align(Alignment.BottomStart).padding(4.dp)
                     .background(colors.background.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -219,6 +292,7 @@ private fun Suggestion(photo: LibraryPhoto, chosen: Boolean, dated: Boolean, mod
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+        photo.duration?.let { VideoMark(it, Modifier.align(Alignment.BottomEnd)) }
         if (photo.favorite) {
             // Blanc sur un rond sombre : lisible sur toutes les photos.
             Box(
