@@ -51,7 +51,11 @@ fun StoryTopics.classic(unusable: Unusable? = null, refused: List<Refused> = emp
             else -> true
         }
     }
-    return Telling(shown.take(StoryRules.MOST - 1).map { YearStory.Classic(it) } + YearStory.Closing(null, byAi = false), unusable, refused)
+    // Trop de sujets : on retire d'abord ce qui se ressemble, jamais ce qui n'est dit qu'une fois.
+    val spare = shown.filter { it.id.startsWith("graphique:tag:") }.drop(2).reversed() + shown.filter { it.id.startsWith("graphique:ensemble:") }.drop(1) +
+        shown.filter { it.id.startsWith("photos:tag:") || it.id == "graphique:heures" || it.id == "graphique:periodes" }
+    val kept = shown - spare.take((shown.size - (StoryRules.MOST - 1)).coerceAtLeast(0)).toSet()
+    return Telling(kept.take(StoryRules.MOST - 1).map { YearStory.Classic(it) } + YearStory.Closing(null, byAi = false), unusable, refused)
 }
 
 /**

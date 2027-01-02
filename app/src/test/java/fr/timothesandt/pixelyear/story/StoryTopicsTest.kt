@@ -47,6 +47,8 @@ class StoryTopicsTest {
         assertTrue("${stories.size}", stories.size in StoryRules.FEWEST..StoryRules.MOST)
         assertEquals(stories.size, stories.map { it.key }.distinct().size)
         assertTrue(stories.filterIsInstance<YearStory.Classic>().all { it.phrase == null })
+        // Ce qui n'est dit qu'une fois reste, même quand il y a plus de sujets que de places.
+        listOf("graphique:nuits", "graphique:memorables", "citation:1", "citation:2", "graphique:annee-avant").forEach { id -> assertTrue(id, stories.any { it.key == id }) }
     }
 
     @Test

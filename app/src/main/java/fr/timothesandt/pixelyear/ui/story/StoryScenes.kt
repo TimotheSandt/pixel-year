@@ -258,8 +258,8 @@ private fun Bars(scene: Scene.Bars, clock: StoryClock, colors: StoryColors) = Co
 /** Trois photos posées l'une après l'autre. */
 @Composable
 private fun Pile(scene: Scene.Photos, clock: StoryClock) = BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val side = min(maxWidth * 0.6f, 230.dp)
-    val places = listOf(Triple(maxWidth - side - 6.dp, 0.dp, 5f), Triple(4.dp, side * 0.62f, -5f), Triple(maxWidth - side - 14.dp, side * 1.2f, 3f))
+    val side = min(maxWidth * 0.47f, 200.dp)
+    val places = listOf(Triple(maxWidth - side - 20.dp, 0.dp, 5f), Triple(16.dp, side * 0.55f, -5f), Triple(maxWidth - side - 32.dp, side * 1.15f, 3f))
     val shown = scene.photos.take(places.size)
     Box(Modifier.fillMaxWidth().height(side * (1f + 0.6f * (shown.size - 1)) + 24.dp)) {
         shown.forEachIndexed { i, (photo, date) ->

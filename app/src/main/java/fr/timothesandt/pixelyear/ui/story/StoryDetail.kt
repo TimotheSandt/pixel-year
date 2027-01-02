@@ -48,7 +48,7 @@ import java.time.LocalDate
 internal fun StoryDetailPage(story: YearStory, recap: YearRecap, onOpenDay: (LocalDate, Boolean) -> Unit, onBack: () -> Unit) {
     val detail = remember(story, recap) { recap.detailOf(story) }
     Column(Modifier.fillMaxSize().background(PixelYearTheme.colors.background).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             BackButton(onBack)
             Column(Modifier.weight(1f)) {
                 Text(story.title ?: stringResource(R.string.story_by_ai), Modifier.semantics { heading() }, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
