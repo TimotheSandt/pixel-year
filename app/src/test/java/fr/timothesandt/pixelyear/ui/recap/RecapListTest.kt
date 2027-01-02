@@ -16,7 +16,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.closeAfterWork
-import fr.timothesandt.pixelyear.domain.RecapScope
 import fr.timothesandt.pixelyear.online.FakeService
 import fr.timothesandt.pixelyear.online.Provider
 import fr.timothesandt.pixelyear.ui.Destination
@@ -120,7 +119,9 @@ class RecapListTest {
         app.reports.consent()
         FakeService(500).use { service ->
             app.onlineWriter.gateway.open = service::open
-            open(Destination.Recap(RecapScope.All))
+            open(Destination.Year)
+            press("Tous mes récaps")
+            press("Depuis le début")
             waitFor("Toutes tes années ensemble font un long texte")
             waitFor("Coût estimé")
             assertEquals(0, service.requests.size)
@@ -129,6 +130,12 @@ class RecapListTest {
             waitFor("Claude est en panne ou débordé")
             assertEquals(1, service.requests.size)
             assertFalse("aucun texte n'est parti", "Une longue journée" in service.requests.single().body)
+            press("Réessayer")
+            waitFor("Toutes tes années ensemble font un long texte")
+            assertEquals("le coût repasse avant", 1, service.requests.size)
+            press("Lancer le récap")
+            waitUntilIdle { service.requests.size == 2 }
+            assertFalse("et le choix est gardé", "Une longue journée" in service.requests.last().body)
         }
     }
 

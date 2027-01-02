@@ -29,7 +29,7 @@ sealed interface Destination {
     /** Relire le récap d'une IA, ou la réponse qui vient d'arriver. */
     data class Report(val about: RecapScope) : Destination
 
-    /** Jouer un récap. */
+    /** Jouer un récap. Jamais « depuis le début » : il peut partir à une IA, et ne se lance que dans l'app. */
     data class Recap(val about: RecapScope) : Destination
 
     /** Tous les récaps. */
@@ -68,7 +68,7 @@ sealed interface Destination {
             val parts = action.removePrefix(PREFIX).split("/")
             if (parts[0] == "period") return parts.getOrNull(1)?.toLongOrNull()?.let(::Period)
             if (parts[0] == "report") return parts.getOrNull(1)?.let(RecapScope::of)?.let(::Report)
-            if (parts[0] == "recap") return parts.getOrNull(1)?.let(RecapScope::of)?.let(::Recap)
+            if (parts[0] == "recap") return parts.getOrNull(1)?.let(RecapScope::of)?.takeIf { it != RecapScope.All }?.let(::Recap)
             val date = try {
                 parts.getOrNull(1)?.let(LocalDate::parse)
             } catch (_: DateTimeParseException) {

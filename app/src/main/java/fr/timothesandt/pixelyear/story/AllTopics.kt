@@ -46,7 +46,7 @@ internal class AllTopics(years: List<YearRecap>) : TopicBuilder(RecapScope.All, 
         streak()
         noted()
         images("photos:tout")
-        memorables()
+        memorables(balanced = true)
         topics += quotes.map(::words)
     }
 
@@ -76,7 +76,8 @@ internal class AllTopics(years: List<YearRecap>) : TopicBuilder(RecapScope.All, 
         findLevels(key("bons"), key("durs"))
     }
 
-    private fun isFull(year: Int) = byYear.getValue(year).size >= StoryRules.FULL_YEAR_DAYS
+    /** Une année en cours n'a pas encore tous ses mois : elle ne se compare pas non plus. */
+    private fun isFull(year: Int) = byYear.getValue(year).size >= StoryRules.FULL_YEAR_DAYS && !(recap.ongoing && year == recap.year)
 
     private fun years() {
         // Une année commencée en octobre n'a que l'automne : seules les années presque entières peuvent être dites au-dessus ou en dessous.
@@ -116,15 +117,16 @@ internal class AllTopics(years: List<YearRecap>) : TopicBuilder(RecapScope.All, 
      * de la semaine : une très bonne année ferait paraître mauvaise une année ordinaire.
      */
     private fun apart(years: Map<Int, List<ScoredDay>>): Pair<Int?, Int?> {
-        fun most(among: Map<Int, List<ScoredDay>>): Pair<Int, Contrast>? {
+        /** [way] : 0 dans les deux sens, 1 au-dessus, -1 en dessous. */
+        fun most(among: Map<Int, List<ScoredDay>>, way: Int = 0): Pair<Int, Contrast>? {
             val all = among.keys.mapNotNull { year -> Contrast.between((among - year).values.flatten(), among.getValue(year))?.let { year to it } }
             val kept = Chance.kept(all.map { it.second.chance })
-            return all.filterIndexed { i, (_, it) -> kept[i] && it.isWide }.maxByOrNull { abs(it.second.gap) }
+            return all.filterIndexed { i, (_, it) -> kept[i] && it.isWide && it.gap * way >= 0 }.maxByOrNull { abs(it.second.gap) }
         }
         val first = most(years) ?: return null to null
         // Entre deux années seulement, l'une au-dessus et l'autre en dessous sont le même constat.
         if (years.size == 2) return if (first.second.gap > 0) first.first to (years.keys - first.first).single() else (years.keys - first.first).single() to first.first
-        val found = listOfNotNull(first, most(years - first.first))
+        val found = listOfNotNull(first, most(years - first.first, way = if (first.second.gap > 0) -1 else 1))
         return found.find { it.second.gap > 0 }?.first to found.find { it.second.gap < 0 }?.first
     }
 

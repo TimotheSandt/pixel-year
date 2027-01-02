@@ -95,7 +95,7 @@ class Reports(private val app: PixelYearApplication) {
     }
 
     /** Depuis quel jour l'IA est autorisée : ce qui était déjà fini ne se fait qu'à la demande. */
-    fun allowedSince(today: LocalDate): LocalDate = preferences.getString(SINCE, null)?.let(LocalDate::parse)
+    fun allowedSince(today: LocalDate): LocalDate = preferences.getString(SINCE, null)?.let(LocalDate::parse)?.takeIf { it <= today }
         ?: today.also { preferences.edit { putString(SINCE, it.toString()) } }
 
     /** L'IA du téléphone n'a été essayée que sur une année. */
@@ -230,7 +230,12 @@ class Reports(private val app: PixelYearApplication) {
      * Demande un récap à l'IA autorisée. [alone] : sans geste de la personne. Une seule fois par période, retenue avant le départ :
      * ni une panne, ni une fermeture au milieu n'en font partir une seconde. Une réponse déjà payée qui attend en tient lieu.
      */
-    fun ask(topics: StoryTopics, alone: Boolean, without: Set<String> = emptySet()): Asked {
+    fun ask(topics: StoryTopics, alone: Boolean): Asked = synchronized(turn) { askNow(topics, alone) }
+
+    /** L'écran et la fin d'un mois peuvent demander en même temps : une seule à la fois est prise, l'autre le sait. */
+    private val turn = Any()
+
+    private fun askNow(topics: StoryTopics, alone: Boolean): Asked {
         val scope = topics.scopeKey
         if (!topics.isEnough || isIncomplete(topics) || !canWrite(topics.scope) || isWriting || scope in arrived.value) return Asked.REFUSED
         if (alone && (isTried(topics) || scope in app.onlineWriter.interrupted.value)) return Asked.REFUSED
@@ -238,7 +243,7 @@ class Reports(private val app: PixelYearApplication) {
             ReportWriter.PHONE -> if (app.phoneWriter.isReady) app.phoneWriter to RecapOrder(topics, text = null) else return Asked.REFUSED
             ReportWriter.ONLINE -> {
                 val connection = app.connections.find(app.connections.chosen.value)?.takeIf { it.isReady } ?: return Asked.REFUSED
-                app.onlineWriter.ai(connection) to (orderOf(topics, StoryFormat.JSON, without) ?: return Asked.EMPTY)
+                app.onlineWriter.ai(connection) to (orderOf(topics, StoryFormat.JSON) ?: return Asked.EMPTY)
             }
             // Le partage se fait à la main.
             ReportWriter.APP, ReportWriter.NOBODY -> return Asked.REFUSED
@@ -275,8 +280,21 @@ class Reports(private val app: PixelYearApplication) {
     /** L'app a-t-elle déjà demandé ce récap ? Si oui, elle attend un geste. */
     fun isTried(topics: StoryTopics): Boolean = preferences.getBoolean(TRIED + topics.period, false)
 
-    /** Ce qui part, avec les parts et les textes que la personne a laissés, moins [besides]. Nul s'il n'y a rien. */
-    fun orderOf(topics: StoryTopics, format: StoryFormat, besides: Set<String> = emptySet()): RecapOrder? {
+    /** Quels textes partent pour « depuis le début », où toutes les années font un long texte. */
+    enum class AllTexts { ALL, MARKED, NONE }
+
+    /** Le dernier choix, gardé : « Mettre à jour » ne doit pas envoyer plus que ce qui avait été choisi. */
+    var allTexts: AllTexts
+        get() = preferences.getString(ALL_TEXTS, null)?.let(AllTexts::valueOf) ?: AllTexts.ALL
+        set(chosen) = preferences.edit(commit = true) { putString(ALL_TEXTS, chosen.name) }
+
+    /** Ce qui part, avec les parts et les textes que la personne a laissés. Nul s'il n'y a rien. */
+    fun orderOf(topics: StoryTopics, format: StoryFormat, texts: AllTexts = allTexts): RecapOrder? {
+        val besides = when (texts.takeIf { topics.scope == RecapScope.All } ?: AllTexts.ALL) {
+            AllTexts.ALL -> emptySet()
+            AllTexts.MARKED -> topics.ordinary.toSet()
+            AllTexts.NONE -> topics.recap.writings.map { it.id }.toSet()
+        }
         val gone = topics.recap.writings.filter { it.isRemoved(without.value) }.map { it.id }.toSet() + besides
         return StoryRequest.of(topics, parts.value, format, gone)?.let { RecapOrder(topics, it, StoryRequest.keys(topics, parts.value, gone)) }
     }
@@ -336,6 +354,7 @@ class Reports(private val app: PixelYearApplication) {
         private const val ALLOWED = "allowed"
         private const val CONSENT = "consent"
         private const val SINCE = "allowed_since"
+        private const val ALL_TEXTS = "all_texts"
         private const val TRIED = "tried_"
         private const val MADE = "made_"
         private const val ASKED_PRINT = "asked_print_"

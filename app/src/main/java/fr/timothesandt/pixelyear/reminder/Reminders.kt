@@ -75,7 +75,12 @@ class Reminders(private val app: PixelYearApplication) {
 
     /** Envoie [reminder] s'il a toujours lieu d'être, et dit aussi qu'un récap est prêt. */
     suspend fun remind(reminder: Reminder) {
+        remindDay(reminder)
+        // Après, et à part : le rappel ne doit ni attendre ni perdre sa place.
         app.recaps.announce()
+    }
+
+    private suspend fun remindDay(reminder: Reminder) {
         val day = app.database.journalDao().observeDay(reminder.day).first()
         // Une période notée répond pour la veille, jamais pour le jour même : la note du soir reste demandée.
         val fromPeriod = app.database.periodDao().all()

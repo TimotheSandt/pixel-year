@@ -64,35 +64,78 @@ class Recaps(private val app: PixelYearApplication) {
         told.value = on
     }
 
-    /** Le dernier jour déjà annoncé. La première fois, hier : à l'installation, tout le passé n'est pas une nouvelle. */
-    private fun seen(today: LocalDate): LocalDate = preferences.getString(SEEN, null)?.let(LocalDate::parse)
-        ?: today.minusDays(1).also { preferences.edit { putString(SEEN, it.toString()) } }
+    /**
+     * Le dernier jour traité sous ce nom. La première fois, hier : à l'installation, tout le passé n'est pas une nouvelle. Jamais
+     * plus tard qu'hier : une horloge remise à l'heure ne doit pas faire taire l'app pour des années.
+     */
+    private fun last(name: String, today: LocalDate): LocalDate {
+        val yesterday = today.minusDays(1)
+        val kept = preferences.getString(name, null)?.let(LocalDate::parse)
+        if (kept != null && kept <= yesterday) return kept
+        preferences.edit { putString(name, yesterday.toString()) }
+        return yesterday
+    }
+
+    private fun mark(name: String) = preferences.edit { putString(name, app.today().minusDays(1).toString()) }
 
     /** À l'ouverture de l'app, et quand la journée change. */
     fun check(): Job = scope.launch {
         turn.withLock {
             val today = app.today()
-            val finished = RecapCalendar.finished(seen(today), today)
-            waiting.value = finished.filter { topics(it)?.isEnough == true }
+            val enough = enough(RecapCalendar.finished(last(SEEN, today), today))
+            // Fermée pendant ce calcul, l'annonce ne doit pas revenir.
+            synchronized(waiting) { waiting.value = enough.filter { checkNotNull(it.lastDay) > last(SEEN, today) && it.key !in opened } }
             val since = app.reports.allowedSince(today)
-            RecapCalendar.toWrite(waiting.value.filter { checkNotNull(it.lastDay) >= since }).forEach { write(it) }
+            val toWrite = RecapCalendar.toWrite(enough(RecapCalendar.finished(last(WRITTEN, today), today).filter { checkNotNull(it.lastDay) >= since }))
+            // À part de l'annonce : la fermer n'empêche pas l'IA d'écrire, et une app tuée au milieu reprend le second.
+            if (toWrite.map { write(it) }.all { it }) mark(WRITTEN)
         }
     }
 
+    /** Ceux de [finished] qui ont assez de jours notés, sans calculer leur récap. */
+    private suspend fun enough(finished: List<RecapScope>): List<RecapScope> {
+        val years = mutableMapOf<Int, List<ScoredDay>>()
+        return finished.filter { about ->
+            val year = checkNotNull(about.lastDay).year
+            val days = years[year] ?: scoredIn(year).also { years[year] = it }
+            days.count { it.date in about } >= StoryRules.YEAR_DAYS
+        }
+    }
+
+    private val opened: Set<String> get() = preferences.getStringSet(OPENED, null).orEmpty()
+
+    /** Lu, d'où qu'il ait été ouvert : il n'y a plus à l'annoncer. */
+    fun open(about: RecapScope) {
+        if (!about.isOver(app.today()) || about.key in opened) return
+        // Les plus récents suffisent : les autres sont déjà derrière le dernier jour annoncé.
+        preferences.edit { putStringSet(OPENED, (opened + about.key).sortedDescending().take(MOST_OPENED).toSet()) }
+        synchronized(waiting) { waiting.value = waiting.value - about }
+    }
+
     /** Ouverte ou fermée, la carte ne revient pas. */
-    fun dismiss() {
-        preferences.edit { putString(SEEN, app.today().minusDays(1).toString()) }
+    fun dismiss() = synchronized(waiting) {
+        mark(SEEN)
         waiting.value = emptyList()
     }
 
-    private suspend fun write(about: RecapScope) {
-        val topics = topics(about) ?: return
+    /** Faux s'il faudra réessayer : batterie faible, ou demande pas prise. */
+    private suspend fun write(about: RecapScope): Boolean {
+        if (!app.reports.canWrite(about)) return true
         val kept = app.database.reportDao().observe(about.key).first()
         // Un récap fait avant la fin est à refaire une fois finie, sauf si la personne l'a corrigé.
-        if (kept?.edited == true || app.reports.writer.value == ReportWriter.PHONE && !hasPower()) return
-        if (app.reports.ask(topics, alone = true) != Reports.Asked.STARTED) return
-        combine(app.phoneWriter.state, app.onlineWriter.state) { phone, online -> phone is AiState.Writing || online is AiState.Writing }.first { !it }
+        if (kept?.edited == true) return true
+        if (app.reports.writer.value == ReportWriter.PHONE && !hasPower()) return false
+        val topics = topics(about) ?: return true
+        untilFree()
+        val asked = app.reports.ask(topics, alone = true)
+        if (asked != Reports.Asked.STARTED) return asked == Reports.Asked.EMPTY || app.reports.isTried(topics) || app.reports.writer.value == ReportWriter.APP
+        untilFree()
         app.reports.incoming.value[about.key]?.let { app.reports.settle(it, topics) }
+        return true
+    }
+
+    private suspend fun untilFree() {
+        combine(app.phoneWriter.state, app.onlineWriter.state) { phone, online -> phone is AiState.Writing || online is AiState.Writing }.first { !it }
     }
 
     /** L'IA du téléphone chauffe et vide la batterie : pas sans qu'on l'ait demandé, sous 20 %. */
@@ -103,10 +146,9 @@ class Recaps(private val app: PixelYearApplication) {
         val notifications = app.getSystemService(NotificationManager::class.java)
         if (!notice.value || !notifications.areNotificationsEnabled()) return
         val today = app.today()
-        val last = preferences.getString(NOTIFIED, null)?.let(LocalDate::parse)
-        val finished = RecapCalendar.finished(listOfNotNull(seen(today), last).max(), today).filter { topics(it)?.isEnough == true }
+        val finished = enough(RecapCalendar.finished(maxOf(last(SEEN, today), if (preferences.contains(NOTIFIED)) last(NOTIFIED, today) else LocalDate.MIN), today)).filter { it.key !in opened }
+        mark(NOTIFIED)
         if (finished.isEmpty()) return
-        preferences.edit { putString(NOTIFIED, today.minusDays(1).toString()) }
         notifications.createNotificationChannel(NotificationChannel(CHANNEL, app.getString(R.string.recap_channel), NotificationManager.IMPORTANCE_LOW))
         notifications.notify(
             NOTIFICATION_ID,
@@ -122,9 +164,10 @@ class Recaps(private val app: PixelYearApplication) {
         )
     }
 
-    private suspend fun year(year: Int): YearRecap {
+    /** [cities] : déjà cherchées sur toutes les années, pour qu'une ville y garde le même nom. */
+    private suspend fun year(year: Int, cities: Map<String, Set<LocalDate>>? = null): YearRecap {
         val photos = app.database.photoDao().observeBetween(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)).first()
-        return YearRecap.of(sources(year).first().copy(today = app.today()), photos, app.places.daysByCity(year))
+        return YearRecap.of(sources(year).first().copy(today = app.today()), photos, cities ?: app.places.daysByCity(year))
     }
 
     /** Une année finie, lue comme telle : aucun de ses jours n'est à venir. */
@@ -140,7 +183,10 @@ class Recaps(private val app: PixelYearApplication) {
         when (about) {
             is RecapScope.Year -> StoryTopics.of(year(about.year), app.settings.sleep.value.categoryId, scoredIn(about.year - 1))
             is RecapScope.Month -> StoryTopics.of(about.month, year(about.month.year), if (about.month.monthValue == 1) scoredIn(about.month.year - 1) else emptyList())
-            RecapScope.All -> StoryTopics.of(years().map { year(it) })
+            RecapScope.All -> {
+                val (years, cities) = years().let { it to app.places.daysByCity(it) }
+                StoryTopics.of(years.map { year -> year(year, cities.mapValues { (_, dates) -> dates.filter { it.year == year }.toSet() }.filterValues { it.isNotEmpty() }) })
+            }
         }
     }
 
@@ -159,6 +205,9 @@ class Recaps(private val app: PixelYearApplication) {
     companion object {
         private const val SEEN = "seen"
         private const val NOTIFIED = "notified"
+        private const val WRITTEN = "written"
+        private const val OPENED = "opened"
+        private const val MOST_OPENED = 30
         private const val NOTICE = "notice"
         private const val CHANNEL = "recaps"
         private const val NOTIFICATION_ID = 40

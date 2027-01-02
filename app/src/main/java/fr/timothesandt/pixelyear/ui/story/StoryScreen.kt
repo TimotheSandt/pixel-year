@@ -28,6 +28,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -70,7 +71,9 @@ import fr.timothesandt.pixelyear.ui.report.TextSize
 import fr.timothesandt.pixelyear.ui.report.Waiting
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Comment ouvrir le récap : par l'IA si elle est autorisée, ou ce que la personne vient de demander. */
 enum class StoryMode { AUTO, AI, PLAIN }
@@ -122,14 +125,22 @@ fun StoryScreen(about: RecapScope, today: LocalDate, mode: StoryMode, links: Sto
     val sharing = withAi && writer == ReportWriter.APP && !useless && (asking || report == null)
 
     // « Depuis le début » peut peser dix fois une année : le coût et le choix des textes passent alors avant.
-    var sized by rememberSaveable { mutableStateOf(about != RecapScope.All) }
-    var leftOut by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var sizing by rememberSaveable { mutableStateOf(false) }
+    // Nul tant qu'on ne sait pas : rien ne part avant. Mesuré avec tous les textes, hors du fil de l'écran.
+    val large by produceState<Boolean?>(null, topics, writer) {
+        value = if (about != RecapScope.All || writer != ReportWriter.ONLINE) false else withContext(Dispatchers.Default) { reports.orderOf(topics, StoryFormat.JSON, Reports.AllTexts.ALL)?.text.orEmpty().length > LARGE }
+    }
 
     // Demandé avant que les villes soient lues : ce sera dès qu'elles le sont.
     var soon by remember { mutableStateOf(false) }
 
-    fun ask() {
+    fun ask(sized: Boolean = false) {
         wish = StoryMode.AI
+        if (large != false && !sized && writer == ReportWriter.ONLINE) {
+            sizing = true
+            return
+        }
+        sizing = false
         app.phoneWriter.forgetFailure()
         app.onlineWriter.forgetFailure()
         app.onlineWriter.forgetInterrupted(key)
@@ -140,28 +151,32 @@ fun StoryScreen(about: RecapScope, today: LocalDate, mode: StoryMode, links: Sto
             // Rien n'a pu en être fait : elle ne doit pas barrer la route à la suivante.
             if (useless && answer != null) reports.forgetIncoming(answer)
             soon = reports.isIncomplete(topics)
-            if (!soon) empty = reports.ask(topics, alone = false, without = leftOut.toSet()) == Reports.Asked.EMPTY
+            if (!soon) empty = reports.ask(topics, alone = false) == Reports.Asked.EMPTY
         }
     }
-    if (soon) LaunchedEffect(topics) { if (!reports.isIncomplete(topics)) ask() }
+    if (soon) LaunchedEffect(topics) { if (!reports.isIncomplete(topics)) ask(sized = true) }
     // « Mettre à jour » ou « Refaire » remplacerait ses corrections.
     fun askAgain() = if (report?.edited == true) question = Question.REDO else ask()
 
     if (withAi && answer != null && !sharing) LaunchedEffect(answer, topics) { checked = answer to reports.settle(answer, topics) }
-    val whole = remember(topics, writer, sized) { if (sized || writer != ReportWriter.ONLINE) null else reports.orderOf(topics, StoryFormat.JSON)?.text }
-    val choosing = withAi && now.writing == null && answer == null && !reports.isTried(topics) && report == null && whole != null && whole.length > LARGE
-    if (withAi && report == null && answer == null && !choosing) LaunchedEffect(topics, now.ready, now.busy) { if (now.ready && !now.busy) empty = reports.ask(topics, alone = true) == Reports.Asked.EMPTY }
-    val starting = !choosing && withAi && report == null && answer == null && now.ready && !now.busy && !empty && now.interrupted == null && !reports.isTried(topics)
+    val first = withAi && report == null && answer == null && !reports.isTried(topics)
+    val choosing = withAi && now.writing == null && answer == null && large == true && (sizing || first)
+    if (withAi && report == null && answer == null && large == false) LaunchedEffect(topics, now.ready, now.busy) { if (now.ready && !now.busy) empty = reports.ask(topics, alone = true) == Reports.Asked.EMPTY }
+    val starting = first && now.ready && !now.busy && !empty && now.interrupted == null && large != true
+    LaunchedEffect(about) { app.recaps.open(about) }
 
     when {
         choosing -> LargeScreen(
-            about, topics,
-            onStart = { without ->
-                leftOut = without
-                sized = true
-                ask()
+            about, topics, canStart = now.ready && !now.busy,
+            onStart = { texts ->
+                reports.allTexts = texts
+                ask(sized = true)
             },
-            onWithoutAi = { wish = StoryMode.PLAIN }, links.onClose,
+            onWithoutAi = {
+                sizing = false
+                wish = StoryMode.PLAIN
+            },
+            links.onClose,
         )
         sharing -> {
             BackHandler(enabled = asking && report != null) { asking = false }
@@ -186,10 +201,10 @@ fun StoryScreen(about: RecapScope, today: LocalDate, mode: StoryMode, links: Sto
             val notice = when {
                 !withAi -> null
                 answer != null && settled == Reports.Settled.WAITS -> StoryNotice(stringResource(R.string.story_new_waits), R.string.story_take) { scope.launch { checked = answer to reports.settle(answer, topics, taken = true) } }
-                failure != null -> StoryNotice(failure, R.string.story_retry, ::ask)
+                failure != null -> StoryNotice(failure, R.string.story_retry, { ask() })
                 empty -> StoryNotice(stringResource(R.string.report_nothing_chosen), R.string.story_set_up, links.onSetUp)
-                useless -> StoryNotice(stringResource(R.string.report_unusable), R.string.story_retry, ::ask)
-                now.interrupted != null -> StoryNotice(stringResource(R.string.story_interrupted, now.interrupted), R.string.story_retry, ::ask)
+                useless -> StoryNotice(stringResource(R.string.report_unusable), R.string.story_retry, { ask() })
+                now.interrupted != null -> StoryNotice(stringResource(R.string.story_interrupted, now.interrupted), R.string.story_retry, { ask() })
                 byAi && canAsk && reports.isOutdated(topics) -> StoryNotice(stringResource(R.string.story_outdated), R.string.story_update, ::askAgain)
                 byAi -> null
                 now.busy -> StoryNotice(stringResource(R.string.story_busy))
@@ -208,7 +223,7 @@ fun StoryScreen(about: RecapScope, today: LocalDate, mode: StoryMode, links: Sto
                     } else if (report != null || answer != null) {
                         add(R.string.story_with_ai to { wish = StoryMode.AI })
                     } else if (canAsk && notice == null) {
-                        add(R.string.story_with_ai to ::ask)
+                        add(R.string.story_with_ai to { ask() })
                     }
                 },
                 told = listOfNotNull(
@@ -221,7 +236,7 @@ fun StoryScreen(about: RecapScope, today: LocalDate, mode: StoryMode, links: Sto
         }
     }
     when (question) {
-        Question.REDO -> Confirm(R.string.story_redo_question, R.string.story_redo_detail, R.string.story_redo, { question = null }, ::ask)
+        Question.REDO -> Confirm(R.string.story_redo_question, R.string.story_redo_detail, R.string.story_redo, { question = null }, { ask() })
         Question.DELETE -> Confirm(R.string.report_delete_question, R.string.report_delete_detail, R.string.report_delete, { question = null }) {
             // Sans l'IA ensuite : l'effacer n'est pas en demander un autre.
             wish = StoryMode.PLAIN
@@ -244,24 +259,31 @@ private fun Lacking(about: RecapScope, lack: Lack?, onClose: () -> Unit) = Frame
 
 /** Avant d'envoyer toutes les années : combien, pour combien, et avec quels textes. */
 @Composable
-private fun LargeScreen(about: RecapScope, topics: StoryTopics, onStart: (List<String>) -> Unit, onWithoutAi: () -> Unit, onClose: () -> Unit) = Framed(about, onClose) {
+private fun LargeScreen(about: RecapScope, topics: StoryTopics, canStart: Boolean, onStart: (Reports.AllTexts) -> Unit, onWithoutAi: () -> Unit, onClose: () -> Unit) = Framed(about, onClose) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val connections by app.connections.list.collectAsStateWithLifecycle()
     val chosen by app.connections.chosen.collectAsStateWithLifecycle()
     val connection = connections.find { it.id == chosen } ?: return@Framed
-    val choices = remember(topics) { listOf(R.string.story_large_all to emptySet(), R.string.story_large_marked to topics.ordinary.toSet(), R.string.story_large_none to topics.recap.writings.map { it.id }.toSet()) }
-    var picked by rememberSaveable { mutableIntStateOf(0) }
+    var picked by rememberSaveable { mutableStateOf(app.reports.allTexts) }
     Text(stringResource(R.string.story_large), style = MaterialTheme.typography.bodyLarge)
-    choices.forEachIndexed { i, (label) ->
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(i == picked, role = Role.RadioButton) { picked = i }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            RadioButton(i == picked, null)
+    Reports.AllTexts.entries.forEach { texts ->
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(texts == picked, role = Role.RadioButton) { picked = texts }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            RadioButton(texts == picked, null)
+            val label = when (texts) {
+                Reports.AllTexts.ALL -> R.string.story_large_all
+                Reports.AllTexts.MARKED -> R.string.story_large_marked
+                Reports.AllTexts.NONE -> R.string.story_large_none
+            }
             Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
         }
     }
-    val text = remember(topics, picked) { app.reports.orderOf(topics, StoryFormat.JSON, choices[picked].second)?.text.orEmpty() }
-    TextSize(text)
-    OnlineCost(connection, text)
-    BigButton(stringResource(R.string.story_large_start), { onStart(choices[picked].second.toList()) }, enabled = text.isNotEmpty())
+    val text by produceState<String?>(null, topics, picked) { value = withContext(Dispatchers.Default) { app.reports.orderOf(topics, StoryFormat.JSON, picked)?.text.orEmpty() } }
+    text?.let {
+        TextSize(it)
+        OnlineCost(connection, it)
+    }
+    if (!canStart) Text(stringResource(R.string.story_large_wait), style = MaterialTheme.typography.bodyMedium)
+    BigButton(stringResource(R.string.story_large_start), { onStart(picked) }, enabled = canStart && !text.isNullOrEmpty())
     BigButton(stringResource(R.string.story_without_ai), onWithoutAi, colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text))
 }
 

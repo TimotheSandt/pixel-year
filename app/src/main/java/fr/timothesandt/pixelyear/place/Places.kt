@@ -135,8 +135,10 @@ class Places(private val app: PixelYearApplication) {
     suspend fun largeCityNear(place: Place, people: Int): Town? = cities.await().let { withContext(Dispatchers.Default) { it.largeNear(place, people) } }
 
     /** Les jours de [year] passés près de chaque ville, d'après les notes et les photos. Deux villes du même nom ont leur pays. */
-    suspend fun daysByCity(year: Int): Map<String, Set<LocalDate>> {
-        val placed = app.database.placeDao().between(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31))
+    suspend fun daysByCity(year: Int): Map<String, Set<LocalDate>> = daysByCity(year..year)
+
+    suspend fun daysByCity(years: IntRange): Map<String, Set<LocalDate>> {
+        val placed = app.database.placeDao().between(LocalDate.of(years.first, 1, 1), LocalDate.of(years.last, 12, 31))
         // À cent mètres près : les journées passées au même endroit ne se cherchent qu'une fois.
         val spots = placed.groupBy({ (it.latitude * 1000).roundToInt() to (it.longitude * 1000).roundToInt() }, { it })
         val cities = mutableMapOf<Pair<String, String>, MutableSet<LocalDate>>()

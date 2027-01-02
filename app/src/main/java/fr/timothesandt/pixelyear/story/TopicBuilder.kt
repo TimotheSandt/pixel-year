@@ -138,12 +138,14 @@ internal abstract class TopicBuilder(protected val scope: RecapScope, protected 
     }
 
     /** [fewest] : combien il en faut. [chosen] : seulement ceux que la personne a marqués, quand les extrêmes ont déjà leur story. */
-    protected fun memorables(fewest: Int = StoryRules.MEMORABLES, chosen: Boolean = false) {
+    /** [balanced] : autant de bons que de durs, s'il y en a. Sur plusieurs années, les plus extrêmes seraient souvent tous du même côté. */
+    protected fun memorables(fewest: Int = StoryRules.MEMORABLES, chosen: Boolean = false, balanced: Boolean = false) {
+        fun List<Memorable>.balanced() = partition { (it.score ?: 50) >= 50 }.let { (good, hard) -> (good.take(2) + hard.take(2)).let { two -> two + (this - two.toSet()).take(4 - two.size) } }
         val page = recap.pageOf<RecapPage.Memorables>() ?: return
         val items = page.items.filter { !chosen || MemorableReason.MANUAL in it.memorable.reasons }
         if (items.size < fewest) return
         // Ceux qui ont un texte d'abord : une note seule ne rappelle rien.
-        val shown = items.map { it.memorable }.sortedWith(compareBy({ textOf(it).isNullOrBlank() }, { -abs((it.score ?: 50) - 50) })).take(4).sortedByDescending { it.score ?: -1 }
+        val shown = items.map { it.memorable }.sortedWith(compareBy({ textOf(it).isNullOrBlank() }, { -abs((it.score ?: 50) - 50) })).let { if (balanced) it.balanced() else it.take(4) }.sortedByDescending { it.score ?: -1 }
         val dates = items.flatMap { (memorable) ->
             if (memorable is MemorablePeriod) scored.map { it.date }.filter { it in memorable.record } else listOf(memorable.date)
         }.distinct().sorted()

@@ -13,6 +13,7 @@ import fr.timothesandt.pixelyear.domain.RecapScope
 import fr.timothesandt.pixelyear.online.FakeService
 import fr.timothesandt.pixelyear.online.Provider
 import fr.timothesandt.pixelyear.story.FakeStoryteller
+import fr.timothesandt.pixelyear.story.StoryFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
@@ -57,7 +58,7 @@ class RecapsTest {
         app.now = { LocalDateTime.parse(time) }
     }
     private fun rate(from: String, days: Int, text: String = "Texte") = runBlocking {
-        repeat(days) { i -> LocalDate.parse(from).plusDays(i.toLong()).let { app.database.journalDao().saveDay(it, 40 + 7 * i, "$text du $it.") } }
+        repeat(days) { i -> LocalDate.parse(from).plusDays(i.toLong()).let { app.database.journalDao().saveDay(it, 30 + 7 * i % 60, "$text du $it.") } }
     }
     private fun check() = runBlocking { recaps.check().join() }
     private fun fresh() = recaps.fresh.value.map { it.key }
@@ -183,6 +184,69 @@ class RecapsTest {
         app.getSystemService(NotificationManager::class.java).cancelAll()
         runBlocking { recaps.announce() }
         assertEquals("pas deux fois", 0, shown.size())
+    }
+
+    @Test
+    fun `lu depuis la liste, un recap n'est plus annonce, ni ici ni par une notification`() {
+        at("2027-01-01T09:00")
+        check()
+        recaps.open(RecapScope.Year(2026))
+        recaps.open(RecapScope.Month(YearMonth.of(2026, 12)))
+        assertEquals(listOf("2026-11"), fresh())
+        check()
+        assertEquals("après un nouveau calcul non plus", listOf("2026-11"), fresh())
+        runBlocking { recaps.announce() }
+        assertEquals("Ton récap de novembre 2026 est prêt", shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single().extras.getString("android.title"))
+        recaps.open(RecapScope.Year(2027))
+        assertEquals("une année en cours n'est pas lue une fois pour toutes", listOf("2026-11"), fresh())
+    }
+
+    @Test
+    fun `une horloge trop avancee puis remise a l'heure ne fait pas taire l'app`() {
+        at("2030-05-10T09:00")
+        check()
+        recaps.dismiss()
+        at("2026-12-20T09:00")
+        check()
+        at("2027-01-01T09:00")
+        check()
+        assertEquals(listOf("2026-12", "2026"), fresh())
+    }
+
+    @Test
+    fun `annonce fermee pendant que l'IA ecrit - elle finit quand meme les deux`() {
+        claude()
+        at("2027-01-01T09:00")
+        val work = recaps.check()
+        recaps.dismiss()
+        runBlocking { work.join() }
+        assertEquals(2, checkNotNull(service).requests.size)
+        assertEquals(emptyList<String>(), fresh())
+    }
+
+    @Test
+    fun `tues au milieu, le second recap se fait a l'ouverture suivante, et le premier pas deux fois`() {
+        claude()
+        at("2027-01-01T09:00")
+        val december = runBlocking { checkNotNull(recaps.topics(RecapScope.Month(YearMonth.of(2026, 12)))) }
+        app.reports.ask(december, alone = true)
+        runBlocking { app.onlineWriter.state.first { it is AiState.Idle } }
+        check()
+        assertEquals("décembre, puis l'année", 2, checkNotNull(service).requests.size)
+        assertEquals(ReportAuthor.API, kept("2026")?.author)
+    }
+
+    @Test
+    fun `depuis le debut - le choix des textes vaut aussi pour la fois suivante`() {
+        rate("2025-03-01", 10, "Vieux texte")
+        val all = runBlocking { checkNotNull(recaps.topics(RecapScope.All)) }
+        fun sent() = checkNotNull(app.reports.orderOf(all, StoryFormat.JSON)).text.orEmpty()
+        assertTrue("Vieux texte" in sent() && "Texte du 2026" in sent())
+        app.reports.allTexts = Reports.AllTexts.NONE
+        assertFalse("Texte du" in sent() || "Vieux texte" in sent())
+        assertEquals("même après une fermeture", Reports.AllTexts.NONE, Reports(app).allTexts)
+        val year = runBlocking { checkNotNull(recaps.topics(RecapScope.Year(2026))) }
+        assertTrue("une année garde les siens", "Texte du 2026" in checkNotNull(app.reports.orderOf(year, StoryFormat.JSON)).text.orEmpty())
     }
 
     @Test

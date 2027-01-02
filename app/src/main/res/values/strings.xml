@@ -709,7 +709,7 @@
     <string name="story_days">Les jours concernés : %1$s</string>
     <string name="story_months_note">La hauteur compte les jours, la couleur est leur moyenne.</string>
     <string name="story_end">Voilà ton année</string>
-    <string name="story_end_all">Voilà tout, depuis le début</string>
+    <string name="story_end_all">Voilà tout ton journal</string>
     <string name="story_end_month">Voilà ton mois</string>
     <string name="story_end_month_ongoing">Voilà ton mois, jusqu’ici</string>
     <string name="story_end_ongoing">Voilà ton année, jusqu’ici</string>
@@ -756,6 +756,7 @@
     <string name="story_large_all">Tous mes textes</string>
     <string name="story_large_marked">Seulement les jours mémorables et extrêmes</string>
     <string name="story_large_none">Aucun texte</string>
+    <string name="story_large_wait">L’IA n’est pas libre ou pas prête pour l’instant.</string>
     <string name="story_large_start">Lancer le récap</string>
     <string name="report_phone_year_only">L’IA du téléphone ne sait écrire que sur une année entière. Ce récap est fait par l’app.</string>
     <string name="recap_title">Récap %1$s</string>
