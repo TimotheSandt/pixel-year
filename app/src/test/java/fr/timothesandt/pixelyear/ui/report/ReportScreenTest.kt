@@ -163,6 +163,24 @@ class ReportScreenTest {
     }
 
     @Test
+    fun `annee tres ecrite - le debut le dit, le reste se lit en entier, et un texte s'y cherche`() {
+        runBlocking { repeat(40) { i -> app.database.journalDao().saveDay(today.minusDays(10L + i), 50, if (i == 30) "La guitare de Zoé." else "Une journée ordinaire à raconter, numéro $i. ".repeat(6)) } }
+        app.reports.setWriter(ReportWriter.APP)
+        open(Destination.Report(2026))
+        waitFor("Ce n’est que le début")
+        assertFalse(isShown("La guitare de Zoé."))
+        press("Lire le texte entier")
+        waitFor("Tout ce qui part")
+        press(hasContentDescription("Retour") and hasAnyAncestor(isDialog()))
+        press("Retirer des textes")
+        waitFor("Chercher dans mes textes")
+        compose.onNode(hasSetTextAction()).performTextReplacement("guitare de zoe")
+        press(hasText("La guitare de Zoé.") and isToggleable())
+        waitFor("Textes qui partent : 41 sur 42")
+        assertFalse("les autres ne sont plus dans la liste", compose.onAllNodes(hasText("Une journée ordinaire", substring = true) and isToggleable()).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
     fun `coller la reponse, la relire, la garder, la corriger, l'effacer`() {
         app.reports.setWriter(ReportWriter.APP)
         open(Destination.Report(RecapScope.Year(2026)))
