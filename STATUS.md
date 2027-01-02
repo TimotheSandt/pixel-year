@@ -33,7 +33,10 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Récap raconté : phrases écrites par l'app, et textes de la personne cités mot pour mot | `data/RecapStory.kt`, `domain/French.kt`, `domain/Recap.kt` | `RecapStoryTest`, `RecapScreenTest` |
 | Rapport d'une année par « mon app d'IA » : choix de ce qui part, texte montré en entier, partage, réponse collée ou partagée, relue avant d'être gardée, corrigée, effacée, exportée | `data/ReportRequest.kt`, `report/Reports.kt`, `data/ReportDao.kt`, `ui/report/ReportScreen.kt` | `ReportRequestTest`, `ReportScreenTest`, `MigrationTest`, `BackupTest` |
 | Rapport écrit en partie par l'IA du téléphone (moyenne et tags), relu par l'app, phrases de l'app pour le reste et en cas de doute | `report/PhoneWriter.kt`, `report/PageFacts.kt`, `report/PagePrompt.kt`, `report/PageCheck.kt`, `ai/Writer.kt`, `ai/ModelFile.kt` | `PhoneWriterTest` avec une fausse IA, `PageCheckTest`, `PageFactsTest`, `ReportScreenTest`, mesures ci-dessous |
-| Rapport écrit par un service en ligne (Claude, ou format d'OpenAI) : texte, destinataire, coût et conservation montrés avant l'envoi, clé chiffrée, erreurs expliquées | `online/`, `ui/ai/OnlineScreen.kt`, `ui/report/ReportScreen.kt` | `OnlineFormatTest`, `OnlineWriterTest` avec un faux serveur local, `ReportScreenTest` |
+| Rapport écrit par un service en ligne : texte, destinataire, coût et conservation montrés avant l'envoi, coût réel après, erreurs au nom du service, « Essayer avec… » qui redemande l'accord | `online/`, `ui/report/ReportScreen.kt` | `OnlineFormatTest`, `OnlineWriterTest` avec un faux serveur local, `ReportScreenTest` |
+| Connexions aux services en ligne (Claude, Gemini, OpenAI, Mistral, OpenRouter, Ollama, autre) : plusieurs à la fois, clé chiffrée liée à son serveur, réglages de la PR 33 repris | `online/Provider.kt`, `online/Connections.kt`, `online/KeyVault.kt` | `ProviderTest`, `ConnectionsTest` |
+| « IA du récap » : laquelle écrit, état de l'IA du téléphone, ajout d'un service, « Tester », prix modifiable, modèles lus à l'ouverture du choix et gardés 6 h | `ui/ai/AisScreen.kt`, `ConnectionScreen.kt`, `ModelScreen.kt` | `AisScreenTest` |
+| Une même interface, un même contrôle et les mêmes erreurs pour toutes les IA du rapport | `report/RecapAi.kt`, `report/AnswerCheck.kt` | `AnswerCheckTest`, `PhoneWriterTest`, `OnlineWriterTest` |
 | Télécharger d'un toucher, dans l'app : taille, place et origine avant ; Wi-Fi seul au départ ; avancement, annulation, suivi après fermeture ; contrôle et rangement sans deux exemplaires | `download/`, `domain/DownloadRules.kt`, `domain/DownloadLists.kt`, `ui/components/DownloadPart.kt` | `DownloadsTest`, `MoverTest`, `MapScreenTest`, `NetworkRulesTest` |
 | Deux portes vers Internet, rien en clair, aucune connexion de la carte | `online/Gateway.kt`, `download/Fetcher.kt`, `network_security_config.xml`, `ui/map/MapLibreSurface.kt` | `NetworkRulesTest`, `PrivacyTest` |
 | Relire et corriger un jour, y compris un jour passé jamais noté | `ui/day/DayDetailScreen.kt` | `PixelYearAppTest` |
@@ -124,6 +127,8 @@ Rapport par l'IA du téléphone (Gemma 4 E2B), mesuré hors du dépôt le 2027-0
 - Le contrôle en Kotlin répond comme celui de l'essai sur 4 009 textes, dont des milliers abîmés exprès.
 - Vrai modèle essayé dans l'app, émulateur Android 15 avec 3 Go de mémoire : rapport écrit puis présenté à relire, en quelques minutes sur un PC chargé, 1,4 Go de mémoire au plus. C'était avec quatre pages confiées ; le passage à deux n'a été vérifié que par les tests. Il faut LiteRT-LM 0.20 au moins : la 0.18 refusait ce modèle.
 - Pas mesuré : durée, chauffe et batterie sur un vrai téléphone.
+
+Connexions aux IA en ligne, essayées dans l'émulateur Android 15 le 2027-01-01, réseau coupé, avec de fausses clés et des journées fictives : un service réglé avec l'APK d'avant (adresse, modèle et clé chiffrée par le vrai coffre d'Android) est repris par le nouveau, toujours prêt, et sa clé se relit. Claude et Mistral ajoutés, test et envoi sans réseau expliqués, « Essayer avec Claude » sans rien envoyer. Écrans relus en clair, en sombre, et en sombre à 180 %.
 
 Recherche des originaux mesurée dans l'émulateur Android 15 le 2027-01-01, sur 32 images fabriquées, ajoutées une fois par la v1 publiée et une fois par l'APK de la PR 22, puis 42 leurres. Résultat identique les deux fois : 23 retrouvées et toutes justes, 7 laissées au choix de la personne, 2 introuvables, aucune erreur, 20 secondes.
 - Retrouvées : 10 ordinaires, 8 dans une rafale (dont 4 où seul le grain change), 2 doublons, 1 plus petite que la copie, 1 reçue par messagerie, 1 capture d'écran parmi 4 presque identiques.
@@ -295,11 +300,18 @@ Téléchargements, essayés dans l'émulateur Android 15 le 2027-01-01 avec les 
 - Téléchargements : les deux IA ont une empreinte fixe, écrite dans l'app. Les cartes et les adresses changent chaque jour et leurs sites ne publient pas d'empreinte : l'app vérifie la connexion chiffrée, puis le contenu (carte lisible, département attendu, compression intacte). Un fichier bien formé mais faux chez la source ne se verrait pas.
 - Le téléchargeur d'Android reprend seul après une coupure ou un redémarrage, et montre sa notification. L'installation se fait quand l'app est ouverte : sans service ni WorkManager, rien ne tourne autrement.
 
+- IA du récap : tester ne choisit rien et ajouter une connexion non plus, la personne choisit. Effacer celle qui écrit laisse « Personne ». Le coût réel se voit tant que l'app reste ouverte, et n'est pas gardé avec le rapport.
+- Les prix en ligne viennent, dans l'ordre, de la personne, de la liste du service (OpenRouter seulement), puis de la table du 1er janvier 2027. Sinon ils sont annoncés inconnus.
+- L'IA du téléphone garde sa propre consigne, mesurée avec son contrôle : lui donner celle des autres demanderait de refaire la mesure.
+
 ## Manque
 - Rien n'avertit dans l'app qu'une nouvelle version existe : Internet ne sert qu'au rapport écrit en ligne et aux fichiers demandés.
 - IA par API : un modèle sur un ordinateur de la maison demande du HTTPS. Le HTTP en clair est interdit, et la permission d'accès au réseau local d'Android 17 n'est pas demandée : sans elle, l'appel finit en délai dépassé. Pas de réponse au fil de l'eau : on attend le texte entier.
 
 ## Non vérifié
+- Aucun vrai service en ligne n'a été appelé : ni vraie clé, ni vraie réponse. Les demandes suivent la documentation lue le 1er janvier 2027.
+- Gemini : sa documentation ne dit ni quel champ limite la longueur (`max_tokens` est envoyé), ni la forme de ses identifiants dans la liste (« models/ » est enlevé s'il y est).
+- Mistral : les prix sont ceux des pages des modèles Large 4 et Small 4, que les noms en `-latest` sont supposés désigner.
 - Le workflow de release : il ne peut tourner qu'avec un vrai tag. Les contrôles du tag et de l'APK ont été essayés en local, avec un mauvais tag, une mauvaise version et un commit hors de `main`.
 - Un vrai téléphone.
 - Fluidité : l'émulateur, sans carte graphique, était trop lent pour en juger.

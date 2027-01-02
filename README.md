@@ -4,13 +4,13 @@ Application Android pour noter chaque journée de 0 à 10, dire pourquoi, et voi
 
 Les données restent sur le téléphone, sauvegarde Android désactivée, sauf si la personne en décide autrement. Deux exceptions, coupées au départ et expliquées avant :
 - « Adresses des lieux » envoie les coordonnées d'un lieu, et rien d'autre, au service d'adresses du téléphone ;
-- le rapport d'une année écrit par une IA choisie par la personne. « IA par API » se sert d'Internet seulement quand on touche « Envoyer », après avoir lu le texte entier. « Mon app d'IA » passe par le partage d'Android. « L'IA du téléphone » n'envoie rien.
+- le rapport d'une année écrit par une IA choisie par la personne. Un service en ligne, relié avec sa propre clé (Claude, Gemini, OpenAI, Mistral, OpenRouter, Ollama ou un autre au format d'OpenAI), ne reçoit le texte que quand on touche « Envoyer », après l'avoir lu en entier. « Tester » et la liste des modèles n'envoient rien du journal. « Mon app d'IA » passe par le partage d'Android. « L'IA du téléphone » n'envoie rien.
 
 Adresses hors ligne, si la personne donne le fichier de son département : [Base Adresse Nationale](https://adresse.data.gouv.fr) (Licence Ouverte 2.0).
 
 Villes hors ligne : communes françaises de [geo.api.gouv.fr](https://geo.api.gouv.fr) (Licence Ouverte), autres pays de [GeoNames](https://www.geonames.org) (CC BY 4.0), réduits à leur nom, pays, position et population.
 
-Internet sert à deux choses, jamais sans un toucher : envoyer le texte du rapport au service choisi, et télécharger un fichier demandé (IA du téléphone chez Hugging Face, cartes chez Geofabrik, adresses chez adresse.data.gouv.fr). Rien de la personne ne part avec un téléchargement.
+Internet sert à deux choses, jamais sans un toucher : parler au service d'IA choisi (envoyer le texte du rapport, tester la connexion, lire la liste de ses modèles), et télécharger un fichier demandé (IA du téléphone chez Hugging Face, cartes chez Geofabrik, adresses chez adresse.data.gouv.fr). Rien de la personne ne part avec un téléchargement.
 
 Carte : dessinée sur le téléphone par [MapLibre Native](https://maplibre.org) (BSD 2 clauses). Terres, lacs et frontières de [Natural Earth](https://www.naturalearthdata.com) (domaine public). Cartes détaillées facultatives, téléchargées dans l'app d'un toucher chez [Geofabrik](https://download.geofabrik.de) : © les contributeurs d'[OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL).
 
