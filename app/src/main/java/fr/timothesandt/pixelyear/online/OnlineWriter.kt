@@ -143,7 +143,8 @@ class OnlineWriter(private val app: PixelYearApplication) {
             if (isLast()) current.value = AiState.Idle()
             throw e
         } finally {
-            if (isLast()) sending.edit { remove("$year") }
+            // Sauf si la suivante est pour la même année : cette trace est alors la sienne.
+            if (isLast() || (current.value as? AiState.Writing)?.year != year) sending.edit { remove("$year") }
             logged?.let { if (left) app.sentLog.finish(it, spent) else app.sentLog.forget(it) }
         }
     }
