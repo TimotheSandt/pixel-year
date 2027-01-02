@@ -62,6 +62,7 @@ import fr.timothesandt.pixelyear.ui.recap.isLargeText
 import fr.timothesandt.pixelyear.ui.recap.monthName
 import fr.timothesandt.pixelyear.ui.recap.scoreColor
 import fr.timothesandt.pixelyear.ui.recap.spoken
+import fr.timothesandt.pixelyear.ui.shortDayAndMonth
 import fr.timothesandt.pixelyear.ui.theme.Jersey10
 import fr.timothesandt.pixelyear.ui.theme.PixelShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
@@ -160,9 +161,9 @@ private fun FixedText(text: String, size: Dp, color: Color) {
 }
 
 @Composable
-private fun ScoreBox(score: Int, name: String, modifier: Modifier) {
+private fun ScoreBox(score: Int, name: String, modifier: Modifier, spoken: String = name) {
     val colors = scoreColors(score)
-    Column(modifier.background(colors.background, RoundedCornerShape(8.dp)).padding(vertical = 9.dp, horizontal = 2.dp).clearAndSetSemantics { contentDescription = "$name, ${Score.format(score)}" }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier.background(colors.background, RoundedCornerShape(8.dp)).padding(vertical = 9.dp, horizontal = 2.dp).clearAndSetSemantics { contentDescription = "$spoken, ${Score.format(score)}" }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         PixelText(Score.format(score), 34.dp, colors.ink)
         Text(name, color = colors.ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
     }
@@ -188,10 +189,12 @@ private fun Run(scene: Scene.Run, clock: StoryClock, colors: StoryColors) = Colu
         Text(stringResource(R.string.story_run), Modifier.weight(1f).padding(bottom = 8.dp), color = colors.ink, style = MaterialTheme.typography.titleLarge)
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        scene.days.chunked(3).forEachIndexed { line, days ->
+        // Une longue série se serre, pour tenir sans défiler.
+        val columns = if (scene.days.size > 9 && !isLargeText) 4 else 3
+        scene.days.chunked(columns).forEachIndexed { line, days ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                days.forEachIndexed { i, day -> ScoreBox(day.score, day.date.dayAndMonth(), Modifier.weight(1f).pops(clock, 0.5f + (line * 3 + i) * 0.14f)) }
-                repeat(3 - days.size) { Spacer(Modifier.weight(1f)) }
+                days.forEachIndexed { i, day -> ScoreBox(day.score, if (columns == 3) day.date.dayAndMonth() else day.date.shortDayAndMonth(), Modifier.weight(1f).pops(clock, 0.5f + (line * columns + i) * 0.12f), day.date.dayAndMonth()) }
+                repeat(columns - days.size) { Spacer(Modifier.weight(1f)) }
             }
         }
         if (scene.more > 0) Text(stringResource(R.string.story_run_more, "${scene.more}"), Modifier.rises(clock, 2f), color = colors.muted, style = MaterialTheme.typography.bodyMedium)

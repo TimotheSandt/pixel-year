@@ -174,8 +174,17 @@ class TellTest {
         assertEquals(Refusal.CAUSE, why("Tu vas moins bien à cause de ces soirées."))
         assertNull("prudent", why("Tu vas moins bien, peut-être à cause de ces soirées."))
         assertEquals("la prudence d'une phrase ne couvre pas l'autre", Refusal.CAUSE, why("Ça semble dur. Le travail provoque tout."))
+        assertEquals("rien ne dit que c'est le pire", Refusal.WRONG_RANK, why("C’est peut-être ton pire souvenir."))
+        assertNull("un groupe ne classe rien", why("Ça semble aller avec tes journées les plus basses."))
         assertEquals(Refusal.ADVICE, why("Tu devrais travailler moins."))
         assertEquals(Refusal.ADVICE, why("Ça semble être une dépression."))
+    }
+
+    @Test
+    fun `une citation n'est la plus haute ou la plus basse que si c'est vrai`() {
+        val high = year.topics.first { "la plus haute" in it.summary }.id
+        assertEquals("Ta journée la plus haute.", year.tell("[$high]\nTa journée la plus haute.").phrases[high])
+        assertEquals(Refusal.WRONG_RANK, year.tell("[$high]\nTa journée la plus basse.").refused.single().why)
     }
 
     @Test

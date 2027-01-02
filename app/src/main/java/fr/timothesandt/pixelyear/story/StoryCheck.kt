@@ -8,6 +8,7 @@ enum class Refusal(val hint: String) {
     WRONG_NUMBER("un nombre, un mois ou un jour qui n’est pas dans les constats cités"),
     WRONG_QUOTE("des guillemets autour de mots qui ne sont pas dans les données"),
     UNKNOWN_NAME("un nom propre absent des données"),
+    WRONG_RANK("un « meilleur » ou un « plus dur » que les constats cités ne disent pas"),
     CAUSE("une cause affirmée, sans mot prudent"),
     ADVICE("un conseil ou un jugement de santé"),
     LENGTH("trop long ou vide"),
@@ -38,6 +39,7 @@ object StoryCheck {
         if (numbersOf(lower).any { it !in numbersOf(given.lowercase()) }) return Refusal.WRONG_NUMBER
         if (datesOf(lower).any { it !in datesOf(given.lowercase()) }) return Refusal.WRONG_NUMBER
         if (SHARES.containsMatchIn(lower) && SHARES.findAll(lower).any { it.value !in given.lowercase() }) return Refusal.WRONG_NUMBER
+        if (HIGHEST.containsMatchIn(lower) && !BEST.containsMatchIn(given.lowercase()) || LOWEST.containsMatchIn(lower) && !WORST.containsMatchIn(given.lowercase())) return Refusal.WRONG_RANK
         if (ADVICE.containsMatchIn(lower) || HEALTH.containsMatchIn(lower)) return Refusal.ADVICE
         if (sentences(free).map { it.lowercase() }.any { CAUSE.containsMatchIn(it) && !CAREFUL.containsMatchIn(it) }) return Refusal.CAUSE
         if (namesOf(free).any { name -> !given.contains(name, ignoreCase = true) }) return Refusal.UNKNOWN_NAME
@@ -91,6 +93,11 @@ object StoryCheck {
     private val DATES = ("janvier février mars avril mai juin juillet août septembre octobre novembre décembre " +
         "lundi mardi mercredi jeudi vendredi samedi dimanche hiver printemp été automne").split(' ').toSet() - "été"
     private val SHARES = Regex("""%|$START(?:moitié|tiers|quart|double|triple|pourcent|deux fois plus|deux fois moins)$END""")
+    /** Un seul : « tes journées les plus basses » parle d'un groupe, et ne classe rien. */
+    private val HIGHEST = Regex("""$START(?:le|la|ton|ta) (?:plus (?:haute?|beau|belle|heureu(?:x|se)|douce?|légère?)|meilleure?)$END""")
+    private val LOWEST = Regex("""$START(?:le|la|ton|ta) (?:plus (?:basse?|dure?|difficile|sombre|noire?|lourde?)|pire)$END""")
+    private val BEST = Regex("""meilleur|plus (?:haut|beau|belle)|sommet|nettement mieux|au-dessus du reste""")
+    private val WORST = Regex("""plus (?:bas|dur)|nettement moins bien|en dessous du reste""")
     private val CAUSE = Regex(
         START + """(?:parce qu|à cause d|grâce (?:à|au)|car |puisqu|donc$END|c'est pour(?:quoi| ça)|en raison d|provoqu|entraîn|caus(?:e|ent|é|ée)$END|expliqu|responsable|""" +
             """rend(?:ent|u)? |fait que|font que|prouv|preuve|dû à|due à|effet de|influenc|améliore|aggrav|t'aide|te (?:font|fait) (?:du bien|du mal)|te coût|te port)""",

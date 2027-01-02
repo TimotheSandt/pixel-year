@@ -137,7 +137,7 @@ internal fun StoryPlayer(telling: Telling, recap: YearRecap, controls: StoryCont
     }
     // Le geste est installé une fois pour toutes : il doit partir de la story à l'écran, pas de la première.
     val move by rememberUpdatedState(controls::move)
-    DarkIcons(colors.background.luminance() > 0.4f)
+    DarkIcons(colors.ink.luminance() < 0.5f)
 
     val position = stringResource(R.string.story_position, "${controls.index + 1}", "${stories.size}")
     val (previous, next) = stringResource(R.string.story_previous) to stringResource(R.string.story_next)
@@ -213,7 +213,7 @@ private fun Modifier.taps(onHold: (Boolean) -> Unit, onMove: (Int) -> Unit) = po
 
 private const val BACK_SHARE = 0.3f
 
-/** Les icônes de la barre d'état, sombres sur un fond clair. */
+/** Les icônes de la barre d'état, de la même encre que la story. */
 @Composable
 private fun DarkIcons(dark: Boolean) {
     val window = LocalActivity.current?.window ?: return
@@ -260,7 +260,7 @@ private fun Title(text: String, clock: StoryClock, colors: StoryColors, size: In
 private fun ClassicStory(story: YearStory.Classic, recap: YearRecap, clock: StoryClock, colors: StoryColors, onDetail: () -> Unit) {
     val topic = story.topic
     val quote = topic.scene is Scene.Words
-    Column(Modifier.padding(top = if (quote) 40.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    Column(Modifier.padding(top = if (quote) 110.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         // Une citation se suffit : d'où elle vient est écrit dessous.
         if (!quote) Title(topic.title, clock, colors)
         SceneView(topic.scene, recap, clock, colors)

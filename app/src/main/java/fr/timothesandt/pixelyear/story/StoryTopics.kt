@@ -125,7 +125,7 @@ class StoryTopics private constructor(val recap: YearRecap, val topics: List<Top
                 count(middle, "journée entre 3,5 et 6,9", "journées entre 3,5 et 6,9"),
                 count(hard.size, "journée sous 3,5", "journées sous 3,5"),
                 if (scored.size < elapsed) Fact("${scored.size}", "jours notés sur $elapsed") else null,
-            )
+            ).take(3)
             topics += Topic(
                 "graphique:annee", "${scored.size} jours, un par un", Scene.Pixels(average), facts, scored.map { it.date },
                 "Peu de jours pour l’instant : ces chiffres peuvent vite changer.".takeIf { scored.size < StoryRules.FEW_DAYS },
@@ -497,7 +497,7 @@ class StoryTopics private constructor(val recap: YearRecap, val topics: List<Top
             topics += Topic(
                 "graphique:memorables", "Ce que tu as voulu garder",
                 Scene.Tiles(shown.map { Scene.Tile(it.score, textOf(it)?.trim()?.takeIf { text -> text.isNotEmpty() }?.let { text -> "« $text »" } ?: dateOf(it), if (textOf(it).isNullOrBlank()) "Sans texte" else dateOf(it)) }),
-                listOfNotNull(count(page.items.size, "souvenir à part", "souvenirs à part"), count(high, "à 7 ou plus", "à 7 ou plus")),
+                listOfNotNull(count(page.items.size, "souvenir à part", "souvenirs à part"), count(high, "d’entre eux noté 7 ou plus", "d’entre eux notés 7 ou plus")),
                 // Le détail ne peut rien ouvrir d'un jour jamais noté ni écrit.
                 dates, summary = "quatre jours ou moments mémorables au plus, avec ce qui en a été écrit",
             )
@@ -519,7 +519,9 @@ class StoryTopics private constructor(val recap: YearRecap, val topics: List<Top
         /** Les extrêmes d'abord, puis les mémorables. Un même texte n'est proposé qu'une fois. */
         private fun citations(): List<Citation> {
             val stats = recap.pageOf<RecapPage.Overview>()?.stats
-            val extremes = listOfNotNull(stats?.highest, stats?.lowest).flatMap { it.dates }.distinct().mapNotNull { date -> recap.days[date]?.let { Triple(it.reason, date, it.score) to full(date) } }
+            val (high, low) = stats?.highest?.dates.orEmpty() to stats?.lowest?.dates.orEmpty()
+            // La plus haute, la plus basse, puis les autres à égalité : pas deux bonnes journées avant une dure.
+            val extremes = (0 until maxOf(high.size, low.size)).flatMap { listOfNotNull(high.getOrNull(it), low.getOrNull(it)) }.distinct().mapNotNull { date -> recap.days[date]?.let { Triple(it.reason, date, it.score) to full(date) } }
             val marked = recap.pageOf<RecapPage.Memorables>()?.items.orEmpty().map { (memorable) -> Triple(textOf(memorable), memorable.date, memorable.score) to dateOf(memorable) }
             return (extremes + marked).mapNotNull { (said, from) -> said.first?.trim()?.takeIf { it.length in SHORTEST_QUOTE..LONGEST_QUOTE }?.let { Triple(Quote(from, it), said.second, said.third) } }
                 .distinctBy { it.first.text }.take(StoryRules.MOST_QUOTES).mapIndexed { i, (quote, date, score) -> Citation(i + 1, quote, date, score) }
@@ -532,8 +534,18 @@ class StoryTopics private constructor(val recap: YearRecap, val topics: List<Top
             )
             topics += Topic(
                 "citation:$number", quote.from, Scene.Words(quote.text, quote.from, score), around, listOf(date), part = ReportPart.TEXTS,
-                summary = "ce que la personne a écrit, citation $number : ${quote.from}" + score?.let { ", ${Score.format(it)}" }.orEmpty(), quote = number,
+                summary = "ce que la personne a écrit, citation $number : ${quote.from}" + score?.let { ", ${Score.format(it)}" }.orEmpty() + rankOf(date), quote = number,
             )
+        }
+
+        /** Ce qu'une IA a le droit d'en dire : à égalité, aucune journée n'est la plus haute. */
+        private fun rankOf(date: LocalDate): String {
+            val stats = recap.pageOf<RecapPage.Overview>()?.stats?.takeIf { it.highest.score != it.lowest.score }
+            return when (listOf(date)) {
+                stats?.highest?.dates -> ", la journée la plus haute de l’année"
+                stats?.lowest?.dates -> ", la journée la plus basse de l’année"
+                else -> ""
+            }
         }
 
         private fun yearBefore() {
