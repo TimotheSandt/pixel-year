@@ -22,6 +22,12 @@ class MoodTest {
     }
 
     @Test
+    fun `les plages des mots couvrent toutes les notes, sans trou ni chevauchement`() {
+        assertEquals((Score.MIN..Score.MAX).toList(), MoodLevel.entries.flatMap { it.scores })
+        MoodLevel.entries.forEach { level -> level.scores.forEach { assertEquals("note $it", level, MoodLevel.of(it)) } }
+    }
+
+    @Test
     fun `le gradient passe exactement par les couleurs de la charte`() {
         val charte = listOf(
             "C8324F", "DD5247", "EE7540", "F59547", "F8B554", "F9D25C",

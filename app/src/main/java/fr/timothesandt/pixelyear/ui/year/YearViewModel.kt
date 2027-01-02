@@ -10,10 +10,14 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.AppSettings
 import fr.timothesandt.pixelyear.data.CriterionDao
+import fr.timothesandt.pixelyear.data.DayTagEntity
 import fr.timothesandt.pixelyear.data.JournalDao
+import fr.timothesandt.pixelyear.data.MediaInfoEntity
+import fr.timothesandt.pixelyear.data.MediaTagEntity
 import fr.timothesandt.pixelyear.data.PeriodDao
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.YearSource
+import fr.timothesandt.pixelyear.data.decodeInfo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +25,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.ZoneId
 
 class YearViewModel(
     year: Int,
@@ -28,6 +33,9 @@ class YearViewModel(
     criteria: CriterionDao,
     private val periods: PeriodDao,
     settings: Flow<AppSettings>,
+    mediaTags: Flow<List<MediaTagEntity>>,
+    dayTags: Flow<List<DayTagEntity>>,
+    periodPhotos: Flow<List<MediaInfoEntity>>,
     today: () -> LocalDate,
     private val onPeriodChanged: (PeriodEntity) -> Unit,
 ) : ViewModel() {
@@ -51,6 +59,12 @@ class YearViewModel(
         periods.observeAll(),
     ) { records, first, all, current, allPeriods ->
         YearSource(year, records, current.thresholds, first?.year, all, allPeriods, today())
+    }.let { sources ->
+        combine(sources, mediaTags, dayTags, periodPhotos, settings) { source, tags, own, infos, current ->
+            val zone = ZoneId.systemDefault()
+            val days = infos.mapNotNull { info -> decodeInfo(info.fields)?.shownDate(zone)?.first?.let { info.file to current.dayEnd.dayOf(it) } }
+            source.copy(mediaTags = tags, periodPhotoDays = days.toMap(), dayTags = own)
+        }
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 }
@@ -68,7 +82,10 @@ fun yearViewModel(year: Int): YearViewModel {
                     criteria = app.database.criterionDao(),
                     periods = app.database.periodDao(),
                     settings = app.settings.settings,
-                    today = { app.now().toLocalDate() },
+                    mediaTags = app.database.tagDao().observeMediaTags(),
+                    dayTags = app.database.tagDao().observeDayTags(),
+                    periodPhotos = app.database.mediaInfoDao().observeTaggedInPeriods(),
+                    today = app::today,
                     onPeriodChanged = app::onPeriodChanged,
                 )
             }
