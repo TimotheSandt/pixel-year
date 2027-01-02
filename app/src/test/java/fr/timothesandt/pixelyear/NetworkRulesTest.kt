@@ -39,11 +39,11 @@ class NetworkRulesTest {
         assertEquals("aucune adresse d'Internet à ouvrir ailleurs", setOf("Gateway.kt", "OnlineFormat.kt"), using("java\\.net\\.(URL|URLConnection|\\*)\\b|java\\.net\\.\\*|toURL\\(|\\bURL\\("))
         assertEquals(
             "qui touche au service, l'app ne faisant que le créer",
-            setOf("PixelYearApplication.kt", "Reports.kt", "ReportScreen.kt", "StoryScreen.kt", "AisScreen.kt", "ConnectionScreen.kt", "ModelScreen.kt"), using("onlineWriter"),
+            setOf("PixelYearApplication.kt", "Reports.kt", "Recaps.kt", "ReportScreen.kt", "StoryScreen.kt", "AisScreen.kt", "ConnectionScreen.kt", "ModelScreen.kt"), using("onlineWriter"),
         )
         fun calls(pattern: String) = sources.associate { it.name to Regex(pattern).findAll(it.readText()).count() }.filterValues { it > 0 }
         assertEquals("« Envoyer » et l'IA autorisée passent par le même endroit", mapOf("Reports.kt" to 1), calls("onlineWriter\\.ai\\("))
-        assertEquals("seule l'ouverture d'un récap demande sans geste ; refaire, mettre à jour et réessayer sont des boutons", mapOf("StoryScreen.kt" to 2, "ReportScreen.kt" to 2), calls("reports\\.ask\\("))
+        assertEquals("seuls l'ouverture d'un récap et la fin d'un mois ou d'une année demandent sans geste ; refaire, mettre à jour et réessayer sont des boutons", mapOf("StoryScreen.kt" to 2, "ReportScreen.kt" to 2, "Recaps.kt" to 1), calls("reports\\.ask\\("))
         assertEquals("l'accord ne se donne que sur la page qui dit ce qui partira", mapOf("ConsentScreen.kt" to 1), calls("reports\\.consent\\("))
         assertTrue("et la porte le revérifie", "if (app.reports.writer.value != ReportWriter.NOBODY) order.text" in sources.single { it.name == "OnlineWriter.kt" }.readText())
         assertEquals("aucun écran n'envoie lui-même", setOf("Reports.kt"), using("\\bai\\.write\\("))

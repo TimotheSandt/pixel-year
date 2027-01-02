@@ -9,6 +9,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,6 +56,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
@@ -435,7 +438,7 @@ internal fun PartsChoice() {
 @Composable
 internal fun TextSize(text: String) = Muted(stringResource(R.string.report_size, "%,d".format(Locale.FRENCH, text.length), "%,d".format(Locale.FRENCH, Price.tokens(text))))
 
-/** Tout ce qui part, au mot près. Une année très écrite défile dans son cadre : d'un seul bloc, elle figerait l'écran. */
+/** Tout ce qui part, au mot près. Une année très écrite s'ouvre en plein écran : ici, elle barrerait le chemin du bouton. */
 @Composable
 private fun WholeText(text: String) {
     val frame = Modifier.fillMaxWidth().background(PixelYearTheme.colors.surface, ButtonShape)
@@ -443,9 +446,25 @@ private fun WholeText(text: String) {
         SelectionContainer { Text(text, frame.padding(14.dp), style = MaterialTheme.typography.bodySmall) }
         return
     }
+    var open by rememberSaveable { mutableStateOf(false) }
+    Text(text.take(SHOWN_START) + "…", frame.padding(14.dp), style = MaterialTheme.typography.bodySmall)
+    TextButton(onClick = { open = true }) { Text(stringResource(R.string.report_read_whole)) }
+    if (!open) return
     val lines = remember(text) { text.lines() }
-    LazyColumn(frame.heightIn(max = 420.dp), contentPadding = PaddingValues(14.dp)) {
-        items(lines) { Text(it, style = MaterialTheme.typography.bodySmall) }
+    FullScreen(R.string.report_whole, { open = false }) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp)) { items(lines) { Text(it, style = MaterialTheme.typography.bodySmall) } }
+    }
+}
+
+/** Par-dessus l'écran, avec son propre défilement. Le retour le ferme. */
+@Composable
+private fun FullScreen(@StringRes title: Int, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Column(Modifier.fillMaxSize().background(PixelYearTheme.colors.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            BackButton(onClose)
+            Text(stringResource(title), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        }
+        content()
     }
 }
 
@@ -458,37 +477,42 @@ private fun MyTexts(topics: StoryTopics, removed: Set<String>, onSend: (List<Wri
     var query by rememberSaveable { mutableStateOf("") }
     val sent = all.count { !it.isRemoved(removed) }
     Muted(pluralStringResource(R.plurals.report_texts_sent, all.size, "$sent", "${all.size}"))
-    TextButton(onClick = { open = !open }) { Text(stringResource(if (open) R.string.report_texts_close else R.string.report_texts_choose)) }
+    TextButton(onClick = { open = true }) { Text(stringResource(R.string.report_texts_choose)) }
     if (!open) return
-    if (all.size > FEW_TEXTS) OutlinedTextField(query, { query = it.take(60) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.report_texts_search)) }, singleLine = true, shape = ButtonShape)
     val keys = remember(all) { all.map { TagRules.key(it.text) } }
     val shown = remember(all, query) { TagRules.key(query).let { wanted -> if (wanted.isEmpty()) all else all.filterIndexed { i, _ -> wanted in keys[i] } } }
     val marked = remember(topics) { topics.quotes.map { it.id.removePrefix("citation:") }.toSet() }
-    FlowRow {
-        TextButton(onClick = { onSend(shown, true) }, enabled = shown.any { it.isRemoved(removed) }) { Text(stringResource(R.string.report_texts_all)) }
-        TextButton(onClick = { onSend(shown, false) }, enabled = shown.any { !it.isRemoved(removed) }) { Text(stringResource(R.string.report_texts_none)) }
-        if (marked.isNotEmpty()) {
-            TextButton(
-                onClick = {
-                    val (kept, others) = all.partition { it.id in marked }
-                    onSend(others, false)
-                    onSend(kept, true)
-                },
-            ) { Text(stringResource(R.string.report_texts_marked)) }
+    FullScreen(R.string.report_texts_choose, { open = false }) {
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            Muted(pluralStringResource(R.plurals.report_texts_sent, all.size, "$sent", "${all.size}"))
+            if (all.size > FEW_TEXTS) OutlinedTextField(query, { query = it.take(60) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.report_texts_search)) }, singleLine = true, shape = ButtonShape)
+            FlowRow {
+                TextButton(onClick = { onSend(shown, true) }, enabled = shown.any { it.isRemoved(removed) }) { Text(stringResource(R.string.report_texts_all)) }
+                TextButton(onClick = { onSend(shown, false) }, enabled = shown.any { !it.isRemoved(removed) }) { Text(stringResource(R.string.report_texts_none)) }
+                if (marked.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            val (kept, others) = all.partition { it.id in marked }
+                            onSend(others, false)
+                            onSend(kept, true)
+                        },
+                    ) { Text(stringResource(R.string.report_texts_marked)) }
+                }
+            }
+            if (shown.isEmpty()) Muted(R.string.report_texts_not_found)
         }
-    }
-    if (shown.isEmpty()) Muted(R.string.report_texts_not_found)
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-        items(shown, key = { it.id }) { writing ->
-            val sends = !writing.isRemoved(removed)
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(sends, role = Role.Checkbox) { onSend(listOf(writing), it) }.padding(vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Checkbox(sends, null)
-                Column(Modifier.weight(1f)) {
-                    Muted(heads[writing.id].orEmpty())
-                    Text(writing.text, style = MaterialTheme.typography.bodyMedium)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp)) {
+            items(shown, key = { it.id }) { writing ->
+                val sends = !writing.isRemoved(removed)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(sends, role = Role.Checkbox) { onSend(listOf(writing), it) }.padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Checkbox(sends, null)
+                    Column(Modifier.weight(1f)) {
+                        Muted(heads[writing.id].orEmpty())
+                        Text(writing.text, style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
         }
@@ -673,8 +697,9 @@ private fun AskPhone(topics: StoryTopics, onPrepare: () -> Unit) {
 @Composable
 private fun Heading(@StringRes text: Int) = Text(stringResource(text), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 
-/** Au-delà, un seul bloc de texte met l'écran à l'arrêt. */
-private const val LONGEST_BLOCK = 20_000
+/** Au-delà, un bloc de texte est trop long à faire défiler, et finit par figer l'écran. */
+private const val LONGEST_BLOCK = 6_000
+private const val SHOWN_START = 700
 
 /** En caractères. Android s'arrête vers 500 000, copies comprises. */
 private const val LONGEST_SHARED = 200_000
