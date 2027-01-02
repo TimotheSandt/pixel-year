@@ -2,12 +2,16 @@ package fr.timothesandt.pixelyear.story
 
 import fr.timothesandt.pixelyear.domain.DayRules
 import fr.timothesandt.pixelyear.domain.French
+import fr.timothesandt.pixelyear.domain.RecapScope
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.StoryRules
+import fr.timothesandt.pixelyear.domain.fewest
+import fr.timothesandt.pixelyear.domain.most
+import fr.timothesandt.pixelyear.domain.shownQuotes
 import java.time.LocalDate
 import kotlin.math.sign
 
-/** Une story de l'année, prête à jouer. [key] : la même d'un calcul à l'autre, pour la retrouver au retour. */
+/** Une story d'un récap, prête à jouer. [key] : la même d'un calcul à l'autre, pour la retrouver au retour. */
 sealed interface YearStory {
     val key: String
 
@@ -35,30 +39,27 @@ enum class Unusable { EMPTY, NOTHING_KEPT }
 data class Refused(val what: String, val why: Refusal)
 
 /**
- * Une année racontée. [phrases] : les petites phrases de l'IA par story classique, pour la page du récap.
+ * Un récap raconté. [phrases] : les petites phrases de l'IA par story classique, pour la page du récap.
  * [text] : la réponse après contrôle, en lignes à repères lisibles et corrigeables : c'est elle qu'on garde.
  */
 data class Telling(val stories: List<YearStory>, val unusable: Unusable? = null, val refused: List<Refused> = emptyList(), val phrases: Map<String, String> = emptyMap(), val text: String? = null) {
     val byAi: Boolean get() = text != null
 }
 
-/** Sans IA : tout ce que l'app sait montrer, sans deux stories qui se répètent. Vide si l'année n'a pas assez de jours. */
+/** Sans IA : tout ce que l'app sait montrer, sans deux stories qui se répètent. Vide s'il n'a pas assez de jours. */
 fun StoryTopics.classic(unusable: Unusable? = null, refused: List<Refused> = emptyList()): Telling {
     if (!isEnough) return Telling(emptyList(), unusable, refused)
     var quotes = 0
     var albums = 0
     val shown = topics.filter { topic ->
         when {
-            topic.quote != null -> quotes++ < CLASSIC_QUOTES
+            topic.quote != null -> quotes++ < scope.shownQuotes
             topic.id.startsWith("photos:tag:") -> albums++ < 1
             else -> true
         }
     }
-    // Trop de sujets : on retire d'abord ce qui se ressemble, jamais ce qui n'est dit qu'une fois.
-    val spare = shown.filter { it.id.startsWith("graphique:tag:") }.drop(2).reversed() + shown.filter { it.id.startsWith("graphique:ensemble:") }.drop(1) +
-        shown.filter { it.id.startsWith("photos:tag:") || it.id == "graphique:heures" || it.id == "graphique:periodes" }
-    val kept = shown - spare.take((shown.size - (StoryRules.MOST - 1)).coerceAtLeast(0)).toSet()
-    return Telling(kept.take(StoryRules.MOST - 1).map { YearStory.Classic(it) } + YearStory.Closing(null, byAi = false), unusable, refused)
+    val kept = shown - spare(shown).take((shown.size - (scope.most - 1)).coerceAtLeast(0)).toSet()
+    return Telling(kept.take(scope.most - 1).map { YearStory.Classic(it) } + YearStory.Closing(null, byAi = false), unusable, refused)
 }
 
 /**
@@ -89,7 +90,7 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<Strin
         said.any { StoryCheck.alike(it, text) } -> Refusal.REPEATED
         trusted -> null
         StoryCheck.isReversed(text, way) -> Refusal.WRONG_WAY
-        else -> StoryCheck.refusal(text, known, quotes.map { it.quote.text } + words.map { it.text }, year, words.joinToString(" ") { "${it.head} ${it.tags.joinToString(" ") { tag -> "« $tag »" }} ${it.text}" }, { names().joinToString(" ") { "${it.head} ${it.text}" } }, words.size)
+        else -> StoryCheck.refusal(text, "$known $named", quotes.map { it.quote.text } + words.map { it.text }, namedYear, words.joinToString(" ") { "${it.head} ${it.tags.joinToString(" ") { tag -> "« $tag »" }} ${it.text}" }, { names().joinToString(" ") { "${it.head} ${it.text}" } }, words.size)
     }
 
     reading.pieces.forEach { piece ->
@@ -136,7 +137,7 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<Strin
     }
     val byAi = stories.any { it is YearStory.Written || it is YearStory.Classic && it.phrase != null }
     if (!byAi && question == null) return classic(Unusable.NOTHING_KEPT, refused)
-    val complete = completed(stories.take(StoryRules.MOST - 1), reading.formatted)
+    val complete = completed(stories.take(scope.most - 1), reading.formatted)
     val phrases = complete.filterIsInstance<YearStory.Classic>().mapNotNull { story -> story.phrase?.let { story.topic.id to it } }.toMap()
     return Telling(complete + YearStory.Closing(question, byAi = true), null, refused, phrases, written(complete, question))
 }
@@ -147,10 +148,12 @@ private fun StoryTopics.wordsOn(dates: List<LocalDate>): List<Words> = dates.toS
 /** La note du premier calcul cité ; sinon la moyenne de celles des textes. */
 private fun moodOf(support: List<Finding>): Int? = support.firstNotNullOfOrNull { finding -> finding.mood.takeIf { finding.words == null } } ?: DayRules.mean(support.mapNotNull { it.mood })
 
-private val StoryTopics.average: Int get() = findings.firstOrNull { it.key == "annee" }?.mood ?: 50
+/** Une phrase peut toujours nommer l'année dont on parle, ou son mois. « Depuis le début » n'en a pas : seuls les appuis en donnent. */
+private val StoryTopics.namedYear: Int? get() = recap.year.takeIf { scope != RecapScope.All }
+private val StoryTopics.named: String get() = if (scope is RecapScope.Month) scope.title.lowercase() else ""
 
 /** 1 ou -1 quand une story ne compare qu'un groupe de jours aux autres, 0 sinon. */
-private fun wayOf(topic: Topic): Int = (topic.scene as? Scene.Versus)?.takeIf { topic.id.startsWith("graphique:tag:") || topic.id == "graphique:nuits" }?.let { (it.first.score - it.second.score).sign } ?: 0
+private fun wayOf(topic: Topic): Int = (topic.scene as? Scene.Versus)?.takeIf { topic.isOfTag || topic.id == "graphique:nuits" }?.let { (it.first.score - it.second.score).sign } ?: 0
 
 /** De même pour une story rédigée, si elle ne s'appuie que sur ce groupe-là. */
 private fun StoryTopics.wayOf(support: List<Finding>): Int = support.filter { it.words == null }.map { "graphique:" + it.key.replace('.', ':').removeSuffix(":semaine") }.distinct().singleOrNull()?.let(::topic)?.let { wayOf(it) } ?: 0
@@ -164,6 +167,7 @@ private fun knownOf(topic: Topic) = listOf(topic.title, topic.summary, topic.not
     is Scene.Big -> "${scene.value} ${scene.label}"
     // Ce que la personne a écrit est sous les yeux : on peut en parler.
     is Scene.Words -> "${scene.text} ${scene.from}"
+    is Scene.Years -> "${Score.format(scene.average)} ${scene.rows.joinToString(" ") { "${it.year}" }}"
     is Scene.Pixels, is Scene.Photos -> ""
 }
 
@@ -181,16 +185,16 @@ private fun StoryTopics.supportOf(text: String): List<Finding> {
     }.take(MOST_SUPPORT)
 }
 
-/** Au moins deux stories de l'app, et quatre en tout si l'année a de quoi. Un texte sans mise en forme reçoit les mois et deux citations. */
+/** Au moins deux stories de l'app, et le minimum de la portée si elle a de quoi. Un texte sans mise en forme reçoit les mois et deux citations. */
 private fun StoryTopics.completed(stories: List<YearStory>, formatted: Boolean): List<YearStory> {
     val result = stories.toMutableList()
     fun missing() = topics.filter { topic -> result.none { it.key == topic.id } }
     if (!formatted) {
-        val wanted = missing().let { all -> all.filter { it.id == "graphique:mois" } + all.filter { it.quote != null }.take(CLASSIC_QUOTES) }
+        val wanted = missing().let { all -> all.filter { it.id == "graphique:mois" } + all.filter { it.quote != null }.take(scope.shownQuotes) }
         // Réparties entre les paragraphes, et non toutes à la fin.
-        wanted.forEachIndexed { i, topic -> if (result.size < StoryRules.MOST - 1) result.add((1 + 2 * i).coerceAtMost(result.size), YearStory.Classic(topic)) }
+        wanted.forEachIndexed { i, topic -> if (result.size < scope.most - 1) result.add((1 + 2 * i).coerceAtMost(result.size), YearStory.Classic(topic)) }
     }
-    while (result.size < StoryRules.MOST - 1 && (result.count { it is YearStory.Classic } < StoryRules.FEWEST_CLASSIC || result.size < StoryRules.FEWEST - 1)) {
+    while (result.size < scope.most - 1 && (result.count { it is YearStory.Classic } < StoryRules.FEWEST_CLASSIC || result.size < scope.fewest - 1)) {
         result += YearStory.Classic(missing().firstOrNull() ?: break)
     }
     return result
@@ -211,6 +215,5 @@ private fun written(stories: List<YearStory>, question: String?): String = (
     } + listOfNotNull(question?.let { "[question]\n$it" })
     ).joinToString("\n\n")
 
-private const val CLASSIC_QUOTES = 2
 private const val MOST_FACTS = 3
 private const val MOST_SUPPORT = 4

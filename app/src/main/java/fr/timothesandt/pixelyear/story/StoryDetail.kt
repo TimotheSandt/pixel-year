@@ -7,7 +7,14 @@ import fr.timothesandt.pixelyear.domain.DayRules
 import java.time.LocalDate
 
 /** Les jours derrière une story, du plus récent au plus ancien. */
-data class StoryDetail(val dates: List<LocalDate>, val months: List<Month>, val tags: List<TagThere>) {
+data class StoryDetail(
+    val dates: List<LocalDate>,
+    /** De janvier à décembre. Vide si ces jours sont sur plusieurs années : « mars » y mêlerait tous les mois de mars. */
+    val months: List<Month>,
+    val tags: List<TagThere>,
+    /** Chaque année, de la première à la dernière, même sans aucun de ces jours. Vide s'ils sont tous de la même. */
+    val years: Map<Int, Month> = emptyMap(),
+) {
     /** [average] nulle si aucun de ces jours n'est noté. */
     data class Month(val days: Int, val average: Int?)
 
@@ -23,13 +30,17 @@ fun YearRecap.detailOf(story: YearStory): StoryDetail {
     }
     val inside = dates.toSet()
     fun average(on: Collection<LocalDate>) = DayRules.mean(on.mapNotNull { days[it]?.score })
+    fun part(on: List<LocalDate>) = StoryDetail.Month(on.size, average(on))
+    val byYear = dates.groupBy { it.year }
+    val years = byYear.keys
     return StoryDetail(
         dates.sortedDescending(),
-        (1..12).map { month -> dates.filter { it.monthValue == month }.let { StoryDetail.Month(it.size, average(it)) } },
+        if (years.size > 1) emptyList() else (1..12).map { month -> part(dates.filter { it.monthValue == month }) },
         // Un tag que tous ces jours portent, c'est celui dont on parle : il n'apprend rien.
         pageOf<RecapPage.TagPortraits>()?.portraits.orEmpty().map { it.tag to it.dates.filter(inside::contains) }
             .filter { (_, on) -> on.size in FEWEST_DAYS until dates.size.coerceAtLeast(FEWEST_DAYS) }.sortedByDescending { it.second.size }.take(MOST_TAGS)
             .map { (tag, on) -> StoryDetail.TagThere(tag, average(on), on.size) },
+        if (years.size > 1) (years.min()..years.max()).associateWith { part(byYear[it].orEmpty()) } else emptyMap(),
     )
 }
 
