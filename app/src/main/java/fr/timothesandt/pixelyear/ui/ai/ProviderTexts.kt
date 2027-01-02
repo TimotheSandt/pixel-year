@@ -90,7 +90,7 @@ fun priceText(price: Price?): String =
 fun spentText(spent: Spent?): String {
     if (spent == null) return stringResource(R.string.spent_unsaid)
     val cost = spent.dollars ?: return stringResource(R.string.spent_unknown, "${spent.read}", "${spent.written}")
-    return stringResource(R.string.spent, dollars(cost), "${spent.read}", "${spent.written}")
+    return stringResource(if (spent.atLeast) R.string.spent_at_least else R.string.spent, dollars(cost), "${spent.read}", "${spent.written}")
 }
 
 /** [service] : le nom du service qui a échoué. */

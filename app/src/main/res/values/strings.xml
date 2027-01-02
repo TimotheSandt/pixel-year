@@ -382,6 +382,7 @@
     <string name="test_running">J’attends la réponse…</string>
     <string name="test_worked">Ça marche : %1$s a répondu. %2$s</string>
     <string name="spent">Coût réel : %1$s (%2$s jetons lus, %3$s écrits).</string>
+    <string name="spent_at_least">Coût réel : au moins %1$s (%2$s jetons lus, %3$s écrits). Le service ne dit pas s’il compte ici la réflexion de l’IA, qu’il fait payer aussi.</string>
     <string name="spent_unknown">Le service a compté %1$s jetons lus et %2$s écrits. L’app n’a pas le prix de ce modèle.</string>
     <string name="spent_unsaid">Le service n’a pas dit ce qu’il a compté.</string>
     <string name="providers_what">Choisis le service dont tu as une clé, ou chez qui tu veux en créer une.</string>

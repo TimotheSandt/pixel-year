@@ -20,8 +20,8 @@ data class Price(val read: Double, val written: Double) {
 
 data class CostEstimate(val likely: Double, val most: Double)
 
-/** Ce qu'une demande a vraiment compté, d'après le service. [dollars] : nul si l'app ne connaît pas le prix. */
-data class Spent(val read: Int, val written: Int, val dollars: Double?)
+/** Ce qu'une demande a vraiment compté, d'après le service. [dollars] : nul si l'app ne connaît pas le prix. [atLeast] : le service peut compter plus qu'il ne le dit. */
+data class Spent(val read: Int, val written: Int, val dollars: Double?, val atLeast: Boolean = false)
 
 /** Un modèle que l'app connaît, avec son prix. [suggested] : proposé, le premier d'abord. Les autres ne servent qu'à leur prix. */
 data class KnownPrice(val model: String, val price: Price, val suggested: Boolean = true)

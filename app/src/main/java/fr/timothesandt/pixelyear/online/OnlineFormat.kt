@@ -29,9 +29,9 @@ data class OnlineTarget(val provider: Provider, val address: String, val model: 
     }
 }
 
-/** Ce que le service dit avoir compté, en jetons. [dollars] : seulement s'il donne lui-même le coût. */
-data class Usage(val read: Int, val written: Int, val dollars: Double? = null) {
-    fun spent(price: Price?) = Spent(read, written, dollars ?: price?.dollars(read, written))
+/** Ce que le service dit avoir compté, en jetons. [dollars] : seulement s'il donne lui-même le coût. [atLeast] : voir [Spent]. */
+data class Usage(val read: Int, val written: Int, val dollars: Double? = null, val atLeast: Boolean = false) {
+    fun spent(price: Price?) = Spent(read, written, dollars ?: price?.dollars(read, written), atLeast)
 }
 
 sealed interface OnlineAnswer {
@@ -125,6 +125,7 @@ object OnlineFormat {
         val usage = answer.optJSONObject("usage")?.let { sent ->
             // Seul OpenRouter donne un coût, en crédits d'un dollar. Ailleurs, l'unité de ce champ serait inconnue.
             sent.usage("prompt_tokens", "completion_tokens")?.copy(dollars = sent.optDouble("cost").takeIf { provider == Provider.OPENROUTER && it >= 0 && it.isFinite() })
+                ?.let { if (provider == Provider.GEMINI) it.withThinking(sent.optInt("total_tokens")) else it }
         }
         val choice = answer.getJSONArray("choices").getJSONObject(0)
         return when (choice.optString("finish_reason")) {
@@ -140,6 +141,12 @@ object OnlineFormat {
             else -> OnlineAnswer.Failed(AiFailure.UNREADABLE, usage = usage)
         }
     }
+
+    /**
+     * Google facture la réflexion, mais sa documentation ne dit pas si ce format la met dans « completion_tokens » (lu le 1er
+     * janvier 2027). L'écart avec le total la montre, s'il y en a un. Dans tous les cas, ce n'est qu'un minimum.
+     */
+    private fun Usage.withThinking(total: Int) = copy(written = maxOf(written, total - read), atLeast = true)
 
     /** Les morceaux de texte, sans la réflexion. */
     private fun JSONArray.written(): String = objects().filter { it.optString("type") == "text" }.joinToString("") { it.getString("text") }

@@ -144,4 +144,12 @@ class OnlineFormatTest {
         assertEquals(AiFailure.NO_LIST, OnlineFormat.listFailure(404, ""))
         assertEquals(AiFailure.KEY_REFUSED, OnlineFormat.listFailure(401, ""))
     }
+
+    @Test
+    fun `Gemini - la reflexion comptee a part est ajoutee, et le cout reste un minimum`() {
+        fun usage(sent: String) = (OnlineFormat.read(at(Provider.GEMINI), 200, """{"choices":[{"finish_reason":"stop","message":{"content":"Oui."}}],"usage":$sent}""") as OnlineAnswer.Text).usage
+        assertEquals(Usage(10, 500, atLeast = true), usage("""{"prompt_tokens":10,"completion_tokens":4,"total_tokens":510}"""))
+        assertEquals(Usage(10, 4, atLeast = true), usage("""{"prompt_tokens":10,"completion_tokens":4,"total_tokens":14}"""))
+        assertEquals(Usage(10, 4, atLeast = true), usage("""{"prompt_tokens":10,"completion_tokens":4}"""))
+    }
 }
