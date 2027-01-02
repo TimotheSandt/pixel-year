@@ -29,6 +29,8 @@ class CoordinatesTest {
     @Test
     fun `liens d'autres apps, sans les ouvrir`() {
         check("geo:-33.8568,151.2153?z=17", -33.8568, 151.2153)
+        check("geo:0,0?q=48.8584,2.2945(Tour Eiffel)", 48.8584, 2.2945)
+        assertNull("une adresse à chercher, pas un point", Coordinates.parse("geo:0,0?q=Tour+Eiffel"))
         check("https://www.openstreetmap.org/#map=15/-33.8568/151.2153", -33.8568, 151.2153)
         check("https://www.openstreetmap.org/?mlat=-33.8568&mlon=151.2153#map=15/1.0/2.0", -33.8568, 151.2153)
         check("https://maps.example/place/X/@1.5,2.5,17z/data=!3d-33.8568!4d151.2153", -33.8568, 151.2153)

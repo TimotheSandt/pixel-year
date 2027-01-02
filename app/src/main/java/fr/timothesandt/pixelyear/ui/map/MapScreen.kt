@@ -167,7 +167,7 @@ fun MapScreen(today: LocalDate, links: MapLinks, onBack: () -> Unit) {
     // Disparu avec l'année choisie, ou retiré entre-temps.
     LaunchedEffect(places, opened) { if (places != null && places.isCurrent && shown == null) opened = null }
     fun move(to: Place) {
-        shown?.let { app.places.moveAll(it.notes, to, it.place, keepName = it.files.isNotEmpty()) }
+        shown?.let { app.places.moveAll(it.notes, to, it.place) }
         opened = null
         correcting = false
     }

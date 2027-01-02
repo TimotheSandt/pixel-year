@@ -11,7 +11,8 @@ object Coordinates {
         Regex("!3d$NUMBER!4d$NUMBER"),
         Regex("""[?&]mlat=$NUMBER&mlon=$NUMBER"""),
         Regex("[?&](?:q|query|ll|sll|center|destination|daddr)=(?:loc:)?$NUMBER$COMMA$NUMBER"),
-        Regex("^geo:$NUMBER,$NUMBER"),
+        // « geo:0,0?q=Tour Eiffel » ne désigne aucun point : c'est une recherche.
+        Regex("^geo:(?!0(?:\\.0+)?,0(?:\\.0+)?\\?)$NUMBER,$NUMBER"),
         Regex("@$NUMBER,$NUMBER"),
         Regex("#(?:map=)?[\\d.]+/$NUMBER/$NUMBER"),
     )
