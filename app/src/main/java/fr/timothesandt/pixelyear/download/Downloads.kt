@@ -96,8 +96,13 @@ class Downloads(private val app: PixelYearApplication) {
         begin(wanted, mobileData, RETRIES)
     }
 
-    /** Un échec affiché laisse recommencer, même si son suivi n'a pas tout à fait rendu la main. */
-    private fun isUnderway(id: String) = current.value[id] !is State.Failed && synchronized(works) { works[id]?.isCompleted == false }
+    /** Fini ou en échec, il peut recommencer, même si son suivi n'a pas tout à fait rendu la main. */
+    private fun isUnderway(id: String) = when (current.value[id]) {
+        is State.Running, State.Installing -> true
+        is State.Failed -> false
+        // Repris au lancement, et rien à montrer encore.
+        null -> preferences.contains(id) && synchronized(works) { works[id]?.isCompleted == false }
+    }
 
     private fun begin(wanted: Downloadable, mobileData: Boolean, retries: Int) {
         val number = fetcher.start(wanted.address, wanted.name, mobileData) ?: return show(wanted.id, State.Failed(DownloadFailure.UNAVAILABLE))
