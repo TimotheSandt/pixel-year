@@ -25,11 +25,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -42,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.BackupArchive
 import fr.timothesandt.pixelyear.data.MapContent
@@ -92,7 +95,7 @@ fun PlacePanel(
     Column(modifier) {
         PanelTitle(group, onClose)
         LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 12.dp, bottom = 16.dp)) {
-            item { PanelSummary(group, edit) }
+            item { PanelSummary(group, content, edit) }
             if (media.isNotEmpty()) {
                 item {
                     Column(Modifier.padding(vertical = 8.dp)) { PhotoStrip(media.map { ShownPhoto(it.photo) }) { onOpenMedia(media[it]) } }
@@ -120,7 +123,7 @@ private fun PanelTitle(group: PlaceGroup, onClose: () -> Unit) {
 }
 
 @Composable
-private fun PanelSummary(group: PlaceGroup, edit: PlaceEdit) {
+private fun PanelSummary(group: PlaceGroup, content: MapContent, edit: PlaceEdit) {
     Column {
         Row(
             Modifier.padding(top = 8.dp).semantics(mergeDescendants = true) {},
@@ -139,7 +142,7 @@ private fun PanelSummary(group: PlaceGroup, edit: PlaceEdit) {
             }
         }
         if (group.days.size > 1) ScorePixels(group.days)
-        PlaceActions(group.place, group.accuracy) { if (group.notes.isNotEmpty()) EditButtons(group, edit) }
+        PlaceActions(group.place, group.accuracy) { if (group.notes.isNotEmpty()) EditButtons(group, content, edit) }
     }
 }
 
@@ -166,18 +169,22 @@ private val PIXEL_GAP = 2.dp
 private const val SPOKEN = 10
 
 @Composable
-private fun EditButtons(group: PlaceGroup, edit: PlaceEdit) {
+private fun EditButtons(group: PlaceGroup, content: MapContent, edit: PlaceEdit) {
     var merging by rememberSaveable(group.key) { mutableStateOf(false) }
     TextButton(onClick = edit.onCorrect) { Text(stringResource(R.string.place_correct)) }
     TextButton(onClick = { merging = true }) { Text(stringResource(R.string.place_merge)) }
     if (!merging) return
     val others = remember(edit.all, group) { edit.all.filter { it.key != group.key }.sortedBy { PlaceRules.distance(it.place, group.place) }.take(MOST_OTHERS) }
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    // Toutes à la fois, et rien en attendant : des coordonnées qui deviennent des noms feraient sauter la liste.
+    val cities by produceState<Map<String, String?>?>(null, others) { value = others.associate { it.key to app.places.cityNear(it.place)?.name } }
     AlertDialog(
         onDismissRequest = { merging = false },
         title = { Text(stringResource(R.string.place_merge_title)) },
         text = {
             LazyColumn {
                 item { Muted(stringResource(if (others.isEmpty()) R.string.place_merge_none else if (group.files.isEmpty()) R.string.place_merge_detail else R.string.place_merge_detail_photos)) }
+                val known = cities ?: return@LazyColumn
                 items(others, key = { it.key }) { other ->
                     val far = PlaceRules.distance(other.place, group.place)
                     Column(
@@ -186,8 +193,8 @@ private fun EditButtons(group: PlaceGroup, edit: PlaceEdit) {
                             edit.onMerge(other.place)
                         }.heightIn(min = 48.dp).padding(vertical = 8.dp),
                     ) {
-                        val label = groupLabel(other)
-                        Text(label.title ?: other.place.format(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        val name = content.names[other.place] ?: known[other.key]?.let { stringResource(R.string.place_near, PlaceRules.of(it)) }
+                        Text(name ?: other.place.format(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Muted(listOfNotNull(stringResource(R.string.place_merge_far, distanceText(far)), counts(other)).joinToString(" · "))
                     }
                     HorizontalDivider(color = PixelYearTheme.colors.line)

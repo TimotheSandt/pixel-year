@@ -4,6 +4,10 @@ import android.content.pm.ApplicationInfo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.online.MapService
+import fr.timothesandt.pixelyear.ai.LocalAi
+import fr.timothesandt.pixelyear.domain.DownloadRules
+import fr.timothesandt.pixelyear.download.DownloadLists
+import fr.timothesandt.pixelyear.report.PhoneWriter
 import fr.timothesandt.pixelyear.ui.map.NO_NETWORK
 import okhttp3.Request
 import org.junit.Assert.assertEquals
@@ -16,18 +20,20 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.io.IOException
 
-/** Internet ne sert qu'au rapport écrit en ligne et à la carte en ligne. Android ne sait pas le limiter : ces tests gardent les deux portes. */
+/** Internet ne sert qu'au rapport écrit en ligne, à la carte en ligne et aux fichiers demandés par « Télécharger ». Android ne sait pas le limiter : ces tests gardent les trois portes. */
 @RunWith(AndroidJUnit4::class)
 class NetworkRulesTest {
     private val sources = File("src/main/java").walkTopDown().filter { it.extension == "kt" }.toList()
     private fun using(pattern: String) = sources.filter { Regex(pattern).containsMatchIn(it.readText()) }.map { it.name }.toSet()
 
     @Test
-    fun `une seule porte pour le rapport, et un seul appelant`() {
+    fun `une porte pour le rapport, une pour les fichiers, et un appelant chacune`() {
         assertTrue("les fichiers sont bien lus", sources.size > 100)
         val network = "openConnection|openStream\\(|HttpsURLConnection|java\\.net\\.(\\*|Socket\\b|ServerSocket|Datagram|MulticastSocket|http)|java\\.nio\\.channels\\.(\\*|Socket|Datagram|Asynchronous)|" +
             "javax\\.net\\.(\\*|SocketFactory|ssl\\.SSLSocket)|SSLSocketFactory|DownloadManager|WebView\\b|CronetEngine|HttpEngine|ConnectivityManager|android\\.net\\.(http|wifi|Network)\\b"
-        assertEquals(setOf("Gateway.kt"), using(network))
+        assertEquals(setOf("Gateway.kt", "Fetcher.kt"), using(network))
+        assertEquals(setOf("Fetcher.kt", "Downloads.kt"), using("\\bPhoneFetcher\\b|fetcher\\.start"))
+        assertEquals("un téléchargement ne part que d'un bouton", setOf("DownloadPart.kt"), using("downloads\\.start\\("))
         assertEquals(setOf("Gateway.kt", "OnlineWriter.kt"), using("\\bGateway\\b|gateway\\."))
         assertEquals("OkHttp ne sert qu'à refuser le réseau à la carte, ou à la porte de la carte en ligne", setOf("MapLibreSurface.kt", "MapGate.kt"), using("okhttp3"))
         assertEquals("aucune adresse d'Internet à ouvrir ailleurs", setOf("Gateway.kt", "OnlineFormat.kt"), using("java\\.net\\.(URL|URLConnection|\\*)\\b|java\\.net\\.\\*|toURL\\(|\\bURL\\("))
@@ -50,7 +56,7 @@ class NetworkRulesTest {
         assertEquals("une recherche part d'un seul endroit : le bouton", mapOf("OnlineParts.kt" to 1), count("online\\.search\\("))
         assertEquals("la carte ne se connecte que là, selon l'accord", setOf("OnlineTiles.kt"), using("setConnected\\((?!false)"))
         assertEquals(setOf("MapLibreSurface.kt", "OnlineTiles.kt"), using("setOkHttpClient"))
-        assertEquals("aucune zone téléchargée en avance", emptySet<String>(), using("createOfflineRegion|OfflineRegion\\b|DownloadManager"))
+        assertEquals("aucune zone téléchargée en avance", emptySet<String>(), using("createOfflineRegion|OfflineRegion\\b"))
         assertEquals(
             "l'accord ne se donne que depuis l'interrupteur, après l'explication",
             mapOf("OnlineParts.kt" to 1), count("online\\.accept\\("),
@@ -59,6 +65,18 @@ class NetworkRulesTest {
     }
 
     private fun count(pattern: String) = sources.associate { it.name to Regex(pattern).findAll(it.readText()).count() }.filterValues { it > 0 }
+
+    @Test
+    fun `les fichiers ne viennent que de trois sites, et de rien d'autre`() {
+        assertEquals(setOf("huggingface.co", "download.geofabrik.de", "adresse.data.gouv.fr"), DownloadRules.SITES)
+        val lists = DownloadLists(ApplicationProvider.getApplicationContext())
+        val all = listOf(LocalAi.MODEL.download, PhoneWriter.MODEL.download) + lists.maps.map { it.address } + lists.addresses.map { it.address }
+        assertEquals(emptyList<String>(), all.filterNot(DownloadRules::isAllowed))
+        listOf(
+            "http://huggingface.co/a", "https://huggingface.co", "https://huggingface.co/", "https://huggingface.co.exemple.fr/a", "https://moi@huggingface.co/a",
+            "https://huggingface.co:8443/a", "https://huggingface.co/a?jour=12", "https://huggingface.co/../a", "https://huggingface.co/a#b", "file:///data/a", "",
+        ).forEach { assertFalse(it, DownloadRules.isAllowed(it)) }
+    }
 
     @Test
     fun `la carte refuse toute adresse avant de se connecter`() {

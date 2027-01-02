@@ -29,7 +29,8 @@ data class PageFacts(val kind: PageKind, val sentences: List<String>, val meanin
 fun RecapPage.facts(): PageFacts? = when (this) {
     is RecapPage.Overview -> Facts(PageKind.OVERVIEW).overview(this)
     is RecapPage.Tags -> Facts(PageKind.TAGS).tags(this)
-    is RecapPage.Months, is RecapPage.Categories, is RecapPage.Memorables, is RecapPage.Photos -> null
+    is RecapPage.Months, is RecapPage.Categories, is RecapPage.Memorables, is RecapPage.Photos,
+    is RecapPage.Rhythm, is RecapPage.TagPortraits, is RecapPage.Places -> null
 }
 
 private class Facts(private val kind: PageKind) {

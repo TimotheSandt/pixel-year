@@ -41,8 +41,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.day.StatusBarIcons
+import fr.timothesandt.pixelyear.ui.label
+import fr.timothesandt.pixelyear.ui.tag.MediaTagRow
 
 /** Les photos en grand, à partir de la [first]e. Glisser passe à la suivante. */
 @Composable
@@ -54,6 +57,8 @@ fun PhotoScreen(model: PhotoViewModel, title: String, first: Int, onPickOriginal
     if (photos.isEmpty()) return
     var removing by rememberSaveable { mutableStateOf(false) }
     var describing by rememberSaveable { mutableStateOf(false) }
+    var moving by rememberSaveable { mutableStateOf(false) }
+    val moments by model.moments.collectAsStateWithLifecycle()
     val pager = rememberPagerState(first.coerceIn(photos.indices)) { photos.size }
     val index = pager.currentPage.coerceAtMost(photos.lastIndex)
 
@@ -84,6 +89,18 @@ fun PhotoScreen(model: PhotoViewModel, title: String, first: Int, onPickOriginal
                 }
             }
             val stored = photos[index].stored
+            if (moments.isNotEmpty() && stored is PhotoEntity) {
+                val moment = moments.find { it.moment.id == stored.momentId }?.moment
+                Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (moment == null) stringResource(R.string.photo_in_day) else stringResource(R.string.photo_in_moment, moment.time.label()),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton(onClick = { moving = true }, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text(stringResource(R.string.photo_move_action)) }
+                }
+            }
+            if (stored != null) MediaTagRow(stored.file, Color.White, Modifier.padding(start = 20.dp, end = 8.dp))
             if (stored?.toComplete == true && stored.duration == null) {
                 Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.complete_mark), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
@@ -95,12 +112,28 @@ fun PhotoScreen(model: PhotoViewModel, title: String, first: Int, onPickOriginal
             if (stored != null) UndoChoice(Modifier.padding(start = 20.dp, end = 8.dp), stored.file, Color.White)
         }
     }
+    if (moving) {
+        MomentChoice(moments, (photos[index].stored as? PhotoEntity)?.momentId, { moving = false }) {
+            model.putIn(listOf(photos[index]), it)
+            moving = false
+        }
+    }
     if (describing) MediaInfoSheet(model, photos[index]) { describing = false }
     if (removing) {
         AlertDialog(
             onDismissRequest = { removing = false },
             title = { Text(stringResource(if (photos[index].isVideo) R.string.video_remove_question else R.string.photo_remove_question)) },
-            text = { Text(stringResource(if (model.source.isPeriod) R.string.photo_remove_period_detail else R.string.photo_remove_detail)) },
+            text = {
+                Text(
+                    stringResource(
+                        when {
+                            model.source.isPeriod -> R.string.photo_remove_period_detail
+                            model.source is MomentPhotoSource -> R.string.photo_remove_moment_detail
+                            else -> R.string.photo_remove_detail
+                        },
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton(onClick = { model.remove(listOf(photos[index])) { removing = false } }) {
                     Text(stringResource(if (photos[index].isVideo) R.string.video_remove else R.string.photo_remove))

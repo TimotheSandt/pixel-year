@@ -29,7 +29,7 @@ data class HandedDraft(
 )
 
 /** [time] nul : l'heure actuelle. Une note du widget encore à valider deviendra celle du moment. */
-data class HandedMoment(val time: LocalTime?)
+data class HandedMoment(val time: LocalTime?, val memorable: Boolean = false)
 
 /**
  * Le texte écrit en complétant celui de la journée, séparé de lui pour un moment, et [separator] pour les rejoindre.

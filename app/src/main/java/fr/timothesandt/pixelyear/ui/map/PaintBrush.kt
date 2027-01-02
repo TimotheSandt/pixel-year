@@ -76,7 +76,7 @@ class PaintBrush(private val density: Float) {
     }
 
     private fun paint(wish: Wish, spots: List<MapSpot>): Pair<Bitmap, Painted> {
-        val scale = if (wish.fine) FINE else COARSE
+        val scale = if (wish.fine) density / SCREEN_PIXELS else COARSE
         val world = MapRules.worldSize(wish.view.zoom)
         val (screenLeft, screenTop) = MapRules.corner(wish.view, wish.width, wish.height)
         val wide = min(wish.width + 2 * MARGIN, world)
@@ -139,14 +139,18 @@ class PaintBrush(private val density: Float) {
     private companion object {
         const val PAINT = "paint"
 
-        /** Pixels de l'image par dp : à l'arrêt, et pendant un zoom. */
-        const val FINE = 1.5
+        /** À l'arrêt, un pixel de l'image pour autant de l'écran : en dessous du visible, une fois lissé. */
+        const val SCREEN_PIXELS = 1.5
+
+        /** Pendant un zoom, pixels de l'image par dp. */
         const val COARSE = 0.75
 
         /** Peint autour de l'écran, en dp, et ce qu'il doit en rester avant d'en refaire. */
-        const val MARGIN = 160.0
+        const val MARGIN = 110.0
         const val NEAR = 40.0
-        const val SAME_ZOOM = 0.01
+
+        /** Pendant un geste, l'image posée au sol suffit tant que le zoom change de moins que cela. */
+        const val SAME_ZOOM = 0.3
 
         /** Le temps qu'un groupe met à se séparer ou à se fondre, en millisecondes. */
         const val FADE = 180L

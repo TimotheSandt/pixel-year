@@ -63,7 +63,7 @@ class MapStyleTest {
             val layers = style.getJSONArray("layers").let { all -> List(all.length()) { all.getJSONObject(it) } }
             assertEquals(layers.size, layers.map { it.getString("id") }.toSet().size)
             layers.filter { it.getString("type") != "background" }.forEach { assertTrue(style.getJSONObject("sources").has(it.getString("source"))) }
-            assertEquals("les noms sur les pointes, les étiquettes sur tout", listOf(POINTERS, "names", "open", "held", QUOTES), layers.takeLast(5).map { it.getString("id") })
+            assertEquals("les noms, puis les pointes et les étiquettes, puis les points d'accroche", listOf("names-left", "names-right", "names-top", "names-bottom", "open", "held", POINTERS, QUOTES, "anchors"), layers.takeLast(9).map { it.getString("id") })
             val firstText = layers.indexOfFirst { it.getString("type") == "symbol" }
             assertEquals("les taches se posent sous tous les textes", FIRST_TEXT, layers[firstText].getString("id"))
         }

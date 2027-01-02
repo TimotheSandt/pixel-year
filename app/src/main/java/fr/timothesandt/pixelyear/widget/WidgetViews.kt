@@ -9,7 +9,9 @@ import androidx.annotation.StringRes
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.DaySummary
 import fr.timothesandt.pixelyear.data.MemorableDay
+import fr.timothesandt.pixelyear.data.MemorableMoment
 import fr.timothesandt.pixelyear.data.MemorablePeriod
+import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.domain.Extreme
 import fr.timothesandt.pixelyear.domain.MoodGradient
@@ -17,6 +19,7 @@ import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.domain.YearStats
 import fr.timothesandt.pixelyear.ui.Destination
 import fr.timothesandt.pixelyear.ui.dayAndMonth
+import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.numericDayAndMonth
 import fr.timothesandt.pixelyear.ui.rangeLabel
 import fr.timothesandt.pixelyear.ui.shortDayAndMonth
@@ -123,6 +126,7 @@ val MemorableView = WidgetView { context, data, size, images ->
     val score = memorable.score
     val label = when (memorable) {
         is MemorableDay -> dayLabel(context, memorable.day, data.today.year)
+        is MemorableMoment -> momentLabel(context, memorable.record, data.today.year)
         is MemorablePeriod -> periodLabel(context, memorable.record, data.today.year)
     }
     val scoreText = score?.let(Score::format) ?: label.noScore
@@ -174,6 +178,22 @@ private fun dayLabel(context: Context, day: DaySummary, currentYear: Int): Memor
         noScore = context.getString(R.string.day_not_rated),
         description = R.string.widget_memorable_description,
         open = if (day.score == null) Destination.Rate(day.date) else Destination.Read(day.date),
+    )
+}
+
+private fun momentLabel(context: Context, record: MomentRecord, currentYear: Int): MemorableLabel {
+    val moment = record.moment
+    val year = if (moment.date.year == currentYear) "" else " ${moment.date.year}"
+    return MemorableLabel(
+        dates = arrayOf(
+            context.getString(R.string.memorable_moment_of, moment.time.label(), "${moment.date.dayAndMonth()}$year"),
+            "${moment.date.shortDayAndMonth()}$year, ${moment.time.label()}",
+            "${moment.date.numericDayAndMonth()} ${moment.time.label()}",
+        ),
+        reason = moment.reason,
+        noScore = context.getString(R.string.day_not_rated),
+        description = R.string.widget_memorable_description,
+        open = Destination.Read(moment.date),
     )
 }
 

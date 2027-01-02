@@ -17,6 +17,9 @@ object RegionRules {
 
     fun isSqlite(start: ByteArray): Boolean = start.size >= HEADER_SIZE && HEADER.indices.all { start[it] == HEADER[it] }
 
+    /** Un nom de fichier sûr, et le même à chaque fois, pour le téléchargement [id]. */
+    fun fileNameOf(id: String): String = id.map { if (it in 'a'..'z' || it in '0'..'9') it else '-' }.joinToString("")
+
     /** « mayotte-shortbread-1.0.mbtiles » devient « Mayotte ». Nul s'il ne reste rien. */
     fun nameOf(file: String): String? = file.substringAfterLast('/').replace(SUFFIX, "").filterNot { it.isISOControl() }.trim()
         .take(LONGEST_NAME).replaceFirstChar { it.uppercase() }.ifBlank { null }

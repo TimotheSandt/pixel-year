@@ -103,7 +103,7 @@ fun QuickEntry(date: LocalDate, onClose: () -> Unit, onOpenApp: (EntryDraft, Han
         if (!model.asMoment) return onOpenApp(model.draft, null)
         // La note des cases, déjà montrée comme celle du moment, le suit.
         val written = loaded?.quickNote?.let { Edit(it.written) }
-        onOpenApp(model.draft.copy(global = model.draft.global ?: written), HandedMoment(model.momentTime))
+        onOpenApp(model.draft.copy(global = model.draft.global ?: written), HandedMoment(model.momentTime, model.momentMemorable))
     }
     // On a voulu fermer alors qu'une saisie serait perdue : la fenêtre dit pourquoi elle reste.
     var refused by remember { mutableStateOf(false) }
@@ -185,8 +185,12 @@ fun QuickEntry(date: LocalDate, onClose: () -> Unit, onOpenApp: (EntryDraft, Han
                                 )
                             }
                         }
-                        // L'étoile est celle de la journée : elle n'aurait pas de sens sur un moment.
-                        if (!asMoment) MemorableButton(state.memorable, onChange = model::setMemorable)
+                        // Chacun la sienne : celle du moment s'enregistre avec lui, celle de la journée tout de suite.
+                        if (asMoment) {
+                            MemorableButton(model.momentMemorable, R.string.moment_memorable, model::markMoment)
+                        } else {
+                            MemorableButton(state.memorable, onChange = model::setMemorable)
+                        }
                         IconButton(onClick = onClose) {
                             Icon(painterResource(R.drawable.ic_clear), stringResource(R.string.close))
                         }

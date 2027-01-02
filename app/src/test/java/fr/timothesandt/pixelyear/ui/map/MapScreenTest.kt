@@ -1,19 +1,21 @@
 package fr.timothesandt.pixelyear.ui.map
 
-import android.content.Intent
 import android.net.Uri
 import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
@@ -27,9 +29,13 @@ import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.data.PlaceSource
 import fr.timothesandt.pixelyear.data.PlaceTarget
 import fr.timothesandt.pixelyear.domain.MapBounds
+import fr.timothesandt.pixelyear.domain.MapRules
 import fr.timothesandt.pixelyear.domain.MapView
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.Town
+import fr.timothesandt.pixelyear.download.FakeFetcher
+import fr.timothesandt.pixelyear.download.Fetched
+import fr.timothesandt.pixelyear.download.Waiting
 import fr.timothesandt.pixelyear.place.Region
 import fr.timothesandt.pixelyear.place.mapFile
 import fr.timothesandt.pixelyear.ui.Destination
@@ -124,9 +130,19 @@ class MapScreenTest {
     }
 
     private fun press(text: String) = press(hasText(text))
+    private fun enlarge() {
+        val actions = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.runOnUiThread { actions.first { it.label == "Agrandir la liste" }.action() }
+        compose.waitForIdle()
+    }
+
     private fun back() = scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     private fun tap(key: String?) = compose.runOnUiThread { surface.touch.onSpot(key) }
-    private fun move(to: MapView) = compose.runOnUiThread { surface.camera.onMoved(to) }
+    private fun move(to: MapView) = compose.runOnUiThread {
+        surface.camera.onMoved(to)
+        // Hors d'un vrai geste, rien d'autre ne prévient l'écran : le déplacement se perdrait parfois.
+        Snapshot.sendApplyNotifications()
+    }
 
     @Test
     fun `les ronds ont la couleur de la moyenne, et le retour rend la carte telle quelle`() {
@@ -366,9 +382,12 @@ class MapScreenTest {
         }
         openMap()
         waitFor("2 jours")
-        move(MapView(lyon, 12.0))
+        // Au plus haut : la liste entière est à l'écran, et la zone reste celle de mi-hauteur.
+        repeat(2) { enlarge() }
+        // Au-dessus du panneau, qui cache le milieu de l'écran.
+        move(MapRules.shift(MapView(lyon, 12.0), 120.0))
         waitUntilIdle { isShown("Pause au parc") && !isShown("Grève") }
-        waitFor("16 septembre, 12 h 00")
+        waitFor("16 septembre, 12:00")
         press("Moments")
         waitUntilIdle { isShown("Pause au parc") && !isShown("Soirée au bord du Rhône") }
         press("Périodes")
@@ -381,7 +400,8 @@ class MapScreenTest {
         move(MapView(oslo, 12.0))
         waitFor("Rien de noté ici")
         press("Voir tous mes lieux")
-        waitFor("Grève")
+        // Le panneau redescend : sur ce petit écran ses lignes sont cachées, mais son total se lit.
+        waitFor("2 jours")
     }
 
     @Test
@@ -423,11 +443,10 @@ class MapScreenTest {
         waitUntilIdle { surface.spots.isNotEmpty() }
         assertTrue(!isShown("OpenStreetMap"))
         press(hasContentDescription("Fond de carte"))
-        waitFor("https://download.geofabrik.de/")
-        waitFor("accès refusé")
+        waitFor("Pays ou région")
         waitFor("Natural Earth")
         runBlocking { app.regions.add(Uri.fromFile(mapFile(app))).join() }
-        waitFor("Ajouter un fichier")
+        waitFor("J’ai déjà le fichier")
         waitUntilIdle { compose.onAllNodes(hasContentDescription("Supprimer", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         back()
         waitFor("© les contributeurs d’OpenStreetMap")
@@ -443,17 +462,12 @@ class MapScreenTest {
     }
 
     @Test
-    fun `un fichier refuse le dit, et le lien passe l'adresse au navigateur`() {
+    fun `un fichier refuse le dit`() {
         openMap()
-        press(hasContentDescription("Fond de carte"))
-        waitFor("Ajouter un fichier")
+        press("Fond de carte")
+        waitFor("J’ai déjà le fichier")
         runBlocking { app.regions.add(Uri.fromFile(java.io.File(app.cacheDir, "page.html").apply { writeText("<html>403 Forbidden") })).join() }
         waitFor("n’est pas une carte utilisable")
-        press("Ouvrir dans le navigateur")
-        var sent: Intent? = null
-        waitUntilIdle { shadowOf(app).nextStartedActivity.also { if (it != null) sent = it } != null || sent != null }
-        assertEquals(Intent.ACTION_VIEW, sent?.action)
-        assertEquals("https://download.geofabrik.de/", sent?.dataString)
         assertNull(surface.regions.firstOrNull())
     }
 
@@ -498,7 +512,10 @@ class MapScreenTest {
         press("Choisir un lieu sur la carte")
         waitFor("Choisir ce lieu")
         compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.RequestFocus)
-        listOf("Mes lieux", "Chalet", "Récents", "Comme mes photos de ce jour", "Là où je suis", "Placer sur la carte").forEach(::waitFor)
+        waitFor("Mes lieux")
+        listOf("Chalet", "Récents", "Comme mes photos de ce jour", "Là où je suis", "Placer sur la carte", "Près de Paris").forEach {
+            waitUntilIdle { runCatching { compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(it)) }.isSuccess }
+        }
         press(hasText("Près de Paris"))
         waitFor("Choisir ce lieu")
         assertEquals(paris, surface.camera.view.center)
@@ -583,5 +600,28 @@ class MapScreenTest {
         press(hasText("Là où je suis"))
         waitFor("Choisir ce lieu")
         assertEquals(oslo, surface.camera.view.center)
+    }
+
+    @Test
+    fun `chercher une carte, la telecharger sans quitter l'app, puis la voir`() {
+        val fetcher = FakeFetcher()
+        app.downloads.fetcher = fetcher
+        app.downloads.pause = 5
+        app.downloads.free = { 10_000_000_000 }
+        openMap()
+        press("Fond de carte")
+        waitFor("Pays ou région")
+        assertTrue("aucune carte n'est proposée d'elle-même", !isShown("Mayotte"))
+        compose.onNode(hasSetTextAction()).performTextReplacement("mayotte")
+        press("Mayotte")
+        waitFor("download.geofabrik.de")
+        assertEquals("rien avant le toucher", 0, fetcher.asked.size)
+        press("Télécharger")
+        waitFor("Tu peux quitter cet écran")
+        fetcher.now[1] = Fetched.Running(1_000, 4_000, Waiting.WIFI)
+        waitFor("25 %")
+        waitFor("En attente du Wi-Fi")
+        fetcher.finish(1, mapFile(app))
+        waitUntilIdle { app.regions.all.value!!.singleOrNull()?.name == "Mayotte" }
     }
 }

@@ -58,8 +58,8 @@ class RecapTest {
                 ),
             ),
         )
-        assertEquals(listOf(TagGap(1, 5, 80, 46)), recap.better)
-        assertEquals(listOf(TagGap(2, 6, 30, 63)), recap.worse)
+        assertEquals(listOf(TagGap(1, 5, 80, 46, 16)), recap.better)
+        assertEquals(listOf(TagGap(2, 6, 30, 63, 15)), recap.worse)
         assertNull(TagsRecap.of(good + rest, mapOf(4L to emptySet())))
         assertNull(TagsRecap.of(emptyList(), emptyMap()))
     }

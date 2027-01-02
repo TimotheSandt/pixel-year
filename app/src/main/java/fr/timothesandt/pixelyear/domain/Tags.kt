@@ -19,7 +19,12 @@ internal fun fold(text: String): String = Normalizer.normalize(text.lowercase(),
     .replace("æ", "ae")
 
 /** Un tag à proposer. [evidence] : ce qui l'a fait trouver, pour savoir si un refus vaut encore. */
-data class TagSuggestion(val name: String, val evidence: Set<String>)
+data class TagSuggestion(
+    val name: String,
+    val evidence: Set<String>,
+    /** Rien ne laisse penser à un autre sens, à un souhait ou à un projet. Ne change rien pour qui choisit lui-même. */
+    val clear: Boolean = true,
+)
 
 /** La personne n'a pas voulu du tag [key], trouvé grâce à [evidence]. */
 data class TagRefusal(val key: String, val evidence: String)

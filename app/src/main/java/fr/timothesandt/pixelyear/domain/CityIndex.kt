@@ -67,6 +67,16 @@ class CityIndex private constructor(
     internal fun townAt(city: Int) =
         Town(nameOf(city), countryOf(city), Place(latitudes[city] / 1000.0, longitudes[city] / 1000.0), people[city])
 
+    /** La ville d'au moins [people] centaines d'habitants qui compte le plus autour de [place], jusqu'à une trentaine de kilomètres. */
+    fun largeNear(place: Place, people: Int, except: String? = null): Town? {
+        val (latitude, longitude) = place
+        val wide = NEIGHBOURHOOD / cos(Math.toRadians(latitude.coerceIn(-80.0, 80.0)))
+        val box = MapBounds(latitude - NEIGHBOURHOOD, (longitude - wide).coerceAtLeast(-180.0), latitude + NEIGHBOURHOOD, (longitude + wide).coerceAtMost(180.0))
+        // Deux fois moins à cinq kilomètres, neuf fois moins à vingt-cinq : la grande ville l'emporte sur ses quartiers.
+        return largest(box, 12) { it.people >= people && it.name != except }
+            .maxByOrNull { it.people / (1 + PlaceRules.distance(it.place, place) / 12_000).pow(2) }
+    }
+
     internal fun placeOf(city: Int) = Triple(latitudes[city] / 1000.0, longitudes[city] / 1000.0, people[city])
 
     /** Les [limit] plus grandes villes de [bounds] que [accept] garde, pour les écrire sur la carte. */
@@ -93,6 +103,9 @@ class CityIndex private constructor(
         private const val KILOMETRES = 0.1112
         private const val HALF_TURN = 180_000
         private const val REACH = 50.0
+
+        /** En degrés de latitude. */
+        private const val NEIGHBOURHOOD = 0.3
 
         /**
          * Mesuré sur 7 500 adresses réelles : 73 à 89 % de communes justes, contre 32 à 88 % à la seule distance. Et sur

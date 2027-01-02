@@ -2,15 +2,16 @@ package fr.timothesandt.pixelyear.ui.map
 
 import androidx.core.graphics.toColorInt
 import fr.timothesandt.pixelyear.domain.MapBounds
+import fr.timothesandt.pixelyear.domain.NameLayout
 import fr.timothesandt.pixelyear.domain.PaintSpots
+import fr.timothesandt.pixelyear.domain.Side
 import fr.timothesandt.pixelyear.place.Region
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Un atlas calme : le fond a ses couleurs, plus douces que celles des notes, qui restent ce qu'on voit d'abord. */
 internal class MapColors(
-    /** Du bord au plus profond. */
-    val seas: List<String>,
+    val sea: String,
     val coast: String,
     val river: String,
     val land: String,
@@ -39,14 +40,14 @@ internal class MapColors(
 )
 
 private val LIGHT = MapColors(
-    seas = listOf("#b9dbee", "#a9d0e8", "#9ac4e0", "#8cb8d8"), coast = "#7ba6c4", river = "#86b7d6", land = "#e8efd9",
+    sea = "#a9d0e8", coast = "#7ba6c4", river = "#86b7d6", land = "#e8efd9",
     forest = "#bfdbae", grass = "#d6e8bd", field = "#f1edd3", sand = "#f4e6bd", rock = "#dcd8d1", wet = "#cfe5d9",
     town = "#e6dfe6", works = "#dfd9e2", building = "#d2c8d5", border = "#7d6f90", inner = "#9d93ab",
     street = "#ffffff", road = "#fde3a1", motorway = "#f7bd7c", roadEdge = "#c9bcae", rail = "#a99fb4",
     text = "#2b2438", country = "#5a4a70", seaText = "#3d6c8f", halo = "#ffffff", relief = "relief",
 )
 private val DARK = MapColors(
-    seas = listOf("#22315f", "#1d2a54", "#182348", "#141b3c"), coast = "#5b6ea6", river = "#4a62a0", land = "#2c4a48",
+    sea = "#1b274f", coast = "#5b6ea6", river = "#4a62a0", land = "#2c4a48",
     forest = "#25443a", grass = "#33523f", field = "#46503f", sand = "#5d5745", rock = "#5a5d55", wet = "#2a4a52",
     town = "#454a5c", works = "#3e4356", building = "#5a5a72", border = "#cfc6e2", inner = "#8f8ba8",
     street = "#66697f", road = "#8f7d55", motorway = "#b07f4c", roadEdge = "#1c2336", rail = "#7d7a95",
@@ -56,7 +57,7 @@ private val DARK = MapColors(
 internal fun mapColors(dark: Boolean): MapColors = if (dark) DARK else LIGHT
 
 /** En ARGB. */
-fun seaColor(dark: Boolean): Int = (if (dark) DARK else LIGHT).seas.first().toColorInt()
+fun seaColor(dark: Boolean): Int = (if (dark) DARK else LIGHT).sea.toColorInt()
 
 const val TOWNS = "towns"
 const val SPOTS = "spots"
@@ -65,6 +66,13 @@ const val POINTERS = "pointers"
 
 /** Le premier texte : les taches se posent juste dessous. */
 const val FIRST_TEXT = "sea-names"
+
+/** Le nom d'un endroit : sa taille en dp, et sa largeur la plus grande en nombre de fois cette taille. */
+const val NAME_SIZE = 13.0
+const val NAME_EMS = 9.0
+
+/** Les villes du fond, en dp. */
+const val TOWN_SIZE = 12.0
 
 /** Le zoom où les lieux précis prennent leur propre nom, et où la ville cesse de prêter le sien : d'assez près pour que les endroits d'une ville se séparent. */
 const val CITY_NAME_ZOOM = 9.0
@@ -81,19 +89,18 @@ fun mapStyle(dark: Boolean, regions: List<Region>, textScale: Double = 1.0): Str
         .put("countries", geoJson("asset://map/pays.json"))
         .put("sea-names", geoJson("asset://map/noms-mers.json"))
     val layers = mutableListOf(
-        JSONObject().put("id", "back").put("type", "background").put("paint", JSONObject().put("background-color", colors.land)),
+        JSONObject().put("id", "back").put("type", "background").put("paint", JSONObject().put("background-color", colors.sea)),
         layer("relief", "raster", "relief").paint("raster-fade-duration" to 0),
     )
     fun base(id: String, from: String, type: String, minZoom: Double, vararg paint: Pair<String, Any>): JSONObject =
         layer(id, type, "base").put("source-layer", from).put("minzoom", minZoom).paint(*paint).also { layers += it }
     base("towns-shape", "villes", "fill", 5.0, "fill-color" to colors.town, "fill-opacity" to fade(5.0, 0.0, 6.5, 0.75))
     // L'image déborde sur la mer : la vraie côte la recouvre, nette à tous les zooms.
-    listOf(0, 200, 2000, 4000).forEachIndexed { i, depth ->
-        base("sea$depth", "mer", "fill", 0.0, "fill-color" to colors.seas[i]).put("filter", JSONArray("""["==",["get","p"],$depth]"""))
-    }
-    base("coast", "cote", "line", 0.0, "line-color" to colors.coast, "line-width" to widths(1, 0.4, 9, 1.4))
+    base("sea", "mer", "fill", 0.0, "fill-color" to colors.sea)
+    // De près, cette côte simplifiée est à côté de la vraie : mieux vaut ne pas la souligner.
+    base("coast", "cote", "line", 0.0, "line-color" to colors.coast, "line-width" to widths(1, 0.4, 9, 1.4), "line-opacity" to fade(7.5, 1.0, 9.5, 0.0))
     base("big-rivers", "rivieres", "line", 2.0, "line-color" to colors.river, "line-width" to widths(3, 0.5, 9, 2.2)).put("filter", fromZoom())
-    base("lakes", "lacs", "fill", 0.0, "fill-color" to colors.seas[0], "fill-outline-color" to colors.coast)
+    base("lakes", "lacs", "fill", 0.0, "fill-color" to colors.sea, "fill-outline-color" to colors.coast)
     regions.forEachIndexed { i, region ->
         sources.put("region$i", JSONObject().put("type", "vector").put("url", "mbtiles://${region.file.path}"))
         // Ce fichier ne dessine que la mer : sous lui, tout ce qu'il couvre est d'abord de la terre.
@@ -122,8 +129,8 @@ fun mapStyle(dark: Boolean, regions: List<Region>, textScale: Double = 1.0): Str
         grounds.forEach { (names, color) -> match.put(JSONArray(names)).put(color) }
         paint("fill-color" to match.put(colors.land))
     }
-    detail("ocean", "fill", "ocean", DETAIL_ZOOM) { paint("fill-color" to colors.seas[0]) }
-    detail("water", "fill", "water_polygons", 6.0) { paint("fill-color" to colors.seas[0]) }
+    detail("ocean", "fill", "ocean", DETAIL_ZOOM) { paint("fill-color" to colors.sea) }
+    detail("water", "fill", "water_polygons", 6.0) { paint("fill-color" to colors.sea) }
     detail("rivers", "line", "water_lines", 9.0) { paint("line-color" to colors.river, "line-width" to widths(9, 0.6, 16, 4.0)) }
     detail("buildings", "fill", "buildings", 14.0) { paint("fill-color" to colors.building) }
     detail("rails", "line", "streets", 11.0, """["==",["get","rail"],true]""") { paint("line-color" to colors.rail, "line-width" to widths(11, 0.5, 16, 1.5)) }
@@ -159,26 +166,33 @@ fun mapStyle(dark: Boolean, regions: List<Region>, textScale: Double = 1.0): Str
     detail("places", "symbol", "place_labels", DETAIL_ZOOM) {
         text(colors, READABLE_NAME, size(13.0)).getJSONObject("layout").put("symbol-sort-key", JSONArray("""["-",0,["coalesce",["get","population"],0]]"""))
     }
-    layers += layer("countries", "symbol", "countries").text(colors, """["get","n"]""", size(13.0), colors.country).put("filter", fromZoom()).put("maxzoom", 6.5).apply {
+    layers += layer("countries", "symbol", "countries").text(colors, """["get","n"]""", size(13.0), colors.country).put("filter", fromZoom(WORLD_COUNTRIES)).put("maxzoom", 6.5).apply {
         getJSONObject("layout").put("symbol-sort-key", JSONArray("""["get","r"]""")).put("text-letter-spacing", 0.06).put("text-max-width", 7)
     }
 
     sources.put(SPOTS, geoJson(empty()))
     sources.put(QUOTES, geoJson(empty()))
-    // Les pointes des étiquettes, sous les noms et sans les gêner.
-    layers += quoteLayer(POINTERS).apply { getJSONObject("layout").put("icon-ignore-placement", true) }
-    // Le nom cherche un côté libre hors de sa tache, et attend qu'on approche s'il n'y en a pas.
-    layers += layer("names", "symbol", SPOTS).put("filter", JSONArray("""["has","name"]""")).text(colors, """["get","name"]""", size(13.0)).apply {
-        getJSONObject("layout").put("text-variable-anchor", JSONArray(listOf("left", "right", "top", "bottom"))).put("text-justify", "auto").put("text-padding", 3)
-            .put("text-max-width", 9).put("symbol-sort-key", JSONArray("""["-",0,["get","days"]]""")).put("text-radial-offset", growing(3.0, size(13.0)))
-        getJSONObject("paint").put("text-halo-width", 1.8)
+    // Le côté est choisi par l'app, qui connaît les étiquettes (`NameLayout`). Un calque par côté.
+    mapOf(Side.RIGHT to "left", Side.LEFT to "right", Side.BOTTOM to "top", Side.TOP to "bottom").forEach { (side, anchor) ->
+        layers += layer("names-$anchor", "symbol", SPOTS).put("filter", JSONArray("""["==",["get","side"],"$side"]""")).text(colors, """["get","name"]""", size(NAME_SIZE)).apply {
+            getJSONObject("layout").put("text-variable-anchor", JSONArray(listOf(anchor))).put("text-justify", "auto").put("text-padding", 1)
+                .put("text-max-width", NAME_EMS).put("symbol-sort-key", JSONArray("""["-",0,["get","days"]]""")).put("text-radial-offset", growing(NameLayout.GAP, size(NAME_SIZE)))
+            getJSONObject("paint").put("text-halo-width", 1.8)
+        }
     }
     // L'endroit ouvert, puis un lieu désigné du doigt, qui n'a pas de tache.
     layers += layer("open", "circle", SPOTS).put("filter", JSONArray("""["has","open"]""")).paint("circle-radius" to growing(5.0, 1.0), "circle-opacity" to 0, "circle-stroke-color" to colors.text, "circle-stroke-width" to 2.5)
     layers += layer("held", "circle", SPOTS).put("filter", JSONArray("""["has","held"]""")).paint("circle-radius" to 8, "circle-color" to colors.halo, "circle-stroke-color" to colors.text, "circle-stroke-width" to 3)
+    // Placées avant les noms, qui disparaissent plutôt que de les toucher.
+    layers += quoteLayer(POINTERS)
     layers += quoteLayer(QUOTES)
+    layers += layer("anchors", "circle", QUOTES).put("filter", JSONArray("""["==",["get","layer"],"$QUOTES"]"""))
+        .paint("circle-radius" to 2.5, "circle-color" to colors.halo, "circle-stroke-color" to colors.text, "circle-stroke-width" to 1.5)
     return JSONObject().put("version", 8).put("glyphs", "asset://map/fonts/{fontstack}/{range}.pbf").put("sources", sources).put("layers", JSONArray(layers)).toString()
 }
+
+/** Vus du monde entier, les plus grands pays ont déjà leur nom : ils se placent selon leur importance. */
+private const val WORLD_COUNTRIES = 3.0
 
 /** À partir d'ici, une région dessine sa propre côte. */
 private const val DETAIL_ZOOM = 8.0
@@ -199,7 +213,7 @@ internal fun JSONObject.paint(vararg values: Pair<String, Any>) = put("paint", J
 private fun kinds(names: List<String>) = """["in",["get","kind"],["literal",${JSONArray(names)}]]"""
 
 /** Ce qui ne mérite d'être montré qu'à partir de son propre zoom, `z`, compté pour des cases deux fois plus petites. */
-private fun fromZoom() = JSONArray("""["<=",["get","z"],["+",["zoom"],1]]""")
+private fun fromZoom(sooner: Double = 1.0) = JSONArray("""["<=",["get","z"],["+",["zoom"],$sooner]]""")
 /** Le rayon d'une tache à tous les zooms, plus [more] dp, divisé par [unit] : ce que dit `PaintSpots.radiusAt`, redit à la carte. */
 private fun growing(more: Double, unit: Double): JSONArray {
     val usual = """["get","usual"]"""

@@ -15,6 +15,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.domain.LibraryPhoto
 import fr.timothesandt.pixelyear.domain.PhotoRules
 import fr.timothesandt.pixelyear.domain.PhotoSuggestions
@@ -190,6 +191,12 @@ class PhotoViewModel(val source: PhotoSource, private val app: PixelYearApplicat
         }
     }
 
+    val moments: StateFlow<List<MomentRecord>> = source.moments.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun putIn(photos: List<ShownPhoto>, moment: Long?) {
+        viewModelScope.launch { source.putIn(photos, moment) }
+    }
+
     suspend fun sizeOf(photos: List<ShownPhoto>): Long = app.photos.sizeOf(photos.mapNotNull { it.stored })
 
     suspend fun describe(photo: ShownPhoto): MediaDescription =
@@ -211,6 +218,9 @@ fun photoViewModel(key: String, source: (PixelYearApplication) -> PhotoSource): 
 
 @Composable
 fun dayPhotoViewModel(date: LocalDate): PhotoViewModel = photoViewModel("$date") { DayPhotoSource(it, date) }
+
+@Composable
+fun momentPhotoViewModel(date: LocalDate, id: Long): PhotoViewModel = photoViewModel("moment-$id") { MomentPhotoSource(it, date, id) }
 
 /** La copie de l'app, ou l'original si la photo n'est que choisie. */
 suspend fun PhotoStore.load(photo: ShownPhoto, side: Int): Bitmap? =

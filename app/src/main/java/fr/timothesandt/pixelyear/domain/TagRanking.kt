@@ -24,14 +24,19 @@ class TagRanking(
 
     val names: List<String> get() = base.map { it.name }
 
-    /** Ceux de la personne ([own]) s'ajoutent à ceux de base. */
-    fun forText(text: FloatArray, own: List<TagVector> = emptyList()): List<String> {
-        val scores = (base + own).map { it.name to standing(it, text) }
-        return scores.sortedByDescending { it.second }.map { it.first }
-    }
+    fun vectorOf(name: String): TagVector = base.first { it.name == name }
 
-    fun forPhoto(photo: FloatArray, own: List<TagVector> = emptyList()): List<String> =
-        (base.filter { it.name !in TEXT_ONLY } + own).map { it.name to dot(it.photo, photo) }.sortedByDescending { it.second }.map { it.first }
+    /** Ceux de la personne ([own]) s'ajoutent à ceux de base. */
+    fun forText(text: FloatArray, own: List<TagVector> = emptyList()): List<String> = scoreText(text, own).map { it.name }
+
+    /** Du plus au moins probable, avec leur note : l'écart à ce que donnent des textes ordinaires. */
+    fun scoreText(text: FloatArray, own: List<TagVector> = emptyList()): List<TagScore> =
+        (base + own).map { TagScore(it.name, standing(it, text)) }.sortedByDescending { it.score }
+
+    fun forPhoto(photo: FloatArray, own: List<TagVector> = emptyList()): List<String> = scorePhoto(photo, own).map { it.name }
+
+    fun scorePhoto(photo: FloatArray, own: List<TagVector> = emptyList()): List<TagScore> =
+        (base.filter { it.name !in TEXT_ONLY } + own).map { TagScore(it.name, dot(it.photo, photo)) }.sortedByDescending { it.score }
 
     private fun standing(tag: TagVector, text: FloatArray): Double {
         val level = levels.getOrPut(tag.name) {

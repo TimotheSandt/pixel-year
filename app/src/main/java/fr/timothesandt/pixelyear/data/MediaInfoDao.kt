@@ -22,6 +22,13 @@ interface MediaInfoDao {
     )
     fun observePlacedInPeriods(): Flow<List<MediaInfoEntity>>
 
+    /** Celles des photos de périodes qui ont un tag : leur date dit pour quel jour il compte. */
+    @Query(
+        "SELECT DISTINCT media_info.* FROM media_info JOIN period_photos ON period_photos.file = media_info.file " +
+            "JOIN media_tags ON media_tags.file = media_info.file",
+    )
+    fun observeTaggedInPeriods(): Flow<List<MediaInfoEntity>>
+
     suspend fun find(file: String): MediaInfo? = fieldsOf(file)?.let(::decodeInfo)
 
     suspend fun save(file: String, info: MediaInfo) {

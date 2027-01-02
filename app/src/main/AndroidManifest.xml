@@ -28,9 +28,10 @@
         android:name="android.hardware.location"
         android:required="false" />
 
-    <!-- Seulement pour le rapport écrit par un service en ligne, avec la clé de la personne et quand elle touche « Envoyer », et
-         pour la carte en ligne. Chacun coupé au départ. Deux portes, `online/Gateway.kt` et `online/MapGate.kt`
-         (`NetworkRulesTest`) ; rien en clair (`network_security_config`). -->
+    <!-- Trois usages, jamais sans l'accord ou un toucher de la personne : le rapport écrit par un service en ligne
+         (`online/Gateway.kt`) et la carte en ligne (`online/MapGate.kt`), coupés au départ, et les fichiers demandés par
+         « Télécharger » (`download/Fetcher.kt`, sites de `domain/DownloadRules.kt`).
+         `NetworkRulesTest` garde ces trois portes ; rien en clair (`network_security_config`). -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Demandées par la bibliothèque de la carte, qui n'en a pas besoin.

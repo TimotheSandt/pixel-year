@@ -123,7 +123,7 @@ class AiScreenTest {
         press(hasContentDescription("Réglages"))
         press(hasText("IA pour les tags", substring = true))
         waitFor("Ce téléphone ne peut pas la faire tourner.")
-        assertEquals(false, isShown("Ouvrir le téléchargement"))
+        assertEquals(false, isShown("J’ai déjà le fichier"))
     }
 
     @Test
@@ -142,14 +142,14 @@ class AiScreenTest {
         press(hasContentDescription("Réglages"))
         press(hasText("IA pour les tags", substring = true))
         waitFor("Elle se trompe souvent")
-        waitFor("Ouvrir le téléchargement")
+        waitFor("J’ai déjà le fichier")
         runBlocking { app.localAi.model.import(File(app.cacheDir, "faux").apply { writeText("non") }.toUri()).join() }
         waitFor("Ce n’est pas le bon fichier")
         import()
         waitFor("L’IA est prête.")
         press(hasText("Effacer l’IA", substring = true))
         press(hasText("Effacer"))
-        waitFor("Ouvrir le téléchargement")
+        waitFor("J’ai déjà le fichier")
         assertEquals(ModelFile.State.Absent(), app.localAi.model.state.value)
     }
 }

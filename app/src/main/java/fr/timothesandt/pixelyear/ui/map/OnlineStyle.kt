@@ -64,7 +64,7 @@ private fun ground(colors: MapColors): List<JSONObject> {
         fill("sand", "landcover", colors.sand, "sand"),
         fill("rock", "landcover", colors.rock, "rock", "ice"),
         fill("wet", "landcover", colors.wet, "wetland"),
-        online("water", "fill", "water", STREETS_ZOOM, """["!=",["get","brunnel"],"tunnel"]""", "fill-color" to colors.seas[0]),
+        online("water", "fill", "water", STREETS_ZOOM, """["!=",["get","brunnel"],"tunnel"]""", "fill-color" to colors.sea),
         online("rivers", "line", "waterway", STREETS_ZOOM, """["!=",["get","brunnel"],"tunnel"]""", "line-color" to colors.river, "line-width" to widths(9, 0.6, 16, 4.0)),
         online("runways", "line", "aeroway", 10.0, classes("runway", "taxiway"), "line-color" to colors.works, "line-width" to widths(10, 1.0, 16, 24.0)),
         online("buildings", "fill", "building", 14.0, null, "fill-color" to colors.building, "fill-opacity" to fade(14.0, 0.3, 15.5, 1.0)),

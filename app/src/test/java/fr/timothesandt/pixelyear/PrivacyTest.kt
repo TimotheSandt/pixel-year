@@ -21,7 +21,7 @@ class PrivacyTest {
         val requested = info.requestedPermissions.orEmpty().filterNot { it.startsWith(context.packageName) }
         assertEquals(
             setOf(
-                // Seulement pour le rapport écrit en ligne : voir NetworkRulesTest.
+                // Seulement pour le rapport écrit en ligne et les fichiers demandés : voir NetworkRulesTest.
                 Manifest.permission.INTERNET,
                 Manifest.permission.POST_NOTIFICATIONS,
                 Manifest.permission.RECEIVE_BOOT_COMPLETED,

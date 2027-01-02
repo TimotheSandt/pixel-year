@@ -17,6 +17,17 @@ object RecapRules {
 
     /** Un demi-point, en dessous duquel un écart n'est pas relevé. */
     const val GAP = 5
+
+    /** Jours d'un tag avant de le compter parmi les plus présents. Aucune moyenne n'en est tirée. */
+    const val TAG_USE_DAYS = 3
+
+    /** Le dixième des journées les mieux notées ne veut rien dire s'il tient en moins de jours que cela. */
+    const val PEAK_DAYS = 5
+    const val PEAK_TAG_DAYS = 3
+    const val PEAK_TAGS = 4
+
+    /** Pour donner la moyenne d'un jour de la semaine, d'une partie de la journée ou d'une ville. */
+    const val SLICE_DAYS = 5
 }
 
 /** [month] de 1 à 12. La moyenne est arrondie comme elle s'affiche : deux mois affichés égaux le sont. */
@@ -63,8 +74,10 @@ data class Evolution(val average: Int, val days: Int, val months: List<MonthAver
 }
 
 /** Les journées qui ont un tag à côté de celles qui ne l'ont pas. Une coïncidence, jamais une cause. */
-data class TagGap(val tag: Long, val days: Int, val with: Int, val without: Int) {
+data class TagGap(val tag: Long, val days: Int, val with: Int, val without: Int, /** Jours notés sans lui. */ val others: Int = 0) {
     val gap: Int get() = with - without
+    val size: Int get() = abs(gap)
+    val isWide: Boolean get() = size >= RecapRules.GAP
 }
 
 /** Les tags dont les journées sont nettement meilleures, et nettement moins bonnes, du plus grand écart au plus petit. */
@@ -75,7 +88,7 @@ data class TagsRecap(val better: List<TagGap>, val worse: List<TagGap>) {
             val gaps = tagged.mapNotNull { (tag, dates) ->
                 val (with, without) = days.partition { it.date in dates }
                 if (minOf(with.size, without.size) < RecapRules.TAG_DAYS) return@mapNotNull null
-                TagGap(tag, with.size, checkNotNull(DayRules.mean(with.map { it.score })), checkNotNull(DayRules.mean(without.map { it.score })))
+                TagGap(tag, with.size, checkNotNull(DayRules.mean(with.map { it.score })), checkNotNull(DayRules.mean(without.map { it.score })), without.size)
             }
             val better = gaps.filter { it.gap >= RecapRules.GAP }.sortedByDescending { it.gap }
             val worse = gaps.filter { it.gap <= -RecapRules.GAP }.sortedBy { it.gap }
@@ -102,13 +115,66 @@ data class Streak(val first: LocalDate, val last: LocalDate) {
 
         /** La plus longue, la première à égalité. Un jour sans note la coupe. Nulle en dessous de trois jours. */
         fun longest(days: List<ScoredDay>): Streak? {
-            val good = days.filter { it.score >= GOOD }.map { it.date }.distinct().sorted()
+            return longestOf(days.filter { it.score >= GOOD }.map { it.date }, SHORTEST)
+        }
+
+        /** La plus longue suite de dates, si elle a au moins [shortest] jours. */
+        fun longestOf(dates: List<LocalDate>, shortest: Int): Streak? {
             val all = mutableListOf<Streak>()
-            good.forEach { date ->
+            dates.distinct().sorted().forEach { date ->
                 val last = all.lastOrNull()
                 if (last != null && last.last.plusDays(1) == date) all[all.lastIndex] = last.copy(last = date) else all += Streak(date, date)
             }
-            return all.maxByOrNull { it.days }?.takeIf { it.days >= SHORTEST }
+            return all.maxByOrNull { it.days }?.takeIf { it.days >= shortest }
+        }
+    }
+}
+
+/** La moyenne d'une part des jours : un jour de la semaine, une partie de la journée, une ville. */
+data class Slice<K>(val key: K, val average: Int, val dates: List<LocalDate>) {
+    val days: Int get() = dates.size
+}
+
+/** [high] et [low] : celles dont l'écart avec les autres ne peut guère être un hasard. Souvent, il n'y en a pas. */
+data class SlicesRecap<K>(val average: Int, val slices: List<Slice<K>>, val high: Slice<K>?, val low: Slice<K>?) {
+    companion object {
+        /** Une valeur par jour et par part. Nul s'il n'y a pas deux parts avec assez de jours : rien à comparer. */
+        fun <K : Comparable<K>> of(values: List<Pair<K, ScoredDay>>): SlicesRecap<K>? {
+            val sorted = values.sortedBy { it.second.date }
+            fun mean(part: List<Pair<K, ScoredDay>>) = checkNotNull(DayRules.mean(part.map { it.second.score }))
+            val slices = sorted.groupBy { it.first }.filterValues { it.size >= RecapRules.SLICE_DAYS }.toSortedMap()
+                .map { (key, part) -> Slice(key, mean(part), part.map { it.second.date }) }
+            if (slices.size < 2) return null
+            // La plus à part d'abord. L'autre se cherche sans elle : un très bon dimanche ferait paraître mauvais un jour ordinaire.
+            val first = apart(sorted, slices)
+            val second = first?.let { (slice) -> apart(sorted.filter { it.first != slice.key }, slices - slice) }
+            val found = listOfNotNull(first, second)
+            return SlicesRecap(mean(sorted), slices, found.find { it.second > 0 }?.first, found.find { it.second < 0 }?.first)
+        }
+
+        /** La part la plus éloignée du reste et son écart, si ce n'est pas un hasard. */
+        private fun <K> apart(values: List<Pair<K, ScoredDay>>, slices: List<Slice<K>>): Pair<Slice<K>, Int>? {
+            val scores = DoubleArray(values.size) { values[it].second.score.toDouble() }
+            val follows = follows(values.map { it.second.date })
+            val kept = Chance.kept(slices.map { slice -> Chance.probability(DoubleArray(values.size) { if (values[it].first == slice.key) 1.0 else 0.0 }, scores, follows) })
+            return slices.filterIndexed { i, _ -> kept[i] }.mapNotNull { slice ->
+                DayRules.mean(values.filter { it.first != slice.key }.map { it.second.score })?.let { slice to slice.average - it }
+            }.filter { abs(it.second) >= RecapRules.GAP }.maxByOrNull { abs(it.second) }
+        }
+    }
+}
+
+/** Quand un moment a été vécu. */
+enum class DayPart {
+    MORNING, AFTERNOON, EVENING, NIGHT;
+
+    companion object {
+        /** [afterMidnight] : dans la nuit qui termine sa journée. */
+        fun of(hour: Int, afterMidnight: Boolean): DayPart = when {
+            afterMidnight || hour < 5 -> NIGHT
+            hour < 12 -> MORNING
+            hour < 18 -> AFTERNOON
+            else -> EVENING
         }
     }
 }

@@ -58,17 +58,20 @@ import fr.timothesandt.pixelyear.data.tagged
 import fr.timothesandt.pixelyear.domain.TagRules
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.components.BackHeader
+import fr.timothesandt.pixelyear.ui.components.BigButton
+import fr.timothesandt.pixelyear.ui.components.ScoreColors
 import fr.timothesandt.pixelyear.ui.components.ScoreTile
 import fr.timothesandt.pixelyear.ui.components.moodWord
 import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.period.PeriodCard
+import fr.timothesandt.pixelyear.ui.photo.PhotoPreview
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import java.time.LocalDate
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 /** Tout ce qui peut porter un tag. */
 data class TagContent(
@@ -114,7 +117,7 @@ private fun tagsViewModel(): TagsViewModel {
 
 /** Tous les tags, et combien de journées et de périodes les portent. */
 @Composable
-fun TagListScreen(onOpen: (Long) -> Unit, onBack: () -> Unit) {
+fun TagListScreen(onOpen: (Long) -> Unit, onTagAll: () -> Unit, onBack: () -> Unit) {
     val model = tagsViewModel()
     val loaded by model.content.collectAsStateWithLifecycle()
     var creating by rememberSaveable { mutableStateOf(false) }
@@ -123,6 +126,12 @@ fun TagListScreen(onOpen: (Long) -> Unit, onBack: () -> Unit) {
             IconButton(onClick = { creating = true }) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.tag_create)) }
         }
         val content = loaded ?: return@Column
+        BigButton(
+            stringResource(R.string.pass_title),
+            onTagAll,
+            Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text),
+        )
         if (content.tags.isEmpty()) {
             Text(
                 stringResource(R.string.tag_none),
@@ -193,6 +202,8 @@ fun TagScreen(
     if (tag == null) return
     val impact = remember(content, id) { TagImpact.of(content.days, content.periods, id) }
     val found = remember(content, id) { tagged(content.days, content.periods, id) }
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    val photos by remember(id) { app.database.tagDao().observePhotos(id) }.collectAsStateWithLifecycle(emptyList())
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -212,6 +223,7 @@ fun TagScreen(
         LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
             item {
                 Text(uses(impact), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
+                if (photos.isNotEmpty()) PhotoPreview(photos, Modifier.padding(top = 10.dp))
                 found.firstOrNull()?.let { latest ->
                     val year = minOf(latest.date, today).year
                     TextButton(onClick = { onShowInYear(year) }, contentPadding = PaddingValues(vertical = 8.dp)) {

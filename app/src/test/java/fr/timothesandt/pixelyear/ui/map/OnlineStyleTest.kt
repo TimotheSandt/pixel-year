@@ -54,7 +54,7 @@ class OnlineStyleTest {
             val all = layers(style(state))
             val ids = all.map { it.getString("id") }
             assertEquals(ids.size, ids.toSet().size)
-            assertEquals(listOf(POINTERS, "names", "open", "held", QUOTES), ids.takeLast(5))
+            assertEquals(listOf("open", "held", POINTERS, QUOTES, "anchors"), ids.takeLast(5))
             assertEquals("les taches restent sous tous les textes", FIRST_TEXT, all.first { it.getString("type") == "symbol" }.getString("id"))
         }
         layers(style(streets)).filter { it.getString("id").startsWith("online-") }.forEach { assertTrue(it.getString("id"), it.getDouble("minzoom") >= STREETS_ZOOM) }

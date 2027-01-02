@@ -37,15 +37,19 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView as NativeMapView
-import java.io.IOException
 import org.maplibre.android.maps.Style
 import org.maplibre.android.module.http.HttpRequestUtil
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
+import java.io.IOException
+
 /** Refuse toute demande avant la moindre connexion. */
 internal val NO_NETWORK: OkHttpClient by lazy { OkHttpClient.Builder().addInterceptor { throw IOException("La carte n'utilise pas Internet") }.build() }
+
+/** Les textes de la carte suivent ceux du téléphone, jusque-là : au-delà ils se cacheraient les uns les autres. */
+internal const val MOST_TEXT = 1.6
 
 /** La vraie carte, dessinée par MapLibre à partir de fichiers du téléphone. */
 object MapLibreSurface : MapSurface {
@@ -207,7 +211,10 @@ object MapLibreSurface : MapSurface {
             val properties = JsonObject().apply {
                 addProperty("days", spot.days)
                 addProperty("usual", spot.usual)
-                if (spot.name.isNotEmpty()) addProperty("name", spot.name)
+                if (spot.name.isNotEmpty() && spot.side != null) {
+                    addProperty("name", spot.name)
+                    addProperty("side", spot.side.name)
+                }
                 if (spot.open) addProperty("open", true)
             }
             Feature.fromGeometry(spot.place.toPoint(), properties)
@@ -248,6 +255,5 @@ object MapLibreSurface : MapSurface {
 
     private const val KEY = "key"
     private const val MOVE = 500
-    private const val MOST_TEXT = 1.6
     private const val MOST_ZOOM = 18.0
 }

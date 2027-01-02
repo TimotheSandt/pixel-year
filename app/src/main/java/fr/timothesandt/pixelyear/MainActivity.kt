@@ -24,6 +24,8 @@ class MainActivity : ComponentActivity() {
             reminders.ensureScheduled()
             categoryReminders.sync(CategoryReminders.Sync.MISSING_ONLY)
             photos.sweep()
+            // Ce que le téléphone a fini de télécharger pendant que l'app était fermée.
+            downloads.resume()
         }
         // Ni après une rotation, ni en revenant par les apps récentes : le lien a déjà été suivi.
         val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
@@ -39,7 +41,14 @@ class MainActivity : ComponentActivity() {
             // Rattrape un affichage qu'Android n'aurait pas mis à jour.
             widgets.refresh()
             sleep.check(SleepWatch.Reading.APP_OPEN)
+            tagPass.onShown()
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Une rotation ne quitte pas l'app.
+        if (!isChangingConfigurations) (application as PixelYearApplication).tagPass.onHidden()
     }
 
     override fun onNewIntent(intent: Intent) {

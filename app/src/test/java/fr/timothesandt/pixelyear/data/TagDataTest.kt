@@ -62,7 +62,7 @@ class TagDataTest {
         tags.addToDay(day, "Sport")
         tags.removeFromDay(day, id("Sport"), setOf(TagRefusal("sport", "foot")))
         assertEquals(70, journal.findDay(day)?.globalScore)
-        assertEquals(listOf(TagRefusal("sport", "foot")), tags.observeDayRefusals(day).first())
+        assertEquals(listOf(removalOf("sport"), TagRefusal("sport", "foot")), tags.observeDayRefusals(day).first())
     }
 
     @Test
@@ -104,7 +104,7 @@ class TagDataTest {
         tags.addToDay(day, "Sport")
         tags.removeFromDay(day, id("Sport"), refusal)
         assertNull("rien ne reste ce jour-là", journal.findDay(day))
-        assertEquals("mais le refus est retenu", 2, tags.observeDayRefusals(day).first().size)
+        assertEquals("mais les refus sont retenus, et le retrait aussi", 3, tags.observeDayRefusals(day).first().size)
         val period = periods.save(PeriodEntity(start = day, end = day.plusDays(2), text = "Ski"), tags = PeriodTags(refusals = refusal))
 
         tags.deleteForever(id("Sport"))

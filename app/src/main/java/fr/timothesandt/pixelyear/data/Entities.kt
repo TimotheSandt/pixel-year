@@ -87,6 +87,8 @@ data class MomentEntity(
     val reason: String? = null,
     /** Dans la nuit qui termine [date] : son heure est celle du lendemain au calendrier, et il vient après le soir. */
     @ColumnInfo(name = "after_midnight", defaultValue = "0") val afterMidnight: Boolean = false,
+    /** Marqué d'une étoile. Ni lui ni sa journée ne rend l'autre mémorable. */
+    @ColumnInfo(defaultValue = "0") val memorable: Boolean = false,
 ) {
     init {
         globalScore?.let(Score::requireValid)
@@ -165,11 +167,15 @@ interface StoredPhoto {
     val toComplete: Boolean
 }
 
-/** Une photo ajoutée à une journée. */
+/** Une photo ajoutée à une journée, et peut-être à un de ses moments : elle se voit alors dans les deux. */
 @Entity(
     tableName = "photos",
-    foreignKeys = [ForeignKey(DayEntity::class, ["date"], ["date"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("date"), Index("file", unique = true)],
+    foreignKeys = [
+        ForeignKey(DayEntity::class, ["date"], ["date"], onDelete = ForeignKey.CASCADE),
+        // Un moment supprimé laisse ses photos à la journée.
+        ForeignKey(MomentEntity::class, ["id"], ["moment_id"], onDelete = ForeignKey.SET_NULL),
+    ],
+    indices = [Index("date"), Index("file", unique = true), Index("moment_id")],
 )
 data class PhotoEntity(
     @PrimaryKey(autoGenerate = true) override val id: Long = 0,
@@ -177,6 +183,8 @@ data class PhotoEntity(
     override val file: String,
     @ColumnInfo(name = "duration_ms") override val duration: Long? = null,
     @ColumnInfo(name = "to_complete", defaultValue = "0") override val toComplete: Boolean = false,
+    /** Toujours un moment de [date]. */
+    @ColumnInfo(name = "moment_id") val momentId: Long? = null,
 ) : StoredPhoto {
     init {
         requireMedia(this)

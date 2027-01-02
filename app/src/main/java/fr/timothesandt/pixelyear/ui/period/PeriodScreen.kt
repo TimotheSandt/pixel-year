@@ -131,7 +131,8 @@ fun PeriodScreen(
                 canClearGlobal = form.score != null,
             )
             val files by model.photoFiles.collectAsStateWithLifecycle()
-            TagSection(form.tags, form.refusals, form.text, model.tagActions, files)
+            val automatic by model.automaticTags.collectAsStateWithLifecycle()
+            TagSection(form.tags, form.refusals, form.text, model.tagActions, files, automatic)
             photos()
             Spacer(Modifier.height(16.dp))
         }
