@@ -14,6 +14,8 @@ import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.report.AiFailed
 import fr.timothesandt.pixelyear.report.AiFailure
 import fr.timothesandt.pixelyear.report.AiState
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
@@ -424,6 +426,22 @@ class OnlineWriterTest {
         online.gateway.open = { url -> if (calls++ == 0) fake.open(url) else throw java.net.UnknownHostException() }
         tell(claude)
         assertEquals(Spent(1_000, 2_000, 0.044), idle().failure?.spent)
+    }
+
+    @Test
+    fun `annuler deux fois de suite ne laisse pas croire a un envoi coupe`() {
+        val claude = add()
+        val answers = CountDownLatch(1)
+        serve(FakeService(500, beforeAnswer = { answers.await(20, TimeUnit.SECONDS) }))
+        val first = online.send(2026, order, claude, year)
+        while (app.getSharedPreferences("sending", Context.MODE_PRIVATE).all.isEmpty()) Thread.sleep(5)
+        online.cancel()
+        val second = online.send(2026, order, claude, year)
+        online.cancel()
+        answers.countDown()
+        runBlocking { listOf(first, second).forEach { it.join() } }
+        assertEquals(emptyMap<String, Any>(), app.getSharedPreferences("sending", Context.MODE_PRIVATE).all)
+        assertEquals(AiState.Idle(), online.state.value)
     }
 
     @Test

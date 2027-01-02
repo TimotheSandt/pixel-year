@@ -93,7 +93,11 @@ class OnlineWriter(private val app: PixelYearApplication) {
             current.value = AiState.Writing(year, service = connection.service)
         },
         // Annulé avant d'avoir commencé : rien d'autre ne le dirait.
-        after = { current.update { if (it is AiState.Writing) AiState.Idle() else it } },
+        after = {
+            current.update { if (it is AiState.Writing) AiState.Idle() else it }
+            // Annulé avant d'avoir commencé, il n'a pas rangé la trace que le précédent lui laissait.
+            sending.edit { remove("$year") }
+        },
     ) {
         var logged: String? = null
         var left = false
