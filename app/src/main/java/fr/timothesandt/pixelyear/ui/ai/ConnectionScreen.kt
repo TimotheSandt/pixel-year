@@ -132,7 +132,7 @@ fun ConnectionScreen(id: String, onPickModel: (Connection) -> Unit, onBack: () -
         Line(R.string.online_model, connection.model.ifEmpty { stringResource(R.string.ais_no_model) }, R.string.ais_change_model) { onPickModel(connection) }
         if (connection.model.isNotEmpty()) {
             Line(R.string.price_title, priceText(connection.price), R.string.price_change) { pricing = true }
-            Muted(stringResource(if (connection.ownPrice != null) R.string.price_from_you else if (connection.listedPrice != null) R.string.price_from_list else R.string.price_from_app))
+            if (connection.price != null) Muted(stringResource(if (connection.ownPrice != null) R.string.price_from_you else if (connection.listedPrice != null) R.string.price_from_list else R.string.price_from_app))
         }
         TestPart(connection)
         if (writer == ReportWriter.ONLINE && chosen == id) {

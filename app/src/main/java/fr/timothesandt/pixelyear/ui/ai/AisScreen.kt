@@ -179,7 +179,7 @@ internal fun TestPart(connection: Connection) {
         if (result != null) Text(result, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
         if (now != OnlineWriter.Test.Running) {
             val most = connection.price?.estimate(OnlineFormat.TEST_TEXT, most = OnlineFormat.TEST_TOKENS)?.most
-            Muted(if (most == null) stringResource(R.string.test_what_unknown) else stringResource(R.string.test_what, dollars(most)))
+            Muted(if (most == null) stringResource(R.string.test_what_unknown) else stringResource(R.string.test_what, ceiling(most)))
         }
     }
 }

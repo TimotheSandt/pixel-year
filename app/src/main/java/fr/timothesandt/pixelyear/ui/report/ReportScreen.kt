@@ -67,6 +67,7 @@ import fr.timothesandt.pixelyear.report.AnswerCheck
 import fr.timothesandt.pixelyear.report.RecapOrder
 import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.report.Reports
+import fr.timothesandt.pixelyear.ui.ai.ceiling
 import fr.timothesandt.pixelyear.ui.ai.dollars
 import fr.timothesandt.pixelyear.ui.ai.failureText
 import fr.timothesandt.pixelyear.ui.ai.kept
@@ -359,9 +360,9 @@ private fun AskOnline(year: Int, today: LocalDate, chosen: List<String>, onChoos
         Muted(
             when {
                 cost == null -> stringResource(R.string.report_online_cost_unknown)
-                connection.ownPrice != null -> stringResource(R.string.report_online_cost_yours, dollars(cost.likely), dollars(cost.most))
-                connection.listedPrice != null -> stringResource(R.string.report_online_cost_listed, dollars(cost.likely), dollars(cost.most))
-                else -> stringResource(R.string.report_online_cost, dollars(cost.likely), dollars(cost.most))
+                connection.ownPrice != null -> stringResource(R.string.report_online_cost_yours, dollars(cost.likely), ceiling(cost.most))
+                connection.listedPrice != null -> stringResource(R.string.report_online_cost_listed, dollars(cost.likely), ceiling(cost.most))
+                else -> stringResource(R.string.report_online_cost, dollars(cost.likely), ceiling(cost.most))
             },
         )
         Muted(connection.provider.kept)

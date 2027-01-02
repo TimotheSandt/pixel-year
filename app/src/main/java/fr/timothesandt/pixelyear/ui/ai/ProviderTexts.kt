@@ -14,6 +14,7 @@ import fr.timothesandt.pixelyear.report.AiFailure
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
+import kotlin.math.ceil
 
 /** De qui il s'agit, en deux ou trois mots. */
 @get:StringRes
@@ -71,6 +72,9 @@ fun dollars(amount: Double): String = when {
     amount < 0.01 -> "moins de 0,01 $"
     else -> String.format(Locale.FRENCH, "%.2f $", amount)
 }
+
+/** Un plafond, arrondi au centime au-dessus : « au plus 0,01 $ » se lit mieux que « au plus moins de 0,01 $ ». */
+fun ceiling(amount: Double): String = if (amount == 0.0) "0 $" else String.format(Locale.FRENCH, "%.2f $", ceil(amount * 100) / 100)
 
 /** Un prix par million, sans zéro inutile : « 4 $ », « 0,15 $ ». */
 fun rate(amount: Double): String = "${plainRate(amount)} $"

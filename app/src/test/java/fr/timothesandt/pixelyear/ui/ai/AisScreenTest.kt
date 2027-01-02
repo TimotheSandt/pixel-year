@@ -124,7 +124,7 @@ class AisScreenTest {
         waitFor("Prête")
         assertFalse("jamais en entier", isShown(key))
         waitFor("4 $ lus, 20 $ écrits")
-        waitFor("Elle coûte au plus 0,02 $")
+        waitFor("Elle coûte au plus 0,03 $")
         FakeService(body = """{"content":[{"type":"text","text":"Prêt."}],"stop_reason":"end_turn","usage":{"input_tokens":12,"output_tokens":5}}""").use {
             app.onlineWriter.gateway.open = it::open
             press("Tester")
@@ -161,6 +161,7 @@ class AisScreenTest {
         }
         assertEquals("gemma4", app.connections.list.value.single().model)
         waitFor("Prix inconnu")
+        assertFalse("rien n'a été relevé", isShown("Prix relevé"))
         press(hasText("Prix inconnu"))
         fill("Ce que l’IA lit", "0,5")
         fill("Ce que l’IA écrit", "x")
@@ -179,6 +180,7 @@ class AisScreenTest {
         open()
         FakeService(503).use {
             app.onlineWriter.gateway.open = it::open
+            waitFor("Elle coûte au plus 0,01 $")
             press("Changer de modèle")
             scrollTo("Mistral est en panne ou débordé. Réessaie plus tard. (code 503)")
             scrollTo("mistral-small-latest")
