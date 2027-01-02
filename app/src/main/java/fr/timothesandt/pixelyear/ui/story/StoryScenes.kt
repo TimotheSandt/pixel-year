@@ -204,17 +204,21 @@ private fun Run(scene: Scene.Run, clock: StoryClock, colors: StoryColors) = Colu
 @Composable
 private fun Versus(scene: Scene.Versus, clock: StoryClock, colors: StoryColors) {
     val most = maxOf(scene.first.score, scene.second.score, 1)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
-        listOf(scene.first, scene.second).forEachIndexed { i, side ->
-            val tint = scoreColors(side.score)
-            val tall = (230.dp * (side.score / most.toFloat())).coerceAtLeast(56.dp)
-            Column(Modifier.weight(1f).spoken("${side.label} : ${Score.format(side.score)}"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                BoxWithConstraints(contentAlignment = Alignment.Center) {
+    val sides = listOf(scene.first, scene.second)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
+            sides.forEachIndexed { i, side ->
+                val tint = scoreColors(side.score)
+                val tall = (230.dp * (side.score / most.toFloat())).coerceAtLeast(56.dp)
+                BoxWithConstraints(Modifier.weight(1f).spoken("${side.label} : ${Score.format(side.score)}"), contentAlignment = Alignment.Center) {
                     Spacer(Modifier.fillMaxWidth().height(tall).grows(clock, 0.3f + i * 0.35f, upward = true).background(tint.background, RoundedCornerShape(10.dp)))
                     PixelText(Score.format(side.score), min(tall * 0.8f, maxWidth * 0.66f), tint.ink, Modifier.rises(clock, 0.8f + i * 0.35f))
                 }
-                Text(side.label, Modifier.rises(clock, 0.9f + i * 0.35f), color = colors.ink, style = MaterialTheme.typography.bodyLarge)
             }
+        }
+        // À part : sur deux lignes d'un seul côté, ils décaleraient le pied des colonnes. Déjà lus avec elles.
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            sides.forEachIndexed { i, side -> Text(side.label, Modifier.weight(1f).rises(clock, 0.9f + i * 0.35f), color = colors.ink, style = MaterialTheme.typography.bodyLarge) }
         }
     }
 }

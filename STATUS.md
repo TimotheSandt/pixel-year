@@ -118,6 +118,8 @@ Essayé dans l'émulateur Android 15 le 2027-01-01, base version 12 mise à jour
 
 Récap refait, essayé dans l'émulateur Android 15 le 2027-01-01, sur une année fictive de 337 jours notés, 14 tags, 5 catégories, 6 villes et 92 photos, puis sur une année de 4 jours : toute la page et le portrait d'un tag en sombre, la page en sombre avec le texte à 160 %, relus sur captures. Le calcul d'une année de 366 jours avec 60 tags, 10 catégories et 800 photos prend environ 0,4 seconde sur le PC (`YearRecapTest`), hors du fil de l'interface ; il n'a pas été mesuré sur un téléphone.
 
+Stories, essayées dans l'émulateur Android 15 le 2027-01-01 sur une année fictive de 337 jours notés, 14 tags, 5 catégories, 2 périodes et 92 photos, avec l'année d'avant : les 20 stories de l'app en sombre, puis avec une réponse d'IA écrite à la main, page de détail, phrases sur la page du récap, thème clair, texte à 160 %, animations coupées, et la première story pendant son animation, relues sur captures.
+
 Rapport par l'IA du téléphone (Gemma 4 E2B), mesuré hors du dépôt le 2027-01-01 sur cinq années fictives jamais vues au réglage, 100 pages et 125 tirages. Consigne et contrôle gelés avant, lecture par une seule IA :
 
 | Page | Repliées sur l'app | Montrables / acceptées | Fausses acceptées | Utilité, de 0 à 2 |
@@ -348,6 +350,7 @@ Téléchargements, essayés dans l'émulateur Android 15 le 2027-01-01 avec les 
 - Android 8 (API 26) et Android 17 (API 37).
 - Rappels en veille profonde, avec l'économie de batterie ou après un vrai redémarrage.
 - Export avec le vrai sélecteur de fichiers, widget Jours restants posé.
+- Stories : avec un vrai lecteur d'écran, sur un petit écran réel, et fluidité des animations sur un téléphone.
 - Lecteur d'écran. La carte a une liste équivalente et une recherche de ville, testées sans lui.
 - Carte sur un vrai téléphone : fluidité, pincement à deux doigts, et temps d'affichage. L'émulateur, sans carte graphique, met plusieurs secondes. Un blocage en tournant l'écran y est aussi à surveiller.
 - Carte avec une grande région (Rhône-Alpes : 495 Mo), ou plusieurs à la fois.
