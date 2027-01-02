@@ -52,8 +52,14 @@ import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.data.PlaceTarget
 import fr.timothesandt.pixelyear.domain.DaySelection
+import fr.timothesandt.pixelyear.online.Connection
+import fr.timothesandt.pixelyear.online.Provider
 import fr.timothesandt.pixelyear.ui.ai.AiScreen
-import fr.timothesandt.pixelyear.ui.ai.OnlineScreen
+import fr.timothesandt.pixelyear.ui.ai.AisScreen
+import fr.timothesandt.pixelyear.ui.ai.ConnectionScreen
+import fr.timothesandt.pixelyear.ui.ai.ModelScreen
+import fr.timothesandt.pixelyear.ui.ai.NewConnectionScreen
+import fr.timothesandt.pixelyear.ui.ai.ProvidersScreen
 import fr.timothesandt.pixelyear.ui.ai.WriterScreen
 import fr.timothesandt.pixelyear.ui.day.ClosingScreen
 import fr.timothesandt.pixelyear.ui.day.DayDetailScreen
@@ -149,7 +155,13 @@ private const val SLEEP = "sleep"
 private const val COMPLETE_PHOTOS = "complete-photos"
 private const val AI = "ai"
 private const val WRITER = "writer"
-private const val ONLINE = "online"
+private const val AIS = "ais"
+private const val PROVIDERS = "ais/providers"
+private const val PROVIDER = "provider"
+private const val CONNECTION = "connection"
+private fun newConnectionRoute(provider: Provider) = "ais/new/${provider.name}"
+private fun connectionRoute(connection: Connection) = "ais/connection/${connection.id}"
+private fun modelRoute(connection: Connection) = "ais/model/${connection.id}"
 private const val ADDRESSES = "addresses"
 private const val FILE = "file"
 private const val SEVERAL = "several"
@@ -263,7 +275,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 )
             }
             composable("report/{$YEAR}") { entry ->
-                ReportScreen(checkNotNull(entry.arguments?.getString(YEAR)).toInt(), today, { navController.navigate(WRITER) }, { navController.navigate(ONLINE) }) { navController.closeScreen(entry) }
+                ReportScreen(checkNotNull(entry.arguments?.getString(YEAR)).toInt(), today, { navController.navigate(WRITER) }, { navController.navigate(AIS) }) { navController.closeScreen(entry) }
             }
             composable(MAP) { entry ->
                 MapScreen(
@@ -301,8 +313,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 SettingsScreen(
                     onOpenSleep = { navController.navigate(SLEEP) },
                     onOpenAi = { navController.navigate(AI) },
-                    onOpenWriter = { navController.navigate(WRITER) },
-                    onOpenOnline = { navController.navigate(ONLINE) },
+                    onOpenAis = { navController.navigate(AIS) },
                     onOpenAddresses = { navController.navigate(ADDRESSES) },
                     onCompletePhotos = { navController.navigate(COMPLETE_PHOTOS) },
                 ) { navController.closeScreen(entry) }
@@ -316,7 +327,26 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             }
             composable(AI) { entry -> AiScreen({ navController.navigate(TAG_ALL) { launchSingleTop = true } }) { navController.closeScreen(entry) } }
             composable(WRITER) { entry -> WriterScreen { navController.closeScreen(entry) } }
-            composable(ONLINE) { entry -> OnlineScreen { navController.closeScreen(entry) } }
+            composable(AIS) { entry ->
+                AisScreen(
+                    onOpenPhone = { navController.navigate(WRITER) },
+                    onAdd = { navController.navigate(PROVIDERS) },
+                    onOpen = { navController.navigate(connectionRoute(it)) },
+                    onPickModel = { navController.navigate(modelRoute(it)) },
+                ) { navController.closeScreen(entry) }
+            }
+            composable(PROVIDERS) { entry -> ProvidersScreen({ navController.navigate(newConnectionRoute(it)) }) { navController.closeScreen(entry) } }
+            composable("ais/new/{$PROVIDER}") { entry ->
+                // La connexion ajoutée remplace le formulaire : revenir ramène à la liste.
+                NewConnectionScreen(
+                    Provider.valueOf(checkNotNull(entry.arguments?.getString(PROVIDER))),
+                    { navController.navigate(connectionRoute(it)) { popUpTo(PROVIDERS) { inclusive = true } } },
+                ) { navController.closeScreen(entry) }
+            }
+            composable("ais/connection/{$CONNECTION}") { entry ->
+                ConnectionScreen(checkNotNull(entry.arguments?.getString(CONNECTION)), { navController.navigate(modelRoute(it)) }) { navController.closeScreen(entry) }
+            }
+            composable("ais/model/{$CONNECTION}") { entry -> ModelScreen(checkNotNull(entry.arguments?.getString(CONNECTION))) { navController.closeScreen(entry) } }
             composable(ADDRESSES) { entry -> AddressFilesScreen { navController.closeScreen(entry) } }
             composable(SLEEP) { entry ->
                 SleepScreen(onOpenData = { navController.navigate(SLEEP_DATA) }) { navController.closeScreen(entry) }

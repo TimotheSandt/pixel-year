@@ -1,11 +1,12 @@
 package fr.timothesandt.pixelyear.online
 
-import android.content.Context
-import androidx.core.content.edit
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.ReportAuthor
-import fr.timothesandt.pixelyear.data.YearReportEntity
-import fr.timothesandt.pixelyear.report.Reports
+import fr.timothesandt.pixelyear.report.AiFailed
+import fr.timothesandt.pixelyear.report.AiFailure
+import fr.timothesandt.pixelyear.report.AiState
+import fr.timothesandt.pixelyear.report.RecapAi
+import fr.timothesandt.pixelyear.report.RecapOrder
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.coroutines.CancellationException
@@ -18,136 +19,195 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
-/** Le rapport écrit par un service en ligne, avec la clé de la personne. Rien ne part sans [send], et [send] que d'un bouton. */
+/**
+ * Les services en ligne, avec la clé de la personne. Trois demandes seulement, chacune née d'un toucher : écrire le rapport
+ * ([ai]), [test] et [readModels]. Aucune n'en entraîne une autre : ni nouvel essai, ni passage à un autre service.
+ */
 class OnlineWriter(private val app: PixelYearApplication) {
-    /** [keyEnding] : voir [KeyVault.ending]. */
-    data class Setup(val service: OnlineService, val address: String, val model: String, val keyEnding: String?) {
-        /** Nul tant qu'il manque quelque chose. Un service compatible peut se passer de clé. */
-        val target: OnlineTarget?
-            get() = OnlineTarget(service, address, model).takeIf { address.isNotEmpty() && model.isNotEmpty() && (keyEnding != null || service == OnlineService.COMPATIBLE) }
-    }
-
-    sealed interface State {
-        data class Idle(val failure: OnlineAnswer.Failed? = null) : State
-        data class Sending(val year: Int) : State
-    }
-
-    internal val vault = KeyVault(app)
     internal val gateway = Gateway()
-    private val preferences = app.getSharedPreferences("online", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var work: Job? = null
+    private val works = mutableMapOf<String, Job>()
+    private var call = Gateway.Call()
+    private val current = MutableStateFlow<AiState>(AiState.Idle())
+    val state: StateFlow<AiState> = current.asStateFlow()
 
-    private val chosen = MutableStateFlow(read(OnlineService.entries.find { it.name == preferences.getString(SERVICE, null) } ?: OnlineService.CLAUDE))
-
-    /** Hors de l'export, comme la clé : cela ne vaut que pour ce téléphone. */
-    val setup: StateFlow<Setup> = chosen.asStateFlow()
-    private val current = MutableStateFlow<State>(State.Idle())
-    val state: StateFlow<State> = current.asStateFlow()
-
-    private fun read(service: OnlineService) = when (service) {
-        OnlineService.CLAUDE -> Setup(service, OnlineFormat.CLAUDE_ADDRESS, preferences.getString(MODEL + service, null) ?: OnlineFormat.CLAUDE_MODEL, vault.ending(service))
-        OnlineService.COMPATIBLE -> Setup(service, preferences.getString(ADDRESS, "").orEmpty(), preferences.getString(MODEL + service, "").orEmpty(), vault.ending(service))
-    }
-
-    fun choose(service: OnlineService) {
-        preferences.edit { putString(SERVICE, service.name) }
-        chosen.value = read(service)
-    }
-
-    /**
-     * Garde ce qui a été saisi. [address] : déjà vérifiée par [OnlineFormat.address]. [key] vide : garder l'ancienne, sauf si
-     * l'adresse change de serveur, pour qu'une clé n'aille jamais ailleurs que là où la personne l'a destinée. Faux si le
-     * téléphone n'a pas pu la chiffrer : elle n'est alors pas gardée.
-     */
-    fun save(address: String, model: String, key: String): Boolean {
-        val before = setup.value
-        val service = before.service
-        if (service == OnlineService.COMPATIBLE) {
-            if (before.address.isNotEmpty() && OnlineTarget(service, before.address, "").server != OnlineTarget(service, address, "").server) vault.delete(service)
-            preferences.edit { putString(ADDRESS, address) }
+    /** [connection], telle que l'écran la montre : la changer ensuite ne change pas où part un texte déjà lu. */
+    fun ai(connection: Connection): RecapAi = object : RecapAi {
+        override val author = ReportAuthor.API
+        override val state = this@OnlineWriter.state
+        override fun write(order: RecapOrder) {
+            order.text?.let { send(order.recap.year, it, connection) }
         }
-        preferences.edit { putString(MODEL + service, model.trim()) }
-        val kept = try {
-            if (key.isNotBlank()) vault.save(service, key.trim())
-            true
-        } catch (_: KeyVaultException) {
-            false
-        }
-        chosen.value = read(service)
-        return kept
+        override fun cancel() = this@OnlineWriter.cancel()
     }
 
-    fun forgetKey() {
-        vault.delete(setup.value.service)
-        chosen.value = read(setup.value.service)
-    }
-
-    /** Envoie [text] à [target], tels que l'écran vient de les montrer. Une seule demande, sans nouvel essai. */
-    fun send(year: Int, text: String, target: OnlineTarget): Job {
-        work?.takeIf { !it.isCompleted }?.let { return it }
-        current.value = State.Sending(year)
-        // Retenu avant de commencer : annuler tout de suite marche aussi.
-        return scope.launch(start = CoroutineStart.LAZY) {
-            try {
-                val answer = ask(text, target)
-                ensureActive()
-                if (answer is OnlineAnswer.Text) app.reports.offer(Reports.Answer(year, answer.text.take(YearReportEntity.LONGEST), ReportAuthor.API))
-                current.value = State.Idle(answer as? OnlineAnswer.Failed)
-            } catch (e: CancellationException) {
-                current.value = State.Idle()
-                throw e
+    /** Une seule demande de chaque sorte à la fois. Retenue avant de commencer : annuler tout de suite marche aussi. */
+    private fun once(work: String, before: () -> Unit, action: suspend CoroutineScope.() -> Unit): Job = synchronized(works) {
+        works[work]?.takeIf { !it.isCompleted } ?: run {
+            before()
+            scope.launch(start = CoroutineStart.LAZY, block = action).also {
+                works[work] = it
+                it.start()
             }
-        }.also {
-            work = it
-            it.start()
         }
     }
 
-    private fun ask(text: String, target: OnlineTarget): OnlineAnswer {
-        val key = try {
-            vault.read(target.service)
-        } catch (_: KeyVaultException) {
-            return OnlineAnswer.Failed(OnlineFailure.VAULT)
-        }
-        if (key == null && target.service == OnlineService.CLAUDE) {
-            chosen.value = read(setup.value.service)
-            return OnlineAnswer.Failed(OnlineFailure.NO_KEY)
-        }
-        return try {
-            val reply = gateway.post(target.url, OnlineFormat.headers(target, key), OnlineFormat.body(target, text))
-            OnlineFormat.read(target, reply.status, reply.body)
-        } catch (_: SocketTimeoutException) {
-            OnlineAnswer.Failed(OnlineFailure.TIMEOUT)
-        } catch (_: SSLHandshakeException) {
-            // Avant le premier octet : rien n'est parti.
-            OnlineAnswer.Failed(OnlineFailure.NOT_SECURE)
-        } catch (_: SSLPeerUnverifiedException) {
-            OnlineAnswer.Failed(OnlineFailure.NOT_SECURE)
-        } catch (_: UnknownHostException) {
-            OnlineAnswer.Failed(OnlineFailure.NO_NETWORK)
-        } catch (_: ConnectException) {
-            OnlineAnswer.Failed(OnlineFailure.NO_NETWORK)
-        } catch (_: IOException) {
-            // Coupé en route : impossible de savoir si le service a tout reçu.
-            OnlineAnswer.Failed(OnlineFailure.INTERRUPTED)
+    /** Envoie [text], tel que l'écran vient de le montrer. */
+    internal fun send(year: Int, text: String, connection: Connection): Job = once(
+        SEND,
+        before = {
+            call = Gateway.Call()
+            current.value = AiState.Writing(year)
+        },
+    ) {
+        try {
+            val answer = ask(connection, text, OnlineFormat.MOST_TOKENS, call)
+            ensureActive()
+            current.value = when (answer) {
+                is OnlineAnswer.Failed -> AiState.Idle(answer.by(connection), year)
+                is OnlineAnswer.Text -> {
+                    val spent = answer.usage?.spent(connection.price)
+                    val refused = app.reports.accept(year, answer.text, ReportAuthor.API) { it.trim() == text.trim() }
+                    AiState.Idle(refused?.let { AiFailed(it, connection = connection.id, spent = spent) }, year, spent)
+                }
+            }
+        } catch (e: CancellationException) {
+            current.value = AiState.Idle()
+            throw e
         }
     }
 
     fun cancel() {
-        work?.cancel()
-        gateway.cancel()
+        synchronized(works) { works[SEND] }?.cancel()
+        call.cancel()
     }
 
+    sealed interface Test {
+        data object Running : Test
+
+        /** [connection] : telle qu'elle était. Une autre clé ou un autre modèle demande un autre essai. */
+        data class Worked(val connection: Connection, val spent: Spent?) : Test
+        data class Failed(val connection: Connection, val failed: AiFailed) : Test
+    }
+
+    private val tested = MutableStateFlow<Map<String, Test>>(emptyMap())
+    val tests: StateFlow<Map<String, Test>> = tested.asStateFlow()
+
+    /** Une petite demande, sans rien du journal. Coupée avant la fin ou non, une réponse dit que la clé et le modèle vont. */
+    fun test(connection: Connection): Job = once("test " + connection.id, { tested.update { it + (connection.id to Test.Running) } }) {
+        val answer = ask(connection, OnlineFormat.TEST_TEXT, OnlineFormat.TEST_TOKENS)
+        val result = when (answer) {
+            is OnlineAnswer.Text -> Test.Worked(connection, answer.usage?.spent(connection.price))
+            is OnlineAnswer.Failed -> if (answer.why == AiFailure.CUT) Test.Worked(connection, answer.usage?.spent(connection.price)) else Test.Failed(connection, answer.by(connection))
+        }
+        tested.update { it + (connection.id to result) }
+    }
+
+    /** Une nouvelle clé demande un nouvel essai. */
+    fun forgetTest(id: String) = tested.update { it - id }
+
+    /** [list] : la dernière lue, même si la suivante a échoué. */
+    data class Models(val list: ModelList? = null, val reading: Boolean = false, val failed: AiFailed? = null)
+
+    private val listed = MutableStateFlow<Map<String, Models>>(emptyMap())
+    val models: StateFlow<Map<String, Models>> = listed.asStateFlow()
+
+    /** Quand la personne ouvre le choix d'un modèle. Une liste de moins de six heures suffit, sauf si [again]. */
+    fun readModels(connection: Connection, again: Boolean = false): Job = once(
+        "models " + connection.id,
+        { listed.update { it + (connection.id to (it[connection.id] ?: Models()).copy(reading = true, failed = null)) } },
+    ) {
+        val kept = ModelLists.read(app, connection.id)
+        val result = if (!connection.canList || (!again && kept?.isFresh(app.now()) == true)) Models(kept) else list(connection, kept)
+        listed.update { it + (connection.id to result) }
+    }
+
+    private fun list(connection: Connection, kept: ModelList?): Models {
+        fun failed(why: AiFailure, status: Int? = null) = Models(kept, failed = AiFailed(why, status, connection.id))
+        val key = when (val found = keyOf(connection)) {
+            is Key.Missing -> return failed(found.why)
+            is Key.Found -> found.key
+        }
+        val target = connection.target
+        val models = mutableListOf<ListedModel>()
+        var after: String? = null
+        repeat(MOST_PAGES) {
+            val page = attempt({ why -> return failed(why) }) { gateway.get(target.listUrl(after), OnlineFormat.headers(target, key, sends = false)) }
+            if (page.status !in 200..299) return failed(OnlineFormat.listFailure(page.status, page.body), page.status)
+            val read = OnlineFormat.models(target, page.body) ?: return failed(AiFailure.NO_LIST, page.status)
+            models += read.models
+            after = read.next.takeIf { connection.provider.format == WireFormat.CLAUDE } ?: return keep(connection, models)
+        }
+        return keep(connection, models)
+    }
+
+    private fun keep(connection: Connection, models: List<ListedModel>): Models {
+        val list = ModelList(models.distinctBy { it.id }, app.now())
+        // Effacée ou changée d'adresse pendant la lecture : cette liste n'est plus la sienne.
+        if (app.connections.find(connection.id)?.address == connection.address) ModelLists.write(app, connection.id, list)
+        return Models(list)
+    }
+
+    private sealed interface Key {
+        data class Found(val key: String?) : Key
+        data class Missing(val why: AiFailure) : Key
+    }
+
+    private fun keyOf(connection: Connection): Key {
+        val key = try {
+            app.connections.vault.read(connection.id, connection.target.server)
+        } catch (_: KeyVaultException) {
+            return Key.Missing(AiFailure.VAULT)
+        }
+        // Gardée à l'écran mais plus lisible : rien ne part sans elle, même si le service pourrait s'en passer.
+        if (key == null && (connection.provider.needsKey || connection.keyEnding != null)) {
+            app.connections.refresh()
+            return Key.Missing(AiFailure.NO_KEY)
+        }
+        return Key.Found(key)
+    }
+
+    private fun ask(connection: Connection, text: String, most: Int, call: Gateway.Call = Gateway.Call()): OnlineAnswer {
+        val key = when (val found = keyOf(connection)) {
+            is Key.Missing -> return OnlineAnswer.Failed(found.why)
+            is Key.Found -> found.key
+        }
+        val target = connection.target
+        val reply = attempt({ why -> return OnlineAnswer.Failed(why) }) { gateway.post(target.url, OnlineFormat.headers(target, key), OnlineFormat.body(target, text, most), call) }
+        return OnlineFormat.read(target, reply.status, reply.body)
+    }
+
+    private inline fun attempt(onFailure: (AiFailure) -> Nothing, exchange: () -> Gateway.Reply): Gateway.Reply = try {
+        exchange()
+    } catch (_: SocketTimeoutException) {
+        onFailure(AiFailure.TIMEOUT)
+    } catch (_: SSLHandshakeException) {
+        // Avant le premier octet : rien n'est parti.
+        onFailure(AiFailure.NOT_SECURE)
+    } catch (_: SSLPeerUnverifiedException) {
+        onFailure(AiFailure.NOT_SECURE)
+    } catch (_: UnknownHostException) {
+        onFailure(AiFailure.NO_NETWORK)
+    } catch (_: ConnectException) {
+        onFailure(AiFailure.NO_NETWORK)
+    } catch (_: IOException) {
+        // Coupé en route : impossible de savoir si le service a tout reçu.
+        onFailure(AiFailure.INTERRUPTED)
+    }
+
+    private fun OnlineAnswer.Failed.by(connection: Connection) = AiFailed(why, status, connection.id, usage?.spent(connection.price))
+
     private companion object {
-        const val SERVICE = "service"
-        const val ADDRESS = "address"
-        const val MODEL = "model_"
+        const val SEND = "send"
+
+        /** Mille modèles par page : personne n'en a tant. */
+        const val MOST_PAGES = 5
     }
 }

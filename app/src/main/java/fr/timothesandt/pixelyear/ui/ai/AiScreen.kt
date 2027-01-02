@@ -140,6 +140,3 @@ fun ModelSteps(model: ModelFile, known: KnownModel, isSupported: Boolean, @Strin
         )
     }
 }
-
-@Composable
-private fun Muted(text: String) = Text(text, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)

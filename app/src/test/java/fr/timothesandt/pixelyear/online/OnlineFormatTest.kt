@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.online
 
+import fr.timothesandt.pixelyear.report.AiFailure
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,10 +12,11 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class OnlineFormatTest {
-    private val claude = OnlineTarget(OnlineService.CLAUDE, OnlineFormat.CLAUDE_ADDRESS, OnlineFormat.CLAUDE_MODEL)
-    private val other = OnlineTarget(OnlineService.COMPATIBLE, "https://ia.test/v1", "petit")
+    private val claude = OnlineTarget(Provider.CLAUDE, "https://api.anthropic.com", "claude-opus-5-6")
+    private val other = OnlineTarget(Provider.OTHER, "https://ia.test/v1", "petit")
 
-    private fun failed(why: OnlineFailure, status: Int? = null) = OnlineAnswer.Failed(why, status)
+    private fun at(provider: Provider) = OnlineTarget(provider, checkNotNull(provider.address), "m")
+    private fun failed(why: AiFailure, status: Int? = null) = OnlineAnswer.Failed(why, status)
     private fun JSONObject.fields() = keys().asSequence().toSet()
 
     @Test
@@ -35,7 +37,7 @@ class OnlineFormatTest {
     @Test
     fun `la demande ne contient que le modele, la limite et le texte montre`() {
         val text = "MES CHIFFRES « à garder »\n\"guillemets\""
-        for ((target, limit) in listOf(claude to "max_tokens", other to "max_tokens", OnlineTarget(OnlineService.COMPATIBLE, "https://api.openai.com/v1", "m") to "max_completion_tokens")) {
+        for ((target, limit) in listOf(claude to "max_tokens", other to "max_tokens", at(Provider.OPENAI) to "max_completion_tokens", at(Provider.GEMINI) to "max_tokens", at(Provider.MISTRAL) to "max_tokens", at(Provider.OPENROUTER) to "max_tokens")) {
             val body = JSONObject(OnlineFormat.body(target, text))
             assertEquals(setOf("model", limit, "messages"), body.fields())
             val messages = body.getJSONArray("messages")
@@ -54,11 +56,11 @@ class OnlineFormatTest {
         fun read(reason: String, content: String = """[{"type":"thinking","thinking":""},{"type":"text","text":" Ton année. "}]""") =
             OnlineFormat.read(claude, 200, """{"content":$content,"stop_reason":"$reason","inconnu":1}""")
         assertEquals(OnlineAnswer.Text("Ton année."), read("end_turn"))
-        assertEquals(failed(OnlineFailure.CUT), read("max_tokens"))
-        assertEquals("un refus arrive avec un code 200", failed(OnlineFailure.DECLINED), read("refusal", "[]"))
-        assertEquals(failed(OnlineFailure.UNREADABLE), read("end_turn", "[]"))
-        assertEquals(failed(OnlineFailure.UNREADABLE), read("tool_use"))
-        assertEquals(failed(OnlineFailure.UNREADABLE, 200), OnlineFormat.read(claude, 200, "<html>"))
+        assertEquals(failed(AiFailure.CUT), read("max_tokens"))
+        assertEquals("un refus arrive avec un code 200", failed(AiFailure.DECLINED), read("refusal", "[]"))
+        assertEquals(failed(AiFailure.UNREADABLE), read("end_turn", "[]"))
+        assertEquals(failed(AiFailure.UNREADABLE), read("tool_use"))
+        assertEquals(failed(AiFailure.UNREADABLE, 200), OnlineFormat.read(claude, 200, "<html>"))
     }
 
     @Test
@@ -66,28 +68,80 @@ class OnlineFormatTest {
         fun read(reason: String, content: String = "\" Ton année. \"") =
             OnlineFormat.read(other, 200, """{"choices":[{"finish_reason":"$reason","message":{"role":"assistant","content":$content}}]}""")
         assertEquals(OnlineAnswer.Text("Ton année."), read("stop"))
-        assertEquals(failed(OnlineFailure.CUT), read("length"))
-        assertEquals(failed(OnlineFailure.DECLINED), read("content_filter"))
-        assertEquals(failed(OnlineFailure.DECLINED), read("stop", "null"))
-        assertEquals(failed(OnlineFailure.UNREADABLE, 200), OnlineFormat.read(other, 200, """{"choices":[]}"""))
+        assertEquals(failed(AiFailure.CUT), read("length"))
+        assertEquals(failed(AiFailure.DECLINED), read("content_filter"))
+        assertEquals(failed(AiFailure.DECLINED), read("stop", "null"))
+        assertEquals(failed(AiFailure.UNREADABLE, 200), OnlineFormat.read(other, 200, """{"choices":[]}"""))
     }
 
     @Test
     fun `chaque code a sa raison`() {
         mapOf(
-            400 to OnlineFailure.REJECTED, 401 to OnlineFailure.KEY_REFUSED, 402 to OnlineFailure.NO_CREDIT, 403 to OnlineFailure.KEY_REFUSED,
-            404 to OnlineFailure.UNKNOWN_MODEL, 413 to OnlineFailure.TOO_LONG, 429 to OnlineFailure.TOO_MANY, 302 to OnlineFailure.REJECTED,
-            500 to OnlineFailure.SERVICE_DOWN, 504 to OnlineFailure.TIMEOUT, 529 to OnlineFailure.SERVICE_DOWN,
+            400 to AiFailure.REJECTED, 401 to AiFailure.KEY_REFUSED, 402 to AiFailure.NO_CREDIT, 403 to AiFailure.KEY_REFUSED,
+            404 to AiFailure.UNKNOWN_MODEL, 413 to AiFailure.TOO_LONG, 429 to AiFailure.TOO_MANY, 302 to AiFailure.REJECTED,
+            500 to AiFailure.SERVICE_DOWN, 504 to AiFailure.TIMEOUT, 529 to AiFailure.SERVICE_DOWN,
         ).forEach { (status, why) -> assertEquals(failed(why, status), OnlineFormat.read(claude, status, "")) }
-        assertEquals(failed(OnlineFailure.NO_CREDIT, 429), OnlineFormat.read(other, 429, """{"error":{"code":"insufficient_quota"}}"""))
+        assertEquals(failed(AiFailure.NO_CREDIT, 429), OnlineFormat.read(other, 429, """{"error":{"code":"insufficient_quota"}}"""))
     }
 
     @Test
-    fun `cout - connu pour Claude seulement`() {
-        val cost = checkNotNull(OnlineCost.of(claude, "a".repeat(3_000)))
-        assertEquals(0.034, cost.likely, 0.0001)
-        assertEquals(0.324, cost.most, 0.0001)
-        assertNull(OnlineCost.of(claude.copy(model = "autre"), "a"))
-        assertNull(OnlineCost.of(other.copy(model = OnlineFormat.CLAUDE_MODEL), "a"))
+    fun `chaque service a son adresse, sa liste et sa facon de donner la cle`() {
+        mapOf(
+            Provider.CLAUDE to ("https://api.anthropic.com/v1/messages" to "https://api.anthropic.com/v1/models?limit=1000"),
+            Provider.GEMINI to ("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions" to "https://generativelanguage.googleapis.com/v1beta/openai/models"),
+            Provider.OPENAI to ("https://api.openai.com/v1/chat/completions" to "https://api.openai.com/v1/models"),
+            Provider.MISTRAL to ("https://api.mistral.ai/v1/chat/completions" to "https://api.mistral.ai/v1/models"),
+            Provider.OPENROUTER to ("https://openrouter.ai/api/v1/chat/completions" to "https://openrouter.ai/api/v1/models"),
+        ).forEach { (provider, urls) ->
+            assertEquals(urls, at(provider).let { it.url.toString() to it.listUrl().toString() })
+            val headers = OnlineFormat.headers(at(provider), "cle", sends = false)
+            assertEquals(if (provider == Provider.CLAUDE) "cle" else "Bearer cle", headers[if (provider == Provider.CLAUDE) "x-api-key" else "Authorization"])
+            assertFalse("rien à décrire : une lecture n'a pas de contenu", "Content-Type" in headers)
+        }
+        assertEquals("https://api.anthropic.com/v1/models?limit=1000&after_id=a%26b", at(Provider.CLAUDE).listUrl("a&b").toString())
+    }
+
+    @Test
+    fun `l'adresse d'Ollama est completee, celle d'un autre service ne change pas`() {
+        assertEquals("https://pc.maison:11434/v1", OnlineFormat.address("https://pc.maison:11434/", Provider.OLLAMA))
+        assertEquals("https://pc.maison/ia/v1", OnlineFormat.address("https://pc.maison/ia/v1", Provider.OLLAMA))
+        assertNull("pas de http, même chez soi", OnlineFormat.address("http://192.168.1.2:11434", Provider.OLLAMA))
+    }
+
+    @Test
+    fun `ce que la demande a compte se lit, meme quand la reponse est inutilisable`() {
+        val claudeUsage = """"usage":{"input_tokens":21,"output_tokens":305}"""
+        assertEquals(OnlineAnswer.Text("Oui.", Usage(21, 305)), OnlineFormat.read(claude, 200, """{"content":[{"type":"text","text":"Oui."}],"stop_reason":"end_turn",$claudeUsage}"""))
+        assertEquals(OnlineAnswer.Failed(AiFailure.CUT, usage = Usage(21, 305)), OnlineFormat.read(claude, 200, """{"content":[],"stop_reason":"max_tokens",$claudeUsage}"""))
+        val body = """{"choices":[{"finish_reason":"stop","message":{"content":"Oui."}}],"usage":{"prompt_tokens":10,"completion_tokens":4,"cost":0.0125}}"""
+        assertEquals(OnlineAnswer.Text("Oui.", Usage(10, 4, 0.0125)), OnlineFormat.read(at(Provider.OPENROUTER), 200, body))
+        assertEquals("ailleurs, l'unité de « cost » est inconnue", OnlineAnswer.Text("Oui.", Usage(10, 4)), OnlineFormat.read(other, 200, body))
+        assertEquals(OnlineAnswer.Text("Oui."), OnlineFormat.read(other, 200, """{"choices":[{"finish_reason":"stop","message":{"content":"Oui."}}],"usage":{"prompt_tokens":-1}}"""))
+    }
+
+    @Test
+    fun `Mistral separe la reflexion de la reponse`() {
+        val body = """{"choices":[{"finish_reason":"stop","message":{"content":[{"type":"thinking","thinking":[{"type":"text","text":"Voyons"}]},{"type":"text","text":"Oui."}]}}]}"""
+        assertEquals(OnlineAnswer.Text("Oui."), OnlineFormat.read(at(Provider.MISTRAL), 200, body))
+        assertEquals(failed(AiFailure.CUT), OnlineFormat.read(at(Provider.MISTRAL), 200, """{"choices":[{"finish_reason":"model_length","message":{"content":""}}]}"""))
+    }
+
+    @Test
+    fun `listes des modeles - noms, prix par million, et rien qui n'ecrive pas`() {
+        assertEquals(
+            ModelPage(listOf(ListedModel("claude-opus-5-6", "Claude Opus 5.6")), "claude-opus-5-6"),
+            OnlineFormat.models(claude, """{"data":[{"id":"claude-opus-5-6","display_name":"Claude Opus 5.6"}],"has_more":true,"last_id":"claude-opus-5-6"}"""),
+        )
+        assertEquals(listOf("gemini-helium"), OnlineFormat.models(at(Provider.GEMINI), """{"data":[{"id":"models/gemini-helium"},{"id":"models/gemini-embedding-2"}]}""")?.models?.map { it.id })
+        assertEquals(listOf("mistral-large-latest"), OnlineFormat.models(at(Provider.MISTRAL), """{"data":[{"id":"mistral-large-latest","name":null},{"id":"x","capabilities":{"completion_chat":false}}]}""")?.models?.map { it.name })
+        val listed = OnlineFormat.models(
+            at(Provider.OPENROUTER),
+            """{"data":[{"id":"a/b","name":"A: B","pricing":{"prompt":"0.00000015","completion":"0.0000006"}},{"id":"auto","name":"Auto","pricing":{"prompt":"-1","completion":"-1"}},
+                {"id":"c/gratuit","name":"C","pricing":{"prompt":"0","completion":"0"}},{"id":"d/dessin","name":"D","architecture":{"output_modalities":["image"]}},{"id":"a b","name":"espace"}]}""",
+        )?.models
+        assertEquals(listOf(ListedModel("a/b", "A: B", Price(0.15, 0.6)), ListedModel("auto", "Auto"), ListedModel("c/gratuit", "C", Price(0.0, 0.0))), listed)
+        listOf("<html>", "{}", """{"data":{}}""", """{"data":[1]}""").forEach { assertNull(it, OnlineFormat.models(other, it)) }
+        assertEquals(AiFailure.NO_LIST, OnlineFormat.listFailure(404, ""))
+        assertEquals(AiFailure.KEY_REFUSED, OnlineFormat.listFailure(401, ""))
     }
 }

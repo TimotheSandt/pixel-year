@@ -38,13 +38,14 @@ class NetworkRulesTest {
         assertEquals("aucune adresse d'Internet à ouvrir ailleurs", setOf("Gateway.kt", "OnlineFormat.kt"), using("java\\.net\\.(URL|URLConnection|\\*)\\b|java\\.net\\.\\*|toURL\\(|\\bURL\\("))
         assertEquals(
             "seuls ces écrans touchent au service, et l'app ne fait que le créer",
-            setOf("PixelYearApplication.kt", "ReportScreen.kt", "OnlineScreen.kt", "SettingsScreen.kt"), using("onlineWriter"),
+            setOf("PixelYearApplication.kt", "ReportScreen.kt", "AisScreen.kt", "ConnectionScreen.kt", "ModelScreen.kt"), using("onlineWriter"),
         )
-        assertEquals(
-            "un seul envoie, d'un seul endroit",
-            mapOf("ReportScreen.kt" to 1),
-            sources.filter { "onlineWriter" in it.readText() }.associate { it.name to Regex("\\.send\\(").findAll(it.readText()).count() }.filterValues { it > 0 },
-        )
+        fun calls(pattern: String) = sources.associate { it.name to Regex(pattern).findAll(it.readText()).count() }.filterValues { it > 0 }
+        assertEquals("un seul écran envoie l'année, d'un seul endroit", mapOf("ReportScreen.kt" to 1), calls("onlineWriter\\.ai\\("))
+        assertEquals("les trois boutons d'envoi du rapport, dont un seul en ligne", 1, calls("\\bai\\.write\\(").getValue("ReportScreen.kt"))
+        assertEquals("envoyer ne s'appelle pas autrement", mapOf("OnlineWriter.kt" to 2), calls("(?<!\\.)\\bsend\\("))
+        assertEquals("« Tester » est un bouton", mapOf("AisScreen.kt" to 1), calls("writer\\.test\\("))
+        assertEquals("ouvrir le choix d'un modèle, ou « Relire la liste »", mapOf("ModelScreen.kt" to 2), calls("onlineWriter\\.readModels\\("))
     }
 
     @Test

@@ -35,24 +35,8 @@ import kotlin.random.Random
  * fois : l'IA ne fait que relier des phrases déjà justes ([PageFacts]), [PageCheck] la relit, et une page refusée garde les
  * phrases de l'app. Les textes de la personne sont cités par l'app, sans jamais passer par l'IA.
  */
-class PhoneWriter(private val app: PixelYearApplication) {
-    sealed interface State {
-        /** [failure] : pourquoi le dernier rapport n'existe pas. */
-        data class Idle(val failure: Failure? = null) : State
-
-        /** [done] pages sur [total]. [stopping] : annulé, mais la page en cours se termine d'abord. */
-        data class Writing(val year: Int, val done: Int, val total: Int, val stopping: Boolean = false) : State
-    }
-
-    enum class Failure {
-        /** Trop peu de journées : aucune page n'a deux phrases à relier. */
-        TOO_LITTLE,
-
-        /** Aucune page n'a passé la relecture. */
-        NOTHING_SURE,
-        BROKEN,
-    }
-
+class PhoneWriter(private val app: PixelYearApplication) : RecapAi {
+    override val author = ReportAuthor.PHONE
     val model = ModelFile(app, File(app.filesDir, "writer"), MODEL)
 
     /** Remplacés dans les tests. */
@@ -62,30 +46,34 @@ class PhoneWriter(private val app: PixelYearApplication) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
     private var work: Job? = null
-    private val current = MutableStateFlow<State>(State.Idle())
-    val state: StateFlow<State> = current.asStateFlow()
+    private val current = MutableStateFlow<AiState>(AiState.Idle())
+    override val state: StateFlow<AiState> = current.asStateFlow()
     val isWorking: Boolean get() = work?.isActive == true
 
     /** Continue si la personne quitte l'écran : le rapport l'attend ensuite dans [Reports.incoming]. */
-    fun write(recap: YearRecap): Job {
+    override fun write(order: RecapOrder) {
+        write(order.recap)
+    }
+
+    internal fun write(recap: YearRecap): Job {
         work?.takeIf { !it.isCompleted }?.let { return it }
         val toWrite = recap.pages.count { page -> page.facts()?.let { PagePrompt.of(it, 0) } != null }
         if (toWrite == 0) {
-            current.value = State.Idle(Failure.TOO_LITTLE)
+            current.value = AiState.Idle(AiFailed(AiFailure.TOO_LITTLE))
             return Job().apply { complete() }
         }
-        current.value = State.Writing(recap.year, 0, toWrite)
+        current.value = AiState.Writing(recap.year, 0, toWrite)
         // Retenu avant de commencer : annuler tout de suite marche aussi.
         return scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val text = model.turn.withLock { compose(recap, toWrite) }
-                text?.let { app.reports.offer(Reports.Answer(recap.year, it, ReportAuthor.PHONE)) }
-                current.value = State.Idle(if (text == null) Failure.NOTHING_SURE else null)
+                val failure = if (text == null) AiFailure.NOTHING_SURE else app.reports.accept(recap.year, text, author)
+                current.value = AiState.Idle(failure?.let { AiFailed(it) })
             } catch (e: CancellationException) {
-                current.value = State.Idle()
+                current.value = AiState.Idle()
                 throw e
             } catch (_: Exception) {
-                current.value = State.Idle(Failure.BROKEN)
+                current.value = AiState.Idle(AiFailed(AiFailure.BROKEN))
             }
         }.also {
             work = it
@@ -94,9 +82,9 @@ class PhoneWriter(private val app: PixelYearApplication) {
     }
 
     /** La page en cours se termine d'abord : le moteur ne se coupe pas au milieu. */
-    fun cancel() {
+    override fun cancel() {
         work?.cancel()
-        current.update { if (it is State.Writing) it.copy(stopping = true) else it }
+        current.update { if (it is AiState.Writing) it.copy(stopping = true) else it }
     }
 
     fun delete(): Job {
@@ -114,7 +102,7 @@ class PhoneWriter(private val app: PixelYearApplication) {
             val text = attempt(writer, facts)
             if (text != null) written++
             done++
-            current.update { if (it is State.Writing) it.copy(done = done) else it }
+            current.update { if (it is AiState.Writing) it.copy(done = done) else it }
             text ?: page.told()
         }
         if (written == 0) null else assemble(recap, told)

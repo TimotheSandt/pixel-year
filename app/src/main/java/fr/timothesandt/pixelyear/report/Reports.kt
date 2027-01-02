@@ -7,7 +7,7 @@ import androidx.core.content.edit
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.CityDays
 import fr.timothesandt.pixelyear.data.ReportAuthor
-import fr.timothesandt.pixelyear.data.YearReportEntity
+import fr.timothesandt.pixelyear.online.Connection
 import fr.timothesandt.pixelyear.domain.Place
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +40,18 @@ class Reports(private val app: PixelYearApplication) {
         )
     }
 
+    /** Le service en ligne [connection] écrira le rapport. */
+    fun setWriter(connection: Connection) {
+        app.connections.choose(connection.id)
+        setWriter(ReportWriter.ONLINE)
+    }
+
+    /** Efface une connexion et sa clé. Si elle écrivait le rapport, plus personne ne l'écrit : aucune autre ne prend sa place. */
+    fun delete(connection: Connection) {
+        if (writer.value == ReportWriter.ONLINE && app.connections.chosen.value == connection.id) setWriter(ReportWriter.NOBODY)
+        app.connections.delete(connection.id)
+    }
+
     /** L'année et l'empreinte du dernier texte confié : la réponse parle de cette année, et n'est pas ce texte. */
     fun markAsked(year: Int, text: String) = preferences.edit {
         putInt(ASKED, year)
@@ -69,11 +81,20 @@ class Reports(private val app: PixelYearApplication) {
         if (writer.value != ReportWriter.APP || text.isNullOrBlank()) return null
         val year = preferences.getInt(ASKED, app.today().year)
         // Le texte confié, renvoyé tel quel : l'écran s'ouvre, sans le prendre pour une réponse.
-        if (text.hashCode() != preferences.getInt(ASKED_TEXT, 0)) offer(Answer(year, text.trim().take(YearReportEntity.LONGEST), ReportAuthor.APP))
+        accept(year, text, ReportAuthor.APP) { it.hashCode() == preferences.getInt(ASKED_TEXT, 0) }
         return year
     }
 
-    fun offer(answer: Answer) {
+    /** Le même chemin pour toutes les IA : contrôlée, puis à relire. Rend la raison d'un refus, ou nul. */
+    fun accept(year: Int, text: String?, author: ReportAuthor, isOrder: (String) -> Boolean = { false }): AiFailure? = when (val checked = AnswerCheck.check(text, isOrder)) {
+        is AnswerCheck.Checked.Refused -> checked.why
+        is AnswerCheck.Checked.Fine -> {
+            offer(Answer(year, checked.text, author))
+            null
+        }
+    }
+
+    internal fun offer(answer: Answer) {
         preferences.edit { putString(ARRIVED + answer.year, answer.author.name + "\n" + answer.text) }
         arrived.update { it + (answer.year to answer) }
     }

@@ -84,8 +84,7 @@ fun SettingsScreen(
     onOpenAddresses: () -> Unit,
     onCompletePhotos: () -> Unit,
     onOpenAi: () -> Unit,
-    onOpenWriter: () -> Unit,
-    onOpenOnline: () -> Unit,
+    onOpenAis: () -> Unit,
     onBack: () -> Unit,
 ) {
     val model = settingsViewModel()
@@ -115,7 +114,7 @@ fun SettingsScreen(
             ) {}
             AddressRow()
             AiRow(onOpenAi)
-            ReportRow(onOpenWriter, onOpenOnline)
+            ReportRow(onOpenAis)
             CriteriaSection(categories, model)
             ThresholdSection(settings.thresholds, model::setThresholds)
             BackupSection(model)
@@ -199,66 +198,20 @@ private fun AddressRow() {
 
 /** Qui écrit le rapport d'une année. Personne au départ : le récap de l'app n'en a pas besoin. */
 @Composable
-private fun ReportRow(onOpenWriter: () -> Unit, onOpenOnline: () -> Unit) {
+private fun ReportRow(onOpen: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
-    val reports = app.reports
-    val model by app.phoneWriter.model.state.collectAsStateWithLifecycle()
-    val online by app.onlineWriter.setup.collectAsStateWithLifecycle()
-    val writer by reports.writer.collectAsStateWithLifecycle()
-    var choosing by rememberSaveable { mutableStateOf(false) }
-    val names = mapOf(ReportWriter.NOBODY to R.string.report_writer_nobody, ReportWriter.PHONE to R.string.report_writer_phone, ReportWriter.APP to R.string.report_writer_app, ReportWriter.ONLINE to R.string.report_writer_online)
-    val details = mapOf(
-        ReportWriter.NOBODY to R.string.report_writer_nobody_detail,
-        ReportWriter.PHONE to R.string.report_writer_phone_detail,
-        ReportWriter.APP to R.string.report_writer_app_detail,
-        ReportWriter.ONLINE to R.string.report_writer_online_detail,
-    )
-    SettingRow(
-        stringResource(R.string.report_writer),
-        Modifier.clickable { choosing = true },
-        stringResource(R.string.report_writer_detail),
-    ) { Value(stringResource(names.getValue(writer))) }
-    // Aussi quand elle n'est plus choisie : sinon ses 2,5 Go resteraient sans que rien ne le dise.
-    if (writer == ReportWriter.PHONE || model is ModelFile.State.Ready) {
-        SettingRow(
-            stringResource(R.string.writer_title),
-            Modifier.clickable(onClick = onOpenWriter),
-            stringResource(if (model is ModelFile.State.Ready) R.string.writer_row_ready else R.string.writer_row_absent),
-        ) { Value(stringResource(if (model is ModelFile.State.Ready) R.string.sleep_on else R.string.sleep_off)) }
+    val writer by app.reports.writer.collectAsStateWithLifecycle()
+    val connections by app.connections.list.collectAsStateWithLifecycle()
+    val chosen by app.connections.chosen.collectAsStateWithLifecycle()
+    val name = when (writer) {
+        ReportWriter.NOBODY -> null
+        ReportWriter.PHONE -> stringResource(R.string.report_writer_phone)
+        ReportWriter.APP -> stringResource(R.string.report_writer_app)
+        ReportWriter.ONLINE -> connections.find { it.id == chosen }?.name
     }
-    // Aussi quand il n'est plus choisi, tant qu'il reste une clé à effacer.
-    if (writer == ReportWriter.ONLINE || online.keyEnding != null) {
-        SettingRow(
-            stringResource(R.string.online_title),
-            Modifier.clickable(onClick = onOpenOnline),
-            stringResource(if (online.keyEnding != null) R.string.online_row_key else R.string.online_row_no_key),
-        ) { Value(stringResource(if (online.target != null) R.string.sleep_on else R.string.sleep_off)) }
+    SettingRow(stringResource(R.string.report_writer), Modifier.clickable(onClick = onOpen), stringResource(R.string.report_writer_detail)) {
+        Value(name ?: stringResource(R.string.report_writer_nobody))
     }
-    if (!choosing) return
-    AlertDialog(
-        onDismissRequest = { choosing = false },
-        title = { Text(stringResource(R.string.report_writer)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-                ReportWriter.entries.forEach {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(it == writer, role = Role.RadioButton) {
-                            reports.setWriter(it)
-                            choosing = false
-                        }.padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(it == writer, null)
-                        Column(Modifier.padding(start = 12.dp)) {
-                            Text(stringResource(names.getValue(it)), style = MaterialTheme.typography.bodyLarge)
-                            Text(stringResource(details.getValue(it)), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.cancel)) } },
-    )
 }
 
 @Composable

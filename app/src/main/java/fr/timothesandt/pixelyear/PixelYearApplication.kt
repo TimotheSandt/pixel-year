@@ -11,6 +11,7 @@ import fr.timothesandt.pixelyear.domain.KeywordTags
 import fr.timothesandt.pixelyear.domain.TagSource
 import fr.timothesandt.pixelyear.download.DownloadLists
 import fr.timothesandt.pixelyear.download.Downloads
+import fr.timothesandt.pixelyear.online.Connections
 import fr.timothesandt.pixelyear.online.OnlineWriter
 import fr.timothesandt.pixelyear.photo.MediaStoreLibrary
 import fr.timothesandt.pixelyear.photo.PhotoCompleter
@@ -29,6 +30,7 @@ import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.reminder.Reminders
 import fr.timothesandt.pixelyear.report.PhoneWriter
 import fr.timothesandt.pixelyear.report.Reports
+import fr.timothesandt.pixelyear.report.SharedAi
 import fr.timothesandt.pixelyear.sleep.HealthConnectSource
 import fr.timothesandt.pixelyear.sleep.SleepSource
 import fr.timothesandt.pixelyear.sleep.SleepWatch
@@ -64,6 +66,8 @@ class PixelYearApplication : Application() {
     val tagPass by lazy { TagPass(this) }
     val reports by lazy { Reports(this) }
     val phoneWriter by lazy { PhoneWriter(this) }
+    val sharedAi by lazy { SharedAi(this) }
+    val connections by lazy { Connections(this) }
     val onlineWriter by lazy { OnlineWriter(this) }
     val addressFiles by lazy { AddressFiles(this) }
     val regions by lazy { Regions(this) }

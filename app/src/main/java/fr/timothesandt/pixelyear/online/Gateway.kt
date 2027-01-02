@@ -6,47 +6,57 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * La seule porte de l'app vers Internet : aucun autre fichier n'ouvre de connexion (`NetworkRulesTest`). Elle ne sert qu'à
- * [OnlineWriter], qui l'appelle quand la personne touche « Envoyer », et jamais autrement.
+ * La seule porte de l'app vers une IA en ligne (`NetworkRulesTest`). Elle ne sert qu'à [OnlineWriter], qui l'appelle quand la
+ * personne touche « Envoyer », « Tester », ou ouvre le choix d'un modèle, et jamais autrement.
  */
 class Gateway {
     class Reply(val status: Int, val body: String)
 
-    /** Remplacé dans les tests par une adresse du PC. */
-    internal var open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
+    /** Une demande en cours, pour pouvoir la couper sans toucher aux autres. */
+    class Call {
+        @Volatile
+        internal var connection: HttpURLConnection? = null
 
-    @Volatile
-    private var current: HttpURLConnection? = null
-
-    /** Une demande, une réponse. Ni nouvel essai, ni redirection : la clé n'irait pas à une autre adresse. */
-    @Throws(IOException::class)
-    fun post(url: URL, headers: Map<String, String>, body: String): Reply {
-        require(url.protocol == "https") { "Adresse non chiffrée" }
-        val connection = open(url)
-        current = connection
-        try {
-            connection.requestMethod = "POST"
-            connection.instanceFollowRedirects = false
-            connection.useCaches = false
-            connection.connectTimeout = CONNECT
-            connection.readTimeout = ANSWER
-            connection.doOutput = true
-            headers.forEach(connection::setRequestProperty)
-            val bytes = body.toByteArray()
-            connection.setFixedLengthStreamingMode(bytes.size)
-            connection.outputStream.use { it.write(bytes) }
-            val status = connection.responseCode
-            val stream = if (status < HttpURLConnection.HTTP_BAD_REQUEST) connection.inputStream else connection.errorStream
-            return Reply(status, stream?.use { it.readAtMost(LARGEST) }.orEmpty())
-        } finally {
-            current = null
-            connection.disconnect()
+        /** Le service peut l'avoir déjà reçue, et la compter. */
+        fun cancel() {
+            connection?.disconnect()
         }
     }
 
-    /** Coupe la demande en cours. Le service peut l'avoir déjà reçue, et la compter. */
-    fun cancel() {
-        current?.disconnect()
+    /** Remplacé dans les tests par une adresse du PC. */
+    internal var open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
+
+    @Throws(IOException::class)
+    fun post(url: URL, headers: Map<String, String>, body: String, call: Call = Call()): Reply = exchange(url, headers, body.toByteArray(), call, ANSWER, LARGEST)
+
+    /** La liste des modèles, et rien d'autre. Celle d'un service qui en relie des centaines est longue. */
+    @Throws(IOException::class)
+    fun get(url: URL, headers: Map<String, String>): Reply = exchange(url, headers, null, Call(), LIST, LARGEST_LIST)
+
+    /** Une demande, une réponse. Ni nouvel essai, ni redirection : la clé n'irait pas à une autre adresse. */
+    private fun exchange(url: URL, headers: Map<String, String>, body: ByteArray?, call: Call, patience: Int, largest: Int): Reply {
+        require(url.protocol == "https") { "Adresse non chiffrée" }
+        val connection = open(url)
+        call.connection = connection
+        try {
+            connection.requestMethod = if (body == null) "GET" else "POST"
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            connection.connectTimeout = CONNECT
+            connection.readTimeout = patience
+            headers.forEach(connection::setRequestProperty)
+            if (body != null) {
+                connection.doOutput = true
+                connection.setFixedLengthStreamingMode(body.size)
+                connection.outputStream.use { it.write(body) }
+            }
+            val status = connection.responseCode
+            val stream = if (status < HttpURLConnection.HTTP_BAD_REQUEST) connection.inputStream else connection.errorStream
+            return Reply(status, stream?.use { it.readAtMost(largest) }.orEmpty())
+        } finally {
+            call.connection = null
+            connection.disconnect()
+        }
     }
 
     private fun java.io.InputStream.readAtMost(limit: Int): String {
@@ -65,6 +75,8 @@ class Gateway {
 
         /** Une grande IA réfléchit avant de répondre, sans rien envoyer pendant ce temps. */
         const val ANSWER = 240_000
+        const val LIST = 30_000
         const val LARGEST = 2_000_000
+        const val LARGEST_LIST = 10_000_000
     }
 }

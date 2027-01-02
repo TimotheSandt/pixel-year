@@ -28,8 +28,9 @@ class KeyVault(context: Context) {
     /** Remplacé dans les tests : Robolectric n'a pas d'Android Keystore. */
     internal var secret: () -> SecretKey = ::androidSecret
 
+    /** [id] : la connexion. [server] : la seule machine, avec sa porte, à qui cette clé peut aller. */
     @Throws(KeyVaultException::class)
-    fun save(service: OnlineService, key: String) {
+    fun save(id: String, server: String, key: String) {
         val sealed = try {
             val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.ENCRYPT_MODE, secret()) }
             cipher.iv.encoded() + ":" + cipher.doFinal(key.toByteArray()).encoded()
@@ -39,31 +40,42 @@ class KeyVault(context: Context) {
             throw KeyVaultException(e)
         }
         preferences.edit {
-            putString(service.name, sealed)
+            putString(id, sealed)
+            putString(id + SERVER, server)
             // Assez pour la reconnaître. Une clé courte n'en montre rien.
-            putString(service.name + ENDING, if (key.length >= LONG) key.takeLast(4) else "")
+            putString(id + ENDING, if (key.length >= LONG) key.takeLast(4) else "")
         }
     }
 
-    /** La fin de la clé, vide si elle est trop courte pour en montrer un bout, ou nul s'il n'y a pas de clé. */
-    fun ending(service: OnlineService): String? = if (preferences.contains(service.name)) preferences.getString(service.name + ENDING, "") else null
+    fun contains(id: String): Boolean = preferences.contains(id)
+
+    /** Dit à quel serveur va une clé gardée avant que l'app le note. */
+    fun bind(id: String, server: String) {
+        if (contains(id) && !preferences.contains(id + SERVER)) preferences.edit(commit = true) { putString(id + SERVER, server) }
+    }
+
+    private fun isFor(id: String, server: String) = contains(id) && preferences.getString(id + SERVER, null) == server
+
+    /** La fin de la clé, vide si elle est trop courte pour en montrer un bout, ou nul s'il n'y a pas de clé pour ce serveur. */
+    fun ending(id: String, server: String): String? = if (isFor(id, server)) preferences.getString(id + ENDING, "") else null
 
     /**
-     * Nul s'il n'y en a pas, ou si elle ne se déchiffrera plus jamais (données copiées d'un autre téléphone) : elle est alors
+     * Nul s'il n'y en a pas pour ce serveur, ou si elle ne se déchiffrera plus jamais (données copiées d'un autre téléphone) : elle est alors
      * effacée. Une panne passagère du téléphone n'efface rien.
      */
     @Throws(KeyVaultException::class)
-    fun read(service: OnlineService): String? {
-        val (iv, sealed) = preferences.getString(service.name, null)?.split(':')?.takeIf { it.size == 2 } ?: return null
+    fun read(id: String, server: String): String? {
+        if (!isFor(id, server)) return null
+        val (iv, sealed) = preferences.getString(id, null)?.split(':')?.takeIf { it.size == 2 } ?: return null
         return try {
             val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.DECRYPT_MODE, secret(), GCMParameterSpec(TAG_BITS, iv.decoded())) }
             String(cipher.doFinal(sealed.decoded()))
         } catch (_: AEADBadTagException) {
-            forget(service)
+            forget(id)
         } catch (_: KeyPermanentlyInvalidatedException) {
-            forget(service)
+            forget(id)
         } catch (_: IllegalArgumentException) {
-            forget(service)
+            forget(id)
         } catch (e: GeneralSecurityException) {
             throw KeyVaultException(e)
         } catch (e: ProviderException) {
@@ -71,14 +83,15 @@ class KeyVault(context: Context) {
         }
     }
 
-    private fun forget(service: OnlineService): String? {
-        delete(service)
+    private fun forget(id: String): String? {
+        delete(id)
         return null
     }
 
-    fun delete(service: OnlineService) = preferences.edit(commit = true) {
-        remove(service.name)
-        remove(service.name + ENDING)
+    fun delete(id: String) = preferences.edit(commit = true) {
+        remove(id)
+        remove(id + ENDING)
+        remove(id + SERVER)
     }
 
     private fun androidSecret(): SecretKey {
@@ -101,6 +114,7 @@ class KeyVault(context: Context) {
         const val CIPHER = "AES/GCM/NoPadding"
         const val TAG_BITS = 128
         const val ENDING = "_ending"
+        const val SERVER = "_server"
         const val LONG = 20
     }
 }
