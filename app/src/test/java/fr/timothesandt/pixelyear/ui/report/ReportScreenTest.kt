@@ -166,7 +166,7 @@ class ReportScreenTest {
     fun `annee tres ecrite - le debut le dit, le reste se lit en entier, et un texte s'y cherche`() {
         runBlocking { repeat(40) { i -> app.database.journalDao().saveDay(today.minusDays(10L + i), 50, if (i == 30) "La guitare de Zoé." else "Une journée ordinaire à raconter, numéro $i. ".repeat(6)) } }
         app.reports.setWriter(ReportWriter.APP)
-        open(Destination.Report(2026))
+        open(Destination.Report(RecapScope.Year(2026)))
         waitFor("Ce n’est que le début")
         assertFalse(isShown("La guitare de Zoé."))
         press("Lire le texte entier")

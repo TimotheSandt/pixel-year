@@ -433,10 +433,10 @@ class OnlineWriterTest {
         val claude = add()
         val answers = CountDownLatch(1)
         serve(FakeService(500, beforeAnswer = { answers.await(20, TimeUnit.SECONDS) }))
-        val first = online.send(2026, order, claude, year)
+        val first = online.send("2026", order, claude, year)
         while (app.getSharedPreferences("sending", Context.MODE_PRIVATE).all.isEmpty()) Thread.sleep(5)
         online.cancel()
-        val second = online.send(2026, order, claude, year)
+        val second = online.send("2026", order, claude, year)
         online.cancel()
         answers.countDown()
         runBlocking { listOf(first, second).forEach { it.join() } }
