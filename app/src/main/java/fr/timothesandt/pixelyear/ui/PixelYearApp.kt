@@ -54,6 +54,7 @@ import fr.timothesandt.pixelyear.data.PlaceTarget
 import fr.timothesandt.pixelyear.domain.DaySelection
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.ui.ai.AiScreen
+import fr.timothesandt.pixelyear.ui.ai.OnlineScreen
 import fr.timothesandt.pixelyear.ui.ai.WriterScreen
 import fr.timothesandt.pixelyear.ui.day.ClosingScreen
 import fr.timothesandt.pixelyear.ui.day.DayDetailScreen
@@ -81,6 +82,7 @@ import fr.timothesandt.pixelyear.ui.photo.PhotoSection
 import fr.timothesandt.pixelyear.ui.photo.PhotoViewModel
 import fr.timothesandt.pixelyear.ui.photo.PickOriginalScreen
 import fr.timothesandt.pixelyear.ui.photo.dayPhotoViewModel
+import fr.timothesandt.pixelyear.ui.photo.momentPhotoViewModel
 import fr.timothesandt.pixelyear.ui.photo.photoViewModel
 import fr.timothesandt.pixelyear.ui.place.AddressFilesScreen
 import fr.timothesandt.pixelyear.ui.place.ApplyPlaceScreen
@@ -90,6 +92,7 @@ import fr.timothesandt.pixelyear.ui.settings.SettingsScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepDataScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepScreen
 import fr.timothesandt.pixelyear.ui.tag.TagListScreen
+import fr.timothesandt.pixelyear.ui.tag.TagPassScreen
 import fr.timothesandt.pixelyear.ui.tag.TagScreen
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import fr.timothesandt.pixelyear.ui.year.DaysToChange
@@ -112,6 +115,8 @@ private const val MOMENT = "moment"
 private fun dayRoute(date: LocalDate) = "day/$date"
 private fun detailRoute(date: LocalDate) = "detail/$date"
 private fun momentRoute(date: LocalDate, id: Long) = "moment/$date/$id"
+private fun momentPhotosRoute(date: LocalDate, id: Long) = "moment-photos/$date/$id"
+private fun momentPhotoRoute(date: LocalDate, id: Long, index: Int) = "moment-photo/$date/$id/$index"
 private fun closingRoute(date: LocalDate) = "closing/$date"
 private const val PERIOD = "period"
 private const val END = "end"
@@ -142,6 +147,7 @@ private const val LONGITUDE = "longitude"
 private fun applyPlaceRoute(place: Place) = "apply-place/${place.latitude}/${place.longitude}"
 private const val TAGS = "tags"
 private const val TAG = "tag"
+private const val TAG_ALL = "tag-all"
 private fun tagRoute(id: Long) = "tag/$id"
 private fun daysRoute(start: LocalDate, end: LocalDate) = "days/$start/$end"
 private const val SETTINGS = "settings"
@@ -149,6 +155,7 @@ private const val SLEEP = "sleep"
 private const val COMPLETE_PHOTOS = "complete-photos"
 private const val AI = "ai"
 private const val WRITER = "writer"
+private const val ONLINE = "online"
 private const val ADDRESSES = "addresses"
 private const val FILE = "file"
 private const val SEVERAL = "several"
@@ -234,6 +241,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 MemorableScreen(
                     today = today,
                     onOpen = ::open,
+                    onOpenMoment = { date, id -> navController.navigate(momentRoute(date, id)) },
                     onOpenPeriod = {
                         shownPeriod = it
                         navController.showTab(Tab.YEAR)
@@ -258,12 +266,13 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     today = today,
                     onOpenDay = ::open,
                     onOpenPeriod = { navController.navigate(periodRoute(it.period.id, it.period.start)) },
+                    onOpenTag = { navController.navigate(tagRoute(it)) },
                     onReport = { navController.navigate(reportRoute(checkNotNull(entry.arguments?.getString(YEAR)).toInt())) },
                     onBack = { navController.closeScreen(entry) },
                 )
             }
             composable("report/{$YEAR}") { entry ->
-                ReportScreen(checkNotNull(entry.arguments?.getString(YEAR)).toInt(), today, { navController.navigate(WRITER) }) { navController.closeScreen(entry) }
+                ReportScreen(checkNotNull(entry.arguments?.getString(YEAR)).toInt(), today, { navController.navigate(WRITER) }, { navController.navigate(ONLINE) }) { navController.closeScreen(entry) }
             }
             composable(MAP) { entry ->
                 val links = MapLinks(
@@ -288,7 +297,8 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 val (latitude, longitude) = listOf(LATITUDE, LONGITUDE).map { checkNotNull(entry.arguments?.getString(it)).toDouble() }
                 ApplyPlaceScreen(Place(latitude, longitude), today) { navController.closeScreen(entry) }
             }
-            composable(TAGS) { entry -> TagListScreen({ navController.navigate(tagRoute(it)) }) { navController.closeScreen(entry) } }
+            composable(TAGS) { entry -> TagListScreen({ navController.navigate(tagRoute(it)) }, { navController.navigate(TAG_ALL) }) { navController.closeScreen(entry) } }
+            composable(TAG_ALL) { entry -> TagPassScreen({ navController.navigate(AI) { launchSingleTop = true } }) { navController.closeScreen(entry) } }
             composable("tag/{$TAG}") { entry ->
                 TagScreen(
                     id = checkNotNull(entry.arguments?.getString(TAG)).toLong(),
@@ -307,6 +317,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onOpenSleep = { navController.navigate(SLEEP) },
                     onOpenAi = { navController.navigate(AI) },
                     onOpenWriter = { navController.navigate(WRITER) },
+                    onOpenOnline = { navController.navigate(ONLINE) },
                     onOpenAddresses = { navController.navigate(ADDRESSES) },
                     onCompletePhotos = { navController.navigate(COMPLETE_PHOTOS) },
                 ) { navController.closeScreen(entry) }
@@ -318,8 +329,9 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 val several = entry.arguments?.getString(SEVERAL).toBoolean()
                 PickOriginalScreen(checkNotNull(entry.arguments?.getString(FILE)), several, today) { navController.closeScreen(entry) }
             }
-            composable(AI) { entry -> AiScreen { navController.closeScreen(entry) } }
+            composable(AI) { entry -> AiScreen({ navController.navigate(TAG_ALL) { launchSingleTop = true } }) { navController.closeScreen(entry) } }
             composable(WRITER) { entry -> WriterScreen { navController.closeScreen(entry) } }
+            composable(ONLINE) { entry -> OnlineScreen { navController.closeScreen(entry) } }
             composable(ADDRESSES) { entry -> AddressFilesScreen { navController.closeScreen(entry) } }
             composable(SLEEP) { entry ->
                 SleepScreen(onOpenData = { navController.navigate(SLEEP_DATA) }) { navController.closeScreen(entry) }
@@ -357,9 +369,34 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
             }
             composable("moment/{$DATE}/{$MOMENT}") { entry ->
                 val id = checkNotNull(entry.arguments?.getString(MOMENT)).toLong()
-                MomentEditorScreen(momentViewModel(entry.date(), id), ::pickPlace, handed?.takeIf { it.moment != null }, { handed = null }) {
+                MomentEditorScreen(
+                    model = momentViewModel(entry.date(), id),
+                    onPickPlace = ::pickPlace,
+                    photos = { MomentPhotosOf(entry.date(), id, navController) },
+                    onAddPhotos = { saved ->
+                        // Fermé pendant l'enregistrement : ne rien rouvrir par-dessus l'écran où l'on est revenu.
+                        if (navController.currentBackStackEntry?.id != entry.id) return@MomentEditorScreen
+                        // Le moment enregistré remplace la saisie vide, et attend sous le choix des photos.
+                        navController.navigate(momentRoute(entry.date(), saved)) { popUpTo(entry.destination.id) { inclusive = true } }
+                        navController.navigate(momentPhotosRoute(entry.date(), saved))
+                    },
+                    handed = handed?.takeIf { it.moment != null },
+                    onHandedTaken = { handed = null },
+                ) { navController.closeScreen(entry) }
+            }
+            composable("moment-photos/{$DATE}/{$MOMENT}") { entry ->
+                PhotoPickScreen(momentPhotoViewModel(entry.date(), entry.moment()), entry.date().fullLabel()) { navController.closeScreen(entry) }
+            }
+            composable("moment-photo/{$DATE}/{$MOMENT}/{$PHOTO}") { entry ->
+                PhotoScreen(momentPhotoViewModel(entry.date(), entry.moment()), entry.date().fullLabel(), entry.index(), { navController.navigate(originalRoute(it)) }) {
                     navController.closeScreen(entry)
                 }
+            }
+            composable("all-moment-photos/{$DATE}/{$MOMENT}/{$PHOTO}") { entry ->
+                PhotoGridScreen(
+                    momentPhotoViewModel(entry.date(), entry.moment()), entry.date().fullLabel(), entry.selected(),
+                    { navController.navigate(momentPhotoRoute(entry.date(), entry.moment(), it)) },
+                ) { navController.closeScreen(entry) }
             }
             composable(FORM) { entry ->
                 val form = periodViewModel(entry.period(), entry.date(), entry.end())
@@ -487,6 +524,14 @@ private fun DayPhotosOf(date: LocalDate, navController: NavController) = PhotoSe
     onAll = { navController.navigate(allPhotosRoute(date, it)) },
 )
 
+@Composable
+private fun MomentPhotosOf(date: LocalDate, id: Long, navController: NavController) = PhotoSection(
+    model = momentPhotoViewModel(date, id),
+    onAdd = { navController.navigate(momentPhotosRoute(date, id)) },
+    onOpen = { navController.navigate(momentPhotoRoute(date, id, it)) },
+    onAll = { navController.navigate("all-moment-photos/$date/$id/${it ?: NONE}") },
+)
+
 /** La saisie d'une période sur laquelle [entry] s'est ouvert, ou nul pendant sa fermeture. */
 @Composable
 private fun NavController.formBelow(entry: NavBackStackEntry): PeriodViewModel? {
@@ -511,6 +556,7 @@ private fun NavController.formEntry(): NavBackStackEntry? = try {
     null
 }
 
+private fun NavBackStackEntry.moment(): Long = checkNotNull(arguments?.getString(MOMENT)).toLong()
 private fun NavBackStackEntry.index(): Int = checkNotNull(arguments?.getString(PHOTO)).toInt()
 private fun NavBackStackEntry.selected(): Int? = index().takeIf { it != NONE }
 private fun NavBackStackEntry.date(): LocalDate = LocalDate.parse(checkNotNull(arguments?.getString(DATE)))

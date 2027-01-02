@@ -18,10 +18,6 @@ import fr.timothesandt.pixelyear.domain.PlaceRules
 import fr.timothesandt.pixelyear.domain.PlaceSearch
 import fr.timothesandt.pixelyear.domain.SearchContext
 import fr.timothesandt.pixelyear.domain.Town
-import java.time.LocalDate
-import java.util.Locale
-import java.util.zip.GZIPInputStream
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -35,6 +31,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.LocalDate
+import java.util.Locale
+import java.util.zip.GZIPInputStream
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Le lieu d'une note donnée aujourd'hui, mesuré une fois après l'avoir enregistrée. Jamais de suivi, jamais pour un
@@ -124,11 +125,28 @@ class Places(private val app: PixelYearApplication) {
         withContext(Dispatchers.IO) { app.assets.open("places.bin").use { CityIndex.read(GZIPInputStream(it)) } }
     }
 
+    /** La liste des villes est-elle déjà lue ? Sinon, la première recherche prend un moment. */
+    val isReady: Boolean get() = cities.isCompleted
+
     /** La ville la plus proche, trouvée sur le téléphone. */
     suspend fun cityNear(place: Place): City? = cities.await().let { withContext(Dispatchers.Default) { it.nearest(place) } }
 
     /** La ville dont [place] est un quartier ou une banlieue, d'au moins [people] centaines d'habitants ; nul s'il n'y en a pas. */
     suspend fun largeCityNear(place: Place, people: Int): Town? = cities.await().let { withContext(Dispatchers.Default) { it.largeNear(place, people) } }
+
+    /** Les jours de [year] passés près de chaque ville, d'après les notes et les photos. Deux villes du même nom ont leur pays. */
+    suspend fun daysByCity(year: Int): Map<String, Set<LocalDate>> {
+        val placed = app.database.placeDao().between(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31))
+        // À cent mètres près : les journées passées au même endroit ne se cherchent qu'une fois.
+        val spots = placed.groupBy({ (it.latitude * 1000).roundToInt() to (it.longitude * 1000).roundToInt() }, { it })
+        val cities = mutableMapOf<Pair<String, String>, MutableSet<LocalDate>>()
+        for (days in spots.values) {
+            val city = cityNear(Place(days.first().latitude, days.first().longitude)) ?: continue
+            cities.getOrPut(city.name to city.country) { mutableSetOf() } += days.map { it.date }
+        }
+        val names = cities.keys.groupingBy { it.first }.eachCount()
+        return cities.mapKeys { (city, _) -> if (names.getValue(city.first) > 1) "${city.first} (${city.second})" else city.first }
+    }
 
     private var search: Deferred<PlaceSearch>? = null
 

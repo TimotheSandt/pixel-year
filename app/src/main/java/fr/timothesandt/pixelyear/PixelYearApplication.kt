@@ -2,12 +2,16 @@ package fr.timothesandt.pixelyear
 
 import android.app.Application
 import fr.timothesandt.pixelyear.ai.LocalAi
+import fr.timothesandt.pixelyear.ai.TagPass
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.PixelYearDatabase
 import fr.timothesandt.pixelyear.data.QuickNoteStore
 import fr.timothesandt.pixelyear.data.SettingsStore
 import fr.timothesandt.pixelyear.domain.KeywordTags
 import fr.timothesandt.pixelyear.domain.TagSource
+import fr.timothesandt.pixelyear.download.DownloadLists
+import fr.timothesandt.pixelyear.download.Downloads
+import fr.timothesandt.pixelyear.online.OnlineWriter
 import fr.timothesandt.pixelyear.photo.MediaStoreLibrary
 import fr.timothesandt.pixelyear.photo.PhotoCompleter
 import fr.timothesandt.pixelyear.photo.PhotoLibrary
@@ -57,10 +61,14 @@ class PixelYearApplication : Application() {
     val sleep by lazy { SleepWatch(this) }
     val places by lazy { Places(this) }
     val localAi by lazy { LocalAi(this) }
+    val tagPass by lazy { TagPass(this) }
     val reports by lazy { Reports(this) }
     val phoneWriter by lazy { PhoneWriter(this) }
+    val onlineWriter by lazy { OnlineWriter(this) }
     val addressFiles by lazy { AddressFiles(this) }
     val regions by lazy { Regions(this) }
+    val downloadLists by lazy { DownloadLists(this) }
+    val downloads by lazy { Downloads(this) }
 
     /** La carte à l'écran. Remplacée dans les tests : la vraie a besoin de code natif. */
     @Volatile

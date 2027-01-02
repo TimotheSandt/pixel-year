@@ -2,6 +2,7 @@ package fr.timothesandt.pixelyear.ui.report
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.StringRes
@@ -57,8 +58,12 @@ import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.ReportPart
 import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.data.request
+import fr.timothesandt.pixelyear.online.OnlineCost
+import fr.timothesandt.pixelyear.online.OnlineFailure
+import fr.timothesandt.pixelyear.online.OnlineWriter
 import fr.timothesandt.pixelyear.report.PhoneWriter
 import fr.timothesandt.pixelyear.report.ReportWriter
+import fr.timothesandt.pixelyear.report.Reports
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.components.ScoreColors
@@ -68,20 +73,24 @@ import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.Locale
 
 /** Le rapport de [year] écrit par une IA : le lire, le corriger, l'effacer, ou en demander un. */
 @Composable
-fun ReportScreen(year: Int, today: LocalDate, onPrepare: () -> Unit, onBack: () -> Unit) {
+fun ReportScreen(year: Int, today: LocalDate, onPrepare: () -> Unit, onSetUp: () -> Unit, onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val dao = app.database.reportDao()
     val scope = rememberCoroutineScope()
     val writer by app.reports.writer.collectAsStateWithLifecycle()
-    val incoming by app.reports.incoming.collectAsStateWithLifecycle()
+    val arrived by app.reports.incoming.collectAsStateWithLifecycle()
+    val incoming = arrived[year]
     // Nul dans la liste : lu, et il n'y en a pas.
     val loaded by produceState<List<YearReportEntity?>?>(null, year) { dao.observe(year).collect { value = listOf(it) } }
     var draft by rememberSaveable { mutableStateOf<String?>(null) }
     var correcting by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf(false) }
+    // Ici et pas plus bas : un envoi raté ou une réponse annulée ne doit pas remettre les cases comme au départ.
+    var chosen by rememberSaveable { mutableStateOf(ReportPart.DEFAULT.map { it.name }) }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             BackButton(onBack)
@@ -93,10 +102,10 @@ fun ReportScreen(year: Int, today: LocalDate, onPrepare: () -> Unit, onBack: () 
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // Une réponse arrivée passe après la correction en cours, sans la perdre.
-            val writing = draft ?: incoming?.takeIf { it.year == year }?.text
+            val writing = draft ?: incoming?.text
             fun finish() {
                 // La réponse arrivée n'attend plus, sauf si c'était une correction qui la cachait.
-                if (!correcting) app.reports.forgetIncoming()
+                if (!correcting) app.reports.forgetIncoming(year)
                 draft = null
                 correcting = false
             }
@@ -124,11 +133,12 @@ fun ReportScreen(year: Int, today: LocalDate, onPrepare: () -> Unit, onBack: () 
                     onDelete = { scope.launch { dao.delete(year) } },
                     onRedo = { asking = true }.takeIf { writer != ReportWriter.NOBODY },
                 )
-                writer == ReportWriter.APP -> AskMyApp(year, today) {
+                writer == ReportWriter.APP -> AskMyApp(year, today, chosen, { chosen = it }) {
                     correcting = false
                     draft = it
                 }
                 writer == ReportWriter.PHONE -> AskPhone(year, today, onPrepare)
+                writer == ReportWriter.ONLINE -> AskOnline(year, today, chosen, { chosen = it }, onSetUp)
                 else -> Muted(R.string.report_nobody)
             }
         }
@@ -136,13 +146,23 @@ fun ReportScreen(year: Int, today: LocalDate, onPrepare: () -> Unit, onBack: () 
 }
 
 @Composable
-private fun Muted(@StringRes text: Int) = Text(stringResource(text), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
+private fun Muted(@StringRes text: Int) = Muted(stringResource(text))
+
+@Composable
+private fun Muted(text: String) = Text(text, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
 
 @Composable
 private fun Written(report: YearReportEntity, onCorrect: () -> Unit, onDelete: () -> Unit, onRedo: (() -> Unit)?) {
     var deleting by rememberSaveable { mutableStateOf(false) }
     val date = "${report.writtenOn.dayAndMonth()} ${report.writtenOn.year}"
-    val author = stringResource(if (report.author == ReportAuthor.APP) R.string.report_by_app else R.string.report_by_phone, date)
+    val author = stringResource(
+        when (report.author) {
+            ReportAuthor.PHONE -> R.string.report_by_phone
+            ReportAuthor.APP -> R.string.report_by_app
+            ReportAuthor.API -> R.string.report_by_api
+        },
+        date,
+    )
     Text(
         author + if (report.edited) stringResource(R.string.report_edited) else "",
         Modifier.background(PixelYearTheme.colors.surface, ButtonShape).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -181,24 +201,28 @@ private fun Draft(text: String, correcting: Boolean, replaces: Boolean, onChange
     TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
 }
 
-/** Préparer le texte, le montrer en entier, le partager, puis rapporter la réponse. */
+/** Choisir ce qui part et le montrer en entier. [then] reçoit ce texte, nul si rien n'est coché. */
 @Composable
-private fun AskMyApp(year: Int, today: LocalDate, onAnswer: (String) -> Unit) {
-    val context = LocalContext.current
-    val app = context.applicationContext as PixelYearApplication
+private fun PrepareText(
+    year: Int,
+    today: LocalDate,
+    chosen: List<String>,
+    onChoose: (List<String>) -> Unit,
+    @StringRes leaves: Int,
+    then: @Composable (String?) -> Unit,
+) {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
     val recap = rememberRecap(year, today) ?: return
     if (recap.pages.isEmpty()) return Muted(R.string.recap_empty)
-    var chosen by rememberSaveable { mutableStateOf(ReportPart.DEFAULT.map { it.name }) }
-    var nothing by remember { mutableStateOf(false) }
     val parts = ReportPart.entries.filter { it.name in chosen }.toSet()
-    val cities by produceState(emptyList<CityDays>(), year, ReportPart.CITIES in parts) { if (ReportPart.CITIES in parts) value = app.reports.citiesOf(year) }
+    val cities by produceState(emptyList<CityDays>(), year, ReportPart.CITIES in parts) { value = if (ReportPart.CITIES in parts) app.reports.citiesOf(year) else emptyList() }
     val text = remember(recap, parts, cities) { recap.request(parts, cities) }
 
     Heading(R.string.report_step_choose)
-    Muted(R.string.report_leaves)
+    Muted(leaves)
     ReportPart.entries.forEach { part ->
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(part in parts, role = Role.Checkbox) { chosen = if (it) chosen + part.name else chosen - part.name },
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(part in parts, role = Role.Checkbox) { onChoose(if (it) chosen + part.name else chosen - part.name) },
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -208,24 +232,36 @@ private fun AskMyApp(year: Int, today: LocalDate, onAnswer: (String) -> Unit) {
     }
     Muted(R.string.report_never_photos)
     Heading(R.string.report_step_read)
-    SelectionContainer {
+    if (text == null) Muted(R.string.report_nothing_chosen)
+    if (text != null) SelectionContainer {
         Text(text, Modifier.fillMaxWidth().background(PixelYearTheme.colors.surface, ButtonShape).padding(14.dp), style = MaterialTheme.typography.bodySmall)
     }
+    then(text)
+}
+
+/** Partager le texte avec une autre app, puis rapporter la réponse. */
+@Composable
+private fun AskMyApp(year: Int, today: LocalDate, chosen: List<String>, onChoose: (List<String>) -> Unit, onAnswer: (String) -> Unit) = PrepareText(year, today, chosen, onChoose, R.string.report_leaves) { text ->
+    val context = LocalContext.current
+    val app = context.applicationContext as PixelYearApplication
+    var nothing by remember { mutableStateOf(false) }
     Heading(R.string.report_step_send)
     BigButton(
         stringResource(R.string.report_send),
         {
-            app.reports.markAsked(year)
-            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+            app.reports.markAsked(year, text.orEmpty())
+            val chooser = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)
+            // Pixel Year attend une réponse, pas sa propre demande.
+            context.startActivity(chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context.packageName, Reports.RECEIVER))))
         },
-        enabled = parts.isNotEmpty(),
+        enabled = text != null,
     )
     TextButton(
         onClick = {
-            app.reports.markAsked(year)
+            app.reports.markAsked(year, text.orEmpty())
             context.clipboard.setPrimaryClip(ClipData.newPlainText("Pixel Year", text))
         },
-        enabled = parts.isNotEmpty(),
+        enabled = text != null,
     ) { Text(stringResource(R.string.report_copy)) }
     Heading(R.string.report_step_back)
     Muted(R.string.report_how_back)
@@ -242,6 +278,82 @@ private fun AskMyApp(year: Int, today: LocalDate, onAnswer: (String) -> Unit) {
     if (nothing) Text(stringResource(R.string.report_nothing_to_paste), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
 }
 
+/** Envoyer le texte à un service en ligne. Tout ce qui compte est au-dessus du bouton : à qui, combien, combien de temps. */
+@Composable
+private fun AskOnline(year: Int, today: LocalDate, chosen: List<String>, onChoose: (List<String>) -> Unit, onSetUp: () -> Unit) {
+    val online = (LocalContext.current.applicationContext as PixelYearApplication).onlineWriter
+    val setup by online.setup.collectAsStateWithLifecycle()
+    val state by online.state.collectAsStateWithLifecycle()
+    val target = setup.target
+    if (target == null) {
+        Muted(R.string.report_online_not_ready)
+        BigButton(stringResource(R.string.report_online_set_up), onSetUp)
+        return
+    }
+    (state as? OnlineWriter.State.Sending)?.let {
+        if (it.year != year) Muted(stringResource(R.string.report_other_year, "${it.year}"))
+        Text(
+            stringResource(R.string.report_online_waiting, target.host),
+            Modifier.keepScreenOn().semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        LinearProgressIndicator(Modifier.fillMaxWidth(), color = PixelYearTheme.colors.text)
+        Muted(R.string.report_online_cancel_detail)
+        TextButton(onClick = online::cancel) { Text(stringResource(R.string.cancel)) }
+        return
+    }
+    (state as? OnlineWriter.State.Idle)?.failure?.let {
+        Text(
+            stringResource(it.why.message) + it.status?.let { code -> stringResource(R.string.report_online_code, code) }.orEmpty(),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Bold,
+        )
+        Muted(R.string.report_online_recap_stays)
+    }
+    PrepareText(year, today, chosen, onChoose, R.string.report_online_leaves) { text ->
+        Heading(R.string.report_step_send)
+        Text(stringResource(R.string.report_online_to, target.host, target.model), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        val cost = OnlineCost.of(target, text.orEmpty())
+        Muted(if (cost == null) stringResource(R.string.report_online_cost_unknown) else stringResource(R.string.report_online_cost, dollars(cost.likely), dollars(cost.most)))
+        Muted(
+            when (target.host) {
+                CLAUDE_HOST -> R.string.report_online_kept_claude
+                OPENAI_HOST -> R.string.report_online_kept_openai
+                else -> R.string.report_online_kept_unknown
+            },
+        )
+        BigButton(stringResource(R.string.report_online_send), { online.send(year, checkNotNull(text), target) }, enabled = text != null)
+        TextButton(onClick = onSetUp) { Text(stringResource(R.string.report_online_change)) }
+    }
+}
+
+/** « 0,03 $ », à la française même sur un téléphone en anglais, comme le reste de l'app. */
+private fun dollars(amount: Double): String = if (amount < 0.01) "moins de 0,01 $" else String.format(Locale.FRENCH, "%.2f $", amount)
+
+private const val CLAUDE_HOST = "api.anthropic.com"
+private const val OPENAI_HOST = "api.openai.com"
+
+private val OnlineFailure.message: Int
+    get() = when (this) {
+        OnlineFailure.NO_KEY -> R.string.online_error_no_key
+        OnlineFailure.VAULT -> R.string.online_error_vault
+        OnlineFailure.KEY_REFUSED -> R.string.online_error_key
+        OnlineFailure.NO_CREDIT -> R.string.online_error_credit
+        OnlineFailure.TOO_MANY -> R.string.online_error_many
+        OnlineFailure.UNKNOWN_MODEL -> R.string.online_error_model
+        OnlineFailure.TOO_LONG -> R.string.online_error_long
+        OnlineFailure.REJECTED -> R.string.online_error_rejected
+        OnlineFailure.SERVICE_DOWN -> R.string.online_error_down
+        OnlineFailure.NO_NETWORK -> R.string.online_error_network
+        OnlineFailure.TIMEOUT -> R.string.online_error_timeout
+        OnlineFailure.NOT_SECURE -> R.string.online_error_secure
+        OnlineFailure.INTERRUPTED -> R.string.online_error_interrupted
+        OnlineFailure.CUT -> R.string.online_error_cut
+        OnlineFailure.DECLINED -> R.string.online_error_declined
+        OnlineFailure.UNREADABLE -> R.string.online_error_unreadable
+    }
+
 /** Faire écrire le rapport ici, sans que rien ne sorte du téléphone. */
 @Composable
 private fun AskPhone(year: Int, today: LocalDate, onPrepare: () -> Unit) {
@@ -257,14 +369,15 @@ private fun AskPhone(year: Int, today: LocalDate, onPrepare: () -> Unit) {
     }
     when (val now = state) {
         is PhoneWriter.State.Writing -> {
+            if (now.year != year) Muted(stringResource(R.string.report_other_year, "${now.year}"))
             Text(
-                stringResource(R.string.report_phone_writing, now.done, now.total),
+                stringResource(R.string.report_phone_writing, "${now.done}", "${now.total}"),
                 Modifier.keepScreenOn().semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodyLarge,
             )
             LinearProgressIndicator({ now.done / now.total.toFloat() }, Modifier.fillMaxWidth(), color = PixelYearTheme.colors.text)
-            Muted(R.string.report_phone_leave)
-            TextButton(onClick = phone::cancel) { Text(stringResource(R.string.cancel)) }
+            Muted(if (now.stopping) R.string.report_phone_stopping else R.string.report_phone_leave)
+            TextButton(onClick = phone::cancel, enabled = !now.stopping) { Text(stringResource(R.string.cancel)) }
         }
         is PhoneWriter.State.Idle -> {
             Text(stringResource(R.string.report_phone_how), style = MaterialTheme.typography.bodyLarge)
@@ -273,7 +386,13 @@ private fun AskPhone(year: Int, today: LocalDate, onPrepare: () -> Unit) {
             BigButton(stringResource(R.string.report_phone_write), { phone.write(recap) })
             now.failure?.let {
                 Text(
-                    stringResource(if (it == PhoneWriter.Failure.NOTHING_SURE) R.string.report_phone_nothing else R.string.report_phone_broken),
+                    stringResource(
+                        when (it) {
+                            PhoneWriter.Failure.TOO_LITTLE -> R.string.report_phone_little
+                            PhoneWriter.Failure.NOTHING_SURE -> R.string.report_phone_nothing
+                            PhoneWriter.Failure.BROKEN -> R.string.report_phone_broken
+                        },
+                    ),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -283,7 +402,12 @@ private fun AskPhone(year: Int, today: LocalDate, onPrepare: () -> Unit) {
 }
 
 /** L'auteur d'un texte que l'écran tient encore alors que l'app a été fermée entre-temps. */
-private val ReportWriter.author: ReportAuthor get() = if (this == ReportWriter.PHONE) ReportAuthor.PHONE else ReportAuthor.APP
+private val ReportWriter.author: ReportAuthor
+    get() = when (this) {
+        ReportWriter.PHONE -> ReportAuthor.PHONE
+        ReportWriter.ONLINE -> ReportAuthor.API
+        ReportWriter.APP, ReportWriter.NOBODY -> ReportAuthor.APP
+    }
 
 @Composable
 private fun Heading(@StringRes text: Int) = Text(stringResource(text), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)

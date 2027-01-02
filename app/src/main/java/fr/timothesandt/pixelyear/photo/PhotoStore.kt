@@ -94,10 +94,16 @@ class PhotoStore(private val app: PixelYearApplication) {
     private class Copy(val name: String, val duration: Long?, val info: MediaInfo)
     private class Refused(val reason: CopyFailure) : IOException(reason.name)
 
-    /** Copie [addresses] sur la journée [date]. Renvoie celles qui n'ont pas pu l'être. */
-    suspend fun add(date: LocalDate, addresses: List<String>): Map<String, CopyFailure> =
+    /**
+     * Copie [addresses] sur la journée [date], et dans son [moment] s'il existe encore à la fin. Renvoie celles qui n'ont pas
+     * pu l'être.
+     */
+    suspend fun add(date: LocalDate, addresses: List<String>, moment: Long? = null): Map<String, CopyFailure> =
         orRefused(addresses) {
-            copies(addresses) { copies, _ -> dao.add(copies.map { PhotoEntity(date = date, file = it.name, duration = it.duration) }) }
+            copies(addresses) { copies, _ ->
+                val kept = moment?.takeIf { dao.isMomentOf(date, it) }
+                dao.add(copies.map { PhotoEntity(date = date, file = it.name, duration = it.duration, momentId = kept) })
+            }
         }
 
     /** Copie [addresses] sur la période [id], déjà enregistrée. Renvoie celles qui n'ont pas pu l'être. */
@@ -281,6 +287,7 @@ class PhotoStore(private val app: PixelYearApplication) {
         app.database.mediaInfoDao().deleteOrphans()
         app.database.mediaSearchDao().deleteOrphans()
         app.database.mediaInfoDao().deleteOrphanPlaces()
+        app.database.tagDao().deleteOrphanMedia()
     }
 
     /** Place que prennent ces copies, en octets. */
@@ -434,9 +441,11 @@ class PhotoStore(private val app: PixelYearApplication) {
         val moved = mutableListOf<File>()
         try {
             val infos = mutableMapOf<String, String>()
+            val renamed = mutableMapOf<String, String>()
             fun store(name: String): String {
                 val target = file(newName(name.substringAfterLast('.')))
                 moved += target
+                renamed[name] = target.name
                 check(File(checkNotNull(staging), name).renameTo(target)) { "Photo impossible à ranger" }
                 BackupArchive.infoFile(staging, name).takeIf { it.isFile }?.let { infos[target.name] = it.path }
                 return target.name
@@ -445,7 +454,12 @@ class PhotoStore(private val app: PixelYearApplication) {
             val stored = content.copy(
                 photos = content.photos.map { it.copy(id = 0, file = store(it.file)) },
                 periodPhotos = content.periodPhotos.map { it.copy(id = 0, file = store(it.file)) },
-            )
+            ).let { all ->
+                all.copy(
+                    mediaTags = all.mediaTags.map { it.copy(file = renamed.getValue(it.file)) },
+                    mediaTagRefusals = all.mediaTagRefusals.map { it.copy(file = renamed.getValue(it.file)) },
+                )
+            }
             app.database.withTransaction {
                 app.database.backupDao().replaceAll(stored)
                 // Une à une : elles peuvent être des milliers. Illisibles, elles manquent sans gêner la photo.

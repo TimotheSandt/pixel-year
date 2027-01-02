@@ -95,7 +95,11 @@ class MapContentTest {
         assertEquals("partout où la personne était ces jours-là", setOf(lyon, paris), found.entries.first().places.toSet())
         assertEquals(listOf("Week-end", null, "Étoiles", "Refuge", null), found.entries.map { it.text })
         assertEquals(listOf("PERIOD/1", "DAY/$starred"), found.entries.filter { it.memorable }.map { it.key })
-        assertEquals("la base ne sait pas encore le dire d'un moment, même très bien noté", false, moment.isMemorable())
+        assertEquals("une très bonne note ne suffit pas", false, moment.isMemorable())
+        // L'étoile sur le moment seul, à Paris, un jour passé surtout à Lyon.
+        val marked = content(listOf(DayRecord(DayEntity(today, 50), moments = listOf(moment.copy(moment = moment.moment.copy(memorable = true))), place = placed(today, lyon))), emptyList(), photos = emptyList(), places = emptyList())
+        assertEquals(listOf("MOMENT/7"), marked.entries.filter { it.memorable }.map { it.key })
+        assertEquals("sa journée ne le devient pas", listOf(paris), marked.traces.filter(marked::isMemorable).map { it.place })
         assertEquals(setOf(today, starred), found.traces.filter(found::isMemorable).mapNotNull { it.date }.toSet())
     }
 }

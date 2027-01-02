@@ -1,7 +1,5 @@
 package fr.timothesandt.pixelyear.ui.place
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -25,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,24 +35,30 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
+import fr.timothesandt.pixelyear.domain.DepartmentFile
+import fr.timothesandt.pixelyear.download.asDownload
 import fr.timothesandt.pixelyear.place.AddressFiles
 import fr.timothesandt.pixelyear.ui.components.BackHeader
-import fr.timothesandt.pixelyear.ui.components.BigButton
-import fr.timothesandt.pixelyear.ui.components.ScoreColors
+import fr.timothesandt.pixelyear.ui.components.DownloadChoice
+import fr.timothesandt.pixelyear.ui.components.DownloadSearch
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.util.Locale
 
-/** Les adresses exactes sans rien envoyer : un fichier officiel par département, que la personne télécharge elle-même. */
+/** Les adresses exactes sans rien envoyer : un fichier officiel par département. */
 @Composable
 fun AddressFilesScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val files = (context.applicationContext as PixelYearApplication).addressFiles
+    val app = context.applicationContext as PixelYearApplication
+    val files = app.addressFiles
     val state by files.state.collectAsStateWithLifecycle()
+    val states by app.downloads.states.collectAsStateWithLifecycle()
+    val sources by produceState<List<DepartmentFile>?>(null) { value = withContext(Dispatchers.IO) { app.downloadLists.addresses } }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(files::import) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BackHeader(R.string.address_files_title, onBack)
@@ -82,21 +86,14 @@ fun AddressFilesScreen(onBack: () -> Unit) {
                 LinearProgressIndicator(Modifier.fillMaxWidth(), color = PixelYearTheme.colors.text)
                 TextButton(onClick = files::cancelImport) { Text(stringResource(R.string.cancel)) }
             } else {
-                Text(stringResource(R.string.address_files_download), style = MaterialTheme.typography.bodyMedium)
-                BigButton(
-                    stringResource(R.string.address_files_open),
-                    {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, AddressFiles.PAGE.toUri()))
-                        } catch (_: ActivityNotFoundException) {
-                            // L'adresse est écrite juste dessous.
-                        }
-                    },
-                    colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text),
-                )
-                SelectionContainer { Text(AddressFiles.PAGE, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall) }
-                Text(stringResource(R.string.address_files_then), style = MaterialTheme.typography.bodyMedium)
-                BigButton(stringResource(R.string.address_files_choose), { pick.launch(arrayOf("*/*")) })
+                sources?.let { known ->
+                    DownloadSearch(
+                        R.string.address_files_search,
+                        known.filter { it.id in states }.map { it.asChoice() },
+                    ) { words -> known.filter { it.matches(words) }.map { it.asChoice() } }
+                }
+                Muted(stringResource(R.string.address_files_checked))
+                TextButton(onClick = { pick.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.download_have)) }
             }
             state.failure?.let {
                 Text(
@@ -117,6 +114,8 @@ fun AddressFilesScreen(onBack: () -> Unit) {
         }
     }
 }
+
+private fun DepartmentFile.asChoice() = DownloadChoice(asDownload(), code)
 
 @Composable
 private fun Muted(text: String) = Text(text, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)

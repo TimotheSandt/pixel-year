@@ -116,6 +116,7 @@ class PhotoCompleter(private val app: PixelYearApplication) {
             if (kept != file) {
                 dao.renameDay(file, kept)
                 dao.renamePeriod(file, kept)
+                app.database.tagDao().renameMedia(file, kept)
             }
             complete(kept, info)
             dao.forget(file)
@@ -131,6 +132,7 @@ class PhotoCompleter(private val app: PixelYearApplication) {
             if (choice.to != choice.from) {
                 dao.renameDay(choice.to, choice.from)
                 dao.renamePeriod(choice.to, choice.from)
+                app.database.tagDao().renameMedia(choice.to, choice.from)
             }
             // Aucune ligne : la photo a été retirée entre-temps.
             val exists = dao.reopenDay(choice.from) + dao.reopenPeriod(choice.from) > 0

@@ -8,6 +8,7 @@ import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.ReminderSettings
+import fr.timothesandt.pixelyear.domain.TagFound
 import fr.timothesandt.pixelyear.domain.TagRefusal
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -41,7 +42,7 @@ class BackupTest {
         journalDao().saveDay(first, 74, "Guillemets « \" », accents é, emoji 🎉\net retour", mapOf(work to 88))
         journalDao().setManuallyMemorable(first, true)
         journalDao().saveMoment(MomentEntity(date = first, time = LocalTime.of(8, 40)), mapOf(health to 35, work to 50))
-        journalDao().saveMoment(MomentEntity(date = first, time = LocalTime.of(12, 0), globalScore = 60, reason = "Midi"))
+        journalDao().saveMoment(MomentEntity(date = first, time = LocalTime.of(12, 0), globalScore = 60, reason = "Midi", memorable = true))
         journalDao().saveMoment(MomentEntity(date = first.plusDays(3), time = LocalTime.of(1, 0), globalScore = 80, reason = "Nuit", afterMidnight = true))
         journalDao().applyAutomatic(first.plusDays(1), work, 65)
         journalDao().saveDay(first.plusDays(1), null, null, mapOf(health to null))
@@ -54,6 +55,15 @@ class BackupTest {
         tagDao().addToDay(first, "Sport")
         tagDao().refuseForDay(first, setOf(TagRefusal("amis", "ami"), TagRefusal("amis", "copain")))
         tagDao().create("Jamais utilisé")
+        photoDao().add(listOf(PhotoEntity(date = first, file = PHOTO, momentId = 2), PhotoEntity(date = first, file = PHOTO.replace('1', '2'))))
+        tagDao().add(TagTarget.Media(PHOTO), "Plage")
+        tagDao().add(TagTarget.Moment(1), "Sport", fromText = true)
+        tagDao().remove(TagTarget.Moment(1), tagDao().create("Voyage"), setOf(TagRefusal("voyage", "valise")))
+        tagDao().remove(TagTarget.Media(PHOTO), tagDao().create("Été"))
+        val run = tagRunDao().insertRun(TagRunEntity(started = first.atTime(21, 0), withAi = true))
+        tagRunDao().record(run, TagTarget.Media(PHOTO), listOf(TagFound("Sport", sure = true), TagFound("Été", sure = true)))
+        tagRunDao().record(run, TagTarget.Day(first), listOf(TagFound("Plage", sure = true)))
+        tagRunDao().settle(run)
         periodDao().save(
             PeriodEntity(start = first.minusDays(2), end = first),
             tags = PeriodTags(listOf("Sport", "Voyage"), setOf(TagRefusal("nature", "plage"))),
@@ -165,6 +175,14 @@ class BackupTest {
     }
 
     @Test
+    fun `moments memorables - absents d'un ancien export, et lus d'un recent`() {
+        fun read(version: Int, extra: String) = BackupFile.read(valid.replace("\"version\":3", "\"version\":$version").replace("\"time\":\"08:40\"", "\"time\":\"08:40\"$extra")).content.moments.map { it.memorable }
+        assertEquals(listOf(false), read(17, ""))
+        assertEquals(listOf(true), read(18, ",\"memorable\":true"))
+        assertThrows(BackupException.Invalid::class.java) { read(18, ",\"memorable\":\"oui\"") }
+    }
+
+    @Test
     fun `ancien export - la journee finit a minuit, et aucun moment n'est de nuit`() {
         val read = BackupFile.read(valid)
         assertEquals(DayEnd(), read.settings.dayEnd)
@@ -183,6 +201,27 @@ class BackupTest {
         assertEquals(listOf(true, true), read(12))
         assertEquals(listOf(false, false), read(13))
         assertEquals(listOf(false, true), read(13, ",\"mediaToComplete\":[\"${names(2)}\"]"))
+    }
+
+    @Test
+    fun `photos d'un moment - sans lien dans un ancien export, et refusees si elles sont incoherentes`() {
+        fun name(n: Int) = "\"00000000-0000-0000-0000-00000000000$n.jpg\""
+        fun read(version: Int, first: String?, second: String = "[]") = BackupFile.read(
+            valid.replace("\"version\":3", "\"version\":$version")
+                .replaceFirst("\"memorable\":false", "\"memorable\":false,\"photos\":[${name(1)},${name(2)}]")
+                .replaceFirst("{\"time\":\"08:40\",", "{\"time\":\"20:00\",\"score\":5,\"criteria\":[],\"media\":$second},{\"time\":\"08:40\",${first?.let { "\"media\":$it," }.orEmpty()}"),
+        ).content.photos.map { it.momentId }
+        assertEquals(listOf<Long?>(null, null), read(15, null))
+        assertEquals(listOf(2L, null), read(16, "[${name(1)}]"))
+        assertEquals(listOf(2L, 1L), read(16, "[${name(1)}]", "[${name(2)}]"))
+        listOf(
+            "[${name(3)}]" to "[]",
+            "[${name(1)}]" to "[${name(1)}]",
+            "[${name(1)},${name(1)}]" to "[]",
+            "[\"../evil.jpg\"]" to "[]",
+            "[3]" to "[]",
+            name(1) to "[]",
+        ).forEach { (first, second) -> assertThrows("$first $second", BackupException.Invalid::class.java) { read(16, first, second) } }
     }
 
     private fun withPeriods(periods: String) = valid.replaceFirst("\"days\":", "\"periods\":[$periods],\"days\":")
@@ -246,6 +285,11 @@ class BackupTest {
                 valid.replace("\"memorable\":false", "\"memorable\":false,\"videos\":[{\"file\":\"../evil.mp4\",\"duration\":5}]"),
             "vidéo parmi les photos" to
                 valid.replace("\"memorable\":false", "\"memorable\":false,\"photos\":[\"00000000-0000-0000-0000-000000000001.mp4\"]"),
+            "tag d'une photo absente" to
+                valid.replace("\"version\":3", "\"version\":17,\"tags\":[{\"id\":1,\"name\":\"Sport\"}],\"mediaTags\":[{\"file\":\"$PHOTO\",\"tag\":1}]"),
+            "tag posé par un passage inconnu" to
+                valid.replace("\"version\":3", "\"version\":17,\"tags\":[{\"id\":1,\"name\":\"Sport\"}]")
+                    .replace("\"memorable\":false", "\"memorable\":false,\"tags\":[{\"tag\":1,\"run\":4}]"),
             "photo sans nom" to valid.replace("\"memorable\":false", "\"memorable\":false,\"photos\":[3]"),
             "champ manquant" to valid.replace("\"memorable\":false,", ""),
             "version nulle" to valid.replace("\"version\":3", "\"version\":0"),
@@ -301,5 +345,9 @@ class BackupTest {
     fun `les reglages survivent a la fermeture de l'app`() {
         SettingsStore(context).save(settings)
         assertEquals(settings, SettingsStore(context).settings.value)
+    }
+
+    private companion object {
+        const val PHOTO = "00000000-0000-0000-0000-000000000011.jpg"
     }
 }

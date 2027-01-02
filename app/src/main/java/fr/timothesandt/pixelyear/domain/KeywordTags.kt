@@ -15,17 +15,25 @@ class KeywordTags(private val dictionary: Map<String, List<String>> = WORDS) : T
         val own = known.values.associateWith { listOf(words(it)) }
         val fromDictionary = phrases.mapKeys { (name, _) -> known[TagRules.key(name)] ?: name }
         return (own.keys + fromDictionary.keys).mapNotNull { name ->
-            val found = (own[name].orEmpty() + fromDictionary[name].orEmpty()).distinct()
-                .filter { phrase -> tokens.contain(phrase) }
-                .map { it.joinToString(" ") }
-            if (found.isEmpty()) null else TagSuggestion(name, found.toSet())
+            val found = (own[name].orEmpty() + fromDictionary[name].orEmpty()).distinct().filter { phrase -> tokens.contain(phrase) }
+            if (found.isEmpty()) return@mapNotNull null
+            TagSuggestion(name, found.map { it.joinToString(" ") }.toSet(), clear = found.any { it.joinToString(" ") !in AMBIGUOUS && tokens.affirms(it) })
         }
     }
 
     private fun List<String>.contain(phrase: List<String>): Boolean {
         // Une ou deux lettres se trouveraient partout.
         if (phrase.joinToString("").length < 3) return false
-        return (0..size - phrase.size).any { at -> subList(at, at + phrase.size) == phrase && !isNegated(at, at + phrase.size) }
+        return placesOf(phrase).any { at -> !isNegated(at, at + phrase.size) }
+    }
+
+    private fun List<String>.placesOf(phrase: List<String>) = (0..size - phrase.size).filter { at -> subList(at, at + phrase.size) == phrase }
+
+    /** Une fois au moins, ni niée, ni souhaitée, ni prévue, ni manquée : « j'aimerais être en vacances », « annulé le resto ». */
+    private fun List<String>.affirms(phrase: List<String>): Boolean = placesOf(phrase).any { at ->
+        val from = (at - 1 downTo 0).takeWhile { !isEndOfClause(it) }.lastOrNull() ?: at
+        val to = (at + phrase.size until size).takeWhile { !isEndOfClause(it) }.lastOrNull() ?: (at + phrase.size - 1)
+        !isNegated(at, at + phrase.size) && !UNREAL.containsMatchIn(subList(from, to + 1).joinToString(" "))
     }
 
     /** Ce qui est entre [from] et [to] est-il nié dans sa phrase ? « Pas de sport ni de piscine », « foot annulé ». */
@@ -58,11 +66,20 @@ class KeywordTags(private val dictionary: Map<String, List<String>> = WORDS) : T
         else -> false
     }
 
-    private companion object {
+    internal companion object {
+        /** Rien n'y est nié, souhaité ni manqué. L'IA ne voit pas ces mots-là : « pas de dispute » lui fait penser à une dispute. */
+        fun isPlain(text: String): Boolean = tokens(text).let { all -> all.none { it in NEGATIONS } && !UNREAL.containsMatchIn(all.joinToString(" ")) }
+
+        private val NEGATIONS = setOf("n", "ne", "pas", "sans", "aucun", "aucune", "ni", "jamais", "plus", "zero", "rien")
         val TOKEN = Regex("[\\p{L}\\p{N}]+|[.,;:!?\\n()]")
         val STOPS = setOf(".", ";", ":", "!", "?", "\n", "(", ")", "mais", "puis", "donc", "alors", "car", "pourtant", "finalement")
         val INVARIABLE = STOPS + setOf("sans", "plus", "jamais")
         val CANCELLED = Regex("\\b(annulee?|reportee?|pas (venue?|la|pu|eu lieu))\\b")
+
+        val UNREAL = Regex("\\b(aimerai|voudrai|voulai|devai|devrai|aurai|faudrai|pourrai|failli|annule|envie|rever?\\b|revai|demain|prochain|bientot|oublie|moins? de)")
+
+        /** Justes le plus souvent, mais pas assez pour se passer de la personne : « couru partout », « dansé dans la cuisine », « ma copine ». */
+        val AMBIGUOUS = setOf("couru", "courir", "cuisine", "gateau", "copain", "copine", "ecole", "college", "lycee", "job")
 
         fun tokens(text: String): List<String> = TOKEN.findAll(fold(text)).map { singular(it.value) }.toList()
 

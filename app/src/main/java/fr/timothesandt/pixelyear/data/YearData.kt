@@ -66,7 +66,18 @@ data class YearSource(
     val allPeriods: List<PeriodRecord> = emptyList(),
     /** Aucune journée n'est remplie après ce jour. */
     val today: LocalDate = LocalDate.MAX,
+    /** Les tags des photos et vidéos, toutes années confondues : voir [filesTagged]. */
+    val mediaTags: List<MediaTagEntity> = emptyList(),
+    /** Jour où a été prise une photo de période, quand on le connaît. */
+    val periodPhotoDays: Map<String, LocalDate> = emptyMap(),
+    /** Les tags posés sur les journées elles-mêmes : voir [isTaggedItself]. */
+    val dayTags: List<DayTagEntity> = emptyList(),
 ) {
+    private val own: Set<Pair<LocalDate, Long>> = (
+        dayTags.map { it.date to it.tagId } + records.flatMap { record -> record.moments.flatMap { moment -> moment.tags.map { record.day.date to it.id } } }
+    ).toSet()
+    private val files: Map<Long, Set<String>> = mediaTags.groupBy({ it.tagId }, { it.file }).mapValues { it.value.toSet() }
+
     /** Catégories à proposer : les actives, et les archivées notées cette année-là. */
     val categories: List<CriterionEntity> = run {
         val used = records.flatMap { record ->
@@ -79,18 +90,28 @@ data class YearSource(
     /** Celles qui touchent cette année, dans l'ordre. */
     val periods: List<PeriodRecord> = allPeriods.filter { it.period.start.year <= year && it.period.end.year >= year }
 
-    /** Les tags posés cette année, sur une journée ou une période. */
+    /** Les tags posés cette année, sur une journée, un moment, une photo de journée ou une période. */
     val tags: List<TagEntity> =
-        (records.flatMap { it.tags } + periods.flatMap { it.tags }).distinctBy { it.id }.sortedBy { it.key }
+        (records.flatMap { it.tags } + periods.flatMap { it.tags + it.mediaTags.filter { tag -> daysOfPhotos(it, tag.id).isNotEmpty() } }).distinctBy { it.id }.sortedBy { it.key }
 
-    /** Les jours de l'année qui portent ce tag, eux-mêmes ou par une période. */
+    /** LE point d'entrée « quelles photos pour quel tag » : noms de fichiers, à croiser avec les photos qu'on montre. */
+    fun filesTagged(tagId: Long): Set<String> = files[tagId].orEmpty()
+
+    /** LE point d'entrée « quels jours pour quel tag » : par eux-mêmes, un moment, une photo ou une période qui les couvre. */
     fun daysTagged(tagId: Long): Set<LocalDate> {
         val last = minOf(today, LocalDate.of(year, 12, 31))
         val fromPeriods = periods.filter { it.hasTag(tagId) }.flatMap { (period) ->
             generateSequence(maxOf(period.start, LocalDate.of(year, 1, 1))) { it.plusDays(1) }.takeWhile { it <= minOf(period.end, last) }
         }
-        return records.filter { it.hasTag(tagId) }.map { it.day.date }.toSet() + fromPeriods
+        return records.filter { it.hasTag(tagId) }.map { it.day.date }.toSet() + fromPeriods + periods.flatMap { daysOfPhotos(it, tagId) }
     }
+
+    /** Par elle-même, un de ses moments ou une période, et pas seulement par une photo. */
+    fun isTaggedItself(date: LocalDate, tagId: Long): Boolean = (date to tagId) in own || periods.any { date in it && it.hasTag(tagId) }
+
+    /** Une photo de période ne compte que pour le jour où elle a été prise, et pour aucun si on ne le sait pas. */
+    private fun daysOfPhotos(period: PeriodRecord, tagId: Long): List<LocalDate> = period.photos.filter { it.file in filesTagged(tagId) }
+        .mapNotNull { periodPhotoDays[it.file] }.filter { it.year == year && it <= today && it in period }
 
     /** [categoryId] nul : la note globale, estimée quand elle manque. */
     fun data(categoryId: Long?): YearData {

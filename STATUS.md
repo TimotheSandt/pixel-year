@@ -29,14 +29,24 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Périodes sous le jour touché, étoile, « Voir les périodes » | `ui/year/YearScreen.kt`, `ui/period/PeriodListScreen.kt` | `PeriodScreenTest`, `PeriodDataTest`, `MigrationTest` |
 | Pixels collés d'une période notée, dans l'année et le widget | `domain/PixelGlue.kt` | `PixelGlueTest`, captures relues à la main |
 | Année par catégorie, avec ses propres statistiques | `data/YearData.kt`, `ui/year/YearScreen.kt` | `YearSourceTest`, `PixelYearAppTest` |
-| Récap de l'année en pages : moyenne, mois, catégories, tags, mémorables, images | `domain/Recap.kt`, `data/YearRecap.kt`, `ui/recap/RecapScreen.kt` | `RecapTest`, `YearRecapTest`, `RecapScreenTest` |
+| Récap de l'année sur une page, l'essentiel d'abord, avec un menu pour sauter à une partie ; chaque chiffre et chaque pixel ouvre ses journées, et on revient au même endroit | `domain/Recap.kt`, `data/YearRecap.kt`, `ui/recap/` | `RecapTest`, `YearRecapTest`, `RecapScreenTest` |
+| Récap des tags : présence mois par mois, évolution, écarts sur la note et sur chaque catégorie, tags qui vont ensemble, journées extrêmes, photos, portrait de chaque tag | `domain/TagInsights.kt`, `data/TagLinks.kt`, `ui/recap/RecapTags.kt` | `TagInsightsTest`, `YearRecapTest`, `RecapScreenTest` |
+| Écarts dus au hasard écartés, même avec beaucoup de tags et de catégories | `domain/Chance.kt` | `ChanceTest` : valeurs des tables, et 200 années tirées au hasard |
+| Récap : jours de la semaine, parties de la journée, suites, périodes et villes | `domain/Recap.kt` (`SlicesRecap`), `Places.daysByCity` | `TagInsightsTest`, `YearRecapTest`, `RecapScreenTest` |
 | Récap raconté : phrases écrites par l'app, et textes de la personne cités mot pour mot | `data/RecapStory.kt`, `domain/French.kt`, `domain/Recap.kt` | `RecapStoryTest`, `RecapScreenTest` |
+| Rapport d'une année par « mon app d'IA » : choix de ce qui part, texte montré en entier, partage, réponse collée ou partagée, relue avant d'être gardée, corrigée, effacée, exportée | `data/ReportRequest.kt`, `report/Reports.kt`, `data/ReportDao.kt`, `ui/report/ReportScreen.kt` | `ReportRequestTest`, `ReportScreenTest`, `MigrationTest`, `BackupTest` |
+| Rapport écrit en partie par l'IA du téléphone (moyenne et tags), relu par l'app, phrases de l'app pour le reste et en cas de doute | `report/PhoneWriter.kt`, `report/PageFacts.kt`, `report/PagePrompt.kt`, `report/PageCheck.kt`, `ai/Writer.kt`, `ai/ModelFile.kt` | `PhoneWriterTest` avec une fausse IA, `PageCheckTest`, `PageFactsTest`, `ReportScreenTest`, mesures ci-dessous |
+| Rapport écrit par un service en ligne (Claude, ou format d'OpenAI) : texte, destinataire, coût et conservation montrés avant l'envoi, clé chiffrée, erreurs expliquées | `online/`, `ui/ai/OnlineScreen.kt`, `ui/report/ReportScreen.kt` | `OnlineFormatTest`, `OnlineWriterTest` avec un faux serveur local, `ReportScreenTest` |
+| Télécharger d'un toucher, dans l'app : taille, place et origine avant ; Wi-Fi seul au départ ; avancement, annulation, suivi après fermeture ; contrôle et rangement sans deux exemplaires | `download/`, `domain/DownloadRules.kt`, `domain/DownloadLists.kt`, `ui/components/DownloadPart.kt` | `DownloadsTest`, `MoverTest`, `MapScreenTest`, `NetworkRulesTest` |
+| Deux portes vers Internet, rien en clair, aucune connexion de la carte | `online/Gateway.kt`, `download/Fetcher.kt`, `network_security_config.xml`, `ui/map/MapLibreSurface.kt` | `NetworkRulesTest`, `PrivacyTest` |
 | Relire et corriger un jour, y compris un jour passé jamais noté | `ui/day/DayDetailScreen.kt` | `PixelYearAppTest` |
-| Jours et périodes mémorables, filtres, tri retenu, records de l'année | `data/MemorableDays.kt`, `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
+| Jours, moments et périodes mémorables, filtres par sorte et par raison, tri retenu, records de l'année | `data/MemorableDays.kt`, `ui/memorable/` | `MemorableDaysTest`, `PixelYearAppTest` |
+| Moment mémorable sans sa journée, et l'inverse : dans son éditeur et dans la petite fenêtre du widget | `MomentEntity.memorable`, `ui/day/MomentScreen.kt`, `ui/quick/QuickEntry.kt` | `PixelYearAppTest`, `QuickEntryTest`, `MigrationTest`, `BackupTest` |
 | Réglages : rappel, relance, catégories, seuils | `ui/settings/`, `data/Settings.kt` | `PixelYearAppTest`, `ReminderRulesTest`, `BackupTest` |
 | Suppression définitive d'une catégorie, avec ce qu'elle efface | `CriterionDao.deleteForever`, `data/DeletionImpact.kt`, `ui/settings/SettingsDialogs.kt` | `DatabaseTest`, `CategoryRemindersTest`, `BackupTest`, `PixelYearAppTest` |
 | Photos d'une journée : celles du jour, puis des 7 jours suivants, ou choix sans accès | `domain/PhotoRules.kt`, `photo/`, `ui/photo/` | `PhotoRulesTest`, `PhotoPickTest`, `PixelYearAppTest` |
 | Photos d'une période, par jour puis les 7 jours suivants, copiées à l'enregistrement | `ui/photo/PhotoSource.kt`, `photo/PhotoStore.kt`, `ui/period/` | `PhotoPickTest`, `PhotoStoreTest`, `MigrationTest` |
+| Photos et vidéos d'un moment, visibles aussi dans sa journée avec l'heure du moment ; les ranger dans un autre moment ou dans la journée seulement | `data/PhotoDao.kt`, `ui/photo/PhotoSource.kt`, `ui/photo/PhotoParts.kt`, `ui/day/MomentScreen.kt` | `MomentPhotosTest`, `PhotoStoreTest`, `DatabaseTest`, `MigrationTest`, `BackupTest` |
 | Retirer plusieurs photos et vidéos d'un coup, depuis une grille | `ui/photo/PhotoGridScreen.kt`, `PhotoStore.remove` | `PhotoStoreTest`, `PhotoPickTest` |
 | Informations de l'original gardées à l'ajout et montrées en glissant vers le haut | `domain/MediaInfo.kt`, `photo/MediaInfoReader.kt`, `data/MediaInfoDao.kt`, `ui/photo/MediaInfoSheet.kt` | `MediaInfoTest`, `PhotoStoreTest`, `PhotoPickTest`, `MigrationTest`, `BackupTest` |
 | Retrouver dans la galerie l'original des photos ajoutées sans leurs informations | `domain/PhotoMatch.kt`, `photo/PhotoCompleter.kt`, `data/MediaSearchDao.kt`, `ui/photo/CompletePhotosScreen.kt` | `PhotoMatchTest`, `PhotoCompleterTest`, `MigrationTest`, `PixelYearAppTest`, mesures ci-dessous |
@@ -58,6 +68,9 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Lieu gardé dans la copie : vidéo identique à l'original, photo réduite avec son lieu et sa date | `openOriginal` dans `photo/PhotoLibrary.kt`, `photo/PhotoFiles.kt` | `PhotoStoreTest`, `PhotoPickTest` |
 | Maintenir et glisser pour choisir plusieurs photos et vidéos | `domain/RangeSelection.kt`, `ui/photo/DragSelect.kt` | `RangeSelectionTest`, `PhotoPickTest` |
 | Tags d'une journée ou d'une période : poser, créer, renommer, supprimer, retrouver en liste et dans l'année | `data/Tags.kt`, `data/TagDao.kt`, `ui/tag/` | `TagDataTest`, `TagScreenTest`, `MigrationTest`, `BackupTest` |
+| Tags d'une photo, d'une vidéo ou d'un moment, qui comptent pour la journée sans y être recopiés | `data/Tags.kt` (`TaggedDayView`), `data/TagDao.kt`, `ui/tag/MediaTags.kt`, `ui/tag/DayTags.kt` | `TagPlacesTest`, `TagPassScreenTest`, `MigrationTest`, `BackupTest` |
+| « Créer tous les tags » : progression, pause, reprise, batterie basse, relecture en groupe, annulation exacte | `ai/TagPass.kt`, `data/TagRuns.kt`, `ui/tag/TagPassScreen.kt` | `TagPassTest`, `TagPlacesTest`, `TagPassScreenTest` |
+| Ce qui est posé sans demander et ce qui est proposé, d'après une mesure | `domain/TagJudge.kt`, `domain/KeywordTags.kt` | `TagJudgeTest`, mesures plus bas |
 | Tags proposés d'après le texte : mots-clés, accents, pluriels, négations, refus retenu | `domain/KeywordTags.kt`, `domain/Tags.kt` | `KeywordTagsTest`, `TagScreenTest` |
 | Copies privées des photos : réduites, à l'endroit, sans fichier oublié | `photo/PhotoFiles.kt`, `photo/PhotoStore.kt`, `data/PhotoDao.kt` | `PhotoStoreTest`, `MigrationTest` |
 | Export avec ou sans les photos, avec ou sans les vidéos (archive ZIP), et import | `data/BackupArchive.kt`, `ui/settings/` | `BackupTest`, `PhotoStoreTest`, `PixelYearAppTest` |
@@ -70,7 +83,7 @@ Vérifié le 2027-01-01 sur Linux, JDK 21.
 | Petite fenêtre : glisser vers le haut ouvre l'app avec la saisie, vers le bas ferme | `ui/quick/SheetSwipe.kt`, `PixelYearApplication.handedDraft` | `SheetSwipeTest`, `QuickEntryTest`, `PixelYearAppTest` |
 | Ouverture depuis un widget ou une notification, puis passage d'un onglet à l'autre | `ui/Destination.kt`, `ui/PixelYearApp.kt` | `PixelYearAppTest`, `TabsTest` |
 | Thème clair et sombre, polices | `ui/theme/` | captures Robolectric relues à la main, pas de test |
-| Permissions : notifications, redémarrage, lecture du sommeil et lecture en arrière-plan, lecture des images et des vidéos avec leur lieu, et position pendant l'usage. Jamais Internet, ni la position en arrière-plan ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
+| Permissions : notifications, redémarrage, lecture du sommeil et lecture en arrière-plan, lecture des images et des vidéos avec leur lieu, et position pendant l'usage. Internet pour le rapport en ligne et les fichiers demandés, jamais l'état du réseau ni la position en arrière-plan ; sauvegarde désactivée | `AndroidManifest.xml` | `PrivacyTest` |
 | Release signée et publiée par GitHub quand un tag `v*` est créé | `.github/workflows/release.yml`, `.github/scripts/`, `app/build.gradle.kts` | scripts et APK essayés en local, voir « Non vérifié » |
 
 Essayé aussi dans un émulateur Android 15 (Pixel 6), le 2026-12-30 : noter et enregistrer, accepter les notifications, recevoir le rappel du soir et ouvrir la journée depuis celui-ci, importer un fichier de 356 journées avec le sélecteur d'Android, afficher l'année, poser les widgets Année, Bilan et Dernier jour mémorable, passer minuit le 31 décembre.
@@ -103,7 +116,24 @@ Essayé dans l'émulateur Android 15 le 2027-01-01, base version 11 mise à jour
 
 Essayé dans l'émulateur Android 15 le 2027-01-01, base version 12 mise à jour en version 13 sans perte : photo avec les réglages d'un appareil et vidéo avec son lieu, panneau de l'essentiel, liste complète, et photo ajoutée par la v1 annoncée comme non conservée.
 
-Récap essayé dans l'émulateur Android 15 le 2027-01-01, sur une année fictive de 323 jours comptés et 39 photos et vidéos : les six pages en clair, puis en sombre avec le texte à 180 %, une journée et une période ouvertes puis retour à la même page, au même endroit.
+Récap refait, essayé dans l'émulateur Android 15 le 2027-01-01, sur une année fictive de 337 jours notés, 14 tags, 5 catégories, 6 villes et 92 photos, puis sur une année de 4 jours : toute la page et le portrait d'un tag en sombre, la page en sombre avec le texte à 160 %, relus sur captures. Le calcul d'une année de 366 jours avec 60 tags, 10 catégories et 800 photos prend environ 0,4 seconde sur le PC (`YearRecapTest`), hors du fil de l'interface ; il n'a pas été mesuré sur un téléphone.
+
+Rapport par l'IA du téléphone (Gemma 4 E2B), mesuré hors du dépôt le 2027-01-01 sur cinq années fictives jamais vues au réglage, 100 pages et 125 tirages. Consigne et contrôle gelés avant, lecture par une seule IA :
+
+| Page | Repliées sur l'app | Montrables / acceptées | Fausses acceptées | Utilité, de 0 à 2 |
+|---|---|---|---|---|
+| Moyenne | 0/25 | 25/25 | 0 | 1,00 |
+| Tags | 1/15 | 14/14 | 0 | 1,07 |
+| Moments | 0/20 | 20/20 | 20, à cause d'une phrase de l'app, corrigée depuis | 1,00 |
+| Mois | 5/20 | 11/15 | 0 | 0,73 |
+| Catégories | 6/20 | 12/14 | 1 | 0,86 |
+
+- Aucune page n'atteint l'utilité voulue de 1,5 : elle recopie surtout les phrases de l'app. Seules la moyenne et les tags lui sont donc confiées.
+- Quatorze pages sans erreur n'excluent pas un vrai taux d'erreur de 20 %. D'où la relecture obligatoire et l'avertissement.
+- Ministral 3 3B essayé aussi : 0 page acceptée sur 9, il inventait.
+- Le contrôle en Kotlin répond comme celui de l'essai sur 4 009 textes, dont des milliers abîmés exprès.
+- Vrai modèle essayé dans l'app, émulateur Android 15 avec 3 Go de mémoire : rapport écrit puis présenté à relire, en quelques minutes sur un PC chargé, 1,4 Go de mémoire au plus. C'était avec quatre pages confiées ; le passage à deux n'a été vérifié que par les tests. Il faut LiteRT-LM 0.20 au moins : la 0.18 refusait ce modèle.
+- Pas mesuré : durée, chauffe et batterie sur un vrai téléphone.
 
 Recherche des originaux mesurée dans l'émulateur Android 15 le 2027-01-01, sur 32 images fabriquées, ajoutées une fois par la v1 publiée et une fois par l'APK de la PR 22, puis 42 leurres. Résultat identique les deux fois : 23 retrouvées et toutes justes, 7 laissées au choix de la personne, 2 introuvables, aucune erreur, 20 secondes.
 - Retrouvées : 10 ordinaires, 8 dans une rafale (dont 4 où seul le grain change), 2 doublons, 1 plus petite que la copie, 1 reçue par messagerie, 1 capture d'écran parmi 4 presque identiques.
@@ -140,12 +170,36 @@ Carte refaite, regardée dans l'émulateur Android 15 le 2027-01-01 avec 336 jou
 
 IA des tags, mesurée sur PC le 2026-12-31 avec des exemples jamais vus pendant le réglage : le bon tag est dans les cinq premiers 43 fois sur 49 pour un texte et 53 fois sur 55 pour une photo. Choisi seul, un tag est faux une fois sur quatre pour un texte et une fois sur trois pour une photo, et « pas de dispute » propose dispute. Une photo ne propose jamais deuil, dispute ni maladie : le modèle le faisait pour 33 photos ordinaires sur 67, et les écarter ne fait perdre aucun bon tag du jeu de test, qui ne contenait pas de telle photo. `TagRankingTest` refait ces classements dans l'app et trouve les mêmes cinq premiers.
 
+« Créer tous les tags », seuils mesurés sur PC le 2027-01-01 (moteur LiteRT-LM 0.18.0, EmbeddingGemma 2). 788 photos libres de COCO avec leur licence (et les 102 de la mesure précédente, pour le réglage seulement), et des textes inventés, étiquetés à l'œil par une seule personne avant tout calcul. Un tag discutable ne compte ni juste ni faux. « Trouvés » : part des tags attendus que l'app pose. Revérifié ensuite avec LiteRT-LM 0.21, la version de l'app : mêmes vecteurs pour 40 textes (cosinus 1,0), et sur 172 des 180 photos neuves, 23 tags justes et aucun faux (22 et aucun avec la 0.18), trois réponses différentes.
+
+| Ce qui pose ou propose | Réglage | Vérification, jamais regardée avant |
+|---|---|---|
+| Texte, mots-clés clairs : **posé** | 32 justes, 0 faux sur 107 textes | 32 justes, 2 faux : **94 %** (81 à 98 %), 24 % trouvés, 139 textes |
+| Texte, IA seule : proposé seulement | 21 justes, 0 faux | 25 justes, 3 faux : 89 %, sous les 90 demandés |
+| Photo, note ≥ 0,66 et avance ≥ 0,02 : **abandonné** | 41 justes, 1 faux sur 146 photos | 90 justes, 5 faux : 95 % sur 293 photos, mais 85 % sur les 165 tirées au hasard |
+| Photo, note ≥ 0,62 et avance ≥ 0,05 : **posé** | 61 justes, 0 faux sur 417 photos | 22 justes, 0 faux sur 180 photos neuves tirées au hasard (85 à 100 %), 20 % trouvés |
+| Photo, les deux premiers tags ≥ 0,64 : proposé | 127 justes, 50 faux sur 315 photos | 35 justes, 28 faux : 56 % |
+
+L'avance sur le deuxième tag fait mieux qu'un seuil par tag : en validation croisée, à couverture proche, 91 à 94 % contre 85 à 88 %. Limites : peu d'exemples par tag, presque aucun pour cinéma, dessin, musique, fête et forêt ; les photos de COCO ne sont pas celles d'un téléphone ; aucune capture d'écran. La première règle a échoué sur les photos ordinaires, d'où le second réglage et la seconde vérification.
+
+« Créer tous les tags », essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai modèle, 17 textes et 10 photos : lecture interrompue en quittant l'app (mémoire de 438 à 211 Mo), reprise au retour, app arrêtée de force à 62 %, reprise au même endroit sur « Reprendre », fin. 9 propositions de photos, aucune posée seule. Sans le modèle : tags posés, un groupe accepté, puis « Annuler tout » n'a laissé que les 2 tags acceptés et celui mis à la main sur une photo. Thèmes sombre et clair, texte à 180 %.
+
 Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 Mo : choisi dans les téléchargements, copié et vérifié en 63 secondes, puis des idées pour un texte et deux photos. « 200 pages lues sous la couette » donne lecture en premier. Comptées sur un PC chargé : 10 à 20 secondes pour ouvrir le modèle et lire le texte, 20 secondes par photo. Pas vérifié : vitesse, chaleur et batterie sur un vrai téléphone.
 
+Photos d'un moment, essayées dans l'émulateur Android 15 le 2027-01-01 avec des images et une vidéo fabriquées. Base version 17 mise à jour en version 18 : 3 journées, 3 moments, notes, tags et 3 photos et vidéos identiques, fichiers compris. Puis, en clair ou en sombre : photo et vidéo ajoutées depuis un moment enregistré, ajout depuis un moment nouveau et retour jusqu'à la journée, rangement d'une photo puis de plusieurs, filtre, photo retirée depuis le moment, moment supprimé. Journée, moment et filtre relus aussi avec le texte à 180 %.
+
+Téléchargements, essayés dans l'émulateur Android 15 le 2027-01-01 avec les vrais sites : carte de Monaco (1,7 Mo) installée en 5 secondes ; carte d'Albanie (89 Mo) avec réseau coupé à 11 % puis app fermée, reprise seule par Android et installée à la réouverture ; IA des tags (388 Mo) en 75 secondes, empreinte exacte. Aucun reste dans le dossier de téléchargement. Pas vérifié : un vrai téléphone, l'attente du Wi-Fi sur un réseau mobile réel, et le fichier de 2,5 Go.
+
 ## Choix à connaître
+- Un moment n'est mémorable que par son étoile, jamais par sa seule note : une note extrême ne rend mémorable que la journée. Dans la petite fenêtre du widget, l'étoile est celle de ce qu'on enregistre : tout de suite pour la journée, avec le reste pour un moment.
 - Les phrases du récap ne disent que ce que les chiffres de la page disent déjà : ni cause, ni conseil, ni jugement. Une journée est « bonne » à partir de 7. Les mots de la personne sont cités tels quels, à part, entre guillemets : ceux de la meilleure journée et de la plus dure, et chaque moment marquant.
-- L'IA des tags ne fait que proposer un ordre, seulement quand on ouvre le choix d'un tag. Elle n'ajoute rien et ne tourne jamais en arrière-plan. Six photos au plus par journée.
-- Son fichier (388 Mo) est téléchargé par la personne dans son navigateur, puis vérifié octet pour octet : un autre modèle donnerait des vecteurs sans rapport. Ni lui ni ses calculs n'entrent dans l'export.
+- Dans le choix d'un tag, l'IA ne fait que proposer un ordre, avec six photos au plus. « Créer tous les tags » est le seul endroit où l'app pose des tags sans demander, et seulement ceux dont la mesure dit qu'ils sont justes neuf fois sur dix. Ils portent « IA », ou « auto » s'ils viennent des mots-clés seuls.
+- « Créer tous les tags » ne travaille que si l'app est à l'écran, qui reste allumé. En sortir l'arrête et rend la mémoire ; il repart quand on revient, ou sur « Reprendre » si l'app a été fermée. Il s'arrête à 20 % de batterie sans chargeur.
+- Un tag nouveau n'est créé par lui que s'il est sûr à trois endroits au moins, quinze au plus par lecture. Sinon il est proposé. Un tag que la personne a inventé n'est jamais posé par l'IA sur une photo : le seuil n'a été mesuré que pour les tags de base.
+- « Annuler tout » retire ce que la dernière lecture a posé et proposé. Un tag accepté en relisant, ou remis à la main, est à la personne et reste.
+- Un tag retiré à la main ne revient jamais tout seul au même endroit. Un mot nouveau peut seulement le faire proposer dans la saisie.
+- Un tag de photo de période compte pour le jour où elle a été prise, si on le sait, et pour aucun sinon.
+- Son fichier (388 Mo) se télécharge dans l'app, puis est vérifié par son empreinte : un autre modèle donnerait des vecteurs sans rapport. Ni lui ni ses calculs n'entrent dans l'export.
 - Une catégorie non notée reste vide : la note globale ne la remplit pas et ne la modifie pas (demande de Timothe du 30 décembre). Avant la version 2 de la base, une catégorie sans note suivait la note globale ; ces jours-là, elle apparaît maintenant vide.
 - Sans note globale, la journée est **estimée** : moyenne des catégories notées, où une note de la journée compte double de celle d'un moment. Sans aucune catégorie, moyenne des notes globales des moments. L'estimation n'est jamais enregistrée comme note globale.
 - L'estimation compte dans l'année, les moyennes, les records, les jours mémorables et les widgets. La journée reste ouverte : le rappel est envoyé et la note globale demandée.
@@ -172,9 +226,12 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 M
 - Dans l'année, une catégorie vaut sa note de la journée, sinon la moyenne de ses moments, sinon le pixel reste vide. Les jours mémorables restent marqués par la journée entière, quelle que soit la catégorie montrée.
 - On peut remonter jusqu'à l'année qui précède la première journée enregistrée.
 - Sur la grille, glisser à l'horizontale parcourt les jours ; à la verticale, la page défile si elle dépasse de l'écran ; un appui long commence une sélection de plusieurs jours.
-- Le récap prend les mêmes valeurs que l'écran Année : jours des périodes et estimations comprises. Une page sans assez de données n'existe pas.
-- Récap : un mois est comparé à partir de 5 jours notés. Une catégorie apparaît à partir de 10 jours, et sa première moitié de jours notés est comparée à la seconde. Un tag ressort avec au moins 5 jours notés avec lui, 5 sans lui et un demi-point d'écart, et l'app dit que c'est une coïncidence.
-- Récap : 12 photos et vidéos au plus, réparties sur l'année ; pas de page en dessous de 3. Toucher une image ouvre sa journée ou sa période.
+- Le récap prend les mêmes valeurs que l'écran Année : jours des périodes et estimations comprises. Une partie sans assez de données n'existe pas.
+- Récap : un mois est comparé à partir de 5 jours notés. Une catégorie apparaît à partir de 10 jours, et sa première moitié de jours notés est comparée à la seconde. Un tag apparaît à partir de 3 jours, un jour de la semaine, une partie de la journée ou une ville à partir de 5 (deux villes au moins).
+- Récap, écart d'un tag : au moins 5 jours notés avec lui, 5 sans lui, un demi-point d'écart, et un écart trop grand pour être un hasard. Toutes les comparaisons de l'année (chaque tag avec la note et avec chaque catégorie) sont jugées ensemble, par la méthode de Benjamini et Hochberg à 5 % : plus il y en a, plus il faut un écart net. Deux jours voisins se ressemblant souvent, une semaine de vacances compte pour moins de sept jours (correction de Bartlett). Les jours de la semaine, l'évolution des tags et les tags qui vont ensemble passent le même contrôle. L'app dit que c'est une coïncidence. Un petit effet réel peut donc ne pas être montré.
+- Récap, journées extrêmes : le dixième le mieux et le moins bien noté, égalités comprises, à partir de 50 journées notées une par une. Ce sont des comptes, sans conclusion.
+- Récap : une période donne la même note à tous ses jours, donc elle ne compte ni pour les jours de la semaine ni pour les journées extrêmes.
+- Récap : 12 photos et vidéos au plus, réparties sur l'année ; pas de partie en dessous de 3, et un filtre pour chaque tag qui en a au moins 3. Toucher une image ouvre sa journée ou sa période.
 - L'année est « en cours » jusqu'au 31 décembre compris, et jusqu'à la fin de cette journée si elle est réglée après minuit.
 
 - Widgets en `RemoteViews`, sans Glance : Glance passe par WorkManager, qui ajoute trois permissions, dont l'état du réseau.
@@ -208,6 +265,10 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 M
 - Une photo appartient à une journée. Rien n'est ajouté sans la choisir. Sa date est celle de la prise de vue, sinon celle de son arrivée sur le téléphone : une photo reçue plus tard sans date apparaît donc dans les 7 jours suivants.
 - L'accès aux images est demandé au premier ajout, en lecture seule. Refusé, le sélecteur d'Android reste disponible. Partiel, l'app ne propose que les photos accordées.
 - L'app garde sa propre copie, de 2048 pixels au plus, avec son lieu et sa date de prise de vue. Ses autres informations sont à part, dans la base. L'original n'est jamais modifié ni supprimé, et le supprimer de la galerie ne change rien dans l'app.
+- Une photo d'un moment reste une photo de sa journée : elle se voit dans les deux, et n'est copiée qu'une fois. Dans la journée, elle porte l'heure du moment et un carré de la couleur de sa note, estimée s'il n'a pas de note globale. « Tout voir » filtre alors par moment ; changer de filtre ne garde choisi que ce qui se voit. Supprimer le moment la laisse à la journée ; la supprimer depuis le moment la retire aussi de la journée, et l'app le dit avant.
+- « Ranger » la met dans un autre moment de la même journée, ou dans la journée seulement. Une photo n'est que dans un moment à la fois, jamais dans celui d'un autre jour.
+- Ajouter des photos à un moment nouveau l'enregistre d'abord : il lui faut donc déjà une note. Revenir en arrière ensuite ne l'annule pas.
+- Sur la carte, une photo de moment reste à l'endroit où elle a été prise, comme avant : elle n'est pas montrée au lieu du moment.
 - Un jour qui n'a que des photos est gardé, sans note. Il disparaît avec sa dernière photo.
 - L'export avec photos ou vidéos est une archive ZIP, sinon un fichier JSON comme avant. Un import remplace tout, photos comprises : importer un export sans photos les efface, et l'app le dit avant de confirmer.
 - Une vidéo est gardée entière, telle quelle : sa taille se dit avant, et la place libre compte toute la sélection. Une photo, elle, est réduite.
@@ -218,12 +279,12 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 M
 - Annuler une copie ne garde rien de ce qu'elle ajoutait. Quitter l'écran ne l'arrête pas ; fermer l'app l'arrête, et le reste est effacé au lancement suivant.
 - Un tag de journée est enregistré tout de suite, comme l'étoile, et ne clôt pas la journée. Ceux d'une période attendent son enregistrement. Un tag seul suffit à garder une journée ou une période.
 - « Été » et « ete » sont le même tag. Renommer garde tout ; supprimer retire le tag partout, avec les périodes qui n'avaient que lui, annoncées avant.
-- Les tags proposés viennent de mots-clés écrits dans l'app et du nom des tags existants. Rien ne s'ajoute sans un toucher. Il n'y a pas d'IA.
+- Dans la saisie, les tags proposés viennent de mots-clés écrits dans l'app et du nom des tags existants, sans IA. Rien ne s'ajoute sans un toucher.
 - Une négation dans la même phrase bloque la proposition, et dans le doute rien n'est proposé : « plus de sport » peut vouloir dire deux choses contraires.
 - Lieu d'une note : une seule mesure après l'enregistrement, pour la journée en cours seulement, si la personne l'a accepté. L'accord n'est pas dans l'export. Retiré, un lieu ne revient pas tout seul.
 - Une journée qui n'a qu'un lieu choisi à la main est gardée. Un lieu mesuré ou repris d'une photo ne suffit pas.
 - Un endroit s'appelle par le nom donné par la personne (100 m autour, plus l'imprécision de la mesure, 100 m au plus), sinon par son adresse, sinon par la ville la plus proche. Changer un nom le change partout où il sert.
-- Adresse exacte hors ligne : la personne télécharge le fichier de son département (Base Adresse Nationale, 1 à 36 Mo) et le donne à l'app, qui n'en garde que l'essentiel. L'adresse vient alors seule, pour tous les lieux à moins de 75 m d'une adresse connue, anciens compris, et passe avant le service du téléphone. Effacer le fichier garde les adresses déjà trouvées. Ces fichiers n'entrent pas dans l'export.
+- Adresse exacte hors ligne : la personne choisit son département, l'app télécharge le fichier (Base Adresse Nationale, 1 à 36 Mo) et n'en garde que l'essentiel. L'adresse vient alors seule, pour tous les lieux à moins de 75 m d'une adresse connue, anciens compris, et passe avant le service du téléphone. Effacer le fichier garde les adresses déjà trouvées. Ces fichiers n'entrent pas dans l'export.
 - Un numéro à partir de 5 000 est un repère de la base pour les lieux sans numéro : il n'est pas montré.
 - Sinon, adresse exacte demandée au service du téléphone, qui peut l'envoyer à son fournisseur. Coupé au départ. Une fois accepté, les nouveaux lieux sont cherchés ; un ancien, seulement quand on touche « Chercher l'adresse ». Le résultat est gardé et n'est pas redemandé.
 - La carte s'ouvre depuis l'écran Année, par son icône ou « Voir la carte ». Pas de quatrième onglet : la barre en a trois, et un texte agrandi y est déjà réduit pour tenir.
@@ -237,7 +298,7 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 M
 - « Voir la liste » donne tous les endroits, quel que soit ce que la carte montre.
 - Le lieu d'une photo ne se change pas à la main : l'export ne garde que celui de l'original, et un import effacerait donc le changement. On peut déplacer la journée ou le moment.
 - Retirer le lieu choisi à la main d'une journée qui n'avait que lui efface cette journée.
-- Cartes détaillées : au format MBTiles et au schéma Shortbread, celui de Geofabrik. L'app ne télécharge rien : elle donne l'adresse, et la passe au navigateur si on le demande. Elles ne sont pas dans l'export. Son catalogue du 1er janvier 2027 en propose 356, dans le monde entier ; quelques pays n'en ont pas.
+- Cartes détaillées : au format MBTiles et au schéma Shortbread, celui de Geofabrik. On cherche un pays ou une région, et l'app la télécharge. Rien n'est proposé de soi-même. Elles ne sont pas dans l'export. Son catalogue du 1er janvier 2027 en propose 356, dans le monde entier ; quelques pays n'en ont pas.
 - La police de la carte dessine les alphabets latin, grec et cyrillique. Sur une carte détaillée, un nom dans un autre alphabet est écrit en anglais si le fichier le donne.
 - L'APK n'a le code natif de la carte et de l'IA que pour les téléphones 64 bits. Un téléphone 32 bits garde tout le reste, la liste des lieux comprise, et l'app lui dit ce qui manque.
 - Le fond inclus a la même précision partout dans le monde. Sans aucun lieu connu, le choix d'un lieu part du monde entier.
@@ -269,12 +330,19 @@ Essayé dans l'émulateur Android 15 le 2027-01-01 avec le vrai fichier de 388 M
 - Sans lecture en arrière-plan (refusée, ou Android 13 et avant), la nuit n'est lue qu'en ouvrant l'app, sans notification.
 - Heures, phases et titre des nuits ne sont ni enregistrés ni exportés. Le réglage n'est pas exporté : l'accord ne vaut que pour un téléphone.
 
+- Téléchargements : les deux IA ont une empreinte fixe, écrite dans l'app. Les cartes et les adresses changent chaque jour et leurs sites ne publient pas d'empreinte : l'app vérifie la connexion chiffrée, puis le contenu (carte lisible, département attendu, compression intacte). Un fichier bien formé mais faux chez la source ne se verrait pas.
+- Le téléchargeur d'Android reprend seul après une coupure ou un redémarrage, et montre sa notification. L'installation se fait quand l'app est ouverte : sans service ni WorkManager, rien ne tourne autrement.
+
 ## Manque
-- Rien n'avertit dans l'app qu'une nouvelle version existe : elle n'a pas accès à Internet.
+- « Créer tous les tags » s'arrête quand on quitte l'app : continuer derrière demanderait un service et une permission de plus.
+- Une lecture en cours et ses propositions ne sont pas dans l'export : il faut la relancer après un import. Les tags posés et leur origine y sont.
+- Rien n'avertit dans l'app qu'une nouvelle version existe : Internet ne sert qu'au rapport écrit en ligne et aux fichiers demandés.
+- IA par API : un modèle sur un ordinateur de la maison demande du HTTPS. Le HTTP en clair est interdit, et la permission d'accès au réseau local d'Android 17 n'est pas demandée : sans elle, l'appel finit en délai dépassé. Pas de réponse au fil de l'eau : on attend le texte entier.
 
 - Carte : vue du monde entier, un nom de pays peut couvrir une petite tache. Le fond s'arrête à environ 500 m de précision : de très près, une tache peut tomber dans l'eau. MapLibre ne recule pas au-delà de la hauteur du monde : si les endroits font presque le tour de la Terre, « Voir tous mes lieux » montre la partie où il y en a le plus.
 
 ## Non vérifié
+- « Créer tous les tags » sur un vrai téléphone : durée, chaleur et batterie pour des centaines de photos.
 - Le workflow de release : il ne peut tourner qu'avec un vrai tag. Les contrôles du tag et de l'APK ont été essayés en local, avec un mauvais tag, une mauvaise version et un commit hors de `main`.
 - Un vrai téléphone.
 - Fluidité : l'émulateur, sans carte graphique, était trop lent pour en juger.

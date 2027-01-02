@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.domain.TagRanking
 import fr.timothesandt.pixelyear.domain.TagRules
+import fr.timothesandt.pixelyear.domain.TagScore
 import fr.timothesandt.pixelyear.domain.TagVector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,7 +28,8 @@ private fun File.readVector(): FloatArray {
 private fun File.writeVector(vector: FloatArray) {
     val staged = File(path + ".part")
     staged.writeBytes(ByteBuffer.allocate(vector.size * Float.SIZE_BYTES).apply { asFloatBuffer().put(vector) }.array())
-    staged.renameTo(this)
+    // Sans le nouveau nom, il serait oublié là.
+    if (!staged.renameTo(this)) staged.delete()
 }
 
 /**
@@ -46,9 +48,29 @@ class LocalAi(private val app: PixelYearApplication) {
     internal var open: (File) -> Embedder = { LiteRtEmbedder(app, it) }
 
     /** Efface le modèle et tout ce qu'il a calculé. Les tags déjà mis restent. */
-    fun delete(): Job = model.delete(LiteRtEmbedder.folder(app))
+    fun delete(): Job {
+        app.tagPass.pause()
+        return model.delete(LiteRtEmbedder.folder(app))
+    }
+
+    /** Gardé ouvert par [TagPass] d'un élément à l'autre : l'ouvrir prend des secondes. Ne se touche que pendant son tour. */
+    private var kept: Embedder? = null
+
+    /** Ouvre le modèle jusqu'à [release]. Les écrans qui s'en servent entre-temps prennent leur tour. */
+    suspend fun keepOpen() = model.turn.withLock { if (kept == null) kept = open(model.file) }
+
+    /** Rend la mémoire, tout de suite. */
+    suspend fun release() = model.turn.withLock {
+        kept?.close()
+        kept = null
+    }
+
+    private suspend fun <T> withEmbedder(action: suspend (Embedder) -> T): T = kept?.let { action(it) } ?: open(model.file).use { action(it) }
 
     private val ranking by lazy { app.assets.open("tag_vectors.bin").use(TagRanking::read) }
+
+    /** Ceux que le modèle connaît sans la personne. */
+    val baseTags: Set<String> get() = ranking.names.toSet()
 
     /**
      * Les tags les plus probables pour [text] et les copies [photos], d'abord d'après le texte, puis mieux à chaque photo
@@ -60,10 +82,8 @@ class LocalAi(private val app: PixelYearApplication) {
             if (!model.file.isFile) return@withLock
             vectors.mkdirs()
             tagVectors.mkdirs()
-            open(model.file).use { embedder ->
-                val base = ranking.names.map(TagRules::key).toSet()
-                val own = known.filter { TagRules.key(it) !in base }.take(MOST_OWN)
-                    .map { TagVector(it, savedText(ABOUT + it, embedder), savedText(SHOWN_IN + it, embedder)) }
+            withEmbedder { embedder ->
+                val own = ownVectors(known, embedder)
                 val names = known.associateBy(TagRules::key)
                 val rankings = mutableListOf<List<String>>()
                 suspend fun show() = emit(TagRanking.merge(rankings).map { names[TagRules.key(it)] ?: it.replaceFirstChar(Char::uppercase) })
@@ -79,6 +99,28 @@ class LocalAi(private val app: PixelYearApplication) {
             }
         }
     }.flowOn(Dispatchers.Default.limitedParallelism(1))
+
+    private suspend fun ownVectors(known: List<String>, embedder: Embedder): List<TagVector> {
+        val base = ranking.names.map(TagRules::key).toSet()
+        return known.filter { TagRules.key(it) !in base }.take(MOST_OWN)
+            .map { TagVector(it, savedText(ABOUT + it, embedder), savedText(SHOWN_IN + it, embedder)) }
+    }
+
+    /** Les notes de chaque tag pour un texte, à lire par `TagJudge`. */
+    suspend fun judgeText(text: String, known: List<String>): List<TagScore> = reading { embedder ->
+        ranking.scoreText(embedder.text(ABOUT + text.take(MOST_TEXT)), ownVectors(known, embedder))
+    }
+
+    /** Les notes de chaque tag pour la copie [name], à lire par `TagJudge` ; nul si elle ne se lit plus. */
+    suspend fun judgePhoto(name: String, known: List<String>): List<TagScore>? = reading { embedder ->
+        vectorOf(name, embedder)?.let { ranking.scorePhoto(it, ownVectors(known, embedder)) }
+    }
+
+    private suspend fun <T> reading(action: suspend (Embedder) -> T): T = model.turn.withLock {
+        vectors.mkdirs()
+        tagVectors.mkdirs()
+        withEmbedder(action)
+    }
 
     /** Calculé une fois par photo, puis relu : c'est le plus long. */
     private suspend fun vectorOf(name: String, embedder: Embedder): FloatArray? {
@@ -107,8 +149,8 @@ class LocalAi(private val app: PixelYearApplication) {
 
         /** EmbeddingGemma 2, textes et images (Apache 2.0). Révision fixée : une autre demanderait de refaire `tag_vectors.bin`. */
         val MODEL = KnownModel(
-            FILE, PAGE, "$PAGE/resolve/538e6574db281b4fe17993a3212f10c73bd678c6/$FILE?download=true",
-            bytes = 387_710_976, sha256 = "92dcbea108899e5d6e30d919b0744f90d9967e80c67a4ab5503ac16d54f62eb0",
+            "ia-tags", "IA des tags", FILE, PAGE, "$PAGE/resolve/538e6574db281b4fe17993a3212f10c73bd678c6/$FILE?download=true",
+            bytes = 387_710_976, sha256 = "92dcbea108899e5d6e30d919b0744f90d9967e80c67a4ab5503ac16d54f62eb0", working = 400_000_000,
         )
 
         // Ce que le modèle attend devant chaque texte : les mêmes mots que pendant les mesures.

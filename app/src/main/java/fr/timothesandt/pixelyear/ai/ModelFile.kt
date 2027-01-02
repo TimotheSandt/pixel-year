@@ -4,8 +4,14 @@ import android.net.Uri
 import android.os.StatFs
 import android.provider.OpenableColumns
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.domain.DownloadRules
+import fr.timothesandt.pixelyear.download.DownloadFailure
+import fr.timothesandt.pixelyear.download.Downloadable
+import fr.timothesandt.pixelyear.download.Installer
+import fr.timothesandt.pixelyear.download.Mover
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -21,14 +27,21 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 
-/** Un modèle précis, à cette révision précise. L'app ne télécharge rien : elle donne [download] au navigateur. */
-data class KnownModel(val file: String, val page: String, val download: String, val bytes: Long, val sha256: String)
+/**
+ * Un modèle précis, à cette révision précise : [sha256] dit si le fichier est bien lui.
+ * [working] : ce que le moteur écrit à côté quand il s'en sert.
+ */
+data class KnownModel(val id: String, val name: String, val file: String, val page: String, val download: String, val bytes: Long, val sha256: String, val working: Long) {
+    /** Place libre qu'il faut pour en copier un déjà présent sur le téléphone. */
+    val room: Long get() = bytes + working
+    val downloadable: Downloadable get() = Downloadable(id, name, download, bytes, working = working)
+}
 
 /**
  * La copie que l'app garde d'un modèle téléchargé par la personne, dans [folder]. Seul le fichier attendu est accepté,
  * vérifié jusqu'au dernier octet. Jamais dans l'export.
  */
-class ModelFile(private val app: PixelYearApplication, private val folder: File, known: KnownModel) {
+class ModelFile(private val app: PixelYearApplication, private val folder: File, known: KnownModel) : Installer {
     sealed interface State {
         /** [failure] : pourquoi le dernier fichier n'a pas été pris. */
         data class Absent(val failure: Failure? = null) : State
@@ -53,7 +66,8 @@ class ModelFile(private val app: PixelYearApplication, private val folder: File,
     fun import(address: Uri): Job {
         work?.takeIf { it.isActive }?.let { return it }
         current.value = State.Importing(0)
-        return scope.launch {
+        // Retenu avant de commencer : annuler tout de suite marche aussi.
+        return scope.launch(start = CoroutineStart.LAZY) {
             val staged = File(folder, "arrivant")
             try {
                 current.value = turn.withLock { copy(address, staged) }
@@ -65,7 +79,46 @@ class ModelFile(private val app: PixelYearApplication, private val folder: File,
             } finally {
                 staged.delete()
             }
-        }.also { work = it }
+        }.also {
+            work = it
+            it.start()
+        }
+    }
+
+    override fun owns(id: String): Boolean = id == expected.id
+
+    /** Un fichier arrivé par [Downloads]. Son empreinte se lit une fois rangé : c'est ce qui sera gardé qui est vérifié. */
+    override suspend fun install(id: String, file: File): DownloadFailure? = turn.withLock {
+        folder.mkdirs()
+        val staged = File(folder, ARRIVING)
+        // L'app s'est arrêtée juste après l'avoir installé.
+        if (!file.exists() && !staged.exists() && this.file.length() == expected.bytes) return@withLock null
+        Mover.move(file, staged, DownloadRules.PIECE)
+        if (staged.length() != expected.bytes || sumOf(staged) != expected.sha256 || !staged.renameTo(this.file)) {
+            staged.delete()
+            return@withLock DownloadFailure.WRONG_FILE
+        }
+        current.value = State.Ready(this.file.length())
+        null
+    }
+
+    override suspend fun discard(id: String) = turn.withLock {
+        File(folder, ARRIVING).delete()
+        Unit
+    }
+
+    private suspend fun sumOf(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(BUFFER)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     fun cancelImport() {
@@ -76,7 +129,7 @@ class ModelFile(private val app: PixelYearApplication, private val folder: File,
         folder.mkdirs()
         // Le fournisseur ne dit pas toujours la taille : alors la copie le dira.
         sizeOf(address)?.let { if (it != expected.bytes) return State.Absent(Failure.NOT_THIS_FILE) }
-        if (StatFs(app.filesDir.path).availableBytes < expected.bytes * 2) return State.Absent(Failure.NO_ROOM)
+        if (StatFs(app.filesDir.path).availableBytes < expected.room) return State.Absent(Failure.NO_ROOM)
         val digest = MessageDigest.getInstance("SHA-256")
         var total = 0L
         (app.contentResolver.openInputStream(address) ?: throw IOException("Pas de flux")).use { input ->
@@ -114,6 +167,7 @@ class ModelFile(private val app: PixelYearApplication, private val folder: File,
     }
 
     private companion object {
+        const val ARRIVING = "telecharge"
         const val BUFFER = 256 * 1024
     }
 }

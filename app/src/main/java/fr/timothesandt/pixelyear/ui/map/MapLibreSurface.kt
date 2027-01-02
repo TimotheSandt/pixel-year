@@ -28,6 +28,7 @@ import fr.timothesandt.pixelyear.domain.MapView
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.Town
 import fr.timothesandt.pixelyear.place.Region
+import okhttp3.OkHttpClient
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -36,10 +37,15 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView as NativeMapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.module.http.HttpRequestUtil
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
+import java.io.IOException
+
+/** Refuse toute demande avant la moindre connexion. */
+internal val NO_NETWORK: OkHttpClient by lazy { OkHttpClient.Builder().addInterceptor { throw IOException("La carte n'utilise pas Internet") }.build() }
 
 /** Les textes de la carte suivent ceux du téléphone, jusque-là : au-delà ils se cacheraient les uns les autres. */
 internal const val MOST_TEXT = 1.6
@@ -116,8 +122,10 @@ object MapLibreSurface : MapSurface {
 
     private fun create(context: Context, start: MapView, sea: Int): NativeMapView {
         MapLibre.getInstance(context)
-        // L'app n'a aucune permission de réseau : sans ceci, la bibliothèque demande l'état du réseau et s'arrête net.
+        // Sans ceci, la bibliothèque demande l'état du réseau, que l'app n'a pas le droit de lire, et s'arrête net.
         MapLibre.setConnected(false)
+        // Et si un style nommait un jour une adresse, elle ne partirait pas : Internet ne sert qu'au rapport en ligne.
+        HttpRequestUtil.setOkHttpClient(NO_NETWORK)
         val options = MapLibreMapOptions.createFromAttributes(context)
             .camera(CameraPosition.Builder().target(start.center.toLatLng()).zoom(start.zoom).build())
             // Une vue comme les autres, qui suit les transitions et passe bien sous les panneaux.

@@ -4,17 +4,23 @@ import android.content.Context
 import android.net.Uri
 import android.os.StatFs
 import fr.timothesandt.pixelyear.domain.AddressIndex
+import fr.timothesandt.pixelyear.domain.DepartmentFile
 import fr.timothesandt.pixelyear.domain.Place
+import fr.timothesandt.pixelyear.download.DownloadFailure
+import fr.timothesandt.pixelyear.download.Installer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.DataOutputStream
@@ -25,8 +31,8 @@ import java.io.RandomAccessFile
 import java.nio.channels.FileChannel
 import java.util.zip.GZIPInputStream
 
-/** Les adresses gardées sur le téléphone, un fichier par département, donnés par la personne. Rien ne sort jamais. */
-class AddressFiles(private val context: Context) {
+/** Les adresses gardées sur le téléphone, un fichier par département. Aucune coordonnée ne sort jamais. */
+class AddressFiles(private val context: Context) : Installer {
     data class Department(val code: String, val count: Int, val bytes: Long)
     enum class Failure { NOT_ADDRESSES, TOO_MANY, NO_ROOM, UNREADABLE }
 
@@ -36,6 +42,7 @@ class AddressFiles(private val context: Context) {
     private val folder = File(context.filesDir, "addresses")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var work: Job? = null
+    private val turn = Mutex()
 
     /** Ouverts une fois : Android n'en lit que les pages utiles. */
     @Volatile
@@ -62,33 +69,58 @@ class AddressFiles(private val context: Context) {
         current.value = State(departments(), busy = true)
         return scope.launch {
             var failure: Failure? = null
-            val staged = File(folder, "arrivant")
             try {
-                folder.mkdirs()
-                val input = context.contentResolver.openInputStream(address) ?: throw IOException("Pas de flux")
-                val (built, write) = input.use { stream -> AddressIndex.build(plain(stream).bufferedReader()) { ensureActive() } }
-                if (StatFs(context.filesDir.path).availableBytes < ROOM) {
-                    failure = Failure.NO_ROOM
-                } else {
-                    DataOutputStream(staged.outputStream().buffered(BUFFER)).use(write)
-                    if (!staged.renameTo(file(built.department))) throw IOException("Déplacement refusé")
-                    open = read()
-                }
+                failure = turn.withLock { read(context.contentResolver.openInputStream(address) ?: throw IOException("Pas de flux")) }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: AddressIndex.NotAddresses) {
-                failure = Failure.NOT_ADDRESSES
-            } catch (_: AddressIndex.TooMany) {
-                failure = Failure.TOO_MANY
             } catch (_: Exception) {
                 failure = Failure.UNREADABLE
-            } catch (_: OutOfMemoryError) {
-                failure = Failure.TOO_MANY
             } finally {
-                staged.delete()
                 current.value = State(departments(), failure = failure)
             }
         }.also { work = it }
+    }
+
+    override fun owns(id: String): Boolean = id.startsWith(DepartmentFile.PREFIX)
+
+    /** Sans empreinte publiée pour ces fichiers : la compression a la sienne, qui trahit un fichier abîmé ou coupé. */
+    override suspend fun install(id: String, file: File): DownloadFailure? = turn.withLock {
+        try {
+            when (read(file.inputStream(), only = id.removePrefix(DepartmentFile.PREFIX))) {
+                null -> null
+                Failure.NO_ROOM -> DownloadFailure.NO_ROOM
+                else -> DownloadFailure.WRONG_FILE
+            }
+        } catch (_: IOException) {
+            DownloadFailure.WRONG_FILE
+        } finally {
+            file.delete()
+            current.value = State(departments())
+        }
+    }
+
+    /** [only] : le département attendu. */
+    private suspend fun read(input: InputStream, only: String? = null): Failure? {
+        val staged = File(folder, "arrivant")
+        return try {
+            folder.mkdirs()
+            val context = currentCoroutineContext()
+            val (built, write) = input.use { stream -> AddressIndex.build(plain(stream).bufferedReader()) { context.ensureActive() } }
+            if (only != null && built.department != only) return Failure.NOT_ADDRESSES
+            if (StatFs(this.context.filesDir.path).availableBytes < ROOM) return Failure.NO_ROOM
+            DataOutputStream(staged.outputStream().buffered(BUFFER)).use(write)
+            if (!staged.renameTo(file(built.department))) throw IOException("Déplacement refusé")
+            open = read()
+            null
+        } catch (_: AddressIndex.NotAddresses) {
+            Failure.NOT_ADDRESSES
+        } catch (_: AddressIndex.TooMany) {
+            Failure.TOO_MANY
+        } catch (_: OutOfMemoryError) {
+            Failure.TOO_MANY
+        } finally {
+            staged.delete()
+        }
     }
 
     /** Certains navigateurs décompressent le fichier en le téléchargeant, sans changer son nom. */

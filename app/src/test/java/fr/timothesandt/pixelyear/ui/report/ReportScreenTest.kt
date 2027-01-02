@@ -5,7 +5,10 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.os.Looper
+import android.text.SpannableString
+import android.text.style.StyleSpan
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
@@ -29,11 +32,14 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.ai.expect
 import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.YearReportEntity
+import fr.timothesandt.pixelyear.online.FakeService
 import fr.timothesandt.pixelyear.report.FakeWriter
 import fr.timothesandt.pixelyear.report.ReportWriter
+import fr.timothesandt.pixelyear.report.Reports
 import fr.timothesandt.pixelyear.ui.Destination
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +53,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowStatFs
 import java.io.File
 import java.time.LocalDate
+import javax.crypto.KeyGenerator
 
 @RunWith(AndroidJUnit4::class)
 class ReportScreenTest {
@@ -100,7 +107,7 @@ class ReportScreenTest {
         assertFalse(isShown("Rapport"))
         assertFalse(isReceiving())
         assertNull(app.reports.receive("Un texte"))
-        assertNull(app.reports.incoming.value)
+        assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
     }
 
     @Test
@@ -160,7 +167,7 @@ class ReportScreenTest {
     @Test
     fun `une reponse partagee s'ouvre a relire, pour l'annee demandee`() {
         app.reports.setWriter(ReportWriter.APP)
-        app.reports.markAsked(2025)
+        app.reports.markAsked(2025, "demande")
         launch(shared("Réponse de l’IA"))
         waitFor("Rapport 2025")
         waitFor("Réponse de l’IA")
@@ -178,18 +185,55 @@ class ReportScreenTest {
         waitFor("Réponse tardive")
         press("Garder ce rapport")
         waitUntilIdle { report()?.text == "Réponse tardive" }
-        assertNull(app.reports.incoming.value)
+        assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
+    }
+
+    @Test
+    fun `une reponse attend sa propre annee, meme apres une fermeture, et n'est pas la demande`() {
+        app.reports.setWriter(ReportWriter.APP)
+        app.reports.offer(Reports.Answer(2025, "Pour 2025", ReportAuthor.PHONE))
+        open(Destination.Report(2026))
+        press("Copier le texte")
+        val asked = clipboard.primaryClip!!.getItemAt(0).text
+        scenario!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, shared(asked.toString())) }
+        waitFor("1. Ce que tu confies")
+        assertFalse("sa propre demande n'est pas une réponse", isShown("Relis-le avant de le garder"))
+        val styled = SpannableString("Pour 2026").apply { setSpan(StyleSpan(Typeface.BOLD), 0, 4, 0) }
+        scenario!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, shared(null).putExtra(Intent.EXTRA_TEXT, styled as CharSequence)) }
+        waitFor("Pour 2026")
+        press("Garder ce rapport")
+        waitUntilIdle { report()?.text == "Pour 2026" }
+        assertEquals("celle de 2025 attend toujours", setOf(2025), app.reports.incoming.value.keys)
+        assertEquals("même relue depuis le téléphone", mapOf(2025 to Reports.Answer(2025, "Pour 2025", ReportAuthor.PHONE)), Reports(app).incoming.value)
+    }
+
+    @Test
+    fun `les cases restent comme elles sont apres une reponse annulee, et rien de vide ne part`() {
+        app.reports.setWriter(ReportWriter.APP)
+        open(Destination.Report(2026))
+        press(hasText("Mes chiffres, et le nom de mes catégories") and isToggleable())
+        waitFor("Il n’y a rien à envoyer dans ce que tu as coché")
+        press(hasText("Mes tags") and isToggleable())
+        waitFor("Il n’y a rien à envoyer dans ce que tu as coché")
+        press(hasText("Mes textes") and isToggleable())
+        waitFor("« Mot intime »")
+        clipboard.setPrimaryClip(ClipData.newPlainText("", "Réponse"))
+        press("Coller la réponse")
+        waitFor("Relis-le avant de le garder")
+        press("Annuler")
+        waitFor("« Mot intime »")
+        assertFalse("la partie refusée ne revient pas", isShown("MES CHIFFRES"))
     }
 
     @Test
     fun `un texte non attendu ou demesure est sans effet`() {
         launch(shared("Spam"))
         waitFor("Mercredi 16 septembre")
-        assertNull(app.reports.incoming.value)
+        assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
         app.reports.setWriter(ReportWriter.APP)
         assertNull(app.reports.receive("  "))
         app.reports.receive("a".repeat(90_000))
-        assertEquals(YearReportEntity.LONGEST, app.reports.incoming.value?.text?.length)
+        assertEquals(YearReportEntity.LONGEST, app.reports.incoming.value.values.single().text.length)
     }
 
     @Test
@@ -210,18 +254,63 @@ class ReportScreenTest {
         scenario!!.close()
 
         open(Destination.Report(2026))
-        press("Préparer l’IA")
-        waitFor("gemma-4-E2B-it.litertlm")
+        waitUntilIdle {
+            // L'écran vient de charger : un premier toucher peut se perdre.
+            if (isShown("Préparer l’IA")) press("Préparer l’IA")
+            isShown("J’ai déjà le fichier")
+        }
         runBlocking { phone.model.import(file.toUri()).join() }
         waitFor("L’IA est prête.")
         press(hasContentDescription("Retour"))
         waitFor("Elle peut se tromper.")
         press("Écrire le rapport")
-        waitFor("Relis-le avant de le garder")
+        waitFor("pas encore assez de journées")
+        runBlocking { app.database.journalDao().saveDay(today.minusDays(1), 20, null) }
+        waitUntilIdle {
+            if (isShown("Écrire le rapport")) press("Écrire le rapport")
+            isShown("Relis-le avant de le garder")
+        }
         assertNull("rien avant l'accord", report())
         press("Garder ce rapport")
         waitFor("Écrit par l’IA du téléphone, le 16 septembre 2026")
         assertEquals(ReportAuthor.PHONE, report()?.author)
-        assertTrue(report()!!.text.endsWith("« Mot intime »"))
+        assertTrue(report()!!.text, "« Mot intime »" in report()!!.text)
+    }
+
+    @Test
+    fun `IA par API - la regler, lire a qui et combien, envoyer, comprendre une erreur, garder`() {
+        val secret = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val online = app.onlineWriter
+        online.vault.secret = { secret }
+        app.reports.setWriter(ReportWriter.ONLINE)
+        open(Destination.Report(2026))
+        press("Régler le service")
+        waitFor("Clé d’API")
+        val key = "sk-ant-ceci-est-une-fausse-cle-WXYZ"
+        compose.onNode(hasText("Clé d’API") and hasSetTextAction()).performTextReplacement(key)
+        press("Enregistrer")
+        waitFor("Clé gardée, qui finit par WXYZ")
+        assertFalse("jamais en entier", isShown(key))
+        press(hasContentDescription("Retour"))
+        waitFor("À api.anthropic.com, modèle « claude-opus-5-6 »")
+        waitFor("Coût estimé : 0,03 $")
+        waitFor("sous 30 jours")
+
+        FakeService(401).use { service ->
+            online.gateway.open = service::open
+            press("Envoyer")
+            waitFor("Le service refuse ta clé")
+            waitFor("Le récap de l’app est toujours là")
+        }
+        FakeService(body = """{"content":[{"type":"text","text":"Ton année en ligne."}],"stop_reason":"end_turn"}""").use { service ->
+            online.gateway.open = service::open
+            press("Envoyer")
+            waitFor("Relis-le avant de le garder")
+            val sent = JSONObject(service.requests.single().body).getJSONArray("messages").getJSONObject(0).getString("content")
+            assertFalse("rien d'intime sans le cocher", "Mot intime" in sent)
+        }
+        press("Garder ce rapport")
+        waitFor("Écrit par une IA en ligne, le 16 septembre 2026")
+        assertEquals("Ton année en ligne.", report()?.text)
     }
 }

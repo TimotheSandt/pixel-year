@@ -8,16 +8,18 @@ import fr.timothesandt.pixelyear.ai.expect
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.DayRecord
+import fr.timothesandt.pixelyear.data.RecapPage
 import fr.timothesandt.pixelyear.data.ReportAuthor
+import fr.timothesandt.pixelyear.data.TagEntity
 import fr.timothesandt.pixelyear.data.YearRecap
 import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.data.YearSource
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
+import fr.timothesandt.pixelyear.domain.TagGap
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -63,9 +65,10 @@ class PhoneWriterTest {
     @Test
     fun `l'IA relie les phrases, l'app cite les textes, sans jamais les lui montrer`() {
         val fake = write(FakeWriter.COPY)
-        val answer = checkNotNull(app.reports.incoming.value)
+        val answer = checkNotNull(app.reports.incoming.value[2026])
         assertEquals(2026 to ReportAuthor.PHONE, answer.year to answer.author)
-        assertTrue(answer.text, answer.text.startsWith("Tu as noté 4 journées sur 365. Ta moyenne est de "))
+        assertTrue(answer.text, "4 journées sur 365" in answer.text && "5,1 sur 10" in answer.text)
+        assertTrue("une page non confiée garde les phrases de l'app", "2 journées sortent du lot, dans l’ordre de l’année." in answer.text)
         assertTrue(answer.text, answer.text.endsWith("Le 1er janvier, 9,5 : « Mariage de Lina ! »\n\nLe 4 janvier, 0,5 : « Papi est mort. »"))
         assertFalse("aucun crochet ne reste", '[' in answer.text || ']' in answer.text)
         assertEquals("une fois chacun", 2, Regex("Lina|Papi").findAll(answer.text).count())
@@ -74,11 +77,13 @@ class PhoneWriterTest {
 
     @Test
     fun `une page refusee deux fois garde les phrases de l'app`() {
-        val fake = write({ if ("moment" in it) "Une année de rêve avec Lina." else it })
-        assertEquals("la page des moments est demandée deux fois", 2, fake.asked.count { "moment" in it })
-        val text = checkNotNull(app.reports.incoming.value).text
+        fun tag(id: Long, name: String, with: Int) = TagEntity(id, name) to TagGap(id, 9, with, 60)
+        val tagged = year.copy(pages = year.pages + RecapPage.Tags(listOf(tag(1, "Plage", 80), tag(2, "Foot", 75)), emptyList()))
+        val fake = write({ if ("« Plage »" in it) "Une année de rêve avec Lina." else it }, tagged)
+        assertEquals("la page des tags est demandée deux fois", 2, fake.asked.count { "« Plage »" in it })
+        val text = checkNotNull(app.reports.incoming.value[2026]).text
         assertFalse("rêve" in text)
-        assertTrue(text, "2 journées sortent du lot, dans l’ordre de l’année." in text)
+        assertTrue(text, text.endsWith("Les journées avec « Plage » ont en moyenne 2,0 points de plus que les autres."))
     }
 
     @Test
@@ -88,13 +93,14 @@ class PhoneWriterTest {
         phone.open = { error("mémoire") }
         runBlocking { phone.write(year).join() }
         assertEquals(PhoneWriter.State.Idle(PhoneWriter.Failure.BROKEN), phone.state.value)
-        assertNull(app.reports.incoming.value)
+        assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
     }
 
     @Test
     fun `annuler s'arrete apres la page en cours`() {
         val fake = FakeWriter {
             phone.cancel()
+            assertTrue("cela se voit tout de suite", (phone.state.value as PhoneWriter.State.Writing).stopping)
             it
         }
         phone.open = { fake }
@@ -102,14 +108,14 @@ class PhoneWriterTest {
         assertEquals(1, fake.asked.size)
         assertEquals(1, fake.closed)
         assertEquals(PhoneWriter.State.Idle(), phone.state.value)
-        assertNull(app.reports.incoming.value)
+        assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
     }
 
     @Test
     fun `des textes demesures ne sont jamais coupes au milieu`() {
         val long = "a".repeat(9_000)
         write(FakeWriter.COPY, recap(Triple(0, 95, long + "1"), Triple(1, 96, long + "2"), Triple(2, 97, long + "3"), Triple(3, 5, "Court")))
-        val text = checkNotNull(app.reports.incoming.value).text
+        val text = checkNotNull(app.reports.incoming.value[2026]).text
         assertTrue(text.length <= YearReportEntity.LONGEST)
         assertEquals(listOf("1", "2"), Regex("a(\\d) »").findAll(text).map { it.groupValues[1] }.toList())
         assertTrue("« Court »" in text)

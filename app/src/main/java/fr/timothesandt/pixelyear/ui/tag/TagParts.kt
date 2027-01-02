@@ -71,11 +71,23 @@ class TagActions(
     /** Reçoit aussi ce qui proposerait ce tag à nouveau tout de suite. */
     val onRemove: (String, TagSuggestion?) -> Unit,
     val onRefuse: (TagSuggestion) -> Unit,
+    /** Une proposition venue du texte. */
+    val onAccept: (String) -> Unit = onAdd,
 )
 
 /** Les tags mis, ceux proposés d'après [text] (et [photos], les copies de l'app), et le bouton pour en choisir. Rien ne s'ajoute sans un toucher. */
 @Composable
-fun TagSection(tags: List<String>, refusals: Set<TagRefusal>, text: String, actions: TagActions, photos: List<String> = emptyList()) {
+fun TagSection(
+    tags: List<String>,
+    refusals: Set<TagRefusal>,
+    text: String,
+    actions: TagActions,
+    photos: List<String> = emptyList(),
+    /** Ceux qu'un passage a posés, et s'il avait l'IA. */
+    automatic: Map<String, Boolean> = emptyMap(),
+    /** Ceux que les moments et les photos donnent à cette journée. */
+    elsewhere: List<String> = emptyList(),
+) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val stored by remember { app.database.tagDao().observeAll() }.collectAsStateWithLifecycle(null)
     val known = stored?.names() ?: return
@@ -106,9 +118,17 @@ fun TagSection(tags: List<String>, refusals: Set<TagRefusal>, text: String, acti
             Pills {
                 tags.forEach { name ->
                     val again = found.find { TagRules.key(it.name) == TagRules.key(name) }
-                    Pill(name, clear = stringResource(R.string.tag_remove, name), onClear = { actions.onRemove(name, again) })
+                    Pill(name, clear = stringResource(R.string.tag_remove, name), onClear = { actions.onRemove(name, again) }, byAi = automatic[name])
                 }
             }
+        }
+        if (elsewhere.isNotEmpty()) {
+            Text(
+                stringResource(R.string.tag_elsewhere, elsewhere.joinToString(" · ")),
+                Modifier.padding(top = 8.dp),
+                color = PixelYearTheme.colors.mutedText,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
         if (proposed.isNotEmpty()) {
             Text(
@@ -124,7 +144,7 @@ fun TagSection(tags: List<String>, refusals: Set<TagRefusal>, text: String, acti
                         clear = stringResource(R.string.tag_refuse, it.name),
                         onClear = { actions.onRefuse(it) },
                         add = stringResource(R.string.tag_accept, it.name),
-                        onAdd = { actions.onAdd(it.name) },
+                        onAdd = { actions.onAccept(it.name) },
                     )
                 }
             }
@@ -143,7 +163,7 @@ private fun Pills(content: @Composable () -> Unit) = FlowRow(
 
 /** Un tag et sa croix. Proposé, avec [onAdd], il est seulement entouré : il n'est pas encore mis. */
 @Composable
-private fun Pill(name: String, clear: String, onClear: () -> Unit, add: String? = null, onAdd: (() -> Unit)? = null) {
+private fun Pill(name: String, clear: String, onClear: () -> Unit, add: String? = null, onAdd: (() -> Unit)? = null, byAi: Boolean? = null) {
     val colors = PixelYearTheme.colors
     Surface(
         shape = PillShape,
@@ -163,16 +183,30 @@ private fun Pill(name: String, clear: String, onClear: () -> Unit, add: String? 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (onAdd != null) Icon(painterResource(R.drawable.ic_add), null, Modifier.size(14.dp))
-                TagName(name)
+                TagName(name, Modifier.weight(1f, fill = false))
+                byAi?.let { AutomaticTagMark(it) }
             }
             IconButton(onClick = onClear) { Icon(painterResource(R.drawable.ic_clear), clear, Modifier.size(16.dp)) }
         }
     }
 }
 
+/** Posé par « Créer tous les tags », et pas par la personne. */
 @Composable
-private fun TagName(name: String) = Text(
+private fun AutomaticTagMark(byAi: Boolean) {
+    val description = stringResource(if (byAi) R.string.tag_by_ai else R.string.tag_by_words)
+    Text(
+        stringResource(if (byAi) R.string.tag_ai_mark else R.string.tag_words_mark),
+        Modifier.semantics { contentDescription = description },
+        color = PixelYearTheme.colors.mutedText,
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+@Composable
+private fun TagName(name: String, modifier: Modifier = Modifier) = Text(
     name,
+    modifier,
     style = MaterialTheme.typography.bodyMedium,
     fontWeight = FontWeight.SemiBold,
     maxLines = 1,
@@ -208,7 +242,7 @@ fun TagLinks(tags: List<Pair<Long, String>>, onOpen: (Long) -> Unit) {
 
 /** Choisir parmi les tags existants, ou en écrire un nouveau. Le texte écrit sert aussi à chercher. */
 @Composable
-private fun TagPicker(known: List<String>, tags: List<String>, actions: TagActions, found: List<TagSuggestion>, text: String, photos: List<String>, onClose: () -> Unit) {
+internal fun TagPicker(known: List<String>, tags: List<String>, actions: TagActions, found: List<TagSuggestion>, text: String, photos: List<String>, onClose: () -> Unit) {
     var typed by rememberSaveable { mutableStateOf("") }
     val key = TagRules.key(typed)
     val present = tags.map(TagRules::key).toSet()

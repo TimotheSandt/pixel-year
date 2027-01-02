@@ -137,6 +137,15 @@ class DayViewModel(
         savedState[AS_MOMENT] = moment
     }
 
+    /** L'étoile du moment à créer. Celle de la journée est à part. */
+    var momentMemorable by mutableStateOf(savedState.get<Boolean>(MOMENT_MEMORABLE) ?: false)
+        private set
+
+    fun markMoment(memorable: Boolean) {
+        momentMemorable = memorable
+        savedState[MOMENT_MEMORABLE] = memorable
+    }
+
     private var savingMoment = false
 
     /** La journée garde sa note, son texte et ses catégories. */
@@ -147,9 +156,10 @@ class DayViewModel(
         viewModelScope.launch {
             val known = criteria.observeAll().first().map { it.id }.toSet()
             val scores = state.scores.filterKeys { it in known }
-            onSaveMoment(state.toMoment(date, time, afterMidnight), scores)
+            onSaveMoment(state.toMoment(date, time, afterMidnight, momentMemorable), scores)
             onCategoriesNoted(date, scores.keys)
             discard()
+            markMoment(false)
             onSaved()
         }
     }
@@ -202,6 +212,7 @@ class DayViewModel(
         const val GESTURE = "gesture"
         const val AS_MOMENT = "as_moment"
         const val MOMENT_TIME = "moment_time"
+        const val MOMENT_MEMORABLE = "moment_memorable"
         const val SEPARATOR = "separator"
     }
 }
