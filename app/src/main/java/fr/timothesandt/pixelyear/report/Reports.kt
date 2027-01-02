@@ -214,7 +214,7 @@ class Reports(private val app: PixelYearApplication) {
      */
     fun ask(topics: StoryTopics, alone: Boolean): Asked {
         val year = topics.recap.year
-        if (!topics.isEnough || topics.recap.partial || isWriting || year in arrived.value) return Asked.REFUSED
+        if (!topics.isEnough || isIncomplete(topics) || isWriting || year in arrived.value) return Asked.REFUSED
         if (alone && (isTried(topics) || year in app.onlineWriter.interrupted.value)) return Asked.REFUSED
         val (ai, order) = when (writer.value) {
             ReportWriter.PHONE -> if (app.phoneWriter.isReady) app.phoneWriter to RecapOrder(topics, text = null) else return Asked.REFUSED
@@ -237,6 +237,9 @@ class Reports(private val app: PixelYearApplication) {
         ai.write(order)
         return Asked.STARTED
     }
+
+    /** Les villes doivent partir, et ne sont pas encore lues : dans un instant. */
+    fun isIncomplete(topics: StoryTopics): Boolean = topics.recap.partial && ReportPart.CITIES in parts.value && writer.value == ReportWriter.ONLINE
 
     private val isWriting: Boolean get() = app.phoneWriter.state.value is AiState.Writing || app.onlineWriter.state.value is AiState.Writing
 

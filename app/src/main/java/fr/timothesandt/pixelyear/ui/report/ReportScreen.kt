@@ -609,7 +609,7 @@ private fun AskOnline(topics: StoryTopics, onSetUp: () -> Unit) {
     PrepareText(topics, R.string.report_online_leaves, StoryFormat.JSON) { order ->
         Heading(R.string.report_step_send)
         OnlineCost(connection, order?.text.orEmpty())
-        BigButton(stringResource(R.string.report_online_send), { app.reports.ask(topics, alone = false) }, enabled = order != null)
+        BigButton(stringResource(R.string.report_online_send), { app.reports.ask(topics, alone = false) }, enabled = order != null && !app.reports.isIncomplete(topics))
         TextButton(onClick = onSetUp) { Text(stringResource(R.string.report_online_change)) }
     }
 }

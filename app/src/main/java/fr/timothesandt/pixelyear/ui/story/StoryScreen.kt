@@ -106,6 +106,9 @@ fun StoryScreen(year: Int, today: LocalDate, mode: StoryMode, links: StoryLinks)
     val useless = settled == Reports.Settled.USELESS
     val sharing = withAi && writer == ReportWriter.APP && !useless && (asking || report == null)
 
+    // Demandé avant que les villes soient lues : ce sera dès qu'elles le sont.
+    var soon by remember { mutableStateOf(false) }
+
     fun ask() {
         wish = StoryMode.AI
         app.phoneWriter.forgetFailure()
@@ -117,9 +120,11 @@ fun StoryScreen(year: Int, today: LocalDate, mode: StoryMode, links: StoryLinks)
         } else {
             // Rien n'a pu en être fait : elle ne doit pas barrer la route à la suivante.
             if (useless && answer != null) reports.forgetIncoming(answer)
-            empty = reports.ask(topics, alone = false) == Reports.Asked.EMPTY
+            soon = reports.isIncomplete(topics)
+            if (!soon) empty = reports.ask(topics, alone = false) == Reports.Asked.EMPTY
         }
     }
+    if (soon) LaunchedEffect(topics) { if (!reports.isIncomplete(topics)) ask() }
     // « Mettre à jour » ou « Refaire » remplacerait ses corrections.
     fun askAgain() = if (report?.edited == true) question = Question.REDO else ask()
 
