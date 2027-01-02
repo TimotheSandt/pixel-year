@@ -1,6 +1,7 @@
 package fr.timothesandt.pixelyear.data
 
 import androidx.room.Embedded
+import androidx.room.Junction
 import androidx.room.Relation
 import fr.timothesandt.pixelyear.domain.DayRules
 import java.time.LocalDate
@@ -10,6 +11,14 @@ data class MomentRecord(
     @Embedded val moment: MomentEntity,
     @Relation(parentColumn = "id", entityColumn = "moment_id")
     val scores: List<MomentScoreEntity> = emptyList(),
+    @Relation(parentColumn = "id", entityColumn = "moment_id")
+    val place: MomentPlaceEntity? = null,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "id",
+        associateBy = Junction(MomentTagEntity::class, parentColumn = "moment_id", entityColumn = "tag_id"),
+    )
+    val tags: List<TagEntity> = emptyList(),
 ) {
     /** Sa note globale, sinon la moyenne de ses catégories. */
     val value: Int? get() = moment.globalScore ?: DayRules.estimate(scores.map { it.score })
@@ -22,6 +31,15 @@ data class DayRecord(
     val scores: List<CriterionScoreEntity> = emptyList(),
     @Relation(entity = MomentEntity::class, parentColumn = "date", entityColumn = "date")
     val moments: List<MomentRecord> = emptyList(),
+    /** Tous ceux qui comptent pour elle : les siens, ceux de ses moments et ceux de ses photos. */
+    @Relation(
+        parentColumn = "date",
+        entityColumn = "id",
+        associateBy = Junction(TaggedDayView::class, parentColumn = "date", entityColumn = "tag_id"),
+    )
+    val tags: List<TagEntity> = emptyList(),
+    @Relation(parentColumn = "date", entityColumn = "date")
+    val place: DayPlaceEntity? = null,
 ) {
     /** Notes de la journée qui comptent : une note automatique s'efface devant celle d'un moment. */
     val ownScores: List<CriterionScoreEntity>
@@ -61,6 +79,7 @@ data class DayRecord(
             periods = fromPeriods,
             reason = day.reason,
             manuallyMemorable = day.manuallyMemorable,
+            memorableMoments = moments.filter { it.moment.memorable },
         )
     }
 
@@ -100,4 +119,6 @@ data class DaySummary(
     val periods: Set<Long> = emptySet(),
     val reason: String? = null,
     val manuallyMemorable: Boolean = false,
+    /** Ses moments marqués d'une étoile, qui ne la rendent pas mémorable elle-même. */
+    val memorableMoments: List<MomentRecord> = emptyList(),
 )

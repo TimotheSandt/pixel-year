@@ -30,6 +30,7 @@ class Reminders(private val app: PixelYearApplication) {
     private val preferences = app.getSharedPreferences("reminders", Context.MODE_PRIVATE)
 
     private val settings get() = app.settings.settings.value.reminder
+    private val dayEnd get() = app.settings.settings.value.dayEnd
 
     /** À l'ouverture de l'app : programme un rappel seulement si aucun n'est déjà en attente. */
     fun ensureScheduled() {
@@ -44,7 +45,7 @@ class Reminders(private val app: PixelYearApplication) {
      * qui attendait encore d'être livré. Il sonne alors tout de suite.
      */
     fun reschedule() = schedule(
-        ReminderRules.overdue(app.now(), settings, ::sentFor) ?: ReminderRules.next(app.now(), settings),
+        ReminderRules.overdue(app.now(), settings, dayEnd, ::sentFor) ?: ReminderRules.next(app.now(), settings, dayEnd),
     )
 
     /**
@@ -52,12 +53,12 @@ class Reminders(private val app: PixelYearApplication) {
      * peut être déjà passée : il est alors repris au lieu d'être sauté.
      */
     fun scheduleAfter(handled: Reminder) = schedule(
-        ReminderRules.overdue(app.now(), settings, ::sentFor)?.takeIf { it != handled }
-            ?: ReminderRules.next(app.now(), settings),
+        ReminderRules.overdue(app.now(), settings, dayEnd, ::sentFor)?.takeIf { it != handled }
+            ?: ReminderRules.next(app.now(), settings, dayEnd),
     )
 
     /** Programme le prochain rappel ; remplace celui qui était prévu. */
-    fun scheduleNext() = schedule(ReminderRules.next(app.now(), settings))
+    fun scheduleNext() = schedule(ReminderRules.next(app.now(), settings, dayEnd))
 
     private fun alarmIntent() = Intent(app, ReminderReceiver::class.java).setAction(ACTION_REMIND)
 
@@ -68,7 +69,7 @@ class Reminders(private val app: PixelYearApplication) {
         val pending = PendingIntent.getBroadcast(
             app, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val at = settings.timeOf(reminder.kind, reminder.day).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val at = settings.timeOf(reminder.kind, reminder.day, dayEnd).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         alarms.setWindow(AlarmManager.RTC_WAKEUP, at, WINDOW.toMillis(), pending)
     }
 
@@ -86,6 +87,7 @@ class Reminders(private val app: PixelYearApplication) {
             globalScore = day?.globalScore ?: fromPeriod,
             firstDay = app.firstDay,
             alreadySentFor = sentFor(reminder.kind),
+            end = dayEnd,
         )
         if (!notify || !notifications.areNotificationsEnabled()) return
         preferences.edit { putString(sentKey(reminder.kind), reminder.day.toString()) }

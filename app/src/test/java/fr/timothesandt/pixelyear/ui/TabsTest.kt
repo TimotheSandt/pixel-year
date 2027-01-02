@@ -191,7 +191,7 @@ class TabsTest {
         val SCREENS = mapOf(
             TODAY to "Glisse le curseur pour noter",
             YEAR to "Maintiens un jour et glisse",
-            MEMORABLE to "Aucun jour mémorable",
+            MEMORABLE to "Rien de mémorable",
         )
     }
 }

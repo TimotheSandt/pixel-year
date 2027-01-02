@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import fr.timothesandt.pixelyear.domain.Place
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
@@ -42,6 +43,11 @@ class MigrationTest {
                 for (j in 0 until indices.length()) {
                     db.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table))
                 }
+            }
+            val views = schema.optJSONArray("views")
+            for (i in 0 until (views?.length() ?: 0)) {
+                val view = checkNotNull(views).getJSONObject(i)
+                db.execSQL(view.getString("createSql").replace("\${VIEW_NAME}", view.getString("viewName")))
             }
             val setup = schema.getJSONArray("setupQueries")
             for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
@@ -229,12 +235,207 @@ class MigrationTest {
             execSQL("INSERT INTO periods VALUES (3, '2026-09-10', '2026-09-12', 60, 'Rhume', 1)")
         }
         val database = openCurrent()
-        assertEquals(listOf(PhotoEntity(4, day, "${name}1.jpg")), database.photoDao().all())
+        assertEquals(listOf(PhotoEntity(4, day, "${name}1.jpg", toComplete = true)), database.photoDao().all())
         val period = PeriodEntity(3, day.minusDays(6), day.minusDays(4), 60, "Rhume", manuallyMemorable = true)
         assertEquals(PeriodRecord(period), database.periodDao().all().single())
-        database.periodDao().saveWithPhotos(period, emptyMap(), listOf("${name}2.jpg"))
+        database.periodDao().saveWithPhotos(period, emptyMap(), listOf(PeriodPhotoEntity(periodId = 0, file = "${name}2.jpg")))
         assertEquals(listOf(PeriodPhotoEntity(1, 3, "${name}2.jpg")), database.periodDao().all().single().photos)
         assertEquals(2, database.photoDao().count())
+    }
+
+    @Test
+    fun `version 9, celle de la v1 - tout reste, et les videos s'ajoutent`() = runTest {
+        val name = "00000000-0000-0000-0000-00000000000"
+        createOld(9) {
+            criteria("Travail")
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO photos VALUES (4, '2026-09-16', '${name}1.jpg')")
+            execSQL("INSERT INTO periods VALUES (3, '2026-09-10', '2026-09-12', 60, 'Rhume', 1)")
+            execSQL("INSERT INTO period_photos VALUES (7, 3, '${name}2.jpg')")
+        }
+        val database = openCurrent()
+        assertEquals(DayEntity(day, 74, "Raison", manuallyMemorable = true), database.journalDao().findDay(day))
+        assertEquals(listOf(PhotoEntity(4, day, "${name}1.jpg", toComplete = true)), database.photoDao().all())
+        assertEquals(listOf(PeriodPhotoEntity(7, 3, "${name}2.jpg", toComplete = true)), database.periodDao().all().single().photos)
+        database.photoDao().add(PhotoEntity(date = day, file = "${name}3.mp4", duration = 1_500))
+        assertEquals(1_500L, database.photoDao().all().last().duration)
+    }
+
+    @Test
+    fun `version 10 - tout reste, et les tags s'ajoutent`() = runTest {
+        val name = "00000000-0000-0000-0000-00000000000"
+        createOld(10) {
+            criteria("Travail")
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO photos VALUES (4, '2026-09-16', '${name}1.mp4', 1500)")
+            execSQL("INSERT INTO periods VALUES (3, '2026-09-10', '2026-09-12', 60, 'Rhume', 1)")
+            execSQL("INSERT INTO period_photos VALUES (7, 3, '${name}2.jpg', NULL)")
+        }
+        val database = openCurrent()
+        assertEquals(DayEntity(day, 74, "Raison", manuallyMemorable = true), database.journalDao().findDay(day))
+        assertEquals(listOf(PhotoEntity(4, day, "${name}1.mp4", 1_500, toComplete = true)), database.photoDao().all())
+        val period = database.periodDao().all().single()
+        assertEquals("Rhume", period.period.text)
+        assertEquals(1, period.photos.size)
+        database.tagDao().addToDay(day, "Sport")
+        database.periodDao().save(period.period, tags = PeriodTags(listOf("Maladie")))
+        assertEquals(listOf("Maladie", "Sport"), database.backupDao().readAll().tags.names())
+    }
+
+    @Test
+    fun `version 11 - tout reste, et aucun moment ne passe dans la nuit`() = runTest {
+        createOld(11) {
+            criteria("Travail")
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO moments VALUES (5, '2026-09-16', '01:30', 60, 'Insomnie')")
+            execSQL("INSERT INTO tags VALUES (2, 'Sport', 'sport')")
+            execSQL("INSERT INTO day_tags VALUES ('2026-09-16', 2)")
+        }
+        val content = openCurrent().backupDao().readAll()
+        assertEquals(listOf(MomentEntity(5, day, LocalTime.of(1, 30), 60, "Insomnie", afterMidnight = false)), content.moments)
+        assertEquals(listOf(DayTagEntity(day, 2)), content.dayTags)
+    }
+
+    @Test
+    fun `version 12 - tout reste, et seules les photos deja la sont a completer`() = runTest {
+        val name = "00000000-0000-0000-0000-00000000000"
+        createOld(12) {
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO photos VALUES (4, '2026-09-16', '${name}1.mp4', 1500)")
+            execSQL("INSERT INTO periods VALUES (3, '2026-09-10', '2026-09-12', 60, 'Rhume', 1)")
+            execSQL("INSERT INTO period_photos VALUES (7, 3, '${name}2.jpg', NULL)")
+        }
+        val database = openCurrent()
+        assertEquals(listOf(PhotoEntity(4, day, "${name}1.mp4", 1_500, toComplete = true)), database.photoDao().all())
+        assertEquals(listOf(true), database.periodDao().all().single().photos.map { it.toComplete })
+        database.photoDao().add(PhotoEntity(date = day, file = "${name}3.jpg"))
+        assertEquals(listOf(true, false), database.photoDao().all().map { it.toComplete })
+    }
+
+    @Test
+    fun `version 13 - tout reste, et rien n'a encore ete cherche`() = runTest {
+        val name = "00000000-0000-0000-0000-00000000000"
+        createOld(13) {
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO photos VALUES (4, '2026-09-16', '${name}1.jpg', NULL, 1)")
+            execSQL("INSERT INTO photos VALUES (5, '2026-09-16', '${name}2.jpg', NULL, 0)")
+            execSQL("INSERT INTO media_info VALUES ('${name}2.jpg', '{}')")
+        }
+        val database = openCurrent()
+        assertEquals(listOf(true, false), database.photoDao().all().map { it.toComplete })
+        assertEquals(listOf<SearchState?>(null), database.mediaSearchDao().observe().first().map { it.state })
+        assertEquals("{}", database.mediaInfoDao().fieldsOf("${name}2.jpg"))
+    }
+
+    @Test
+    fun `version 14 - les introuvables le restent, sans raison connue`() = runTest {
+        val name = "00000000-0000-0000-0000-00000000000"
+        createOld(14) {
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO photos VALUES (4, '2026-09-16', '${name}1.jpg', NULL, 1)")
+            execSQL("INSERT INTO photos VALUES (5, '2026-09-16', '${name}2.jpg', NULL, 1)")
+            execSQL("INSERT INTO media_search VALUES ('${name}1.jpg', 'NOT_FOUND', '')")
+            execSQL("INSERT INTO media_search VALUES ('${name}2.jpg', 'IGNORED', '')")
+        }
+        val found = openCurrent().mediaSearchDao().observe().first()
+        assertEquals(listOf(SearchState.NOT_FOUND to null, SearchState.IGNORED to null), found.map { it.state to it.reason })
+    }
+
+    @Test
+    fun `version 15 - tout reste, et rien n'a encore de lieu`() = runTest {
+        val name = "00000000-0000-0000-0000-00000000000"
+        createOld(15) {
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO moments VALUES (5, '2026-09-16', '12:30', 60, NULL, 0)")
+            execSQL("INSERT INTO photos VALUES (4, '2026-09-16', '${name}1.jpg', NULL, 1)")
+            execSQL("INSERT INTO media_search VALUES ('${name}1.jpg', 'NOT_FOUND', '', 'NO_SAME_SHAPE')")
+        }
+        val database = openCurrent()
+        val content = database.backupDao().readAll()
+        assertEquals(1 to 1, content.days.size to content.moments.size)
+        assertEquals(listOf(SearchReason.NO_SAME_SHAPE), database.mediaSearchDao().observe().first().map { it.reason })
+        assertEquals(emptyList<Any>(), content.dayPlaces + content.momentPlaces + content.placeNames + content.addresses)
+        database.placeDao().set(PlaceTarget(day, 5), Place(45.0, 4.0), PlaceSource.MANUAL)
+        assertEquals(1, database.backupDao().readAll().momentPlaces.size)
+    }
+
+    @Test
+    fun `version 16 - tout reste, et aucun rapport n'existe`() = runTest {
+        createOld(16) {
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO day_places VALUES ('2026-09-16', 45.0, 4.0, 12.0, 'AUTOMATIC')")
+            execSQL("INSERT INTO place_names VALUES (1, 'Maison', 45.0, 4.0)")
+        }
+        val content = openCurrent().backupDao().readAll()
+        assertEquals(listOf(1, 1, 1, 0), listOf(content.days.size, content.dayPlaces.size, content.placeNames.size, content.reports.size))
+    }
+
+    @Test
+    fun `version 18 - tout reste, et les tags deja la sont ceux de la personne`() = runTest {
+        val name = "00000000-0000-0000-0000-00000000000"
+        createOld(18) {
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO moments VALUES (5, '2026-09-16', '12:30', 60, NULL, 0)")
+            execSQL("INSERT INTO photos VALUES (4, '2026-09-16', '${name}1.jpg', NULL, 0, 5)")
+            execSQL("INSERT INTO periods VALUES (3, '2026-09-10', '2026-09-12', 60, 'Rhume', 1)")
+            execSQL("INSERT INTO tags VALUES (2, 'Sport', 'sport')")
+            execSQL("INSERT INTO day_tags VALUES ('2026-09-16', 2)")
+            execSQL("INSERT INTO period_tags VALUES (3, 2)")
+            execSQL("INSERT INTO day_tag_refusals VALUES ('2026-09-16', 'amis', 'ami')")
+        }
+        val database = openCurrent()
+        val content = database.backupDao().readAll()
+        assertEquals(listOf(TagEntity(2, "Sport")), content.tags)
+        assertEquals(listOf(DayTagEntity(day, 2, fromText = false, run = null)), content.dayTags)
+        assertEquals(listOf(PeriodTagEntity(3, 2, fromText = false, run = null)), content.periodTags)
+        assertEquals(listOf(DayTagRefusalEntity(day, "amis", "ami")), content.dayTagRefusals)
+        assertEquals(listOf(5L), content.photos.map { it.momentId })
+        database.tagDao().add(TagTarget.Media("${name}1.jpg"), "Plage")
+        database.tagDao().add(TagTarget.Moment(5), "Amis")
+        assertEquals(listOf("Amis", "Plage", "Sport"), database.journalDao().observeRecord(day).first()?.tags?.names())
+    }
+
+    @Test
+    fun `version 17 - photos et moments restent, sans lien, puis une photo se range dans un moment`() = runTest {
+        val name = "00000000-0000-0000-0000-00000000000"
+        createOld(17) {
+            criteria("Travail")
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO moments VALUES (5, '2026-09-16', '12:30', 60, 'Midi', 0)")
+            execSQL("INSERT INTO moment_scores VALUES (5, 1, 40)")
+            execSQL("INSERT INTO photos VALUES (4, '2026-09-16', '${name}1.jpg', NULL, 1)")
+            execSQL("INSERT INTO photos VALUES (6, '2026-09-16', '${name}2.mp4', 1500, 0)")
+            execSQL("INSERT INTO media_info VALUES ('${name}2.mp4', '{}')")
+            execSQL("INSERT INTO year_reports VALUES (2025, 'Une année.', 'APP', '2026-01-01', 0)")
+        }
+        val database = openCurrent()
+        val photos = listOf(PhotoEntity(4, day, "${name}1.jpg", toComplete = true), PhotoEntity(6, day, "${name}2.mp4", 1_500))
+        val content = database.backupDao().readAll()
+        assertEquals(photos, content.photos)
+        assertEquals(listOf(MomentEntity(5, day, LocalTime.of(12, 30), 60, "Midi")), content.moments)
+        assertEquals(listOf(1, 1, 1), listOf(content.days.size, content.momentScores.size, content.reports.size))
+        assertEquals("{}", database.mediaInfoDao().fieldsOf("${name}2.mp4"))
+
+        database.photoDao().putIn(listOf(6), 5)
+        assertEquals(listOf(null, 5L), database.photoDao().all().map { it.momentId })
+        database.journalDao().deleteMoment(5)
+        assertEquals("la journée les garde", photos, database.photoDao().all())
+    }
+
+    @Test
+    fun `version 19 - tout reste, et aucun moment n'est memorable, meme un jour memorable`() = runTest {
+        createOld(19) {
+            criteria("Travail")
+            execSQL("INSERT INTO days VALUES ('2026-09-16', 74, 'Raison', 1)")
+            execSQL("INSERT INTO moments VALUES (5, '2026-09-16', '12:30', 98, 'Midi', 0)")
+            execSQL("INSERT INTO moment_scores VALUES (5, 1, 40)")
+        }
+        val database = openCurrent()
+        val content = database.backupDao().readAll()
+        assertEquals(listOf(MomentEntity(5, day, LocalTime.of(12, 30), 98, "Midi")), content.moments)
+        assertEquals(listOf(true) to 1, content.days.map { it.manuallyMemorable } to content.momentScores.size)
+        database.journalDao().saveMoment(content.moments.single().copy(memorable = true))
+        assertEquals(listOf(true), database.backupDao().readAll().moments.map { it.memorable })
     }
 
     private companion object {
