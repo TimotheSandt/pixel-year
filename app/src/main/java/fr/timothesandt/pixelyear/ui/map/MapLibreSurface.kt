@@ -4,6 +4,7 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.util.DisplayMetrics
 import android.view.View
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
@@ -44,6 +45,7 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 import java.io.IOException
+import kotlin.math.roundToInt
 
 /** Refuse toute demande avant la moindre connexion. */
 internal val NO_NETWORK: OkHttpClient by lazy { OkHttpClient.Builder().addInterceptor { throw IOException("La carte n'utilise pas Internet") }.build() }
@@ -65,7 +67,8 @@ object MapLibreSurface : MapSurface {
         val followed = remember { intArrayOf(camera.moves) }
         val told by rememberUpdatedState(touch)
         val shown by rememberUpdatedState(picture)
-        val brush = remember { PaintBrush(context.resources.displayMetrics.density) }
+        val pixelsPerDp = LocalDensity.current.density
+        val brush = remember { PaintBrush(pixelsPerDp) }
         // Au-delà, les noms se cacheraient les uns les autres.
         val textScale = LocalDensity.current.fontScale.toDouble().coerceIn(1.0, MOST_TEXT)
         DisposableEffect(view) {
@@ -107,7 +110,7 @@ object MapLibreSurface : MapSurface {
             val ready = style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
             ready.source(SPOTS)?.setGeoJson(picture.toFeatures())
             val images = picture.quotes.flatMap { listOf(it.label, it.pointer) }
-            images.forEach { if (ready.getImage(it.icon) == null) ready.addImage(it.icon, it.image.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false).apply { density = context.resources.displayMetrics.densityDpi }) }
+            images.forEach { if (ready.getImage(it.icon) == null) ready.addImage(it.icon, it.image.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false).apply { density = (pixelsPerDp * DisplayMetrics.DENSITY_DEFAULT).roundToInt() }) }
             ready.source(QUOTES)?.setGeoJson(picture.quotes.toQuoteFeatures())
         }
         // Peindre prend du temps : hors du fil de l'interface, et seulement la dernière demande.
