@@ -61,7 +61,12 @@ fun ModelScreen(id: String, onBack: () -> Unit) {
         return
     }
     // Ouvrir ce choix est la demande de la personne. Une liste de moins de six heures n'est pas relue.
-    LaunchedEffect(id) { app.onlineWriter.readModels(connection) }
+    // Une fois seulement : tourner le téléphone ne touche rien.
+    var asked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(id) {
+        if (!asked) app.onlineWriter.readModels(connection)
+        asked = true
+    }
     val models = all[id] ?: OnlineWriter.Models()
     val provider = connection.provider
     val wanted = typed.trim()
