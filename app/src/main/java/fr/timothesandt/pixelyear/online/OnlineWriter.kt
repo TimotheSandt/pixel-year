@@ -1,5 +1,7 @@
 package fr.timothesandt.pixelyear.online
 
+import android.content.Context
+import androidx.core.content.edit
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.report.AiFailed
@@ -7,6 +9,13 @@ import fr.timothesandt.pixelyear.report.AiFailure
 import fr.timothesandt.pixelyear.report.AiState
 import fr.timothesandt.pixelyear.report.RecapAi
 import fr.timothesandt.pixelyear.report.RecapOrder
+import fr.timothesandt.pixelyear.story.StoryRequest
+import fr.timothesandt.pixelyear.story.StoryTopics
+import fr.timothesandt.pixelyear.story.tell
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.coroutines.CancellationException
@@ -21,14 +30,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.IOException
-import java.net.ConnectException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 
 /**
  * Les services en ligne, avec la clé de la personne. Trois demandes seulement, chacune née d'un toucher : écrire le rapport
- * ([ai]), [test] et [readModels]. Aucune n'en entraîne une autre : ni nouvel essai, ni passage à un autre service.
+ * ([ai]), [test] et [readModels]. Une seule peut en entraîner une autre, et l'écran le dit et le compte avant : un récap dont
+ * rien ne peut servir est redemandé une fois. Jamais de passage à un autre service.
  */
 class OnlineWriter(private val app: PixelYearApplication) {
     internal val gateway = Gateway()
@@ -43,7 +49,7 @@ class OnlineWriter(private val app: PixelYearApplication) {
         override val author = ReportAuthor.API
         override val state = this@OnlineWriter.state
         override fun write(order: RecapOrder) {
-            order.text?.let { send(order.recap.year, it, connection) }
+            order.text?.let { send(order.recap.year, it, connection, order.topics, order.keys) }
         }
         override fun cancel() = this@OnlineWriter.cancel()
     }
@@ -59,8 +65,16 @@ class OnlineWriter(private val app: PixelYearApplication) {
         }
     }
 
-    /** Envoie [text], tel que l'écran vient de le montrer. */
-    internal fun send(year: Int, text: String, connection: Connection): Job = once(
+    /** Les modèles qui ont refusé la forme imposée : elle ne leur est plus envoyée. */
+    private val plain = app.getSharedPreferences("online_schema", Context.MODE_PRIVATE)
+    private val Connection.plainKey get() = "$id $address $model"
+    internal fun schemaFor(connection: Connection): String? = StoryRequest.SCHEMA.takeIf { connection.provider.schema && !plain.getBoolean(connection.plainKey, false) }
+
+    /**
+     * Envoie [text], tel que l'écran vient de le montrer. Avec [topics], la réponse doit pouvoir devenir des stories : sinon une
+     * seconde demande, et pas une troisième. Une phrase refusée n'en vaut pas une, ni une erreur, un refus ou une réponse coupée.
+     */
+    internal fun send(year: Int, text: String, connection: Connection, topics: StoryTopics? = null, keys: List<String> = emptyList()): Job = once(
         SEND,
         before = {
             call = Gateway.Call()
@@ -68,19 +82,41 @@ class OnlineWriter(private val app: PixelYearApplication) {
         },
     ) {
         try {
-            val answer = ask(connection, text, OnlineFormat.MOST_TOKENS, call)
+            val schema = if (topics == null) null else schemaFor(connection)
+            var answer = ask(connection, listOf(text), OnlineFormat.MOST_TOKENS, call, schema)
             ensureActive()
+            if ((answer as? OnlineAnswer.Failed)?.why == AiFailure.NO_SCHEMA) plain.edit { putBoolean(connection.plainKey, true) }
+            var spent = answer.usage?.spent(connection.price)
+            val again = topics?.let { correction(text, answer, it, keys) }
+            if (again != null) {
+                current.value = AiState.Writing(year, correcting = true)
+                // Une forme que le service n'a pas su tenir ne se redemande pas.
+                answer = ask(connection, again, OnlineFormat.MOST_TOKENS, call, schema.takeIf { again.size > 1 })
+                ensureActive()
+                val second = answer.usage?.spent(connection.price)
+                spent = spent?.plus(second) ?: second
+                if (correction(text, answer, topics, keys) != null) answer = OnlineAnswer.Failed(AiFailure.UNUSABLE)
+            }
             current.value = when (answer) {
-                is OnlineAnswer.Failed -> AiState.Idle(answer.by(connection), year)
+                is OnlineAnswer.Failed -> AiState.Idle(AiFailed(answer.why, answer.status, connection.id, spent), year)
                 is OnlineAnswer.Text -> {
-                    val spent = answer.usage?.spent(connection.price)
-                    val refused = app.reports.accept(year, answer.text, ReportAuthor.API) { it.trim() == text.trim() }
+                    val refused = app.reports.accept(year, answer.text, ReportAuthor.API, keys) { it.trim() == text.trim() }
                     AiState.Idle(refused?.let { AiFailed(it, connection = connection.id, spent = spent) }, year, spent)
                 }
             }
         } catch (e: CancellationException) {
             current.value = AiState.Idle()
             throw e
+        }
+    }
+
+    /** La conversation à renvoyer, ou nul si cette réponse peut servir ou ne peut pas être corrigée. */
+    private fun correction(text: String, answer: OnlineAnswer, topics: StoryTopics, keys: List<String>): List<String>? = when (answer) {
+        is OnlineAnswer.Failed -> if (answer.why == AiFailure.UNUSABLE) listOf(text) else null
+        is OnlineAnswer.Text -> if (answer.text.trim() == text.trim()) {
+            null
+        } else {
+            topics.tell(answer.text, keys = keys).takeIf { it.unusable != null }?.let { listOf(text, answer.text, StoryRequest.correction(it)) }
         }
     }
 
@@ -102,7 +138,7 @@ class OnlineWriter(private val app: PixelYearApplication) {
 
     /** Une petite demande, sans rien du journal. Coupée avant la fin ou non, une réponse dit que la clé et le modèle vont. */
     fun test(connection: Connection): Job = once("test " + connection.id, { tested.update { it + (connection.id to Test.Running) } }) {
-        val answer = ask(connection, OnlineFormat.TEST_TEXT, OnlineFormat.TEST_TOKENS)
+        val answer = ask(connection, listOf(OnlineFormat.TEST_TEXT), OnlineFormat.TEST_TOKENS)
         val result = when (answer) {
             is OnlineAnswer.Text -> Test.Worked(connection, answer.usage?.spent(connection.price))
             is OnlineAnswer.Failed -> if (answer.why == AiFailure.CUT) Test.Worked(connection, answer.usage?.spent(connection.price)) else Test.Failed(connection, answer.by(connection))
@@ -174,14 +210,14 @@ class OnlineWriter(private val app: PixelYearApplication) {
         return Key.Found(key)
     }
 
-    private fun ask(connection: Connection, text: String, most: Int, call: Gateway.Call = Gateway.Call()): OnlineAnswer {
+    private fun ask(connection: Connection, turns: List<String>, most: Int, call: Gateway.Call = Gateway.Call(), schema: String? = null): OnlineAnswer {
         val key = when (val found = keyOf(connection)) {
             is Key.Missing -> return OnlineAnswer.Failed(found.why)
             is Key.Found -> found.key
         }
         val target = connection.target
-        val reply = attempt({ why -> return OnlineAnswer.Failed(why) }) { gateway.post(target.url, OnlineFormat.headers(target, key), OnlineFormat.body(target, text, most), call) }
-        return OnlineFormat.read(target, reply.status, reply.body)
+        val reply = attempt({ why -> return OnlineAnswer.Failed(why) }) { gateway.post(target.url, OnlineFormat.headers(target, key), OnlineFormat.body(target, turns, most, schema), call) }
+        return OnlineFormat.read(target, reply.status, reply.body, schema != null)
     }
 
     private inline fun attempt(onFailure: (AiFailure) -> Nothing, exchange: () -> Gateway.Reply): Gateway.Reply = try {

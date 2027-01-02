@@ -2,6 +2,9 @@ package fr.timothesandt.pixelyear.data
 
 import fr.timothesandt.pixelyear.domain.DayPart
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
+import fr.timothesandt.pixelyear.story.StoryFormat
+import fr.timothesandt.pixelyear.story.StoryRequest
+import fr.timothesandt.pixelyear.story.StoryTopics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -201,7 +204,7 @@ class YearRecapTest {
             emptyList(), mapOf("Lisbonne" to (0L..30L).map(start::plusDays).toSet(), "Tokyo" to (31L..50L).map(start::plusDays).toSet()),
         )
         assertTrue(recap.pages.any { it is RecapPage.Places } && recap.pages.any { it is RecapPage.Tags })
-        val sent = checkNotNull(recap.request(setOf(ReportPart.FIGURES)))
+        val sent = checkNotNull(StoryRequest.of(StoryTopics.of(recap), setOf(ReportPart.FIGURES), StoryFormat.LINES))
         listOf("Sport", "Lisbonne", "Tokyo").forEach { assertFalse(it, it in sent) }
     }
 }

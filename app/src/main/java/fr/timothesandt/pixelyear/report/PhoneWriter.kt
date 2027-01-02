@@ -5,13 +5,11 @@ import fr.timothesandt.pixelyear.ai.KnownModel
 import fr.timothesandt.pixelyear.ai.LiteRtWriter
 import fr.timothesandt.pixelyear.ai.ModelFile
 import fr.timothesandt.pixelyear.ai.Writer
-import fr.timothesandt.pixelyear.data.Quote
-import fr.timothesandt.pixelyear.data.RecapPage
 import fr.timothesandt.pixelyear.data.ReportAuthor
-import fr.timothesandt.pixelyear.data.YearRecap
-import fr.timothesandt.pixelyear.data.YearReportEntity
-import fr.timothesandt.pixelyear.data.quotes
-import fr.timothesandt.pixelyear.data.story
+import fr.timothesandt.pixelyear.story.StoryTopics
+import fr.timothesandt.pixelyear.story.withPhrases
+import java.io.File
+import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -26,14 +24,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
-import java.io.File
-import kotlin.random.Random
 
 /**
  * Le rapport écrit par une petite IA sur le téléphone, avec un fichier que la personne télécharge elle-même. Elle n'écrit que
- * les pages où elle ne s'est pas trompée pendant la mesure ([PageKind]) ; les autres gardent les phrases de l'app. Une page à la
- * fois : l'IA ne fait que relier des phrases déjà justes ([PageFacts]), [PageCheck] la relit, et une page refusée garde les
- * phrases de l'app. Les textes de la personne sont cités par l'app, sans jamais passer par l'IA.
+ * les pages où elle ne s'est pas trompée pendant la mesure ([PageKind]). Une page à la
+ * fois : l'IA ne fait que relier des phrases déjà justes ([PageFacts]), et [PageCheck] la relit. Les textes de la personne sont
+ * cités par l'app, sans jamais passer par l'IA.
  */
 class PhoneWriter(private val app: PixelYearApplication) : RecapAi {
     override val author = ReportAuthor.PHONE
@@ -52,12 +48,13 @@ class PhoneWriter(private val app: PixelYearApplication) : RecapAi {
 
     /** Continue si la personne quitte l'écran : le rapport l'attend ensuite dans [Reports.incoming]. */
     override fun write(order: RecapOrder) {
-        write(order.recap)
+        write(order.topics)
     }
 
-    internal fun write(recap: YearRecap): Job {
+    internal fun write(topics: StoryTopics): Job {
         work?.takeIf { !it.isCompleted }?.let { return it }
-        val toWrite = recap.pages.count { page -> page.facts()?.let { PagePrompt.of(it, 0) } != null }
+        val recap = topics.recap
+        val toWrite = if (topics.isEnough) recap.pages.count { page -> page.facts()?.let { PagePrompt.of(it, 0) } != null } else 0
         if (toWrite == 0) {
             current.value = AiState.Idle(AiFailed(AiFailure.TOO_LITTLE))
             return Job().apply { complete() }
@@ -66,7 +63,7 @@ class PhoneWriter(private val app: PixelYearApplication) : RecapAi {
         // Retenu avant de commencer : annuler tout de suite marche aussi.
         return scope.launch(start = CoroutineStart.LAZY) {
             try {
-                val text = model.turn.withLock { compose(recap, toWrite) }
+                val text = model.turn.withLock { compose(topics) }
                 val failure = if (text == null) AiFailure.NOTHING_SURE else app.reports.accept(recap.year, text, author)
                 current.value = AiState.Idle(failure?.let { AiFailed(it) })
             } catch (e: CancellationException) {
@@ -92,23 +89,26 @@ class PhoneWriter(private val app: PixelYearApplication) : RecapAi {
         return model.delete(LiteRtWriter.folder(app))
     }
 
-    /** Nul si l'IA n'a rien écrit de sûr : ce serait le récap de l'app sous un autre nom. */
-    private suspend fun compose(recap: YearRecap, toWrite: Int): String? = open(model.file).use { writer ->
-        var done = 0
-        var written = 0
-        val told = recap.pages.map { page ->
+    /**
+     * Les stories de l'app, avec les phrases de l'IA sur celles de la moyenne et des tags. Elle ne choisit ni leur ordre ni leur
+     * sujet : voir la mesure dans STATUS.md. Nul si elle n'a rien écrit de sûr.
+     */
+    private suspend fun compose(topics: StoryTopics): String? = open(model.file).use { writer ->
+        val phrases = mutableMapOf<String, String>()
+        topics.recap.pages.forEach { page ->
             currentCoroutineContext().ensureActive()
-            val facts = page.facts()?.takeIf { PagePrompt.of(it, 0) != null } ?: return@map page.told()
+            val facts = page.facts()?.takeIf { PagePrompt.of(it, 0) != null } ?: return@forEach
+            val story = when (facts.kind) {
+                PageKind.OVERVIEW -> topics.topic("graphique:annee")
+                // La page parle de plusieurs tags : sous le premier, qui a le plus grand écart.
+                PageKind.TAGS -> topics.topics.find { it.id.startsWith("graphique:tag:") }
+            }
             val text = attempt(writer, facts)
-            if (text != null) written++
-            done++
-            current.update { if (it is AiState.Writing) it.copy(done = done) else it }
-            text ?: page.told()
+            if (text != null && story != null) phrases[story.id] = text
+            current.update { if (it is AiState.Writing) it.copy(done = it.done + 1) else it }
         }
-        if (written == 0) null else assemble(recap, told)
+        if (phrases.isEmpty()) null else topics.withPhrases(phrases)
     }
-
-    private fun RecapPage.told() = story().sentences.joinToString(" ")
 
     private suspend fun attempt(writer: Writer, facts: PageFacts): String? {
         // « Refaire » ne redonne pas toujours les mêmes débuts.
@@ -121,25 +121,6 @@ class PhoneWriter(private val app: PixelYearApplication) : RecapAi {
         }
         return null
     }
-
-    /** Chaque page, puis ce que la personne a écrit, mot pour mot. Un texte déjà cité ne l'est pas deux fois. */
-    private fun assemble(recap: YearRecap, told: List<String>): String {
-        val moments = recap.pages.filterIsInstance<RecapPage.Memorables>().flatMap { it.quotes() }
-        // Des citations entières peuvent manquer si elles sont trop longues, jamais coupées au milieu.
-        var room = YearReportEntity.LONGEST - told.sumOf { it.length + 2 }
-        return recap.pages.zip(told).flatMap { (page, text) ->
-            val quotes = when (page) {
-                is RecapPage.Overview -> page.quotes.filter { quote -> moments.none { it.text == quote.text } }
-                is RecapPage.Memorables -> moments
-                else -> emptyList()
-            }
-            listOf(text) + quotes.map { it.written() }.filter { quote ->
-                (quote.length + 2 <= room).also { fits -> if (fits) room -= quote.length + 2 }
-            }
-        }.joinToString("\n\n")
-    }
-
-    private fun Quote.written() = "$from : « ${text.trim()} »"
 
     companion object {
         /** « [6,3 puis 7,1] » se lit mieux entre parenthèses ; les autres blocs les ont déjà. */

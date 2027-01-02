@@ -61,9 +61,16 @@ fun StoryTopics.classic(unusable: Unusable? = null, refused: List<Refused> = emp
 /**
  * LE point de branchement de la réponse d'une IA : quelle que soit l'IA et le format, sa réponse n'entre dans les stories et dans
  * la page du récap que par ici. [answer] nulle : personne n'a écrit. [trusted] : la personne a corrigé ce texte elle-même, ses
- * mots ne sont plus à contrôler. Une réponse inutilisable donne les stories de l'app, avec la raison.
+ * mots ne sont plus à contrôler ; ou une autre relecture s'en est chargée (`PageCheck`). [keys] : ce que désignaient les numéros
+ * de la demande ([StoryRequest.keys]) ; une journée notée depuis les a peut-être décalés. Une réponse inutilisable donne les
+ * stories de l'app, avec la raison.
  */
-fun StoryTopics.tell(answer: String?, trusted: Boolean = false): Telling {
+fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<String>? = null): Telling {
+    // Un numéro que la demande n'avait pas ne désigne rien, même s'il existe ici.
+    fun finding(reference: String): Finding? {
+        val number = reference.toIntOrNull()
+        return this.finding(if (number == null || keys == null) reference else keys.getOrNull(number - 1).orEmpty())
+    }
     if (answer == null || !isEnough) return classic()
     if (answer.isBlank()) return classic(Unusable.EMPTY)
     val reading = StoryReader.read(answer)
@@ -72,7 +79,7 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false): Telling {
     val said = mutableListOf<String>()
 
     fun refusalOf(text: String, known: String, longest: Int): Refusal? = when {
-        text.isBlank() || StoryCheck.plain(text).length > longest -> Refusal.LENGTH
+        text.isBlank() || StoryCheck.plain(text).length > (if (trusted) StoryCheck.LONGEST_TRUSTED else longest) -> Refusal.LENGTH
         said.any { StoryCheck.alike(it, text) } -> Refusal.REPEATED
         trusted -> null
         else -> StoryCheck.refusal(text, known, quotes.map { it.quote.text })
@@ -94,7 +101,7 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false): Telling {
             }
             is Piece.Written -> {
                 // Trop de phrases : les premières suffisent. Une phrase coupée au milieu, non.
-                val text = StoryCheck.sentences(piece.text).take(StoryCheck.MOST_SENTENCES).joinToString(" ")
+                val text = if (trusted) piece.text else StoryCheck.sentences(piece.text).take(StoryCheck.MOST_SENTENCES).joinToString(" ")
                 // Un texte tout simple ne cite rien : on lui cherche les constats dont il reprend les nombres et les noms.
                 val support = piece.support?.mapNotNull(::finding)?.distinct() ?: supportOf(text)
                 val title = piece.title?.takeIf { it.length <= StoryCheck.LONGEST_TITLE }
@@ -166,6 +173,10 @@ private fun StoryTopics.completed(stories: List<YearStory>, formatted: Boolean):
     }
     return result
 }
+
+/** Les stories de l'app, avec quelques phrases déjà relues, par identifiant : ce que l'IA du téléphone sait faire. */
+fun StoryTopics.withPhrases(phrases: Map<String, String>): String =
+    written(classic().stories.filterIsInstance<YearStory.Classic>().map { it.copy(phrase = phrases[it.topic.id]) }, null)
 
 /** La réponse contrôlée, en lignes à repères. Les constats y sont par leur clé : leur numéro change quand une journée change. */
 private fun written(stories: List<YearStory>, question: String?): String = (

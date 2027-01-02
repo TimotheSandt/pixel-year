@@ -8,14 +8,16 @@ import fr.timothesandt.pixelyear.ai.expect
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.DayRecord
-import fr.timothesandt.pixelyear.data.RecapPage
 import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.TagEntity
 import fr.timothesandt.pixelyear.data.YearRecap
-import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.data.YearSource
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
-import fr.timothesandt.pixelyear.domain.TagGap
+import fr.timothesandt.pixelyear.story.StoryTopics
+import fr.timothesandt.pixelyear.story.classic
+import fr.timothesandt.pixelyear.story.tell
+import java.io.File
+import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -25,8 +27,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.shadows.ShadowStatFs
-import java.io.File
-import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 class PhoneWriterTest {
@@ -45,54 +45,60 @@ class PhoneWriterTest {
     @After
     fun tearDown() = app.database.close()
 
-    private fun recap(vararg days: Triple<Int, Int, String?>) = YearRecap.of(
-        YearSource(
-            2026, days.map { (day, score, text) -> DayRecord(DayEntity(LocalDate.of(2026, 1, 1).plusDays(day.toLong()), score, text), emptyList()) },
-            MemorableThresholds(), 2026, emptyList<CriterionEntity>(), emptyList(), LocalDate.of(2026, 12, 31),
+    private val beach = TagEntity(1, "Plage")
+    private val foot = TagEntity(2, "Foot")
+    private fun topics(vararg days: Triple<Int, Int, String?>) = StoryTopics.of(
+        YearRecap.of(
+            YearSource(
+                2026, days.map { (day, score, text) -> DayRecord(DayEntity(LocalDate.of(2026, 1, 1).plusDays(day.toLong()), score, text), emptyList(), tags = if (score == 80) listOf(beach) else if (score == 75) listOf(foot) else emptyList()) },
+                MemorableThresholds(), 2026, emptyList<CriterionEntity>(), emptyList(), LocalDate.of(2026, 12, 31),
+            ),
+            emptyList(),
         ),
-        emptyList(),
     )
-    private val year = recap(Triple(0, 95, "Mariage de Lina !"), Triple(3, 5, "Papi est mort."), Triple(40, 50, "Rien"), Triple(41, 52, null))
+    private val year = topics(Triple(0, 95, "Mariage de Lina !"), Triple(3, 5, "Papi est mort ce matin."), Triple(40, 50, "Rien"), Triple(41, 52, null), Triple(42, 53, null))
+    private val tagged = topics(*Array(40) { Triple(it * 2, if (it == 1) 97 else if (it == 3) 5 else if (it % 4 == 0) 80 else if (it % 4 == 2) 75 else 40 + it % 3, null) })
 
-    private fun write(answer: (String) -> String, recap: YearRecap = year): FakeWriter {
+    private fun write(answer: (String) -> String, topics: StoryTopics = year): FakeWriter {
         val fake = FakeWriter(answer)
         phone.open = { fake }
-        runBlocking { phone.write(recap).join() }
+        runBlocking { phone.write(topics).join() }
         assertEquals("la mémoire est toujours rendue", 1, fake.closed)
         return fake
     }
 
     @Test
-    fun `l'IA relie les phrases, l'app cite les textes, sans jamais les lui montrer`() {
+    fun `l'IA relie les phrases, l'app les pose sur ses stories, sans jamais lui montrer un texte`() {
         val fake = write(FakeWriter.COPY)
         val answer = checkNotNull(app.reports.incoming.value[2026])
         assertEquals(2026 to ReportAuthor.PHONE, answer.year to answer.author)
-        assertTrue(answer.text, "4 journées sur 365" in answer.text && "5,1 sur 10" in answer.text)
-        assertTrue("une page non confiée garde les phrases de l'app", "2 journées sortent du lot, dans l’ordre de l’année." in answer.text)
-        assertTrue(answer.text, answer.text.endsWith("Le 1er janvier, 9,5 : « Mariage de Lina ! »\n\nLe 4 janvier, 0,5 : « Papi est mort. »"))
-        assertFalse("aucun crochet ne reste", '[' in answer.text || ']' in answer.text)
-        assertEquals("une fois chacun", 2, Regex("Lina|Papi").findAll(answer.text).count())
+        val told = year.tell(answer.text, trusted = true)
+        assertEquals("les stories et l'ordre sont ceux de l'app", year.classic().stories.map { it.key }, told.stories.map { it.key })
+        val phrase = told.phrases.getValue("graphique:annee")
+        assertTrue(phrase, "5 journées sur 365" in phrase && "5,1 sur 10" in phrase)
+        assertFalse("aucun crochet ne reste", '[' in phrase || ']' in phrase)
         assertTrue(fake.asked.none { "Lina" in it || "Papi" in it || "Rien" in it })
+        assertFalse("un texte de la personne reste dans sa journée", "Lina" in answer.text)
     }
 
     @Test
-    fun `une page refusee deux fois garde les phrases de l'app`() {
-        fun tag(id: Long, name: String, with: Int) = TagEntity(id, name) to TagGap(id, 9, with, 60)
-        val tagged = year.copy(pages = year.pages + RecapPage.Tags(listOf(tag(1, "Plage", 80), tag(2, "Foot", 75)), emptyList()))
+    fun `un passage refuse deux fois laisse sa story sans phrase`() {
         val fake = write({ if ("« Plage »" in it) "Une année de rêve avec Lina." else it }, tagged)
-        assertEquals("la page des tags est demandée deux fois", 2, fake.asked.count { "« Plage »" in it })
-        val text = checkNotNull(app.reports.incoming.value[2026]).text
-        assertFalse("rêve" in text)
-        assertTrue(text, text.endsWith("Les journées avec « Plage » ont en moyenne 2,0 points de plus que les autres."))
+        assertEquals("refusé, redemandé une fois", 2, fake.asked.count { "« Plage »" in it })
+        val told = tagged.tell(checkNotNull(app.reports.incoming.value[2026]).text, trusted = true)
+        assertEquals(setOf("graphique:annee"), told.phrases.keys)
+        assertFalse("rêve" in told.text.orEmpty())
     }
 
     @Test
-    fun `rien de sur, panne - aucun rapport, et la raison`() {
+    fun `rien de sur, trop peu, panne - aucun rapport, et la raison`() {
         write({ "Bravo, tu as eu 12 belles journées !" })
         assertEquals(AiState.Idle(AiFailed(AiFailure.NOTHING_SURE)), phone.state.value)
         phone.open = { error("mémoire") }
         runBlocking { phone.write(year).join() }
         assertEquals(AiState.Idle(AiFailed(AiFailure.BROKEN)), phone.state.value)
+        runBlocking { phone.write(topics(Triple(0, 50, null), Triple(1, 90, null))).join() }
+        assertEquals(AiState.Idle(AiFailed(AiFailure.TOO_LITTLE)), phone.state.value)
         assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
     }
 
@@ -109,15 +115,5 @@ class PhoneWriterTest {
         assertEquals(1, fake.closed)
         assertEquals(AiState.Idle(), phone.state.value)
         assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
-    }
-
-    @Test
-    fun `des textes demesures ne sont jamais coupes au milieu`() {
-        val long = "a".repeat(9_000)
-        write(FakeWriter.COPY, recap(Triple(0, 95, long + "1"), Triple(1, 96, long + "2"), Triple(2, 97, long + "3"), Triple(3, 5, "Court")))
-        val text = checkNotNull(app.reports.incoming.value[2026]).text
-        assertTrue(text.length <= YearReportEntity.LONGEST)
-        assertEquals(listOf("1", "2"), Regex("a(\\d) »").findAll(text).map { it.groupValues[1] }.toList())
-        assertTrue("« Court »" in text)
     }
 }

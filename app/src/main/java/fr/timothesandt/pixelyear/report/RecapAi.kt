@@ -3,6 +3,7 @@ package fr.timothesandt.pixelyear.report
 import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.YearRecap
 import fr.timothesandt.pixelyear.online.Spent
+import fr.timothesandt.pixelyear.story.StoryTopics
 import kotlinx.coroutines.flow.StateFlow
 
 /** Pourquoi une IA n'a rien donné, quelle qu'elle soit. Jamais le message d'un service : certains y recopient une partie de la clé. */
@@ -25,6 +26,12 @@ enum class AiFailure {
 
     /** Aucune page de l'IA du téléphone n'a passé la relecture. */
     NOTHING_SURE,
+
+    /** Le service refuse la forme de réponse demandée. Le prochain envoi s'en passera. */
+    NO_SCHEMA,
+
+    /** Une réponse, mais rien dont on puisse faire une story. */
+    UNUSABLE,
     BROKEN,
 }
 
@@ -35,15 +42,19 @@ sealed interface AiState {
     /** [failure] : pourquoi la dernière demande n'a rien donné. [spent] : ce que la dernière réponse, pour [year], a compté. */
     data class Idle(val failure: AiFailed? = null, val year: Int? = null, val spent: Spent? = null) : AiState
 
-    /** [done] pages sur [total], ou zéro si l'IA ne le dit pas. [stopping] : annulé, mais la page en cours se termine d'abord. */
-    data class Writing(val year: Int, val done: Int = 0, val total: Int = 0, val stopping: Boolean = false) : AiState
+    /** [done] pages sur [total], ou zéro si l'IA ne le dit pas. [stopping] : annulé, mais la page en cours se termine d'abord.
+     *  [correcting] : la seconde demande, annoncée avant l'envoi. */
+    data class Writing(val year: Int, val done: Int = 0, val total: Int = 0, val stopping: Boolean = false, val correcting: Boolean = false) : AiState
 }
 
 /**
  * Ce qu'on demande à une IA. [text] : la consigne et les notes, telles que la personne vient de les lire en entier. Nul pour
- * l'IA du téléphone : elle ne reçoit jamais un texte de la personne, seulement les phrases de [recap], avec sa propre consigne.
+ * l'IA du téléphone : elle ne reçoit jamais un texte de la personne, seulement les phrases du récap, avec sa propre consigne.
+ * [keys] : ce que désignent les numéros de ce texte (`StoryRequest.keys`).
  */
-data class RecapOrder(val recap: YearRecap, val text: String?)
+data class RecapOrder(val topics: StoryTopics, val text: String?, val keys: List<String> = emptyList()) {
+    val recap: YearRecap get() = topics.recap
+}
 
 /**
  * Une IA qui peut écrire le rapport d'une année : l'app d'IA de la personne, celle du téléphone ou un service en ligne. Sa
@@ -53,7 +64,7 @@ interface RecapAi {
     val author: ReportAuthor
     val state: StateFlow<AiState>
 
-    /** Seulement depuis un bouton. Une demande, sans nouvel essai. */
+    /** Seulement depuis un bouton. Une demande, et une seconde au plus, annoncée avant, si rien de la première ne peut servir. */
     fun write(order: RecapOrder)
     fun cancel()
 }

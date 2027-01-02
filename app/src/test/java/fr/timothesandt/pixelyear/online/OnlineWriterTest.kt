@@ -1,5 +1,11 @@
 package fr.timothesandt.pixelyear.online
 
+import fr.timothesandt.pixelyear.story.tell
+import fr.timothesandt.pixelyear.story.StoryRequest
+import fr.timothesandt.pixelyear.story.StoryFormat
+import fr.timothesandt.pixelyear.story.FakeYear
+import fr.timothesandt.pixelyear.story.FakeStoryteller
+import fr.timothesandt.pixelyear.data.ReportPart
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -261,5 +267,101 @@ class OnlineWriterTest {
         app.connections.forgetKey(claude.id)
         runBlocking { online.readModels(checkNotNull(app.connections.find(claude.id))).join() }
         assertEquals(OnlineWriter.Models(), online.models.value[claude.id])
+    }
+
+    private val year = FakeYear.full()
+    private val parts = ReportPart.entries.toSet()
+    private val order = checkNotNull(StoryRequest.of(year, parts, StoryFormat.JSON))
+    private fun quoted(text: String) = JSONObject.quote(text)
+    private fun claude(text: String, stop: String = "end_turn") = """{"content":[{"type":"text","text":${quoted(text)}}],"stop_reason":"$stop","usage":{"input_tokens":1000,"output_tokens":2000}}"""
+    private fun other(text: String) = """{"choices":[{"finish_reason":"stop","message":{"content":${quoted(text)}}}],"usage":{"prompt_tokens":1000,"completion_tokens":2000}}"""
+    private fun tell(connection: Connection, keys: List<String> = StoryRequest.keys(year, parts)) = runBlocking { online.send(2026, order, connection, year, keys).join() }
+
+    @Test
+    fun `chaque service - une demande, des stories, et la forme imposee a ceux qui savent`() {
+        val good = FakeStoryteller.answer(order)
+        Provider.entries.forEach { provider ->
+            val fake = serve(FakeService(body = if (provider == Provider.CLAUDE) claude(good) else other(good)))
+            tell(add(provider))
+            val body = JSONObject(fake.requests.single().body)
+            assertEquals("$provider", provider.schema, body.has("output_config") || body.has("response_format"))
+            assertEquals(order, body.getJSONArray("messages").getJSONObject(0).getString("content"))
+            assertNull("$provider", idle().failure)
+            val answer = checkNotNull(app.reports.incoming.value[2026])
+            assertTrue("$provider", year.tell(answer.text, keys = answer.keys).byAi)
+            app.reports.forgetIncoming(2026)
+        }
+    }
+
+    @Test
+    fun `forme refusee - rien n'est renvoye seul, et l'envoi suivant s'en passe`() {
+        val openai = add(Provider.OPENAI)
+        val fake = serve(FakeService(400, """{"error":{"message":"'response_format' of type 'json_schema' is not supported with this model"}}"""))
+        tell(openai)
+        assertEquals(AiFailed(AiFailure.NO_SCHEMA, 400, openai.id), idle().failure)
+        assertEquals("aucun second envoi", 1, fake.requests.size)
+        val next = serve(FakeService(body = other(FakeStoryteller.answer(order))))
+        tell(openai)
+        assertFalse(JSONObject(next.requests.single().body).has("response_format"))
+        assertNull(idle().failure)
+        assertTrue("un autre modèle sait peut-être", online.schemaFor(openai.copy(model = "autre")) != null)
+    }
+
+    @Test
+    fun `rien d'utilisable - une seconde demande, comptee, et pas une troisieme`() {
+        val claude = add()
+        val fake = serve(FakeService(body = claude("Désolé, je préfère ne pas.")))
+        tell(claude)
+        assertEquals(2, fake.requests.size)
+        val messages = JSONObject(fake.requests.last().body).getJSONArray("messages")
+        assertEquals(listOf("user", "assistant", "user"), List(3) { messages.getJSONObject(it).getString("role") })
+        assertEquals(order to "Désolé, je préfère ne pas.", messages.getJSONObject(0).getString("content") to messages.getJSONObject(1).getString("content"))
+        assertEquals("les deux sont comptées", AiFailed(AiFailure.UNUSABLE, null, claude.id, Spent(2_000, 4_000, 0.088)), idle().failure)
+        assertNull(app.reports.incoming.value[2026])
+    }
+
+    @Test
+    fun `une correction reussie, et l'attente qui le dit`() {
+        val claude = add()
+        val seen = mutableListOf<Boolean>()
+        val answers = ArrayDeque(listOf("{\"stories\": [", FakeStoryteller.answer(order)))
+        serve(FakeService(answer = { seen += (online.state.value as AiState.Writing).correcting; claude(answers.removeFirst()) }))
+        tell(claude)
+        assertEquals(listOf(false, true), seen)
+        assertEquals(AiState.Idle(null, 2026, Spent(2_000, 4_000, 0.088)), online.state.value)
+        assertTrue(app.reports.incoming.value[2026] != null)
+    }
+
+    @Test
+    fun `une phrase refusee, une reponse coupee, un refus ou une panne ne valent pas une seconde demande`() {
+        val claude = add()
+        val late = checkNotNull(year.findings.find { it.key == "tag.2" }).number
+        val partly = """{"stories":[{"id":"graphique:mois","phrase":"Un mois à part."},{"titre":"A","texte":"C’est 9,9 partout.","constats":[$late]}]}"""
+        mapOf(claude(partly) to null, claude("{", "max_tokens") to AiFailure.CUT, claude("", "refusal") to AiFailure.DECLINED, claude(order) to AiFailure.ECHO).forEach { (body, why) ->
+            val fake = serve(FakeService(body = body))
+            tell(claude)
+            assertEquals("$why", 1, fake.requests.size)
+            assertEquals(why, idle().failure?.why)
+        }
+        val down = serve(FakeService(500))
+        tell(claude)
+        assertEquals(1, down.requests.size)
+    }
+
+    @Test
+    fun `une forme que Claude n'a pas su tenir est redemandee sans elle`() {
+        val fake = serve(FakeService(body = claude("{", "schema_enforcement_failed")))
+        tell(add())
+        assertEquals(listOf(true, false), fake.requests.map { JSONObject(it.body).has("output_config") })
+        assertEquals("sa réponse coupée n'est pas renvoyée", 1, JSONObject(fake.requests.last().body).getJSONArray("messages").length())
+        assertEquals(AiFailure.UNUSABLE, idle().failure?.why)
+    }
+
+    @Test
+    fun `annuler entre les deux demandes arrete tout`() {
+        val fake = serve(FakeService(answer = { if ((online.state.value as? AiState.Writing)?.correcting == true) online.cancel(); claude("Non.") }))
+        tell(add())
+        assertEquals(2, fake.requests.size)
+        assertEquals(AiState.Idle(), online.state.value)
     }
 }

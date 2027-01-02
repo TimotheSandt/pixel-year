@@ -160,6 +160,9 @@ class TellTest {
         assertEquals("en lettres aussi", Refusal.WRONG_NUMBER, why("Ça semble arriver treize fois.", may))
         assertEquals(Refusal.WRONG_NUMBER, why("Novembre semble dur.", may))
         assertEquals(Refusal.WRONG_NUMBER, why("Le mardi semble dur.", may))
+        assertEquals(Refusal.WRONG_NUMBER, why("Les mardis semblent durs.", may))
+        assertEquals(Refusal.WRONG_NUMBER, why("Le printemps, et mars surtout, semble dur.", may))
+        assertNull("« mais » n'est pas le mois de mai", why("Ces soirs-là semblent durs, mais passent.", late))
         assertEquals(Refusal.WRONG_NUMBER, why("La moitié semble perdue.", may))
         assertNull("« les deux » ne compte rien", why("Les deux semblent aller ensemble.", may, late))
     }
@@ -203,11 +206,46 @@ class TellTest {
     }
 
     @Test
+    fun `les numeros de la demande valent pour la reponse, meme si une journee a ete notee depuis`() {
+        val keys = StoryRequest.keys(year, setOf(ReportPart.FIGURES))
+        assertEquals("un tag non coché n'a pas de numéro", "", keys[late - 1])
+        assertEquals("mois.5", keys[may - 1])
+        val other = StoryTopics.of(year.recap)
+        val answer = "## Un titre\nMai semble à part.\n[jours:$may]"
+        assertEquals(listOf("mois.5"), other.tell(answer, keys = keys).stories.filterIsInstance<YearStory.Written>().single().support.map { it.key })
+        assertEquals("constat jamais envoyé", Refusal.NO_SUPPORT, year.tell("## Un titre\nÇa semble à part.\n[jours:$late]", keys = keys).refused.single().why)
+    }
+
+    @Test
+    fun `les phrases de l'IA du telephone se posent sur les stories de l'app`() {
+        val long = "Tu as noté 365 journées, et " + "ta moyenne est restée là. ".repeat(8)
+        val text = year.withPhrases(mapOf("graphique:annee" to long.trim(), "inconnu" to "Non"))
+        val told = year.tell(text, trusted = true)
+        assertEquals(year.classic().stories.map { it.key }, told.keys())
+        assertEquals(mapOf("graphique:annee" to long.trim()), told.phrases)
+    }
+
+    @Test
+    fun `le texte garde se corrige sans montrer ses reperes`() {
+        val kept = checkNotNull(year.tell(lines).text)
+        val parts = checkNotNull(KeptText.read(kept))
+        assertEquals(listOf(null, "graphique:mois", null, "graphique:semaine", "citation:1", "question"), parts.map { it.id })
+        assertEquals("rien de changé", kept, KeptText.write(parts))
+        assertFalse(parts.any { '[' in it.text || '#' in it.text || '[' in it.title.orEmpty() })
+        val changed = KeptText.write(parts.mapIndexed { i, it -> if (i == 0) it.copy(title = " ## Mon  titre", text = "Mes mots [graphique:annee]\n\n## et 42 fois.") else if (i == 1) it.copy(text = " ") else if (i == 5) it.copy(text = "") else it })
+        val told = year.tell(changed, trusted = true)
+        assertEquals("Mon titre" to "Mes mots (graphique:annee) ## et 42 fois.", told.written().first().let { it.title to it.text })
+        assertNull("une phrase vidée", told.stories.filterIsInstance<YearStory.Classic>().first().phrase)
+        assertNull((told.stories.last() as YearStory.Closing).question)
+        assertNull("un ancien rapport", KeptText.read("Une belle année.\n\nLe 1er mai, 9,5 : « Plage [avec Lou] »"))
+    }
+
+    @Test
     fun `la question finale est une question, et une correction se demande une fois`() {
         assertNull((year.tell("[graphique:mois]\nUn mois à part.\n\n[question]\nRepose-toi.").stories.last() as YearStory.Closing).question)
         val told = year.tell("[graphique:mois]\nMars à 9,9 semble à part.\n\n[question]\nEt toi ?")
-        assertTrue(checkNotNull(StoryRequest.correction(told)).contains("un nombre"))
-        assertNull(StoryRequest.correction(year.tell(lines)))
+        assertTrue(StoryRequest.correction(told).contains("un nombre"))
+        assertTrue("même sans refus à nommer", StoryRequest.correction(year.tell("Désolé.")).startsWith("Rien de ta réponse"))
     }
 
     @Test

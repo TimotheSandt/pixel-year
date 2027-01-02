@@ -26,8 +26,12 @@ class ProviderTest {
     @Test
     fun `cout - estime au plus large, et inconnu si le prix l'est`() {
         val cost = checkNotNull(Provider.CLAUDE.priceOf("claude-opus-5-6")).estimate("a".repeat(3_000))
-        assertEquals(0.034, cost.likely, 0.0001)
+        assertEquals(0.064, cost.likely, 0.0001)
         assertEquals(0.324, cost.most, 0.0001)
+        // La seconde demande relit la première et sa réponse.
+        val twice = checkNotNull(Provider.CLAUDE.priceOf("claude-opus-5-6")).estimate("a".repeat(3_000), tries = 2)
+        assertEquals(0.064 to 0.712, twice.likely to twice.most)
+        assertEquals("un prix inconnu d'un côté l'est pour le tout", Spent(3, 5, null), Spent(1, 2, 0.1) + Spent(2, 3, null))
         assertNull(Provider.CLAUDE.priceOf("autre"))
         assertNull(connection(Provider.OTHER, "claude-opus-5-6").price)
         assertEquals(Spent(1_000, 2_000, 0.044), Usage(1_000, 2_000).spent(Price(4.0, 20.0)))

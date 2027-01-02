@@ -35,10 +35,12 @@ data class Usage(val read: Int, val written: Int, val dollars: Double? = null) {
 }
 
 sealed interface OnlineAnswer {
-    data class Text(val text: String, val usage: Usage? = null) : OnlineAnswer
+    val usage: Usage?
+
+    data class Text(val text: String, override val usage: Usage? = null) : OnlineAnswer
 
     /** [status] : le code HTTP du service, s'il a répondu. */
-    data class Failed(val why: AiFailure, val status: Int? = null, val usage: Usage? = null) : OnlineAnswer
+    data class Failed(val why: AiFailure, val status: Int? = null, override val usage: Usage? = null) : OnlineAnswer
 }
 
 /** Un modèle dans la liste d'un service. */
@@ -94,15 +96,31 @@ object OnlineFormat {
         }
     }
 
-    /** [text] est tout ce qui part, avec le nom du modèle : aucune consigne cachée. */
-    fun body(target: OnlineTarget, text: String, most: Int = MOST_TOKENS): String = JSONObject()
+    fun body(target: OnlineTarget, text: String, most: Int = MOST_TOKENS, schema: String? = null): String = body(target, listOf(text), most, schema)
+
+    /**
+     * [turns] : ce que dit la personne, puis l'IA, tour à tour. C'est tout ce qui part, avec le nom du modèle : aucune consigne
+     * cachée. [schema] : la forme de la réponse, toujours la même, sans rien de la personne.
+     */
+    fun body(target: OnlineTarget, turns: List<String>, most: Int = MOST_TOKENS, schema: String? = null): String = JSONObject()
         .put("model", target.model)
         .put(if (target.host == OPENAI_HOST) "max_completion_tokens" else "max_tokens", most)
-        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", text)))
+        .put("messages", JSONArray(turns.mapIndexed { i, said -> JSONObject().put("role", if (i % 2 == 0) "user" else "assistant").put("content", said) }))
+        .apply {
+            if (schema == null) return@apply
+            when (target.provider.format) {
+                WireFormat.CLAUDE -> put("output_config", JSONObject().put("format", JSONObject().put("type", "json_schema").put("schema", JSONObject(schema))))
+                WireFormat.OPENAI -> put(
+                    "response_format",
+                    JSONObject().put("type", "json_schema").put("json_schema", JSONObject().put("name", "recap").put("strict", true).put("schema", JSONObject(schema))),
+                )
+            }
+        }
         .toString()
 
-    fun read(target: OnlineTarget, status: Int, body: String): OnlineAnswer {
-        if (status !in 200..299) return OnlineAnswer.Failed(failure(status, body), status)
+    /** [schema] : la demande imposait une forme. */
+    fun read(target: OnlineTarget, status: Int, body: String, schema: Boolean = false): OnlineAnswer {
+        if (status !in 200..299) return OnlineAnswer.Failed(if (schema && refusesSchema(status, body)) AiFailure.NO_SCHEMA else failure(status, body), status)
         return try {
             val answer = JSONObject(body)
             if (target.provider.format == WireFormat.CLAUDE) claude(answer) else compatible(answer, target.provider)
@@ -117,6 +135,8 @@ object OnlineFormat {
             "end_turn", "stop_sequence" -> finished(answer.getJSONArray("content").written(), usage)
             "max_tokens", "model_context_window_exceeded" -> OnlineAnswer.Failed(AiFailure.CUT, usage = usage)
             "refusal" -> OnlineAnswer.Failed(AiFailure.DECLINED, usage = usage)
+            // Comptée, mais sa réponse ne suit pas la forme imposée et peut s'arrêter n'importe où.
+            "schema_enforcement_failed" -> OnlineAnswer.Failed(AiFailure.UNUSABLE, usage = usage)
             else -> OnlineAnswer.Failed(AiFailure.UNREADABLE, usage = usage)
         }
     }
@@ -186,6 +206,11 @@ object OnlineFormat {
 
     private const val LONGEST_MODEL = 200
     private val NOT_WRITERS = listOf("embed", "whisper", "transcribe", "tts", "dall-e", "image", "moderation", "realtime", "audio", "sora", "veo-", "-ocr")
+
+    /** Chaque service le dit à sa façon, toujours en nommant ce qu'il refuse. Ce message n'est que cherché, jamais montré. */
+    private fun refusesSchema(status: Int, body: String): Boolean = status in setOf(400, 404, 422) && SCHEMA_WORDS.any { it in body.lowercase() }
+
+    private val SCHEMA_WORDS = listOf("response_format", "output_config", "output_format", "schema", "structured output", "structured_output", "requested parameters")
 
     private fun failure(status: Int, body: String): AiFailure = when (status) {
         401, 403 -> AiFailure.KEY_REFUSED

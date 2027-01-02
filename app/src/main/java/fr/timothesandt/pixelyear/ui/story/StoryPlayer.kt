@@ -72,6 +72,7 @@ import androidx.core.view.WindowCompat
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.YearRecap
 import fr.timothesandt.pixelyear.story.Scene
+import fr.timothesandt.pixelyear.story.StoryCheck
 import fr.timothesandt.pixelyear.story.Telling
 import fr.timothesandt.pixelyear.story.YearStory
 import fr.timothesandt.pixelyear.ui.components.BigButton
@@ -264,7 +265,9 @@ private fun ClassicStory(story: YearStory.Classic, recap: YearRecap, clock: Stor
         // Une citation se suffit : d'où elle vient est écrit dessous.
         if (!quote) Title(topic.title, clock, colors)
         SceneView(topic.scene, recap, clock, colors)
-        if (topic.facts.isNotEmpty()) Facts(topic.facts, clock, colors)
+        // Une phrase longue, celle de l'IA du téléphone, redit déjà ces chiffres : les deux ne tiendraient pas.
+        val long = story.phrase != null && story.phrase.length > StoryCheck.LONGEST_PHRASE
+        if (topic.facts.isNotEmpty() && !long) Facts(topic.facts, clock, colors)
         topic.note?.let { Text(it, Modifier.rises(clock, 1.8f), color = colors.muted, style = MaterialTheme.typography.bodyMedium) }
     }
     Column(Modifier.padding(top = 20.dp).rises(clock, 2f)) {
@@ -331,6 +334,6 @@ internal fun AiPhrase(text: String, ink: Color, size: Float, modifier: Modifier 
 }
 
 /** Les mots entre ** en gras. */
-private fun emphasized(text: String): AnnotatedString = buildAnnotatedString {
+internal fun emphasized(text: String): AnnotatedString = buildAnnotatedString {
     text.split("**").forEachIndexed { i, part -> if (i % 2 == 1) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(part) } else append(part) }
 }

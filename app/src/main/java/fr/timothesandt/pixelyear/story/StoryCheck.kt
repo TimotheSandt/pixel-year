@@ -26,6 +26,9 @@ object StoryCheck {
     const val MOST_SENTENCES = 3
     const val LONGEST_QUESTION = 140
 
+    /** Pour un texte que la personne a corrigé, ou relu autrement. */
+    const val LONGEST_TRUSTED = 600
+
     /** [known] : tout ce sur quoi la phrase peut s'appuyer. [quotes] : les textes exacts qu'elle peut citer. Nul si rien ne cloche. */
     fun refusal(text: String, known: String, quotes: List<String> = emptyList()): Refusal? {
         val said = plain(text)
@@ -67,7 +70,7 @@ object StoryCheck {
         return (digits + letters).toSet()
     }
 
-    private fun datesOf(text: String): Set<String> = word.findAll(text).map { it.value.removeSuffix("s") }.filter { it in DATES }.toSet()
+    private fun datesOf(text: String): Set<String> = word.findAll(text).mapNotNull { DATES[it.value] }.toSet()
 
     /** Une majuscule ailleurs qu'en début de phrase. */
     private fun namesOf(text: String): List<String> = sentences(text).flatMap { sentence ->
@@ -91,7 +94,9 @@ object StoryCheck {
     private val SPELLED = "deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize".split(' ').withIndex().associate { (i, it) -> it to i + 2 } +
         mapOf("vingt" to 20, "trente" to 30, "quarante" to 40, "cinquante" to 50, "soixante" to 60, "cent" to 100, "dizaine" to 10, "quinzaine" to 15, "vingtaine" to 20, "trentaine" to 30, "centaine" to 100)
     private val DATES = ("janvier février mars avril mai juin juillet août septembre octobre novembre décembre " +
-        "lundi mardi mercredi jeudi vendredi samedi dimanche hiver printemp été automne").split(' ').toSet() - "été"
+        "lundi mardi mercredi jeudi vendredi samedi dimanche hiver printemps automne").split(' ')
+        // « été » est aussi un verbe. « lundis » se ramène à « lundi » ; « mais » n'est pas le mois de mai.
+        .flatMap { listOf(it to it) + if (it.endsWith("di") || it == "dimanche") listOf(it + "s" to it) else emptyList() }.toMap()
     private val SHARES = Regex("""%|$START(?:moitié|tiers|quart|double|triple|pourcent|deux fois plus|deux fois moins)$END""")
     /** Un seul : « tes journées les plus basses » parle d'un groupe, et ne classe rien. */
     private val HIGHEST = Regex("""$START(?:le|la|ton|ta) (?:plus (?:haute?|beau|belle|heureu(?:x|se)|douce?|légère?)|meilleure?)$END""")

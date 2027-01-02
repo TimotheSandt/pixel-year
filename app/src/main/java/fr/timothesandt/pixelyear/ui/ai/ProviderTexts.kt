@@ -120,5 +120,7 @@ private val AiFailure.message: Int
         AiFailure.ECHO -> R.string.online_error_echo
         AiFailure.TOO_LITTLE -> R.string.report_phone_little
         AiFailure.NOTHING_SURE -> R.string.report_phone_nothing
+        AiFailure.NO_SCHEMA -> R.string.online_error_no_schema
+        AiFailure.UNUSABLE -> R.string.online_error_unusable
         AiFailure.BROKEN -> R.string.report_phone_broken
     }

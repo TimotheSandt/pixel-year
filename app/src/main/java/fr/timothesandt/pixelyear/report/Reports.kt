@@ -5,15 +5,12 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.content.edit
 import fr.timothesandt.pixelyear.PixelYearApplication
-import fr.timothesandt.pixelyear.data.CityDays
 import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.online.Connection
-import fr.timothesandt.pixelyear.domain.Place
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import java.time.LocalDate
 
 /** Qui écrit le rapport d'une année. Le récap calculé par l'app, lui, est toujours là. */
 enum class ReportWriter { NOBODY, PHONE, APP, ONLINE }
@@ -53,13 +50,17 @@ class Reports(private val app: PixelYearApplication) {
     }
 
     /** L'année et l'empreinte du dernier texte confié : la réponse parle de cette année, et n'est pas ce texte. */
-    fun markAsked(year: Int, text: String) = preferences.edit {
+    fun markAsked(year: Int, text: String, keys: List<String> = emptyList()) = preferences.edit {
         putInt(ASKED, year)
+        putString(ASKED_KEYS, keys.joinToString("\n"))
         putInt(ASKED_TEXT, text.hashCode())
     }
 
-    /** Un rapport arrivé pour [year], pas encore gardé. */
-    data class Answer(val year: Int, val text: String, val author: ReportAuthor)
+    /** Un rapport arrivé pour [year], pas encore gardé, tel que l'IA l'a écrit. [keys] : voir `StoryRequest.keys`. */
+    data class Answer(val year: Int, val text: String, val author: ReportAuthor, val keys: List<String>? = null)
+
+    /** Ce que désignaient les numéros du dernier texte confié. */
+    fun askedKeys(): List<String>? = preferences.getString(ASKED_KEYS, null)?.takeIf { it.isNotEmpty() }?.split('\n')
 
     private val arrived = MutableStateFlow(waiting())
 
@@ -73,7 +74,7 @@ class Reports(private val app: PixelYearApplication) {
     private fun waiting(): Map<Int, Answer> = preferences.all.keys.filter { it.startsWith(ARRIVED) }.mapNotNull { key ->
         val year = key.removePrefix(ARRIVED).toIntOrNull() ?: return@mapNotNull null
         val (author, text) = preferences.getString(key, null)?.split('\n', limit = 2)?.takeIf { it.size == 2 } ?: return@mapNotNull null
-        ReportAuthor.entries.find { it.name == author }?.let { Answer(year, text, it) }
+        ReportAuthor.entries.find { it.name == author }?.let { Answer(year, text, it, preferences.getString(ANSWER_KEYS + year, null)?.split('\n')) }
     }.associateBy { it.year }
 
     /** L'année à ouvrir, ou nul si ce texte n'était pas attendu : n'importe quelle app peut en envoyer un. */
@@ -81,42 +82,42 @@ class Reports(private val app: PixelYearApplication) {
         if (writer.value != ReportWriter.APP || text.isNullOrBlank()) return null
         val year = preferences.getInt(ASKED, app.today().year)
         // Le texte confié, renvoyé tel quel : l'écran s'ouvre, sans le prendre pour une réponse.
-        accept(year, text, ReportAuthor.APP) { it.hashCode() == preferences.getInt(ASKED_TEXT, 0) }
+        accept(year, text, ReportAuthor.APP, askedKeys()) { it.hashCode() == preferences.getInt(ASKED_TEXT, 0) }
         return year
     }
 
     /** Le même chemin pour toutes les IA : contrôlée, puis à relire. Rend la raison d'un refus, ou nul. */
-    fun accept(year: Int, text: String?, author: ReportAuthor, isOrder: (String) -> Boolean = { false }): AiFailure? = when (val checked = AnswerCheck.check(text, isOrder)) {
+    fun accept(year: Int, text: String?, author: ReportAuthor, keys: List<String>? = null, isOrder: (String) -> Boolean = { false }): AiFailure? = when (val checked = AnswerCheck.check(text, isOrder)) {
         is AnswerCheck.Checked.Refused -> checked.why
         is AnswerCheck.Checked.Fine -> {
-            offer(Answer(year, checked.text, author))
+            offer(Answer(year, checked.text, author, keys?.takeIf { it.isNotEmpty() }))
             null
         }
     }
 
     internal fun offer(answer: Answer) {
-        preferences.edit { putString(ARRIVED + answer.year, answer.author.name + "\n" + answer.text) }
+        preferences.edit {
+            putString(ARRIVED + answer.year, answer.author.name + "\n" + answer.text)
+            putString(ANSWER_KEYS + answer.year, answer.keys?.joinToString("\n"))
+        }
         arrived.update { it + (answer.year to answer) }
     }
 
     fun forgetIncoming(year: Int) {
-        preferences.edit { remove(ARRIVED + year) }
+        preferences.edit {
+            remove(ARRIVED + year)
+            remove(ANSWER_KEYS + year)
+        }
         arrived.update { it - year }
     }
-
-    /** Les villes où les journées de [year] se sont passées, de la plus fréquente à la moins fréquente. */
-    suspend fun citiesOf(year: Int): List<CityDays> =
-        app.database.placeDao().between(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31))
-            .mapNotNull { day -> app.places.cityNear(Place(day.latitude, day.longitude))?.let { it.name to day.date } }
-            .groupBy({ it.first }, { it.second }).map { (city, dates) -> CityDays(city, dates.distinct().size) }
-            .sortedByDescending { it.days }.take(MOST_CITIES)
 
     companion object {
         private const val WRITER = "writer"
         private const val ASKED = "asked"
         private const val ASKED_TEXT = "asked_text"
+        private const val ASKED_KEYS = "asked_keys"
         private const val ARRIVED = "arrived_"
+        private const val ANSWER_KEYS = "answer_keys_"
         const val RECEIVER = "fr.timothesandt.pixelyear.ReceiveReport"
-        private const val MOST_CITIES = 12
     }
 }

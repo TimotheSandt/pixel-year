@@ -145,6 +145,11 @@ private fun periodPhotoRoute(period: PeriodRecord, index: Int) =
 private const val PERIODS = "periods"
 private const val YEAR = "year"
 private fun recapRoute(year: Int) = "recap/$year"
+/** La page du récap : celle qui est dessous, ou une nouvelle à la place de cet écran. */
+private fun NavController.showRecap(year: Int, from: NavBackStackEntry) {
+    if (!popBackStack(recapRoute(year), inclusive = false)) navigate(recapRoute(year)) { popUpTo(from.destination.id) { inclusive = true } }
+}
+
 private fun storiesRoute(year: Int) = "stories/$year"
 private fun reportRoute(year: Int) = "report/$year"
 private const val MAP = "map"
@@ -287,17 +292,25 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 )
             }
             composable("stories/{$YEAR}") { entry ->
+                val year = checkNotNull(entry.arguments?.getString(YEAR)).toInt()
                 StoryScreen(
-                    year = checkNotNull(entry.arguments?.getString(YEAR)).toInt(),
+                    year = year,
                     today = today,
                     onOpenDay = ::open,
-                    // Elle est juste dessous.
-                    onPage = { navController.closeScreen(entry) },
+                    onPage = { navController.showRecap(year, entry) },
                     onClose = { navController.closeScreen(entry) },
                 )
             }
             composable("report/{$YEAR}") { entry ->
-                ReportScreen(checkNotNull(entry.arguments?.getString(YEAR)).toInt(), today, { navController.navigate(WRITER) }, { navController.navigate(AIS) }) { navController.closeScreen(entry) }
+                val year = checkNotNull(entry.arguments?.getString(YEAR)).toInt()
+                ReportScreen(
+                    year, today,
+                    onPrepare = { navController.navigate(WRITER) },
+                    onSetUp = { navController.navigate(AIS) },
+                    onStories = { navController.navigate(storiesRoute(year)) },
+                    onRecap = { navController.showRecap(year, entry) },
+                    onBack = { navController.closeScreen(entry) },
+                )
             }
             composable(MAP) { entry ->
                 val links = MapLinks(

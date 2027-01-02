@@ -9,8 +9,8 @@ import java.net.URL
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
-/** Un faux service, sur ce PC seulement : il retient chaque demande et répond [status] et [body]. */
-class FakeService(private val status: Int = 200, private val body: String = "", private val headers: String = "", private val beforeAnswer: () -> Unit = {}) : AutoCloseable {
+/** Un faux service, sur ce PC seulement : il retient chaque demande et répond [status] et [body], ou ce que dit [answer]. */
+class FakeService(private val status: Int = 200, private val body: String = "", private val headers: String = "", private val answer: (() -> String)? = null, private val beforeAnswer: () -> Unit = {}) : AutoCloseable {
     class Request(val line: String, val headers: Map<String, String>, val body: String)
 
     val requests = CopyOnWriteArrayList<Request>()
@@ -38,7 +38,7 @@ class FakeService(private val status: Int = 200, private val body: String = "", 
         while (read < content.size) read += input.read(content, read, content.size - read).also { if (it < 0) return }
         requests += Request(line, sent, String(content).toByteArray(Charsets.ISO_8859_1).toString(Charsets.UTF_8))
         beforeAnswer()
-        val bytes = body.toByteArray()
+        val bytes = (answer?.invoke() ?: body).toByteArray()
         try {
             socket.getOutputStream().apply {
                 write("HTTP/1.1 $status X\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n$headers\r\n".toByteArray())

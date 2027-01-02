@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.online
 
+import fr.timothesandt.pixelyear.story.StoryRequest
 import fr.timothesandt.pixelyear.report.AiFailure
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -143,5 +144,33 @@ class OnlineFormatTest {
         listOf("<html>", "{}", """{"data":{}}""", """{"data":[1]}""").forEach { assertNull(it, OnlineFormat.models(other, it)) }
         assertEquals(AiFailure.NO_LIST, OnlineFormat.listFailure(404, ""))
         assertEquals(AiFailure.KEY_REFUSED, OnlineFormat.listFailure(401, ""))
+    }
+
+    @Test
+    fun `la forme imposee - a la facon de chaque service, et seulement ceux qui savent`() {
+        fun body(provider: Provider) = JSONObject(OnlineFormat.body(OnlineTarget(provider, provider.address ?: "https://ia.test/v1", "m"), "Texte", schema = StoryRequest.SCHEMA.takeIf { provider.schema }))
+        val claude = body(Provider.CLAUDE).getJSONObject("output_config").getJSONObject("format")
+        assertEquals("json_schema", claude.getString("type"))
+        assertEquals(JSONObject(StoryRequest.SCHEMA).toString(), claude.getJSONObject("schema").toString())
+        listOf(Provider.OPENAI, Provider.MISTRAL, Provider.OPENROUTER).forEach {
+            val format = body(it).getJSONObject("response_format")
+            assertEquals("json_schema", format.getString("type"))
+            assertEquals(JSONObject(StoryRequest.SCHEMA).toString(), format.getJSONObject("json_schema").getJSONObject("schema").toString())
+            assertTrue(format.getJSONObject("json_schema").getBoolean("strict"))
+        }
+        listOf(Provider.GEMINI, Provider.OLLAMA, Provider.OTHER).forEach { assertEquals("$it", setOf("model", "max_tokens", "messages"), body(it).keys().asSequence().toSet()) }
+    }
+
+    @Test
+    fun `une forme refusee se reconnait, sans confondre avec une autre erreur`() {
+        val openai = OnlineTarget(Provider.OPENAI, "https://api.openai.com/v1", "m")
+        fun why(status: Int, body: String, schema: Boolean = true) = (OnlineFormat.read(openai, status, body, schema) as OnlineAnswer.Failed).why
+        assertEquals(AiFailure.NO_SCHEMA, why(400, """{"error":{"message":"Invalid parameter: 'response_format' of type 'json_schema' is not supported with this model.","param":"response_format"}}"""))
+        assertEquals(AiFailure.NO_SCHEMA, why(404, """{"error":{"message":"No endpoints found that can handle the requested parameters."}}"""))
+        assertEquals("rien d'imposé", AiFailure.REJECTED, why(400, """{"error":{"message":"response_format"}}""", schema = false))
+        assertEquals(AiFailure.UNKNOWN_MODEL, why(404, """{"error":{"message":"The model does not exist"}}"""))
+        assertEquals(AiFailure.KEY_REFUSED, why(401, """{"error":{"message":"response_format"}}"""))
+        val claude = OnlineTarget(Provider.CLAUDE, "https://api.anthropic.com", "m")
+        assertEquals(OnlineAnswer.Failed(AiFailure.UNUSABLE, usage = Usage(1, 2)), OnlineFormat.read(claude, 200, """{"content":[],"stop_reason":"schema_enforcement_failed","usage":{"input_tokens":1,"output_tokens":2}}"""))
     }
 }
