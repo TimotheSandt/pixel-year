@@ -45,8 +45,12 @@ import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.data.PeriodRecord
+import fr.timothesandt.pixelyear.data.PlaceTarget
 import fr.timothesandt.pixelyear.data.QuickNote
+import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.Score
+import fr.timothesandt.pixelyear.photo.PhotoCompleter
+import fr.timothesandt.pixelyear.place.Places
 import fr.timothesandt.pixelyear.reminder.Reminders
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.components.BigButton
@@ -58,6 +62,9 @@ import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.period.PeriodCard
 import fr.timothesandt.pixelyear.ui.photo.PhotoStrip
 import fr.timothesandt.pixelyear.ui.photo.ShownPhoto
+import fr.timothesandt.pixelyear.ui.place.PlaceSection
+import fr.timothesandt.pixelyear.ui.place.rememberPlaceSwitch
+import fr.timothesandt.pixelyear.ui.tag.DayTagSection
 import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import java.time.LocalDate
@@ -72,11 +79,15 @@ fun TodayScreen(
     onOpenDay: (LocalDate) -> Unit,
     onOpenPeriod: (Long) -> Unit,
     onOpenPeriodPhoto: (PeriodRecord, Int) -> Unit,
+    onSelectPeriodPhoto: (PeriodRecord, Int) -> Unit,
     photos: @Composable (LocalDate) -> Unit,
+    onPickPlace: (PlaceTarget) -> Unit,
+    onApplyPlace: (Place) -> Unit,
     focusOn: (LocalDate) -> Long?,
     onFocused: () -> Unit,
     handed: HandedDraft?,
     onHandedTaken: () -> Unit,
+    onCompletePhotos: () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     var shownText by rememberSaveable { mutableStateOf(today.toString()) }
@@ -86,7 +97,7 @@ fun TodayScreen(
     LaunchedEffect(today, dirty) { if (!dirty) shownText = today.toString() }
 
     val stored by model.stored.collectAsStateWithLifecycle()
-    DayEditorScreen(model, onOpenMoment, onOpenClosing, onOpenPeriod, onOpenPeriodPhoto, photos, focusOn(shown), onFocused, handed, onHandedTaken) {
+    DayEditorScreen(model, onOpenMoment, onOpenClosing, onOpenPeriod, onOpenPeriodPhoto, onSelectPeriodPhoto, photos, onPickPlace, onApplyPlace, focusOn(shown), onFocused, handed, onHandedTaken) {
         val yesterday = shown.minusDays(1)
         if (shown != today) {
             Notice(stringResource(R.string.day_past_midnight, shown.dayAndMonth())) {
@@ -100,6 +111,8 @@ fun TodayScreen(
                     },
                 ) { Text(stringResource(R.string.yesterday_close)) }
             }
+        } else {
+            CompletePhotosOffer(app.photoCompleter, onCompletePhotos)
         }
     }
 }
@@ -117,7 +130,10 @@ fun DayEditorScreen(
     onOpenClosing: (LocalDate) -> Unit,
     onOpenPeriod: (Long) -> Unit,
     onOpenPeriodPhoto: (PeriodRecord, Int) -> Unit,
+    onSelectPeriodPhoto: (PeriodRecord, Int) -> Unit,
     photos: @Composable (LocalDate) -> Unit,
+    onPickPlace: (PlaceTarget) -> Unit,
+    onApplyPlace: (Place) -> Unit,
     focusCategory: Long? = null,
     onFocused: () -> Unit = {},
     handed: HandedDraft? = null,
@@ -176,11 +192,17 @@ fun DayEditorScreen(
             notice()
             stored.quickNote?.let { QuickNoteNotice(it, model::validateQuickNote, model::undoQuickNote) }
             // En haut : plus bas, elle serait hors de l'écran et personne ne la verrait.
-            if (state.closed && !state.dirty) ReminderOffer(app.reminders, settings.reminder.evening)
+            if (state.closed && !state.dirty) {
+                // Une question à la fois.
+                if (app.reminders.shouldOffer()) ReminderOffer(app.reminders, settings.reminder.evening) else PlaceOffer(app.places, model.date)
+            }
         },
         footer = {
+            // Les moments racontent aussi la journée.
+            DayTagSection(model.date, (listOf(state.reason) + state.moments.mapNotNull { it.moment.reason }).joinToString("\n"))
             photos(model.date)
-            DayPeriods(stored.periods, stored.allCriteria, model.date.year, onOpenPeriod, onOpenPeriodPhoto)
+            PlaceSection(PlaceTarget(model.date), stored.record?.place, onApplyPlace) { onPickPlace(PlaceTarget(model.date)) }
+            DayPeriods(stored.periods, stored.allCriteria, model.date.year, onOpenPeriod, onOpenPeriodPhoto, onSelectPeriodPhoto)
             MomentList(state.moments, stored.allCriteria) { onOpenMoment(model.date, it) }
         },
         bottomBar = {
@@ -195,7 +217,14 @@ fun DayEditorScreen(
 
 /** Les périodes qui couvrent la journée : leur note et leur texte l'expliquent aussi. */
 @Composable
-internal fun DayPeriods(periods: List<PeriodRecord>, categories: List<CriterionEntity>, year: Int, onOpen: (Long) -> Unit, onOpenPhoto: (PeriodRecord, Int) -> Unit) {
+internal fun DayPeriods(
+    periods: List<PeriodRecord>,
+    categories: List<CriterionEntity>,
+    year: Int,
+    onOpen: (Long) -> Unit,
+    onOpenPhoto: (PeriodRecord, Int) -> Unit,
+    onSelectPhoto: (PeriodRecord, Int) -> Unit,
+) {
     if (periods.isEmpty()) return
     Column {
         Text(
@@ -213,7 +242,7 @@ internal fun DayPeriods(periods: List<PeriodRecord>, categories: List<CriterionE
                     color = PixelYearTheme.colors.mutedText,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                PhotoStrip(record.photos.sortedBy { it.id }.map { ShownPhoto(it) }) { onOpenPhoto(record, it) }
+                PhotoStrip(record.photos.sortedBy { it.id }.map { ShownPhoto(it) }, onSelect = { onSelectPhoto(record, it) }) { onOpenPhoto(record, it) }
             }
         }
     }
@@ -259,13 +288,19 @@ private fun MomentList(moments: List<MomentRecord>, categories: List<CriterionEn
 }
 
 @Composable
-internal fun SaveButton(state: DayEditorState, onSave: () -> Unit, onClose: () -> Unit) {
+internal fun SaveButton(
+    state: DayEditorState,
+    onSave: () -> Unit,
+    onClose: () -> Unit,
+    /** Ce que dit le bouton quand la journée est déjà close. */
+    @StringRes changes: Int = R.string.day_save_changes,
+) {
     when {
         state.global != null -> BigButton(
             text = stringResource(
                 when {
                     !state.closed -> R.string.day_save
-                    state.dirty -> R.string.day_save_changes
+                    state.dirty -> changes
                     else -> R.string.day_saved
                 },
             ),
@@ -286,6 +321,44 @@ internal fun SaveButton(state: DayEditorState, onSave: () -> Unit, onClose: () -
             enabled = false,
             colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.mutedText),
         )
+    }
+}
+
+/** Proposé une fois, après une journée enregistrée. Ensuite, c'est dans les réglages. */
+@Composable
+private fun PlaceOffer(places: Places, date: LocalDate) {
+    var answered by remember { mutableStateOf(places.wasAnswered) }
+    val switch = rememberPlaceSwitch {
+        answered = true
+        // La note qui vient d'amener la question mérite aussi son lieu.
+        places.onNoted(date)
+    }
+    if (answered) return
+    Notice(stringResource(R.string.place_offer)) {
+        TextButton(onClick = { switch(true) }) { Text(stringResource(R.string.place_offer_yes)) }
+        TextButton(onClick = { switch(false) }) { Text(stringResource(R.string.place_offer_no)) }
+    }
+}
+
+/** Proposé une fois après la mise à jour. Ensuite, c'est dans les réglages. */
+@Composable
+private fun CompletePhotosOffer(completer: PhotoCompleter, onOpen: () -> Unit) {
+    var offered by remember { mutableStateOf(completer.wasOffered) }
+    val remaining by remember { completer.remaining }.collectAsStateWithLifecycle(emptyList())
+    val count = remaining.count { it.state == null }
+    if (offered || count == 0) return
+    fun answered() {
+        completer.markOffered()
+        offered = true
+    }
+    Notice(pluralStringResource(R.plurals.complete_offer, count, count)) {
+        TextButton(
+            onClick = {
+                answered()
+                onOpen()
+            },
+        ) { Text(stringResource(R.string.complete_offer_open)) }
+        TextButton(onClick = ::answered) { Text(stringResource(R.string.complete_offer_later)) }
     }
 }
 

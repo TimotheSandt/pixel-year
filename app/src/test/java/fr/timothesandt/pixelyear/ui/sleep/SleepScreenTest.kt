@@ -72,7 +72,7 @@ class SleepScreenTest {
         scenario = ActivityScenario.launch(MainActivity::class.java)
         waitFor("Mercredi 16 septembre")
         compose.onNode(hasText("Mémorables") and hasClickAction()).performClick()
-        waitFor("Ajoutés par moi")
+        waitFor("Périodes")
         compose.onNodeWithContentDescription("Réglages").performClick()
         waitFor("Sommeil au réveil")
         press("Sommeil au réveil")

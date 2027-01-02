@@ -5,21 +5,30 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -31,6 +40,9 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.MomentRecord
+import fr.timothesandt.pixelyear.data.PlaceTarget
+import fr.timothesandt.pixelyear.data.names
+import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.components.BigButton
@@ -38,13 +50,35 @@ import fr.timothesandt.pixelyear.ui.components.ScoreColors
 import fr.timothesandt.pixelyear.ui.components.ScoreTile
 import fr.timothesandt.pixelyear.ui.components.TimeDialog
 import fr.timothesandt.pixelyear.ui.components.scoreColors
+import fr.timothesandt.pixelyear.ui.dayAndMonth
 import fr.timothesandt.pixelyear.ui.label
+import fr.timothesandt.pixelyear.ui.photo.PhotoPreview
+import fr.timothesandt.pixelyear.ui.place.PlaceSection
+import fr.timothesandt.pixelyear.ui.tag.MomentTagSection
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 
 /** Noter ou corriger un moment, avec la même saisie que la journée. */
 @Composable
-fun MomentEditorScreen(model: MomentViewModel, onBack: () -> Unit) {
+fun MomentEditorScreen(
+    model: MomentViewModel,
+    onPickPlace: (PlaceTarget) -> Unit,
+    /** Celles d'un moment enregistré, et de quoi en ajouter. */
+    photos: @Composable () -> Unit,
+    /** Ajouter des photos à un moment nouveau, qui vient d'être enregistré pour cela. */
+    onAddPhotos: (Long) -> Unit,
+    /** Commencé dans la petite fenêtre du widget, à reprendre ici. */
+    handed: HandedDraft? = null,
+    onHandedTaken: () -> Unit = {},
+    onBack: () -> Unit,
+) {
+    LaunchedEffect(handed, model) {
+        val moment = handed?.takeIf { it.date == model.date }?.moment ?: return@LaunchedEffect
+        model.take(handed.draft, moment)
+        onHandedTaken()
+    }
     val loaded by model.stored.collectAsStateWithLifecycle()
     val stored = loaded ?: return
     val state = MomentEditorState.of(stored, model.draft)
@@ -53,10 +87,12 @@ fun MomentEditorScreen(model: MomentViewModel, onBack: () -> Unit) {
     var pickingTime by rememberSaveable { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     val isNew = model.id == 0L
-    val time = model.chosenTime
-        ?: stored.moment?.moment?.time
-        // Pour une autre journée qu'aujourd'hui, « maintenant » n'a pas de sens : fin de journée.
-        ?: if (now.toLocalDate() == model.date) now.toLocalTime() else LocalTime.of(23, 59)
+    // Lues d'avance : la question de la suppression doit les annoncer dès qu'elle s'ouvre.
+    val kept by remember(model.id) { app.database.photoDao().observeMoment(model.id) }.collectAsStateWithLifecycle(emptyList())
+    val settings by app.settings.settings.collectAsStateWithLifecycle()
+    val saved = stored.moment?.moment
+    val time = model.chosenTime ?: saved?.time ?: momentTime(now, model.date, settings.dayEnd)
+    val afterMidnight = settings.dayEnd.isAfterMidnight(time, saved?.let { it.time to it.afterMidnight })
 
     EntryEditor(
         entry = Entry(state.global, state.estimate, state.categories, state.reason),
@@ -64,7 +100,7 @@ fun MomentEditorScreen(model: MomentViewModel, onBack: () -> Unit) {
         allCategories = stored.allCriteria,
         globalLabel = R.string.moment_score,
         reasonHint = R.string.reason_moment,
-        status = stringResource(R.string.moment_note),
+        status = if (afterMidnight) stringResource(R.string.moment_after_midnight, model.date.dayAndMonth()) else stringResource(R.string.moment_note),
         canClearGlobal = state.global != null,
         topBar = {
             BackButton(onBack)
@@ -85,7 +121,18 @@ fun MomentEditorScreen(model: MomentViewModel, onBack: () -> Unit) {
             }
         },
         footer = {
-            if (!isNew) {
+            MemorableMomentChoice(model.chosenMemorable ?: (saved?.memorable == true), model::setMemorable)
+            if (isNew) {
+                TextButton(onClick = { model.save(state, time, afterMidnight, onAddPhotos) }, enabled = state.canSave) { Text(stringResource(R.string.moment_add_photos)) }
+                Text(
+                    stringResource(if (state.canSave) R.string.moment_add_photos_detail else R.string.moment_add_photos_needs),
+                    color = PixelYearTheme.colors.mutedText,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                MomentTagSection(model.id, state.reason)
+                photos()
+                PlaceTarget(model.date, model.id).let { target -> PlaceSection(target, stored.moment?.place) { onPickPlace(target) } }
                 TextButton(onClick = { confirmingDelete = true }) { Text(stringResource(R.string.moment_delete)) }
             }
         },
@@ -98,7 +145,7 @@ fun MomentEditorScreen(model: MomentViewModel, onBack: () -> Unit) {
                         else -> R.string.moment_save
                     },
                 ),
-                onClick = { model.save(state, time, onBack) },
+                onClick = { model.save(state, time, afterMidnight) { onBack() } },
                 enabled = state.canSave,
                 colors = if (state.canSave) {
                     scoreColors(state.global ?: state.estimate)
@@ -119,6 +166,7 @@ fun MomentEditorScreen(model: MomentViewModel, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmingDelete = false },
             title = { Text(stringResource(R.string.moment_delete_question)) },
+            text = if (kept.isEmpty()) null else ({ Text(stringResource(R.string.moment_delete_detail)) }),
             confirmButton = {
                 TextButton(onClick = { model.delete(onBack) }) { Text(stringResource(R.string.moment_delete)) }
             },
@@ -128,6 +176,26 @@ fun MomentEditorScreen(model: MomentViewModel, onBack: () -> Unit) {
         )
     }
 }
+
+/** L'étoile du moment, à lui seul. */
+@Composable
+internal fun MemorableMomentChoice(memorable: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(memorable, role = Role.Checkbox, onValueChange = onChange).padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(if (memorable) R.drawable.ic_memorable_filled else R.drawable.ic_memorable), null, Modifier.size(22.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.moment_memorable), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.moment_memorable_detail), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/** L'heure proposée. Pour une autre journée qu'aujourd'hui, « maintenant » n'a pas de sens : fin de journée. */
+internal fun momentTime(now: LocalDateTime, date: LocalDate, end: DayEnd): LocalTime =
+    if (end.dayOf(now) == date) now.toLocalTime() else LocalTime.of(23, 59)
 
 /** Ce qu'un moment note : « Énergie », ou « Global 6,0 · Travail 8,5 » s'il y a plusieurs notes. */
 @Composable
@@ -162,6 +230,15 @@ internal fun MomentRow(record: MomentRecord, categories: List<CriterionEntity>, 
         )
         ScoreTile(record.value, 40.dp, 28.dp)
         Column(Modifier.weight(1f)) {
+            if (record.moment.afterMidnight) {
+                Text(stringResource(R.string.after_midnight), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall)
+            }
+            if (record.moment.memorable) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_memorable_filled), null, Modifier.size(14.dp))
+                    Text(stringResource(R.string.moment_memorable), style = MaterialTheme.typography.bodySmall)
+                }
+            }
             Text(
                 momentLabel(record, categories),
                 style = MaterialTheme.typography.bodyMedium,
@@ -170,6 +247,10 @@ internal fun MomentRow(record: MomentRecord, categories: List<CriterionEntity>, 
             record.moment.reason?.let {
                 Text(it, color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
             }
+            if (record.tags.isNotEmpty()) Text(record.tags.names().joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+            val app = LocalContext.current.applicationContext as PixelYearApplication
+            val photos by remember(record.moment.id) { app.database.photoDao().observeMoment(record.moment.id) }.collectAsStateWithLifecycle(emptyList())
+            if (photos.isNotEmpty()) PhotoPreview(photos, Modifier.padding(top = 6.dp))
         }
     }
 }

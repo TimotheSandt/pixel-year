@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -38,23 +39,35 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.closeAfterWork
 import fr.timothesandt.pixelyear.data.DayEntity
+import fr.timothesandt.pixelyear.data.MediaSearchEntity
 import fr.timothesandt.pixelyear.data.MemorableSort
 import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.data.PeriodEntity
+import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.data.QuickNote
+import fr.timothesandt.pixelyear.data.SearchState
 import fr.timothesandt.pixelyear.data.SettingsStore
-import fr.timothesandt.pixelyear.reminder.CategoryReminders
+import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.ui.day.Edit
 import fr.timothesandt.pixelyear.ui.day.EntryDraft
 import fr.timothesandt.pixelyear.ui.day.HandedDraft
+import fr.timothesandt.pixelyear.ui.day.HandedMoment
+import fr.timothesandt.pixelyear.ui.day.StoredDay
 import fr.timothesandt.pixelyear.ui.settings.BackupStep
 import fr.timothesandt.pixelyear.ui.settings.SettingsViewModel
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
@@ -62,11 +75,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.io.File
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
 
 @RunWith(AndroidJUnit4::class)
 class PixelYearAppTest {
@@ -88,9 +96,7 @@ class PixelYearAppTest {
     @After
     fun tearDown() {
         scenario?.close()
-        // Attend le travail de fond en cours avant de fermer la base.
-        runBlocking { app.categoryReminders.sync(CategoryReminders.Sync.MISSING_ONLY).join() }
-        app.database.close()
+        app.closeAfterWork()
     }
 
     private fun launch(destination: Destination? = null) {
@@ -115,7 +121,8 @@ class PixelYearAppTest {
         val button = compose.onNode(hasText(text) and hasClickAction())
         // Le bouton d'enregistrement est fixé en bas : rien à faire défiler.
         val scrolls = hasAnyAncestor(hasScrollAction()).matches(button.fetchSemanticsNode())
-        (if (scrolls) button.performScrollTo() else button).performClick()
+        // L'écran peut encore bouger après un chargement : un toucher à un endroit précis tomberait parfois à côté.
+        (if (scrolls) button.performScrollTo() else button).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
     }
 
     private fun stored(date: LocalDate): DayEntity? = runBlocking { journal.observeDay(date).first() }
@@ -255,6 +262,8 @@ class PixelYearAppTest {
         waitFor("18 juillet · Record de l’année")
         waitFor("3 mars · Plus bas de l’année")
         waitFor("15 septembre · Ajouté par toi")
+        press("Raison : toutes")
+        waitFor("Hauts")
         press("Bas")
         waitGone("Lac")
         waitFor("Réveil")
@@ -288,6 +297,8 @@ class PixelYearAppTest {
         assertEquals(listOf("Belle", "Voyage", "Triste"), order())
         sort("Meilleures notes", "Moins bonnes notes")
         assertEquals(listOf("Triste", "Voyage", "Belle"), order())
+        press("Raison : toutes")
+        waitFor("Hauts")
         press("Ajoutés par moi")
         waitGone("Triste")
         waitFor("Voyage")
@@ -298,7 +309,7 @@ class PixelYearAppTest {
     fun `reglages - categories, seuils et relance sont enregistres`() {
         launch()
         openTab("Mémorables")
-        waitFor("Aucun jour mémorable")
+        waitFor("Rien de mémorable")
         compose.onNodeWithContentDescription("Réglages").performClick()
         waitFor("Me demander ma journée")
 
@@ -336,7 +347,7 @@ class PixelYearAppTest {
 
     private fun openSettings() {
         openTab("Mémorables")
-        waitFor("Ajoutés par moi")
+        waitFor("Périodes")
         compose.onNodeWithContentDescription("Réglages").performClick()
         waitFor("Me demander ma journée")
     }
@@ -382,7 +393,7 @@ class PixelYearAppTest {
         assertEquals(0, runBlocking { journal.observeRecord(yesterday).first() }!!.moments.size)
 
         compose.onNodeWithContentDescription("Retour").performClick()
-        waitFor("Ajoutés par moi")
+        waitFor("Périodes")
         openTab("Année")
         waitFor("moyenne 6,0")
         openTab("Aujourd’hui")
@@ -409,7 +420,7 @@ class PixelYearAppTest {
         pressInDialog("Supprimer définitivement")
         waitGone("Catégories archivées")
         compose.onNodeWithContentDescription("Retour").performClick()
-        waitFor("Ajoutés par moi")
+        waitFor("Périodes")
         openTab("Année")
         waitFor("jours restants")
         openTab("Aujourd’hui")
@@ -426,7 +437,7 @@ class PixelYearAppTest {
     fun `reglages - l'heure du soir et celle d'une categorie deplacent les alarmes`() {
         launch()
         openTab("Mémorables")
-        waitFor("Aucun jour mémorable")
+        waitFor("Rien de mémorable")
         compose.onNodeWithContentDescription("Réglages").performClick()
         waitFor("Me demander ma journée")
         waitUntilIdle { LocalTime.of(21, 30) in alarmTimes() }
@@ -457,7 +468,7 @@ class PixelYearAppTest {
         launch()
         waitFor("Pas encore notée")
         openTab("Mémorables")
-        waitFor("Aucun jour mémorable")
+        waitFor("Rien de mémorable")
         compose.onNodeWithContentDescription("Réglages").performClick()
         waitFor("Me demander ma journée")
         fun follow(destination: Destination) = scenario!!.onActivity {
@@ -470,7 +481,7 @@ class PixelYearAppTest {
         openTab("Année")
         waitFor("jours restants")
         follow(Destination.Memorable)
-        waitFor("Aucun jour mémorable")
+        waitFor("Rien de mémorable")
         follow(Destination.Rate(yesterday))
         waitFor("Mardi 15 septembre")
     }
@@ -486,6 +497,13 @@ class PixelYearAppTest {
         launch(Destination.RateCategory(yesterday, sleep.id))
         waitFor("Mardi 15 septembre")
         compose.waitUntil(10_000) { compose.onNodeWithContentDescription("Sommeil").isDisplayed() }
+    }
+
+    /** L'écran vient de charger : un premier toucher peut se perdre. */
+    private fun pressUntil(text: String, opened: String) = waitUntilIdle {
+        fun isThere(what: String) = compose.onAllNodes(hasText(what)).fetchSemanticsNodes().isNotEmpty()
+        if (!isThere(opened) && isThere(text)) press(text)
+        isThere(opened)
     }
 
     private fun pressInDialog(text: String) {
@@ -509,7 +527,7 @@ class PixelYearAppTest {
         model.readImport(file)
         waitUntilIdle { model.step == BackupStep.Failed(BackupStep.Problem.INVALID) }
 
-        model.export(file, withPhotos = false)
+        model.export(file, photos = false, videos = false)
         waitUntilIdle { model.step == BackupStep.Exported(2) }
         runBlocking { journal.saveDay(today, 10, "Changé") }
         rateFromWidget(today, 74)
@@ -626,6 +644,38 @@ class PixelYearAppTest {
     }
 
     @Test
+    fun `un moment memorable l'est sans sa journee, se filtre, s'ouvre et cesse de l'etre`() {
+        runBlocking {
+            journal.saveDay(today, 50, "Journée banale")
+            journal.saveMoment(MomentEntity(date = today, time = LocalTime.of(6, 50), globalScore = 60, reason = "Lever du soleil"))
+            journal.setManuallyMemorable(yesterday, true)
+        }
+        launch()
+        waitFor("Lever du soleil")
+        pressUntil("Lever du soleil", "Ta journée ne le devient pas pour autant.")
+        press("Moment mémorable")
+        assertFalse("rien avant d'enregistrer", moments().single().moment.memorable)
+        press("Enregistrer le moment")
+        waitUntilIdle { moments().single().moment.memorable }
+        assertFalse("la journée ne change pas", stored(today)!!.manuallyMemorable)
+        openTab("Mémorables")
+        waitFor("Moment de 06:50, 16 septembre")
+        waitFor("ajouté par toi")
+        press("Moments")
+        waitGone("ajouté par toi")
+        press("Jours")
+        waitGone("Lever du soleil")
+        waitFor("ajouté par toi")
+        press("Moments")
+        press("Lever du soleil")
+        waitFor("Modifier le moment")
+        press("Moment mémorable")
+        press("Enregistrer le moment")
+        waitFor("Rien ne correspond à ce filtre.")
+        assertEquals("et l'étoile d'hier est restée", true, stored(yesterday)!!.manuallyMemorable)
+    }
+
+    @Test
     fun `une journee sans note globale est estimee partout, et reste a noter`() {
         val categories = runBlocking { app.database.criterionDao().observeActive().first() }
         runBlocking { journal.saveDay(today, null, "Sport", mapOf(categories[1].id to 95)) }
@@ -687,11 +737,105 @@ class PixelYearAppTest {
         waitFor("Pas encore notée")
         slide("Note globale du jour", 74)
         app.now = { today.plusDays(1).atStartOfDay() }
-        waitFor("Minuit est passé : tu notes encore le 16 septembre.")
+        waitFor("La journée a changé : tu notes encore le 16 septembre.")
         press("Enregistrer la journée")
         waitForStored(today) { it.globalScore == 74 }
         waitFor("Jeudi 17 septembre")
         assertNull(stored(today.plusDays(1)))
+    }
+
+    private fun endDayAt(hour: Int) = app.settings.save(app.settings.settings.value.copy(dayEnd = DayEnd(hour)))
+
+    @Test
+    fun `journee qui finit a 4 h - un moment a 1 h compte pour la veille, apres ceux du soir`() {
+        endDayAt(4)
+        runBlocking {
+            journal.saveMoment(MomentEntity(date = today, time = LocalTime.of(22, 0), globalScore = 60, reason = "Soir"))
+            journal.saveMoment(MomentEntity(date = today, time = LocalTime.of(3, 0), globalScore = 20, reason = "Insomnie"))
+        }
+        app.now = { today.plusDays(1).atTime(1, 0) }
+        launch()
+        waitFor("Mercredi 16 septembre")
+        press("Noter un moment")
+        waitFor("Après minuit, compte pour le 16 septembre")
+        slide("Note du moment", 90)
+        press("Noter ce moment")
+        waitFor("3 moments notés")
+        val moments = runBlocking { journal.observeRecord(today).first() }.let { StoredDay(it, emptyList()) }.moments.map { it.moment }
+        assertEquals(listOf(3 to false, 22 to false, 1 to true), moments.map { it.time.hour to it.afterMidnight })
+        app.now = { today.plusDays(1).atTime(3, 59) }
+        compose.waitForIdle()
+        waitFor("Mercredi 16 septembre")
+        app.now = { today.plusDays(1).atTime(4, 0) }
+        waitFor("Jeudi 17 septembre")
+    }
+
+    @Test
+    fun `regler la fin de la journee change aujourd'hui tout de suite, sans perdre la saisie`() {
+        app.now = { today.plusDays(1).atTime(2, 0) }
+        launch()
+        waitFor("Jeudi 17 septembre")
+        slide("Note globale du jour", 74)
+        openTab("Mémorables")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Réglages")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Réglages").performClick()
+        waitFor("Ce que tu notes après minuit compte pour le nouveau jour.")
+        press("Fin de la journée")
+        compose.onNode(hasText("4 h") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("Ce que tu notes avant 4 h compte pour la veille.")
+        assertEquals(today, app.today())
+        compose.onNodeWithContentDescription("Retour").performClick()
+        openTab("Aujourd’hui")
+        waitFor("tu notes encore le 17 septembre")
+        press("Enregistrer la journée")
+        waitForStored(today.plusDays(1)) { it.globalScore == 74 }
+        waitFor("Mercredi 16 septembre")
+        assertNull(stored(today))
+    }
+
+    @Test
+    fun `nouvel an a 1 h, journee qui finit a 4 h - on est encore l'annee d'avant`() {
+        endDayAt(4)
+        app.now = { LocalDate.of(2027, 1, 1).atTime(1, 0) }
+        launch()
+        waitFor("Jeudi 31 décembre")
+        openTab("Année")
+        waitFor("2026")
+        waitFor("Dernier jour")
+    }
+
+    @Test
+    fun `la nuit notee au reveil s'ouvre meme si la journee n'a pas encore commence`() {
+        endDayAt(6)
+        val sleep = runBlocking { app.database.criterionDao().observeActive().first() }.last()
+        app.now = { today.plusDays(1).atTime(5, 30) }
+        launch(Destination.RateCategory(today.plusDays(1), sleep.id))
+        waitFor("Jeudi 17 septembre")
+    }
+
+    @Test
+    fun `anciennes photos - proposees une fois, puis dans les reglages tant qu'il en reste`() {
+        val name = "00000000-0000-0000-0000-000000000001.jpg"
+        runBlocking { app.database.photoDao().add(PhotoEntity(date = yesterday, file = name, toComplete = true)) }
+        launch()
+        waitFor("1 photo ou vidéo a été ajoutée sans ses informations")
+        press("Plus tard")
+        waitGone("sans ses informations")
+        openTab("Mémorables")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Réglages")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Réglages").performClick()
+        waitFor("Compléter mes anciennes photos")
+        press("Compléter mes anciennes photos")
+        waitFor("1 photo ou vidéo à compléter")
+        runBlocking { app.database.mediaSearchDao().put(MediaSearchEntity(name, SearchState.NOT_FOUND)) }
+        waitFor("1 photo introuvable")
+        press("Laisser comme ça")
+        waitFor("Laissées comme ça")
+        compose.onNodeWithContentDescription("Retour").performClick()
+        waitFor("Tes données")
+        waitFor("1 laissée sans ses informations")
+        runBlocking { app.database.mediaSearchDao().completeDay(name) }
+        waitGone("Compléter mes anciennes photos")
     }
 
     @Test
@@ -747,6 +891,21 @@ class PixelYearAppTest {
         assertNull(app.handedDraft)
         press("Enregistrer la journée")
         waitForStored(today) { it.globalScore == 81 && it.reason == "Écrit dans la fenêtre" }
+    }
+
+    @Test
+    fun `un moment commence dans la petite fenetre continue dans l'ecran Moment`() {
+        runBlocking { app.widgets.quickRate(today, 30).join() }
+        app.handedDraft = HandedDraft(today, EntryDraft(global = Edit(30), reason = "Midi"), HandedMoment(LocalTime.of(12, 30), memorable = true))
+        launch(Destination.Rate(today))
+        waitFor("Nouveau moment")
+        waitFor("Midi")
+        waitFor("12:30")
+        press("Noter ce moment")
+        waitForStored(today) { it.globalScore == null }
+        assertEquals(listOf(30 to true), runBlocking { journal.observeRecord(today).first() }!!.moments.map { it.moment.globalScore to it.moment.memorable })
+        waitFor("1 moment noté")
+        assertNull(app.handedDraft)
     }
 
     @Test

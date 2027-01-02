@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.ui.memorable
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +49,8 @@ import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.Memorable
 import fr.timothesandt.pixelyear.data.MemorableDay
 import fr.timothesandt.pixelyear.data.MemorableFilter
+import fr.timothesandt.pixelyear.data.MemorableKind
+import fr.timothesandt.pixelyear.data.MemorableMoment
 import fr.timothesandt.pixelyear.data.MemorablePeriod
 import fr.timothesandt.pixelyear.data.MemorableSort
 import fr.timothesandt.pixelyear.data.daySummaries
@@ -59,6 +62,7 @@ import fr.timothesandt.pixelyear.ui.components.Chip
 import fr.timothesandt.pixelyear.ui.components.ScoreTile
 import fr.timothesandt.pixelyear.ui.components.moodWord
 import fr.timothesandt.pixelyear.ui.dayAndMonth
+import fr.timothesandt.pixelyear.ui.label
 import fr.timothesandt.pixelyear.ui.rangeLabel
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import kotlinx.coroutines.flow.SharingStarted
@@ -75,7 +79,7 @@ class MemorableViewModel(app: PixelYearApplication) : ViewModel() {
             app.database.periodDao().observeAll(),
             app.settings.settings,
         ) { days, periods, settings ->
-            val today = app.now().toLocalDate()
+            val today = app.today()
             memorables(daySummaries(days, periods, to = today), periods.filter { it.period.start <= today }, settings.thresholds)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 }
@@ -85,16 +89,18 @@ class MemorableViewModel(app: PixelYearApplication) : ViewModel() {
 fun MemorableScreen(
     today: LocalDate,
     onOpen: (date: LocalDate, rated: Boolean) -> Unit,
+    onOpenMoment: (LocalDate, Long) -> Unit,
     onOpenPeriod: (Long) -> Unit,
     onSettings: () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val model: MemorableViewModel = viewModel(factory = viewModelFactory { initializer { MemorableViewModel(app) } })
     val loaded by model.memorables.collectAsStateWithLifecycle()
+    var kind by rememberSaveable { mutableStateOf(MemorableKind.ALL) }
     var filter by rememberSaveable { mutableStateOf(MemorableFilter.ALL) }
     val sort by app.settings.memorableSort.collectAsStateWithLifecycle()
     val all = loaded ?: return
-    val shown = remember(all, filter, sort) { all.filter(filter::accepts).sorted(sort) }
+    val shown = remember(all, kind, filter, sort) { all.filter { kind.accepts(it) && filter.accepts(it) }.sorted(sort) }
 
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding()) {
         item {
@@ -122,10 +128,17 @@ fun MemorableScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                MemorableFilter.entries.forEach { Chip(stringResource(it.label), it == filter) { filter = it } }
+                MemorableKind.entries.forEach { Chip(stringResource(it.label), it == kind) { kind = it } }
             }
         }
-        if (all.isNotEmpty()) item { SortChoice(sort, app.settings::saveMemorableSort) }
+        if (all.isNotEmpty()) {
+            item {
+                FlowRow(Modifier.padding(start = 8.dp)) {
+                    MenuChoice(R.string.memorable_why, MemorableFilter.entries, filter, MemorableFilter::label) { filter = it }
+                    MenuChoice(R.string.memorable_sort, MemorableSort.entries, sort, MemorableSort::label, app.settings::saveMemorableSort)
+                }
+            }
+        }
         if (shown.isEmpty()) {
             item {
                 Text(
@@ -139,6 +152,7 @@ fun MemorableScreen(
         items(shown, key = ::keyOf) { memorable ->
             when (memorable) {
                 is MemorableDay -> MemorableRow(memorable, today) { onOpen(memorable.date, memorable.score != null) }
+                is MemorableMoment -> MemorableRow(memorable, today) { onOpenMoment(memorable.date, memorable.record.moment.id) }
                 is MemorablePeriod -> MemorableRow(memorable, today) { onOpenPeriod(memorable.record.period.id) }
             }
         }
@@ -147,29 +161,38 @@ fun MemorableScreen(
 
 private fun keyOf(memorable: Memorable): String = when (memorable) {
     is MemorableDay -> "${memorable.date}"
+    is MemorableMoment -> "moment-${memorable.record.moment.id}"
     is MemorablePeriod -> "period-${memorable.record.period.id}"
 }
 
-/** « Trier : Plus récents », avec les autres ordres dans un petit menu. */
+/** « Trier : Plus récents », avec les autres choix dans un petit menu. */
 @Composable
-private fun SortChoice(sort: MemorableSort, onSort: (MemorableSort) -> Unit) {
+private fun <T> MenuChoice(@StringRes title: Int, choices: List<T>, chosen: T, label: (T) -> Int, onChoose: (T) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    Box(Modifier.padding(start = 8.dp)) {
-        TextButton(onClick = { open = true }) { Text(stringResource(R.string.memorable_sort, stringResource(sort.label))) }
+    Box {
+        TextButton(onClick = { open = true }) { Text(stringResource(title, stringResource(label(chosen)))) }
         DropdownMenu(open, onDismissRequest = { open = false }) {
-            MemorableSort.entries.forEach {
+            choices.forEach {
                 DropdownMenuItem(
-                    text = { Text(stringResource(it.label), fontWeight = if (it == sort) FontWeight.Bold else FontWeight.Normal) },
+                    text = { Text(stringResource(label(it)), fontWeight = if (it == chosen) FontWeight.Bold else FontWeight.Normal) },
                     onClick = {
-                        onSort(it)
+                        onChoose(it)
                         open = false
                     },
-                    modifier = Modifier.semantics { selected = it == sort },
+                    modifier = Modifier.semantics { selected = it == chosen },
                 )
             }
         }
     }
 }
+
+private val MemorableKind.label: Int
+    get() = when (this) {
+        MemorableKind.ALL -> R.string.memorable_all
+        MemorableKind.DAYS -> R.string.memorable_days
+        MemorableKind.MOMENTS -> R.string.memorable_moments
+        MemorableKind.PERIODS -> R.string.memorable_periods
+    }
 
 private val MemorableSort.label: Int
     get() = when (this) {
@@ -181,7 +204,7 @@ private val MemorableSort.label: Int
 
 private val MemorableFilter.label: Int
     get() = when (this) {
-        MemorableFilter.ALL -> R.string.memorable_all
+        MemorableFilter.ALL -> R.string.memorable_any_reason
         MemorableFilter.HIGH -> R.string.memorable_high
         MemorableFilter.LOW -> R.string.memorable_low
         MemorableFilter.MANUAL -> R.string.memorable_manual
@@ -194,6 +217,11 @@ private fun MemorableRow(memorable: Memorable, today: LocalDate, onOpen: () -> U
             val day = memorable.day.date
             val date = if (day.year == today.year) day.dayAndMonth() else "${day.dayAndMonth()} ${day.year}"
             "$date · ${why(memorable)}" to (memorable.day.reason ?: memorable.score?.let { moodWord(it) } ?: stringResource(R.string.day_not_rated))
+        }
+        is MemorableMoment -> {
+            val moment = memorable.record.moment
+            val date = if (moment.date.year == today.year) moment.date.dayAndMonth() else "${moment.date.dayAndMonth()} ${moment.date.year}"
+            stringResource(R.string.memorable_moment_of, moment.time.label(), date) to (moment.reason ?: memorable.score?.let { moodWord(it) }.orEmpty())
         }
         is MemorablePeriod -> {
             val period = memorable.record.period
