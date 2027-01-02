@@ -434,7 +434,11 @@ class OnlineWriterTest {
         val answers = CountDownLatch(1)
         serve(FakeService(500, beforeAnswer = { answers.await(20, TimeUnit.SECONDS) }))
         val first = online.send("2026", order, claude, year)
-        while (app.getSharedPreferences("sending", Context.MODE_PRIVATE).all.isEmpty()) Thread.sleep(5)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+        while (app.getSharedPreferences("sending", Context.MODE_PRIVATE).all.isEmpty()) {
+            check(System.nanoTime() < deadline) { "la trace de l'envoi n'a jamais été écrite" }
+            Thread.sleep(5)
+        }
         online.cancel()
         val second = online.send("2026", order, claude, year)
         online.cancel()
