@@ -3,12 +3,16 @@ package fr.timothesandt.pixelyear.domain
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.Month
+import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
 
 /** De quoi écrire des phrases qui s'accordent : ce que les textes de `strings.xml` ne savent pas faire seuls. */
 object French {
     fun month(month: Int): String = Month.of(month).getDisplayName(TextStyle.FULL, Locale.FRENCH)
+
+    /** « mars 2026 ». */
+    fun monthOf(month: YearMonth): String = "${month(month.monthValue)} ${month.year}"
 
     fun weekday(day: DayOfWeek): String = day.getDisplayName(TextStyle.FULL, Locale.FRENCH)
 

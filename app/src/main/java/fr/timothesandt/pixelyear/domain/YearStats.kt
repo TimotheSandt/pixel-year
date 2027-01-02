@@ -15,12 +15,14 @@ data class YearStats(val average: Double, val highest: Extreme, val lowest: Extr
          * Chaque jour d'une période compte dans la moyenne. La plus haute et la plus basse sont cherchées parmi
          * les journées notées une par une : une période en donnerait des dizaines à la fois.
          */
-        fun of(year: Int, days: List<ScoredDay>): YearStats? {
-            val inYear = days.filter { it.date.year == year }
-            if (inYear.isEmpty()) return null
-            val single = inYear.filterNot { it.fromPeriod }.ifEmpty { inYear }
+        fun of(year: Int, days: List<ScoredDay>): YearStats? = of(days.filter { it.date.year == year })
+
+        /** Les mêmes, pour un mois ou pour plusieurs années. */
+        fun of(scored: List<ScoredDay>): YearStats? {
+            if (scored.isEmpty()) return null
+            val single = scored.filterNot { it.fromPeriod }.ifEmpty { scored }
             return YearStats(
-                average = inYear.map { it.score }.average(),
+                average = scored.map { it.score }.average(),
                 highest = extreme(single, single.maxOf { it.score }),
                 lowest = extreme(single, single.minOf { it.score }),
             )

@@ -59,6 +59,28 @@ object StoryRules {
     const val FEWEST = 4
     const val MOST = 20
     const val FEWEST_CLASSIC = 2
+
+    /** De même pour un mois : trente jours n'ont pas de quoi en remplir vingt. */
+    const val MONTH_FEWEST = 3
+    const val MONTH_MOST = 6
+
+    /** Jours notés pour qu'une année se compare à une autre sans réserve. En dessous, elle est dite incomplète. */
+    const val FULL_YEAR_DAYS = 300
+
+    /** Un tag qui n'a plus servi depuis tant de jours a disparu. */
+    const val GONE_DAYS = 365L
+}
+
+/** Stories d'un récap de cette portée, la dernière comprise. */
+val RecapScope.fewest: Int get() = if (this is RecapScope.Month) StoryRules.MONTH_FEWEST else StoryRules.FEWEST
+val RecapScope.most: Int get() = if (this is RecapScope.Month) StoryRules.MONTH_MOST else StoryRules.MOST
+
+/** Citations proposées, et celles que l'app montre quand personne d'autre ne choisit. */
+val RecapScope.offeredQuotes: Int get() = if (this == RecapScope.All) 10 else StoryRules.MOST_QUOTES
+val RecapScope.shownQuotes: Int get() = when (this) {
+    is RecapScope.Month -> 1
+    is RecapScope.Year -> 2
+    RecapScope.All -> 4
 }
 
 enum class Season(vararg val months: Int) {
@@ -141,6 +163,14 @@ data class Contrast(val with: List<ScoredDay>, val without: List<ScoredDay>, val
             val has = DoubleArray(sorted.size) { if (sorted[it].date in chosen) 1.0 else 0.0 }
             val scores = DoubleArray(sorted.size) { sorted[it].score.toDouble() }
             return Contrast(with, without, Chance.probability(has, scores, follows(sorted.map { it.date })))
+        }
+
+        /** Deux morceaux du temps, [now] après [then] ou à côté : voir [Chance.between]. Nul s'il n'y a pas assez de jours. */
+        fun between(then: List<ScoredDay>, now: List<ScoredDay>): Contrast? {
+            if (minOf(then.size, now.size) < StoryRules.AVERAGE_DAYS) return null
+            val (first, second) = then.sortedBy { it.date } to now.sortedBy { it.date }
+            fun scores(days: List<ScoredDay>) = DoubleArray(days.size) { days[it].score.toDouble() }
+            return Contrast(second, first, Chance.between(scores(first), follows(first.map { it.date }), scores(second), follows(second.map { it.date })))
         }
 
         /** Le lendemain des jours [chosen], comparé au lendemain des autres jours notés. */
