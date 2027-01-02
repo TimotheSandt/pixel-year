@@ -13,6 +13,12 @@ import java.time.LocalDate
 /** Une note à placer : la journée [date], ou son moment [momentId]. */
 data class PlaceTarget(val date: LocalDate, val momentId: Long? = null)
 
+/** Ce qu'une note avait comme lieu avant une action groupée. [before] nul : rien. */
+data class PlaceBefore(val target: PlaceTarget, val before: NotedPlace?)
+
+/** De quoi annuler une action groupée : les lieux et les noms d'avant, et le lieu [to] où tout est allé. */
+data class PlaceChange(val notes: List<PlaceBefore>, val names: List<PlaceNameEntity>?, val to: Place)
+
 data class PlacedDay(val date: LocalDate, val latitude: Double, val longitude: Double)
 
 @Dao
@@ -49,6 +55,62 @@ interface PlaceDao {
 
     private suspend fun findOf(target: PlaceTarget): NotedPlace? =
         if (target.momentId != null) findMoment(target.momentId) else findDay(target.date)
+
+    /**
+     * Met toutes les notes de [targets] au même endroit, d'un bloc. Celles qui n'existent plus sont laissées. [from] :
+     * l'ancien endroit, si tout le quitte ; son nom suit, sauf si le nouveau en a déjà un. [keepName] : il y reste aussi,
+     * parce que des photos y restent.
+     */
+    @Transaction
+    suspend fun moveAll(targets: List<PlaceTarget>, to: Place, from: Place? = null, keepName: Boolean = false): PlaceChange {
+        val here = targets.distinct().filter { if (it.momentId != null) momentExists(it.momentId) else dayExists(it.date) }
+        val before = here.map { PlaceBefore(it, findOf(it)) }
+        here.forEach { set(it, Place(to.latitude, to.longitude), PlaceSource.MANUAL) }
+        val names = names()
+        fun nameAt(place: Place) = PlaceRules.nameAt(names, place, null) { Place(it.latitude, it.longitude) }
+        val old = from?.let(::nameAt)
+        val new = nameAt(to)
+        if (old != null && old.id != new?.id) {
+            when {
+                keepName && new == null -> putName(old.copy(id = 0, latitude = to.latitude, longitude = to.longitude))
+                keepName -> Unit
+                new == null -> putName(old.copy(latitude = to.latitude, longitude = to.longitude))
+                else -> deleteName(old.id)
+            }
+        } else if (old != null && !keepName) {
+            putName(old.copy(latitude = to.latitude, longitude = to.longitude))
+        }
+        return PlaceChange(before, names.takeIf { old != null }, Place(to.latitude, to.longitude))
+    }
+
+    /** Rend à chaque note le lieu d'avant [change], sauf si la personne y a touché depuis. */
+    @Transaction
+    suspend fun undo(change: PlaceChange) {
+        change.notes.forEach { (target, before) ->
+            val now = findOf(target)
+            if (now?.place != change.to || now.source != PlaceSource.MANUAL) return@forEach
+            when {
+                before == null && target.momentId != null -> deleteMoment(target.momentId)
+                before == null -> deleteDay(target.date)
+                before is MomentPlaceEntity -> putMoment(before)
+                before is DayPlaceEntity -> putDay(before)
+            }
+        }
+        change.names?.let { names ->
+            deleteNames()
+            names.forEach { putName(it) }
+        }
+    }
+
+    /** Tous les lieux des journées et des moments, du plus récent au plus ancien. */
+    @Query(
+        """
+        SELECT date, latitude, longitude FROM day_places WHERE latitude IS NOT NULL
+        UNION ALL SELECT moments.date, latitude, longitude FROM moment_places JOIN moments ON moments.id = moment_id WHERE latitude IS NOT NULL
+        ORDER BY date DESC
+        """,
+    )
+    suspend fun noted(): List<PlacedDay>
 
     /** Lieux des photos et vidéos de la journée, dans l'ordre. */
     @Query("SELECT media_places.* FROM media_places JOIN photos ON photos.file = media_places.file WHERE date = :date ORDER BY photos.id")
@@ -124,6 +186,15 @@ interface PlaceDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putName(name: PlaceNameEntity)
+
+    @Query("DELETE FROM day_places WHERE date = :date")
+    suspend fun deleteDay(date: LocalDate)
+
+    @Query("DELETE FROM moment_places WHERE moment_id = :id")
+    suspend fun deleteMoment(id: Long)
+
+    @Query("DELETE FROM place_names")
+    suspend fun deleteNames()
 
     @Query("DELETE FROM place_names WHERE id = :id")
     suspend fun deleteName(id: Long)

@@ -1,0 +1,8 @@
+GeoNames - https://www.geonames.org
+Licence Creative Commons Attribution 4.0 (CC BY 4.0) : https://creativecommons.org/licenses/by/4.0/
+
+Fichiers : places.bin (villes, noms français) et recherche.bin (autres noms, régions, quartiers).
+Données du 1er janvier 2027, modifiées : choix des lieux et des noms, coordonnées arrondies au millième de degré,
+population à la centaine. GeoNames ne garantit ni leur exactitude ni qu'elles soient complètes.
+
+Communes françaises de places.bin : geo.api.gouv.fr, Licence Ouverte 2.0 (Etalab).

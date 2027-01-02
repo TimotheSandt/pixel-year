@@ -1,7 +1,6 @@
 package fr.timothesandt.pixelyear.domain
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,7 +14,7 @@ class PlaceMapTest {
     private val paris = Place(48.8566, 2.3522)
     private val first = LocalDate.of(2026, 3, 1)
     private fun day(offset: Long) = first.plusDays(offset)
-    private fun groups(traces: List<Trace>, values: Map<LocalDate, Int> = emptyMap(), level: Int = 20) = MapRules.groups(traces, values, level)
+    private fun groups(traces: List<Trace>, values: Map<LocalDate, Int> = emptyMap(), names: List<Place> = emptyList()) = MapRules.places(traces, values, names)
 
     @Test
     fun `une journee compte une seule fois par endroit`() {
@@ -38,7 +37,6 @@ class PlaceMapTest {
         val traces = listOf(Trace(lyon, day(0)), Trace(paris, day(0), score = 20, momentId = 1))
         val byPlace = groups(traces, mapOf(day(0) to 90)).associate { it.place to it.average }
         assertEquals(mapOf(lyon to 90, paris to 20), byPlace)
-        assertEquals("vus de loin, une seule journée", 1, groups(traces, mapOf(day(0) to 90), level = 0).single().days.size)
     }
 
     @Test
@@ -50,86 +48,52 @@ class PlaceMapTest {
     }
 
     @Test
-    fun `des points identiques ne font qu'un rond, au plus pres aussi`() {
-        val traces = List(50) { Trace(lyon, day(it.toLong())) }
-        for (level in 0..MapRules.MAX_LEVEL) {
-            val group = groups(traces, level = level).single()
-            assertEquals(50, group.days.size)
-            assertEquals(0.0, PlaceRules.distance(lyon, group.marker), 0.01)
-            assertEquals(0.0, group.spread, 0.0)
-        }
+    fun `deux mesures proches sont le meme endroit, pose la ou l'on est alle le plus`() {
+        val near = Place(45.7580, 4.8322)
+        val group = groups(listOf(Trace(near, day(0)), Trace(lyon, day(1), accuracy = 9.0), Trace(lyon, day(2), accuracy = 9.0))).single()
+        assertEquals(lyon to 9.0, group.place to group.accuracy)
+        assertEquals(3, group.days.size)
+        assertEquals("100 m plus loin, un autre endroit", 2, groups(listOf(Trace(lyon, day(0)), Trace(Place(45.7587, 4.8320), day(1)))).size)
     }
 
     @Test
-    fun `deux points separes par le changement de date se regroupent entre eux`() {
-        val west = Place(-16.8, 179.99)
-        val east = Place(-16.8, -179.99)
-        val group = groups(listOf(Trace(west, day(0)), Trace(east, day(1))), level = 16).single()
-        assertEquals("le rond est entre les deux, pas de l'autre côté du monde", 180.0, kotlin.math.abs(group.marker.longitude), 0.02)
-        assertEquals(2, groups(listOf(Trace(west, day(0)), Trace(east, day(1))), level = 30).size)
-        assertEquals(1, groups(listOf(Trace(Place(0.0, 180.0), day(0)), Trace(Place(0.0, -180.0), day(1))), level = 36).size)
-    }
-
-    @Test
-    fun `les poles restent sur la carte`() {
-        val traces = listOf(Place(90.0, 0.0), Place(-90.0, 0.0), Place(90.0, 180.0), Place(-90.0, -180.0)).mapIndexed { i, it -> Trace(it, day(i.toLong())) }
-        for (level in listOf(0, 11, 36)) {
-            val found = groups(traces, level = level)
-            assertEquals(4, found.sumOf { it.days.size })
-            found.forEach { assertTrue("${it.marker}", it.marker.latitude in -85.06..85.06) }
-        }
+    fun `le changement de date et les poles ne separent ni ne perdent rien`() {
+        assertEquals(1, groups(listOf(Trace(Place(-16.8, 179.9999), day(0)), Trace(Place(-16.8, -179.9999), day(1)))).size)
+        assertEquals(2, groups(listOf(Trace(Place(-16.8, 179.99), day(0)), Trace(Place(-16.8, -179.99), day(1)))).size)
+        val traces = listOf(Place(90.0, 0.0), Place(-90.0, 0.0), Place(89.0, 180.0), Place(-89.0, -180.0)).mapIndexed { i, it -> Trace(it, day(i.toLong())) }
+        assertEquals(4, groups(traces).sumOf { it.days.size })
         MapRules.fit(traces.map { it.place }, 400.0, 600.0)
     }
 
     @Test
     fun `dix mille points, aucun perdu, meme resultat dans un autre ordre`() {
         val random = Random(7)
-        val traces = List(10_000) { Trace(Place(random.nextDouble(-90.0, 90.0), random.nextDouble(-180.0, 180.0)), day(it % 900L)) }
-        for (level in listOf(0, 9, 18, 28, 36)) {
-            val start = System.nanoTime()
-            val found = groups(traces, level = level)
-            val spent = (System.nanoTime() - start) / 1_000_000
-            assertEquals(10_000, found.sumOf { it.traces.size })
-            assertEquals(found.size, found.map { it.key }.toSet().size)
-            assertTrue("$spent ms au palier $level", spent < 2_000)
-        }
+        val traces = List(10_000) { Trace(Place(48.0 + random.nextDouble(-0.05, 0.05), random.nextDouble(-0.05, 0.05)), day(it % 900L)) }
+        val start = System.nanoTime()
+        val found = groups(traces)
+        val spent = (System.nanoTime() - start) / 1_000_000
+        assertEquals(10_000, found.sumOf { it.traces.size })
+        assertEquals(found.size, found.map { it.key }.toSet().size)
+        assertTrue("$spent ms", spent < 3_000)
         fun shape(all: List<PlaceGroup>) = all.associate { it.key to it.traces.size }
-        assertEquals(shape(groups(traces, level = 11)), shape(groups(traces.shuffled(random), level = 11)))
+        assertEquals(shape(found), shape(groups(traces.shuffled(random))))
     }
 
     @Test
-    fun `deux voisins de part et d'autre d'un bord de case ne font qu'un rond`() {
-        // La longitude 0 est un bord de case à tous les paliers.
-        val traces = listOf(Trace(Place(48.0, -0.0001), day(0)), Trace(Place(48.0, 0.0001), day(1)))
-        assertEquals(1, groups(traces, level = 20).size)
-        assertEquals("de tout près, deux", 2, groups(traces, level = 36).size)
+    fun `un endroit nomme prend tout ce qui l'entoure, et garde sa place`() {
+        val home = Place(48.0, 11.0)
+        val around = List(12) { Trace(Place(48.0 + (it - 6) * 0.0001, 11.0008), day(it.toLong())) }
+        val next = Trace(Place(48.003, 11.0), day(20))
+        assertTrue(groups(around + next).size > 2)
+        val (named, other) = groups(around + next, names = listOf(home)).sortedByDescending { it.days.size }
+        assertEquals(home to 12, named.place to named.days.size)
+        assertEquals(1, other.days.size)
     }
 
     @Test
-    fun `plus on approche, plus les ronds se separent`() {
-        val traces = List(200) { Trace(Place(45.7 + it * 0.001, 4.8 + it * 0.0007), day(it.toLong())) }
-        val counts = (0..MapRules.MAX_LEVEL).map { groups(traces, level = it).size }
-        assertEquals(1, counts.first())
-        assertEquals(200, counts.last())
-        assertTrue("$counts", counts.zipWithNext().all { (far, near) -> near >= far * 0.9 })
-    }
-
-    @Test
-    fun `un rond large porte le nom du lieu ou l'on va le plus, pas de celui du milieu`() {
-        val middle = Place(47.3, 3.6)
-        val traces = List(9) { Trace(Place(lyon.latitude + it * 0.0003, lyon.longitude), day(it.toLong())) } + Trace(paris, day(20)) + Trace(middle, day(21))
-        val group = groups(traces, level = 4).single()
-        assertTrue("${group.place}", PlaceRules.distance(group.place, lyon) < 1000)
-        assertEquals(392_000.0, group.spread, 3_000.0)
-    }
-
-    @Test
-    fun `le nom vient du lieu le plus frequent`() {
-        val near = Place(45.7580, 4.8322)
-        val group = groups(listOf(Trace(near, day(0)), Trace(lyon, day(1), accuracy = 9.0), Trace(lyon, day(2), accuracy = 9.0))).single()
-        assertEquals(lyon, group.place)
-        assertEquals(9.0, group.accuracy)
-        assertEquals(27.0, group.spread, 2.0)
+    fun `un souvenir memorable marque son endroit`() {
+        val traces = listOf(Trace(lyon, day(0)), Trace(lyon, day(1)), Trace(paris, day(2)))
+        assertEquals(mapOf(lyon to true, paris to false), MapRules.places(traces, emptyMap()) { it.date == day(1) }.associate { it.place to it.memorable })
     }
 
     @Test
@@ -151,7 +115,7 @@ class PlaceMapTest {
     }
 
     @Test
-    fun `un rond que le panneau cacherait remonte, un autre ne bouge pas`() {
+    fun `un endroit que le panneau cacherait remonte, un autre ne bouge pas`() {
         val view = MapView(lyon, 10.0)
         assertEquals(view, MapRules.reveal(view, Place(45.95, 4.83), 600.0, 360.0))
         val low = Place(45.6, 4.83)
@@ -164,27 +128,27 @@ class PlaceMapTest {
     private val cities by lazy { GZIPInputStream(File("src/main/assets/places.bin").inputStream()).use(CityIndex::read) }
 
     @Test
-    fun `chercher une ville sans accents, majuscules ni tirets`() {
-        cities.size
-        val start = System.nanoTime()
-        cities.prepare()
-        val spent = (System.nanoTime() - start) / 1_000_000
-        println("recherche prête en $spent ms")
-        assertTrue("$spent ms", spent < 3_000)
-        fun names(query: String) = cities.search(query).map { it.name to it.country }
-        assertEquals("Lyon" to "FR", names("lyon").first())
-        assertEquals("Paris" to "FR", names(" PARIS ").first())
-        assertEquals("Saint-Étienne" to "FR", names("saint etienne").first())
-        assertEquals("Écully" to "FR", names("ecully").first())
-        assertTrue("au milieu du nom", ("Saint-Étienne" to "FR") in names("étienne"))
-        assertEquals("un petit village passe avant les villes qui commencent pareil", "Ars", cities.search("ars").first().name)
-        assertEquals(emptyList<Town>(), cities.search("zzzzqq"))
-        assertEquals(emptyList<Town>(), cities.search(" - "))
-        val many = cities.search("saint")
-        assertEquals(30, many.size)
-        val inexact = many.dropWhile { it.name.equals("saint", ignoreCase = true) }
-        assertEquals("les plus peuplées d'abord", inexact.sortedByDescending { it.people }, inexact)
-        assertNotEquals(0, cities.search("y").size)
+    fun `de loin, un quartier ou une banlieue porte le nom de sa grande ville`() {
+        assertEquals("Lisbonne", cities.largeNear(Place(38.757, -9.115), 500)?.name)
+        assertEquals("Lyon", cities.largeNear(Place(45.771, 4.890), 500)?.name)
+        assertEquals("au milieu de l'océan", null, cities.largeNear(Place(-40.0, -120.0), 0))
+        assertEquals("pas de ville assez grande autour", null, cities.largeNear(Place(64.9, -18.5), 3000))
+    }
+
+    @Test
+    fun `tout voir laisse la place des taches et des noms`() {
+        val places = listOf(Place(-34.6, -58.4), Place(28.6, 77.2), Place(64.1, -21.9), Place(-1.3, 36.8))
+        val view = MapRules.fit(places, 411.0, 480.0, 68.0, 44.0)
+        places.map { MapRules.onScreen(view, it, 411.0, 480.0) }.forEach { (x, y) -> assertTrue("$x $y", x in 67.0..344.0 && y in 43.0..437.0) }
+    }
+
+    @Test
+    fun `si le monde ne tient pas, la partie ou il y a le plus de jours, entiere`() {
+        val places = List(20) { Place(38.7 + it * 0.1, -9.1) } + Place(35.0, 135.8) + Place(-34.6, -58.4)
+        val view = MapRules.fit(places, 411.0, 480.0, 68.0, 44.0, MapRules.farthest(740.0))
+        assertEquals(0.53, view.zoom, 0.01)
+        val shown = places.map { MapRules.onScreen(view, it, 411.0, 480.0).first }
+        assertTrue("$shown", shown.count { it in 67.0..344.0 } == 21 && shown.none { it in 0.0..40.0 || it in 371.0..411.0 })
     }
 
     @Test

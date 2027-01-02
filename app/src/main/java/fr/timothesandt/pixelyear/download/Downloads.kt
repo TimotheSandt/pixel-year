@@ -30,6 +30,9 @@ enum class DownloadFailure {
     SITE,
     INTERRUPTED,
 
+    /** Arrivé en entier, mais pas rangé, faute de place le plus souvent : rien à télécharger de nouveau. */
+    NOT_STORED,
+
     /** Ce n'est pas le fichier attendu, ou il est abîmé. */
     WRONG_FILE,
 
@@ -76,16 +79,25 @@ class Downloads(private val app: PixelYearApplication) {
         preferences.all.forEach { (id, number) -> if (number is Long && !isUnderway(id)) follow(id, number, retries = 0, again = null) }
     }
 
+    /** Vrai si le fichier est déjà là, et n'attend que d'être rangé. */
+    fun isArrived(id: String): Boolean = current.value[id] == State.Failed(DownloadFailure.NOT_STORED)
+
     /** Vrai s'il y a la place. À dire avant de commencer. */
     fun hasRoom(wanted: Downloadable): Boolean = free() >= wanted.room
 
     fun start(wanted: Downloadable, mobileData: Boolean) {
         if (isUnderway(wanted.id)) return
+        val arrived = preferences.getLong(wanted.id, -1)
+        if (arrived >= 0) {
+            show(wanted.id, State.Installing)
+            return follow(wanted.id, arrived, retries = 0, again = null)
+        }
         if (!hasRoom(wanted)) return show(wanted.id, State.Failed(DownloadFailure.NO_ROOM))
         begin(wanted, mobileData, RETRIES)
     }
 
-    private fun isUnderway(id: String) = synchronized(works) { works[id]?.isCompleted == false }
+    /** Un échec affiché laisse recommencer, même si son suivi n'a pas tout à fait rendu la main. */
+    private fun isUnderway(id: String) = current.value[id] !is State.Failed && synchronized(works) { works[id]?.isCompleted == false }
 
     private fun begin(wanted: Downloadable, mobileData: Boolean, retries: Int) {
         val number = fetcher.start(wanted.address, wanted.name, mobileData) ?: return show(wanted.id, State.Failed(DownloadFailure.UNAVAILABLE))
@@ -103,7 +115,7 @@ class Downloads(private val app: PixelYearApplication) {
                     is Fetched.Done -> {
                         show(id, State.Installing)
                         val failure = install(id, now.file)
-                        forget(id, number)
+                        if (failure != DownloadFailure.NOT_STORED) forget(id, number)
                         return@launch show(id, failure?.let(State::Failed))
                     }
                     is Fetched.Failed -> {
@@ -117,7 +129,7 @@ class Downloads(private val app: PixelYearApplication) {
                     }
                     Fetched.Gone -> {
                         // Peut-être déjà déplacé quand l'app s'est arrêtée : il ne reste alors qu'à le vérifier.
-                        install(id, File(app.cacheDir, "absent"))
+                        if (install(id, File(app.cacheDir, "absent")) != null) installerOf(id).discard(id)
                         forget(id, number)
                         return@launch show(id, null)
                     }
@@ -136,23 +148,27 @@ class Downloads(private val app: PixelYearApplication) {
 
     /** Va au bout même si on annule : un rangement coupé laisserait un morceau. */
     private suspend fun install(id: String, file: File): DownloadFailure? = try {
-        withContext(NonCancellable) { installers().first { it.owns(id) }.install(id, file) }
+        withContext(NonCancellable) { installerOf(id).install(id, file) }
     } catch (e: CancellationException) {
         throw e
     } catch (_: IOException) {
-        if (free() < DownloadRules.PIECE) DownloadFailure.NO_ROOM else DownloadFailure.INTERRUPTED
+        if (file.exists()) DownloadFailure.NOT_STORED else DownloadFailure.INTERRUPTED
     }
+
+    private fun installerOf(id: String) = installers().first { it.owns(id) }
 
     internal var installers: () -> List<Installer> = { listOf(app.localAi.model, app.phoneWriter.model, app.regions, app.addressFiles) }
 
     /** Arrête et efface ce qui est arrivé. Sans effet pendant le rangement, qui est court. */
     fun cancel(id: String) {
-        if (current.value[id] !is State.Running) return
+        val now = current.value[id]
+        if (now !is State.Running && now != State.Failed(DownloadFailure.NOT_STORED)) return
         val work = synchronized(works) { works[id] }
         scope.launch {
             work?.cancelAndJoin()
             val number = preferences.getLong(id, -1)
             if (number >= 0) forget(id, number)
+            installerOf(id).discard(id)
             show(id, null)
         }
     }
@@ -171,4 +187,7 @@ interface Installer {
      * si l'app s'est arrêtée au milieu.
      */
     suspend fun install(id: String, file: File): DownloadFailure?
+
+    /** Efface ce qu'un rangement abandonné a laissé. */
+    suspend fun discard(id: String) = Unit
 }

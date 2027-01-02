@@ -257,8 +257,11 @@ class ReportScreenTest {
         scenario!!.close()
 
         open(Destination.Report(2026))
-        press("Préparer l’IA")
-        waitFor("J’ai déjà le fichier")
+        waitUntilIdle {
+            // L'écran vient de charger : un premier toucher peut se perdre.
+            if (isShown("Préparer l’IA")) press("Préparer l’IA")
+            isShown("J’ai déjà le fichier")
+        }
         runBlocking { phone.model.import(file.toUri()).join() }
         waitFor("L’IA est prête.")
         press(hasContentDescription("Retour"))

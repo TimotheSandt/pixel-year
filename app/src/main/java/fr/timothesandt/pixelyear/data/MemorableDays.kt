@@ -92,3 +92,6 @@ fun memorableDays(days: List<DaySummary>, thresholds: MemorableThresholds): List
 /** Très haute ou très basse, une période ne rend pas tous ses jours mémorables : seule l'étoile compte alors. */
 fun DaySummary.memorableReasons(thresholds: MemorableThresholds): Set<MemorableReason> =
     reasonsFor(score.takeIf { periods.isEmpty() }, manuallyMemorable, thresholds)
+
+/** Par son étoile seulement : une note extrême ne suffit pas. La carte et sa liste ne le demandent qu'ici. */
+fun MomentRecord.isMemorable(): Boolean = moment.memorable

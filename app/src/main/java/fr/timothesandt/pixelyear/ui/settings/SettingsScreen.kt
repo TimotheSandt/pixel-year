@@ -72,6 +72,7 @@ import fr.timothesandt.pixelyear.ui.components.ScoreColors
 import fr.timothesandt.pixelyear.ui.components.TimeDialog
 import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.label
+import fr.timothesandt.pixelyear.ui.map.OnlineMapRow
 import fr.timothesandt.pixelyear.ui.place.OnlineAddressQuestion
 import fr.timothesandt.pixelyear.ui.place.rememberPlaceSwitch
 import fr.timothesandt.pixelyear.ui.theme.PixelShape
@@ -113,6 +114,7 @@ fun SettingsScreen(
                 stringResource(R.string.address_files_row),
             ) {}
             AddressRow()
+            OnlineMapRow()
             AiRow(onOpenAi)
             ReportRow(onOpenAis)
             CriteriaSection(categories, model)
@@ -176,7 +178,7 @@ private fun PlaceRow() {
     ) { Switch(enabled && allowed, onCheckedChange = null) }
 }
 
-/** Coupé au départ : c'est le seul réglage qui fait sortir quelque chose du téléphone. */
+/** Coupé au départ : les coordonnées des lieux sortent alors du téléphone. */
 @Composable
 private fun AddressRow() {
     val app = LocalContext.current.applicationContext as PixelYearApplication

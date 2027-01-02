@@ -6,10 +6,12 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
@@ -17,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -49,14 +53,15 @@ import fr.timothesandt.pixelyear.domain.City
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.PlaceRules
 import fr.timothesandt.pixelyear.place.SystemLocator
+import fr.timothesandt.pixelyear.ui.theme.ButtonShape
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
-import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
-/** Où une note a été donnée. Le choisir sur la carte ([onPick]), le retirer, ou reprendre celui d'une photo de la journée. */
+/** Où une note a été donnée. [onApply] : le mettre aussi à d'autres journées. Le choisir sur la carte ([onPick]), le retirer, ou reprendre celui d'une photo de la journée. */
 @Composable
-fun PlaceSection(target: PlaceTarget, noted: NotedPlace?, onPick: () -> Unit) {
+fun PlaceSection(target: PlaceTarget, noted: NotedPlace?, onApply: ((Place) -> Unit)? = null, onPick: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val dao = app.database.placeDao()
     val scope = rememberCoroutineScope()
@@ -78,8 +83,11 @@ fun PlaceSection(target: PlaceTarget, noted: NotedPlace?, onPick: () -> Unit) {
                     Icon(painterResource(R.drawable.ic_clear), stringResource(R.string.place_remove), Modifier.size(18.dp))
                 }
             }
-            PlaceActions(place, noted.accuracy)
+            PlaceActions(place, noted.accuracy) {
+                if (onApply != null) TextButton(onClick = { onApply(place) }) { Text(stringResource(R.string.apply_place_from_day)) }
+            }
         }
+        PlaceUndo()
         TextButton(onClick = onPick) { Text(stringResource(if (place == null) R.string.place_pick else R.string.place_move)) }
         fromPhoto?.let { photo ->
             TextButton(onClick = { scope.launch { dao.set(target, Place(photo.latitude, photo.longitude), PlaceSource.PHOTO) } }) {
@@ -144,16 +152,17 @@ fun rememberPlaceLabel(place: Place, accuracy: Double?, keep: Boolean = true, ci
 /** « Italie » pour « IT ». */
 internal fun countryName(code: String): String = Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.FRENCH)
 
-/** Nommer l'endroit, ou chercher son adresse. */
+/** Nommer l'endroit, ou chercher son adresse. [keep] faux : rien n'est encore noté ici. */
 @Composable
-internal fun PlaceActions(place: Place, accuracy: Double?) {
+internal fun PlaceActions(place: Place, accuracy: Double?, keep: Boolean = true, more: @Composable () -> Unit = {}) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val scope = rememberCoroutineScope()
-    val label = rememberPlaceLabel(place, accuracy)
+    val label = rememberPlaceLabel(place, accuracy, keep)
     var naming by rememberSaveable { mutableStateOf(false) }
     FlowRow {
         TextButton(onClick = { naming = true }) { Text(stringResource(if (label.named == null) R.string.place_name else R.string.place_rename)) }
-        if (!label.hasAddress) AddressButton(place)
+        more()
+        if (keep && !label.hasAddress) AddressButton(place)
     }
     if (!naming) return
     var text by rememberSaveable { mutableStateOf(label.named.orEmpty()) }
@@ -177,6 +186,25 @@ internal fun PlaceActions(place: Place, accuracy: Double?) {
         },
         dismissButton = { TextButton(onClick = { naming = false }) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** Après une action sur plusieurs notes : ce qui a changé, et de quoi revenir en arrière. */
+@Composable
+fun PlaceUndo(modifier: Modifier = Modifier) {
+    val app = LocalContext.current.applicationContext as PixelYearApplication
+    val change = app.places.change.collectAsStateWithLifecycle().value ?: return
+    val moved = change.notes.size
+    Surface(modifier.fillMaxWidth(), shape = ButtonShape, color = PixelYearTheme.colors.surface, border = BorderStroke(1.dp, PixelYearTheme.colors.line)) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                pluralStringResource(R.plurals.place_changed, moved, moved),
+                Modifier.weight(1f).padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TextButton(onClick = { app.places.undoChange() }) { Text(stringResource(R.string.place_undo)) }
+            IconButton(onClick = app.places::forgetChange) { Icon(painterResource(R.drawable.ic_clear), stringResource(R.string.place_undo_close), Modifier.size(18.dp)) }
+        }
+    }
 }
 
 /** Cherche l'adresse de [place], après avoir dit une fois que ses coordonnées sortiront du téléphone. */

@@ -46,12 +46,16 @@ class TagJudgeTest {
         assertEquals(TagFound("Plage", sure = true), of(0.9, 0.3).single())
         assertEquals("deux tags au coude à coude", listOf(false, false), of(0.9, 0.899).map { it.sure })
         assertEquals(emptyList<TagFound>(), of(0.3, 0.2))
+        assertEquals("juste au-dessus des deux seuils", listOf(TagFound("Plage", sure = true)), of(0.625, 0.57))
+        assertEquals("sous les deux", emptyList<TagFound>(), of(0.615, 0.5))
     }
 
     @Test
     fun `un tag de la personne n'est jamais pose par l'IA, seulement propose`() {
         val found = TagJudge.photo(listOf(TagScore("Mon jardin", 0.95), TagScore("plage", 0.2)), listOf("Mon jardin"), BASE)
         assertEquals(listOf(TagFound("Mon jardin", sure = false)), found)
+        val close = TagJudge.photo(listOf(TagScore("plage", 0.72), TagScore("Mer et plage", 0.70)), listOf("Mer et plage"), BASE)
+        assertEquals("le sien plutôt qu'un nouveau", listOf(TagFound("Mer et plage", sure = false)), close)
     }
 
     @Test

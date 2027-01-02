@@ -94,6 +94,8 @@ fun PixelGrid(
     /** Pour un lecteur d'écran, qui ne peut pas faire le geste. */
     onRateSeveral: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Choisir un jour et l'ouvrir, rien d'autre : aucune sélection de plusieurs jours. */
+    readOnly: Boolean = false,
 ) {
     val density = LocalDensity.current
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -126,7 +128,7 @@ fun PixelGrid(
         val changeSelection by rememberUpdatedState(onSelection)
         val endSelection by rememberUpdatedState(onSelectionEnd)
         val keep by rememberUpdatedState(keepSelection)
-        val gestures = remember(layout, lastDay) {
+        val gestures = remember(layout, lastDay, readOnly) {
             object : GridGestures {
                 /** La sélection tenue par le doigt : l'écran peut avoir un temps de retard sur lui. */
                 private var held: DaySelection? = null
@@ -149,7 +151,7 @@ fun PixelGrid(
                 }
 
                 override fun startSelection(at: Offset): Boolean {
-                    val day = layout.dayAt(at.x, at.y)?.takeIf { it <= lastDay } ?: return false
+                    val day = layout.dayAt(at.x, at.y)?.takeIf { it <= lastDay && !readOnly } ?: return false
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     val active = currentSelection
                     val next = if (active != null && (keep || active.leaves(layout.year))) {
@@ -198,11 +200,11 @@ fun PixelGrid(
                         }
                         progressBarRangeInfo = ProgressBarRangeInfo(index.toFloat(), 0f..last.toFloat(), (last - 1).coerceAtLeast(0))
                         setProgress { moveTo(it.roundToInt()) }
-                        customActions = if (selection != null) selectionActions else listOf(
+                        customActions = if (selection != null) selectionActions else listOfNotNull(
                             CustomAccessibilityAction(previousWeek) { moveTo(index - 7) },
                             CustomAccessibilityAction(nextWeek) { moveTo(index + 7) },
                             CustomAccessibilityAction(open) { onOpen(); true },
-                            CustomAccessibilityAction(rateSeveral) { onRateSeveral(); true },
+                            CustomAccessibilityAction(rateSeveral) { onRateSeveral(); true }.takeIf { !readOnly },
                         )
                     }
                 }

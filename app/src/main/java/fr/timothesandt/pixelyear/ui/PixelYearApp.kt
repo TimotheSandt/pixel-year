@@ -52,6 +52,7 @@ import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.data.PlaceTarget
 import fr.timothesandt.pixelyear.domain.DaySelection
+import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.online.Connection
 import fr.timothesandt.pixelyear.online.Provider
 import fr.timothesandt.pixelyear.ui.ai.AiScreen
@@ -70,6 +71,7 @@ import fr.timothesandt.pixelyear.ui.day.TodayScreen
 import fr.timothesandt.pixelyear.ui.day.dayViewModel
 import fr.timothesandt.pixelyear.ui.day.momentViewModel
 import fr.timothesandt.pixelyear.ui.map.MapBackgroundScreen
+import fr.timothesandt.pixelyear.ui.map.MapLinks
 import fr.timothesandt.pixelyear.ui.map.MapScreen
 import fr.timothesandt.pixelyear.ui.map.PickPlaceScreen
 import fr.timothesandt.pixelyear.ui.memorable.MemorableScreen
@@ -89,6 +91,7 @@ import fr.timothesandt.pixelyear.ui.photo.dayPhotoViewModel
 import fr.timothesandt.pixelyear.ui.photo.momentPhotoViewModel
 import fr.timothesandt.pixelyear.ui.photo.photoViewModel
 import fr.timothesandt.pixelyear.ui.place.AddressFilesScreen
+import fr.timothesandt.pixelyear.ui.place.ApplyPlaceScreen
 import fr.timothesandt.pixelyear.ui.recap.RecapScreen
 import fr.timothesandt.pixelyear.ui.report.ReportScreen
 import fr.timothesandt.pixelyear.ui.settings.SettingsScreen
@@ -145,6 +148,9 @@ private fun reportRoute(year: Int) = "report/$year"
 private const val MAP = "map"
 private const val MAP_BACKGROUND = "map-background"
 private fun pickPlaceRoute(target: PlaceTarget) = "place/${target.date}/${target.momentId ?: NONE}"
+private const val LATITUDE = "latitude"
+private const val LONGITUDE = "longitude"
+private fun applyPlaceRoute(place: Place) = "apply-place/${place.latitude}/${place.longitude}"
 private const val TAGS = "tags"
 private const val TAG = "tag"
 private const val TAG_ALL = "tag-all"
@@ -201,6 +207,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         ) {
             fun pickPlace(target: PlaceTarget) = navController.navigate(pickPlaceRoute(target))
+            fun applyPlace(place: Place) = navController.navigate(applyPlaceRoute(place))
             composable(Tab.TODAY.route) {
                 TodayScreen(
                     today = today,
@@ -212,6 +219,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onSelectPeriodPhoto = { period, index -> navController.navigate(allPeriodPhotosRoute(period, index)) },
                     photos = { DayPhotosOf(it, navController) },
                     onPickPlace = ::pickPlace,
+                    onApplyPlace = ::applyPlace,
                     focusOn = ::focusOn,
                     onFocused = { focus = null },
                     // Celle d'une journée passée s'ouvre dans son propre écran.
@@ -270,6 +278,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     today = today,
                     onOpenDay = ::open,
                     onOpenPeriod = { navController.navigate(periodRoute(it.period.id, it.period.start)) },
+                    onOpenTag = { navController.navigate(tagRoute(it)) },
                     onReport = { navController.navigate(reportRoute(checkNotNull(entry.arguments?.getString(YEAR)).toInt())) },
                     onBack = { navController.closeScreen(entry) },
                 )
@@ -278,21 +287,27 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 ReportScreen(checkNotNull(entry.arguments?.getString(YEAR)).toInt(), today, { navController.navigate(WRITER) }, { navController.navigate(AIS) }) { navController.closeScreen(entry) }
             }
             composable(MAP) { entry ->
-                MapScreen(
-                    today = today,
-                    onOpenDay = ::open,
-                    onOpenMedia = { media ->
+                val links = MapLinks(
+                    day = ::open,
+                    moment = { date, id -> navController.navigate(momentRoute(date, id)) },
+                    period = { navController.navigate(periodRoute(it.period.id, it.period.start)) },
+                    media = { media ->
                         val (period, date) = media.period to media.date
                         if (period != null) navController.navigate(periodPhotoRoute(period, media.index)) else if (date != null) navController.navigate(photoRoute(date, media.index))
                     },
-                    onBackground = { navController.navigate(MAP_BACKGROUND) },
-                    onBack = { navController.closeScreen(entry) },
+                    apply = ::applyPlace,
+                    background = { navController.navigate(MAP_BACKGROUND) },
                 )
+                MapScreen(today, links) { navController.closeScreen(entry) }
             }
             composable(MAP_BACKGROUND) { entry -> MapBackgroundScreen { navController.closeScreen(entry) } }
             composable("place/{$DATE}/{$MOMENT}") { entry ->
                 val moment = checkNotNull(entry.arguments?.getString(MOMENT)).toLong().takeIf { it != NONE.toLong() }
                 PickPlaceScreen(PlaceTarget(entry.date(), moment)) { navController.closeScreen(entry) }
+            }
+            composable("apply-place/{$LATITUDE}/{$LONGITUDE}") { entry ->
+                val (latitude, longitude) = listOf(LATITUDE, LONGITUDE).map { checkNotNull(entry.arguments?.getString(it)).toDouble() }
+                ApplyPlaceScreen(Place(latitude, longitude), today) { navController.closeScreen(entry) }
             }
             composable(TAGS) { entry -> TagListScreen({ navController.navigate(tagRoute(it)) }, { navController.navigate(TAG_ALL) }) { navController.closeScreen(entry) } }
             composable(TAG_ALL) { entry -> TagPassScreen({ navController.navigate(AI) { launchSingleTop = true } }) { navController.closeScreen(entry) } }
@@ -374,6 +389,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onSelectPeriodPhoto = { period, index -> navController.navigate(allPeriodPhotosRoute(period, index)) },
                     photos = { DayPhotosOf(it, navController) },
                     onPickPlace = ::pickPlace,
+                    onApplyPlace = ::applyPlace,
                     focusCategory = focusOn(entry.date()),
                     onFocused = { focus = null },
                     handed = handed?.takeIf { it.date != today && it.moment == null },

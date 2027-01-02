@@ -1,11 +1,15 @@
 package fr.timothesandt.pixelyear.domain
 
+import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+/** Un endroit déjà utilisé : son nom s'il en a un, ses journées, et la dernière. */
+data class KnownPlace(val place: Place, val name: String?, val days: Int, val last: LocalDate?)
 
 /** Nommer un endroit sans jamais toucher à ses coordonnées. */
 object PlaceRules {
@@ -32,6 +36,25 @@ object PlaceRules {
     fun <T> nameAt(names: List<T>, place: Place, accuracy: Double?, where: (T) -> Place): T? {
         val reach = NAME_RADIUS + (accuracy ?: 0.0).coerceIn(0.0, MOST_ACCURACY)
         return names.map { it to distance(where(it), place) }.filter { it.second <= reach }.minByOrNull { it.second }?.first
+    }
+
+    private const val RECENT = 8
+
+    /**
+     * Les endroits nommés, les plus utilisés d'abord, puis les derniers où la personne a noté quelque chose. [noted] :
+     * du plus récent au plus ancien. Deux mesures proches ne font qu'un endroit, à sa dernière position.
+     */
+    fun known(names: List<Pair<String, Place>>, noted: List<Pair<LocalDate, Place>>): List<KnownPlace> {
+        val (named, free) = noted.groupBy { (_, place) -> nameAt(names, place, null) { it.second } }.entries.partition { it.key != null }
+        val visits = named.associate { (name, here) -> name to here.map { it.first }.distinct() }
+        val mine = names.map { name -> visits[name].orEmpty().let { KnownPlace(name.second, name.first, it.size, it.maxOrNull()) } }
+            .sortedWith(compareByDescending<KnownPlace> { it.days }.thenByDescending { it.last }.thenBy { it.name })
+        val recent = mutableListOf<Pair<Place, MutableSet<LocalDate>>>()
+        free.flatMap { it.value }.forEach { (date, place) ->
+            val same = recent.find { distance(it.first, place) <= NAME_RADIUS }
+            if (same != null) same.second += date else if (recent.size < RECENT) recent += place to mutableSetOf(date)
+        }
+        return mine + recent.map { (place, days) -> KnownPlace(place, null, days.size, days.max()) }
     }
 
     /** « de Lyon », « d'Écully », « du Mans », « des Abymes » : pour écrire « près de… ». */

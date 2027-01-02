@@ -11,10 +11,15 @@ import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.TagTarget
 import fr.timothesandt.pixelyear.data.names
 import fr.timothesandt.pixelyear.domain.TagRanking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -25,6 +30,8 @@ import org.robolectric.shadows.ShadowStatFs
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -150,9 +157,110 @@ class TagPassTest {
     fun `une image qui arrete l'app d'un coup est sautee a la reprise`() {
         installAi()
         val files = addPhotos(2)
-        app.getSharedPreferences("tag_pass", 0).edit().putString("reading", "media:${files[1]}").commit()
+        app.getSharedPreferences("tag_pass", 0).edit().putString("reading", "media:${files[1]}").putString("suspect", "media:${files[1]}").putInt("stops", 1).commit()
         run()
         assertEquals(1, embedder.photos)
+        assertEquals("et elle est comptée", 1, pass.unreadable.value)
+        assertEquals(true, runBlocking { runs.last() }?.finished)
+    }
+
+    @Test
+    fun `une image en cours quand l'app a ete fermee une fois est relue`() {
+        installAi()
+        val files = addPhotos(2)
+        app.getSharedPreferences("tag_pass", 0).edit().putString("reading", "media:${files[1]}").commit()
+        run()
+        assertEquals(2, embedder.photos)
+        assertEquals(0, pass.unreadable.value)
+    }
+
+    @Test
+    fun `repartir aussitot apres un arret laisse l'ancien finir, et l'arret d'un import ne repart pas seul`() = runBlocking {
+        journal.saveDay(day, 50, "Foot avec des amis")
+        val first = pass.start()
+        pass.onHidden()
+        pass.onShown()
+        pass.start().join()
+        assertEquals(true, first.isCompleted)
+        assertEquals(true, runs.last()?.finished)
+        pass.start()
+        pass.onHidden()
+        pass.halt {}
+        pass.onShown()
+        assertEquals(null, pass.progress.value)
+        assertEquals(null, pass.pause.value)
+    }
+
+    @Test
+    fun `un arret sur une image deja lue ne compte pas contre une autre`() {
+        installAi()
+        val files = addPhotos(2)
+        fun stoppedOn(code: String) = app.getSharedPreferences("tag_pass", 0).edit().putString("reading", code).commit()
+        stoppedOn("media:deja-lue.jpg")
+        run()
+        assertEquals(2, embedder.photos)
+        stoppedOn("media:${files[1]}")
+        run()
+        assertEquals("un seul arrêt sur elle : elle n'est pas sautée", 0, pass.unreadable.value)
+    }
+
+    /** Une lecture au milieu d'une image, arrêtée puis relancée : la deuxième attend encore la première. */
+    private fun whileReading(check: suspend CoroutineScope.(release: () -> Unit) -> Unit) = runBlocking {
+        installAi()
+        addPhotos(1)
+        val reached = CountDownLatch(1)
+        val free = CountDownLatch(1)
+        onPhoto = {
+            reached.countDown()
+            free.await(10, TimeUnit.SECONDS)
+        }
+        pass.start()
+        assertTrue(reached.await(10, TimeUnit.SECONDS))
+        pass.onHidden()
+        pass.onShown()
+        try {
+            check(free::countDown)
+        } finally {
+            free.countDown()
+        }
+    }
+
+    @Test
+    fun `l'arret d'un import attend la lecture d'avant, meme si une autre l'attend deja`() = whileReading { release ->
+        var replaced = false
+        var closed = 0
+        val import = launch(Dispatchers.Default) {
+            pass.halt {
+                closed = embedder.closed
+                replaced = true
+            }
+        }
+        delay(500)
+        assertFalse("la base n'est pas remplacée pendant une lecture", replaced)
+        release()
+        import.join()
+        assertTrue(replaced)
+        assertEquals("le modèle était déjà rendu", 1, closed)
+    }
+
+    @Test
+    fun `annuler attend aussi la lecture d'avant`() = whileReading { release ->
+        val undone = pass.undo()
+        delay(500)
+        assertFalse(undone.isCompleted)
+        release()
+        undone.join()
+        assertNull(runs.last())
+    }
+
+    @Test
+    fun `une image disparue est comptee, et ne bloque pas les autres`() {
+        installAi()
+        val files = addPhotos(2)
+        app.photos.file(files[0]).delete()
+        run()
+        assertEquals(1, embedder.photos)
+        assertEquals(1, pass.unreadable.value)
         assertEquals(true, runBlocking { runs.last() }?.finished)
     }
 

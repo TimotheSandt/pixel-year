@@ -33,6 +33,13 @@ jobs:
           # reprenait tout, et Maven Central finissait par refuser (429).
           cache-read-only: false
 
+      - name: Patience with Maven Central
+        # Il répond parfois 429 (trop de demandes). Gradle réessaie alors, mais trois fois en moins d'une seconde.
+        run: |
+          mkdir -p ~/.gradle
+          echo "systemProp.org.gradle.internal.repository.max.retries=6" >> ~/.gradle/gradle.properties
+          echo "systemProp.org.gradle.internal.repository.initial.backoff=2000" >> ~/.gradle/gradle.properties
+
       - name: Build debug
         run: ./gradlew :app:assembleDebug --console=plain
 

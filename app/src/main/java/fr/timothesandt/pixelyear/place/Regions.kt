@@ -134,11 +134,16 @@ class Regions(private val app: PixelYearApplication) : Installer {
         }
     }
 
-    /** Garde [part] sous le nom [name] si c'est bien une carte. */
-    private fun keep(part: File, name: String?): Boolean {
+    /** Garde [part] sous le nom [name] si c'est bien une carte. [id] : le téléchargement dont elle vient. */
+    private fun keep(part: File, name: String?, id: String? = null): Boolean {
         val kept = File(folder, "${UUID.randomUUID()}.$EXTENSION")
-        if (read(part) == null || !part.renameTo(kept)) return false
-        names.edit { putString(kept.name, name) }
+        if (read(part) == null) return false
+        // Avant le renommage : coupé entre les deux, on saura que c'est fait.
+        names.edit(commit = true) {
+            putString(kept.name, name)
+            if (id != null) putString(DONE + id, kept.name)
+        }
+        if (!part.renameTo(kept)) return false
         val added = checkNotNull(read(kept))
         // La même région, prise à nouveau, remplace l'ancienne.
         state.value.orEmpty().filter { it.name == added.name }.forEach(::erase)
@@ -152,10 +157,19 @@ class Regions(private val app: PixelYearApplication) : Installer {
     override suspend fun install(id: String, file: File): DownloadFailure? = turn.withLock {
         loadNow()
         folder.mkdirs()
-        val part = File(folder, "${RegionRules.fileNameOf(id)}.$MOVING")
+        val part = partOf(id)
+        // L'app s'est arrêtée juste après l'avoir rangée.
+        if (!file.exists() && !part.exists() && names.getString(DONE + id, null)?.let { File(folder, it).exists() } == true) return@withLock null
         Mover.move(file, part, DownloadRules.PIECE)
         val name = app.downloadLists.maps.find { it.id == id }?.name
-        if (keep(part, name)) null else DownloadFailure.WRONG_FILE.also { part.delete() }
+        if (keep(part, name, id)) null else DownloadFailure.WRONG_FILE.also { part.delete() }
+    }
+
+    private fun partOf(id: String) = File(folder, "${RegionRules.fileNameOf(id)}.$MOVING")
+
+    override suspend fun discard(id: String) = turn.withLock {
+        partOf(id).delete()
+        Unit
     }
 
     /** S'arrête dès le début si ce n'est pas le bon format, et avant de remplir le téléphone si la taille était inconnue. */
@@ -222,6 +236,7 @@ class Regions(private val app: PixelYearApplication) : Installer {
     private companion object {
         const val EXTENSION = "mbtiles"
         const val MOVING = "range"
+        const val DONE = "fait:"
         const val BUFFER = 1 shl 20
     }
 }

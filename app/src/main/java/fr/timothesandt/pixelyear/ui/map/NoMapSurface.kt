@@ -18,7 +18,7 @@ import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 /** À la place de la carte sur un téléphone 32 bits, qui n'a pas son code natif. La liste et la recherche de ville restent. */
 object NoMapSurface : MapSurface {
     @Composable
-    override fun Show(camera: MapCamera, markers: List<Marker>, towns: List<Town>, regions: List<Region>, onTap: (String?) -> Unit, modifier: Modifier) {
+    override fun Show(camera: MapCamera, picture: MapPicture, towns: List<Town>, regions: List<Region>, touch: MapTouch, modifier: Modifier) {
         Box(modifier.padding(24.dp), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.map_unsupported), color = PixelYearTheme.colors.text, style = MaterialTheme.typography.bodyMedium)
         }
