@@ -85,6 +85,7 @@ import fr.timothesandt.pixelyear.ui.photo.photoViewModel
 import fr.timothesandt.pixelyear.ui.place.AddressFilesScreen
 import fr.timothesandt.pixelyear.ui.recap.RecapScreen
 import fr.timothesandt.pixelyear.ui.report.ReportScreen
+import fr.timothesandt.pixelyear.ui.story.StoryScreen
 import fr.timothesandt.pixelyear.ui.settings.SettingsScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepDataScreen
 import fr.timothesandt.pixelyear.ui.sleep.SleepScreen
@@ -135,6 +136,7 @@ private fun periodPhotoRoute(period: PeriodRecord, index: Int) =
 private const val PERIODS = "periods"
 private const val YEAR = "year"
 private fun recapRoute(year: Int) = "recap/$year"
+private fun storiesRoute(year: Int) = "stories/$year"
 private fun reportRoute(year: Int) = "report/$year"
 private const val MAP = "map"
 private const val MAP_BACKGROUND = "map-background"
@@ -259,8 +261,19 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onOpenDay = ::open,
                     onOpenPeriod = { navController.navigate(periodRoute(it.period.id, it.period.start)) },
                     onOpenTag = { navController.navigate(tagRoute(it)) },
+                    onStories = { navController.navigate(storiesRoute(checkNotNull(entry.arguments?.getString(YEAR)).toInt())) },
                     onReport = { navController.navigate(reportRoute(checkNotNull(entry.arguments?.getString(YEAR)).toInt())) },
                     onBack = { navController.closeScreen(entry) },
+                )
+            }
+            composable("stories/{$YEAR}") { entry ->
+                StoryScreen(
+                    year = checkNotNull(entry.arguments?.getString(YEAR)).toInt(),
+                    today = today,
+                    onOpenDay = ::open,
+                    // Elle est juste dessous.
+                    onPage = { navController.closeScreen(entry) },
+                    onClose = { navController.closeScreen(entry) },
                 )
             }
             composable("report/{$YEAR}") { entry ->

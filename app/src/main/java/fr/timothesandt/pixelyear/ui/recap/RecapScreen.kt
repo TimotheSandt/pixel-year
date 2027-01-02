@@ -1,12 +1,14 @@
 package fr.timothesandt.pixelyear.ui.recap
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -14,9 +16,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -47,6 +52,9 @@ import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
+import fr.timothesandt.pixelyear.ui.story.AiPhrase
+import fr.timothesandt.pixelyear.ui.story.StoryData
+import fr.timothesandt.pixelyear.ui.story.rememberStories
 import fr.timothesandt.pixelyear.ui.year.yearViewModel
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +102,7 @@ fun RecapScreen(
     onOpenDay: (date: LocalDate, rated: Boolean) -> Unit,
     onOpenPeriod: (PeriodRecord) -> Unit,
     onOpenTag: (Long) -> Unit,
+    onStories: () -> Unit,
     onReport: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -101,6 +110,7 @@ fun RecapScreen(
     val writer by app.reports.writer.collectAsStateWithLifecycle()
     val report by remember(year) { app.database.reportDao().observe(year) }.collectAsStateWithLifecycle(null)
     val recap = rememberRecap(year, today, withPlaces = true)
+    val stories = rememberStories(recap)
 
     // Avant le chargement : sinon perdus au retour.
     val list = rememberLazyListState()
@@ -136,12 +146,14 @@ fun RecapScreen(
         kept.SaveableStateProvider("page") {
             val actions = Actions(onOpenDay, onOpenPeriod) { opened = listOf(it.key) }
             var allMarked by rememberSaveable { mutableStateOf(false) }
-            val blocks = remember(recap, report != null, writer, allMarked) {
+            // Avec les stories d'un coup : une partie ajoutée après ferait sauter la page au retour d'une journée.
+            val blocks = if (stories == null) null else remember(recap, stories, report != null, writer, allMarked) {
                 recap?.blocks(
                     actions, allMarked, { allMarked = !allMarked },
                     // Caché si personne n'écrit de rapport et qu'il n'y en a pas.
                     reportLabel = if (report != null) R.string.recap_read_report else R.string.recap_write_report.takeIf { writer != ReportWriter.NOBODY },
                     onReport,
+                    stories, onStories,
                 )
             }
             Column(Modifier.fillMaxSize()) {
@@ -166,6 +178,7 @@ fun RecapScreen(
                                     if (block.part != null && block.part != Part.YEAR) {
                                         Text(stringResource(block.part.title), Modifier.padding(bottom = 12.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                                     }
+                                    stories?.phrasesOn(block.part)?.forEach { AiPhrase(it, PixelYearTheme.colors.text, MaterialTheme.typography.bodyLarge.fontSize.value, Modifier.padding(bottom = 14.dp)) }
                                     block.content()
                                 }
                             }
@@ -174,6 +187,46 @@ fun RecapScreen(
                 }
             }
         }
+    }
+}
+
+/** Jouer l'année en stories, et montrer ou non ce qu'une IA en a écrit. */
+@Composable
+private fun StoriesPart(stories: StoryData, onOpen: () -> Unit) {
+    val settings = (LocalContext.current.applicationContext as PixelYearApplication).settings
+    val shown by settings.aiPhrases.collectAsStateWithLifecycle()
+    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BigButton(stringResource(R.string.story_open), onOpen)
+        if (!stories.written) return@Column
+        if (stories.telling.unusable != null) Muted(stringResource(R.string.story_unusable))
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(shown, role = Role.Switch, onValueChange = settings::saveAiPhrases),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.story_phrases), style = MaterialTheme.typography.bodyLarge)
+                Muted(stringResource(R.string.story_phrases_detail))
+            }
+            Switch(shown, null)
+        }
+    }
+}
+
+/** Les phrases de l'IA sous le titre d'une partie. Celle d'un seul tag dit lequel. */
+private fun StoryData.phrasesOn(part: Part?): List<String> {
+    fun named(prefix: String) = telling.phrases.filterKeys { it.startsWith(prefix) }.map { (id, phrase) -> "${topics.topic(id)?.title?.removePrefix("Avec ").orEmpty()} : $phrase" }
+    return when (part) {
+        Part.MONTHS -> listOfNotNull(telling.phrases["graphique:mois"], telling.phrases["graphique:meilleur-mois"])
+        Part.PIXELS -> listOfNotNull(telling.phrases["graphique:annee"])
+        Part.TAG_GAPS -> named("graphique:tag:")
+        Part.TAG_PAIRS -> named("graphique:ensemble:")
+        Part.TAG_USES -> listOfNotNull(telling.phrases["graphique:tags"])
+        Part.RHYTHM -> listOfNotNull(telling.phrases["graphique:semaine"], telling.phrases["graphique:heures"], telling.phrases["graphique:serie"])
+        Part.CATEGORIES -> listOfNotNull(telling.phrases["graphique:categories"], telling.phrases["graphique:nuits"])
+        Part.PLACES -> listOfNotNull(telling.phrases["graphique:endroits"])
+        Part.MARKED -> listOfNotNull(telling.phrases["graphique:memorables"])
+        Part.PHOTOS -> listOfNotNull(telling.phrases["photos:annee"])
+        Part.YEAR, Part.BEST, Part.WORST, null -> emptyList()
     }
 }
 
@@ -224,7 +277,7 @@ fun rememberRecap(year: Int, today: LocalDate, withPlaces: Boolean = false): Yea
 }
 
 /** La page entière, de haut en bas, dans l'ordre de [Part]. */
-private fun YearRecap.blocks(actions: Actions, allMarked: Boolean, onAllMarked: () -> Unit, reportLabel: Int?, onReport: () -> Unit): List<Block> = buildList {
+private fun YearRecap.blocks(actions: Actions, allMarked: Boolean, onAllMarked: () -> Unit, reportLabel: Int?, onReport: () -> Unit, stories: StoryData, onStories: () -> Unit): List<Block> = buildList {
     val recap = this@blocks
     val overview = pageOf<RecapPage.Overview>()
     val tags = pageOf<RecapPage.TagPortraits>()
@@ -233,7 +286,10 @@ private fun YearRecap.blocks(actions: Actions, allMarked: Boolean, onAllMarked: 
     fun add(part: Part, key: String = part.name, content: @Composable () -> Unit) = add(Block(key, part, content))
     Part.entries.forEach { part ->
         when (part) {
-            Part.YEAR -> overview?.let { add(part) { Hero(it, recap) } }
+            Part.YEAR -> {
+                overview?.let { add(part) { Hero(it, recap) } }
+                if (stories.telling.stories.isNotEmpty()) add(Block("stories", null) { StoriesPart(stories, onStories) })
+            }
             Part.MONTHS -> pageOf<RecapPage.Months>()?.let { add(part) { Months(it, actions.group) } }
             Part.PIXELS -> if (overview != null && overview.counted > 1) {
                 add(part) { Pixels(recap, actions) }

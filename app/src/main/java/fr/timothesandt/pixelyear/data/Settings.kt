@@ -61,6 +61,16 @@ class SettingsStore(context: Context) {
         sortState.value = sort
     }
 
+    private val phrasesState = MutableStateFlow(preferences.getBoolean(AI_PHRASES, true))
+
+    /** Montrer dans le récap ce qu'une IA a écrit. Le masquer ne l'efface pas. Hors de l'export : c'est un choix d'affichage. */
+    val aiPhrases: StateFlow<Boolean> = phrasesState.asStateFlow()
+
+    fun saveAiPhrases(shown: Boolean) {
+        preferences.edit { putBoolean(AI_PHRASES, shown) }
+        phrasesState.value = shown
+    }
+
     private val sleepState = MutableStateFlow(readSleep())
 
     val sleep: StateFlow<SleepSettings> = sleepState.asStateFlow()
@@ -118,6 +128,7 @@ class SettingsStore(context: Context) {
         const val LOW = "memorable_low"
         const val DAY_END = "day_end_hour"
         const val SORT = "memorable_sort"
+        const val AI_PHRASES = "ai_phrases"
         const val SLEEP = "sleep_enabled"
         const val SLEEP_CATEGORY = "sleep_category"
         const val SLEEP_FROM = "sleep_from"
