@@ -33,7 +33,7 @@ class MapStyleTest {
         styles.forEach { style ->
             assertFalse(style.contains("http", ignoreCase = true))
             val addresses = texts(JSONObject(style)).filter { "://" in it }
-            assertTrue("$addresses", addresses.isNotEmpty() && addresses.all { it.startsWith("asset://map/") || it.startsWith("mbtiles:///data/regions/") })
+            assertTrue("$addresses", addresses.isNotEmpty() && addresses.all { it.startsWith("asset://map/") || it.startsWith("pmtiles://asset://map/") || it.startsWith("mbtiles:///data/regions/") })
         }
     }
 
@@ -41,12 +41,16 @@ class MapStyleTest {
     fun `chaque fichier nomme existe dans l'app, sans adresse Internet dedans`() {
         val style = JSONObject(styles.first())
         val files = texts(style).filter { it.startsWith("asset://") && '{' !in it }.map { it.removePrefix("asset://") }
-        assertEquals(3, files.size)
+        assertEquals(2, files.size)
+        val archives = texts(style).filter { it.startsWith("pmtiles://asset://") }.map { it.removePrefix("pmtiles://asset://") }
+        assertEquals(setOf("map/relief.pmtiles", "map/fond.pmtiles"), archives.toSet())
+        archives.forEach { name -> assertEquals(name, "PMTiles", assets.open(name).use { String(it.readNBytes(7)) }) }
         files.forEach { name ->
             val text = assets.open(name).reader().readText()
             assertFalse(name, "://" in text)
             assertEquals("FeatureCollection", JSONObject(text).getString("type"))
         }
+        assertTrue(JSONObject(styles[1]).getJSONObject("sources").getJSONObject("relief").getString("url").endsWith("map/relief-nuit.pmtiles"))
         val fonts = texts(style).filter { it == "NotoSansRegular" }.toSet().single()
         val ranges = assets.list("map/fonts/$fonts").orEmpty().toSet()
         assertEquals(setOf("0-255.pbf", "256-511.pbf", "512-767.pbf", "768-1023.pbf", "1024-1279.pbf", "7680-7935.pbf", "8192-8447.pbf"), ranges)
@@ -59,7 +63,9 @@ class MapStyleTest {
             val layers = style.getJSONArray("layers").let { all -> List(all.length()) { all.getJSONObject(it) } }
             assertEquals(layers.size, layers.map { it.getString("id") }.toSet().size)
             layers.filter { it.getString("type") != "background" }.forEach { assertTrue(style.getJSONObject("sources").has(it.getString("source"))) }
-            assertEquals(listOf(CIRCLES, "counts"), layers.takeLast(2).map { it.getString("id") })
+            assertEquals("les noms, puis les pointes et les étiquettes, puis les points d'accroche", listOf("names-left", "names-right", "names-top", "names-bottom", "open", "held", POINTERS, QUOTES, "anchors"), layers.takeLast(9).map { it.getString("id") })
+            val firstText = layers.indexOfFirst { it.getString("type") == "symbol" }
+            assertEquals("les taches se posent sous tous les textes", FIRST_TEXT, layers[firstText].getString("id"))
         }
     }
 

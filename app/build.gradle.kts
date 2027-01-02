@@ -41,6 +41,11 @@ android {
         }
     }
 
+    androidResources {
+        // La carte lit ces archives par morceaux : compressées, il faudrait tout dérouler à chaque case.
+        noCompress += "pmtiles"
+    }
+
     packaging {
         jniLibs.excludes += "lib/armeabi-v7a/libmaplibre.so"
     }
@@ -89,7 +94,7 @@ dependencies {
     implementation(libs.androidx.health.connect)
     implementation(libs.androidx.exifinterface)
     implementation(libs.maplibre)
-    // Déjà dans MapLibre, à cette version : seulement pour lui refuser le réseau.
+    // Déjà dans MapLibre, à cette version : pour lui refuser le réseau, ou ne lui ouvrir que la carte en ligne.
     implementation(libs.okhttp)
     implementation(libs.litertlm)
     ksp(libs.androidx.room.compiler)

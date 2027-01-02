@@ -187,6 +187,7 @@ interface TagRunDao : TagPlacing {
         undoPeriods(run)
         undoMedia(run)
         deleteUnusedTagsOf(run)
+        keepTagsOf(run)
         deleteRun(run)
         // Un texte effacé depuis : l'endroit ne tenait plus que par ce tag.
         days.forEach { deleteIfEmpty(it) }
@@ -232,6 +233,10 @@ interface TagRunDao : TagPlacing {
 
     @Query("DELETE FROM tag_run_done WHERE run_id = :run")
     suspend fun forgetDone(run: Long)
+
+    /** Ceux qui servent encore sont maintenant à la personne. */
+    @Query("UPDATE tags SET run_id = NULL WHERE run_id = :run")
+    suspend fun keepTagsOf(run: Long)
 
     /** Emporte ses propositions et ce qu'il avait lu. */
     @Query("DELETE FROM tag_runs WHERE id = :run")

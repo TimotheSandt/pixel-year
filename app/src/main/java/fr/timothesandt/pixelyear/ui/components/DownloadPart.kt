@@ -58,7 +58,12 @@ fun DownloadPart(wanted: Downloadable, modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                 )
-                Start(wanted, downloads, R.string.download_again)
+                if (downloads.isArrived(wanted.id)) {
+                    BigButton(stringResource(R.string.download_again), { downloads.start(wanted, mobileData = false) })
+                    TextButton(onClick = { downloads.cancel(wanted.id) }) { Text(stringResource(R.string.download_discard)) }
+                } else {
+                    Start(wanted, downloads, R.string.download_again)
+                }
             }
             null -> Start(wanted, downloads, R.string.download_start)
         }
@@ -110,6 +115,7 @@ private val DownloadFailure.text: Int
         DownloadFailure.NO_ROOM -> R.string.download_no_room
         DownloadFailure.SITE -> R.string.download_site
         DownloadFailure.INTERRUPTED -> R.string.download_interrupted
+        DownloadFailure.NOT_STORED -> R.string.download_not_stored
         DownloadFailure.WRONG_FILE -> R.string.download_wrong
         DownloadFailure.UNAVAILABLE -> R.string.download_unavailable
     }

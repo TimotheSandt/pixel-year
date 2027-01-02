@@ -89,10 +89,10 @@ class PhoneWriterTest {
     @Test
     fun `rien de sur, panne - aucun rapport, et la raison`() {
         write({ "Bravo, tu as eu 12 belles journées !" })
-        assertEquals(PhoneWriter.State.Idle(PhoneWriter.Failure.NOTHING_SURE), phone.state.value)
+        assertEquals(AiState.Idle(AiFailed(AiFailure.NOTHING_SURE)), phone.state.value)
         phone.open = { error("mémoire") }
         runBlocking { phone.write(year).join() }
-        assertEquals(PhoneWriter.State.Idle(PhoneWriter.Failure.BROKEN), phone.state.value)
+        assertEquals(AiState.Idle(AiFailed(AiFailure.BROKEN)), phone.state.value)
         assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
     }
 
@@ -100,14 +100,14 @@ class PhoneWriterTest {
     fun `annuler s'arrete apres la page en cours`() {
         val fake = FakeWriter {
             phone.cancel()
-            assertTrue("cela se voit tout de suite", (phone.state.value as PhoneWriter.State.Writing).stopping)
+            assertTrue("cela se voit tout de suite", (phone.state.value as AiState.Writing).stopping)
             it
         }
         phone.open = { fake }
         runBlocking { phone.write(year).join() }
         assertEquals(1, fake.asked.size)
         assertEquals(1, fake.closed)
-        assertEquals(PhoneWriter.State.Idle(), phone.state.value)
+        assertEquals(AiState.Idle(), phone.state.value)
         assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
     }
 

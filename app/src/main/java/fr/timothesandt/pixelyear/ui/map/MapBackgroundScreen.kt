@@ -54,7 +54,7 @@ import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Les cartes détaillées : en prendre une, les enlever. */
+/** La carte en ligne, puis les cartes détaillées : en prendre une, les enlever. */
 @Composable
 fun MapBackgroundScreen(onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
@@ -74,6 +74,8 @@ fun MapBackgroundScreen(onBack: () -> Unit) {
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            OnlineMapSection()
+            Title(R.string.region_title)
             Body(R.string.region_intro)
             regions?.forEach { RegionRow(it) { deleting = it.file.name } }
             val now = copying
@@ -92,6 +94,7 @@ fun MapBackgroundScreen(onBack: () -> Unit) {
             failure?.let { Body(it.text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             Title(R.string.map_sources)
             Body(R.string.map_sources_detail)
+            Body(R.string.online_map_sources)
             if (!regions.isNullOrEmpty()) Body(R.string.map_osm)
         }
     }
@@ -146,10 +149,10 @@ private fun Progress(now: Copying, onCancel: () -> Unit) {
 }
 
 @Composable
-private fun Title(text: Int) = Text(stringResource(text), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+internal fun Title(text: Int) = Text(stringResource(text), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 
 @Composable
-private fun Body(text: Int, modifier: Modifier = Modifier) = Text(stringResource(text), modifier, style = MaterialTheme.typography.bodyMedium)
+internal fun Body(text: Int, modifier: Modifier = Modifier) = Text(stringResource(text), modifier, style = MaterialTheme.typography.bodyMedium)
 
 @Composable
 private fun Muted(text: Int) = Text(stringResource(text), color = PixelYearTheme.colors.mutedText, style = MaterialTheme.typography.bodySmall)

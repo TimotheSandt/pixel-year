@@ -27,7 +27,7 @@ class FakeService(private val status: Int = 200, private val body: String = "", 
     }
 
     /** L'adresse demandée reste en HTTPS : seul le dernier pas est détourné vers ce PC. */
-    fun open(asked: URL): HttpURLConnection = URL("http://127.0.0.1:${server.localPort}${asked.path}").openConnection() as HttpURLConnection
+    fun open(asked: URL): HttpURLConnection = URL("http://127.0.0.1:${server.localPort}${asked.file}").openConnection() as HttpURLConnection
 
     private fun serve(socket: Socket) {
         val input = socket.getInputStream().bufferedReader(Charsets.ISO_8859_1)

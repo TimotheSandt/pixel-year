@@ -74,4 +74,16 @@ class PlaceRulesTest {
         assertEquals("Taveuni", fiji.nearest(Place(-16.8, -179.99))?.name)
         assertEquals(2.1, fiji.nearest(Place(-16.8, -179.99))!!.distance, 0.1)
     }
+
+    @Test
+    fun `mes endroits d'abord les plus utilises, puis les derniers`() {
+        val day = java.time.LocalDate.of(2026, 5, 1)
+        val (home, work, beach) = listOf(Place(48.0, 11.0), Place(48.1, 11.1), Place(-20.0, 57.5))
+        val noted = listOf(day to beach, day.minusDays(1) to home, day.minusDays(2) to Place(48.0003, 11.0), day.minusDays(3) to work, day.minusDays(4) to Place(-20.0001, 57.5))
+        val known = PlaceRules.known(listOf("Bureau" to work, "Maison" to home), noted)
+        assertEquals(listOf("Maison", "Bureau", null), known.map { it.name })
+        assertEquals(listOf(2, 1, 2), known.map { it.days })
+        assertEquals(KnownPlace(beach, null, 2, day), known.last())
+        assertEquals("un nom jamais utilisé reste proposé", 0, PlaceRules.known(listOf("Chalet" to beach), emptyList()).single().days)
+    }
 }

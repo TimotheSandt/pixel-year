@@ -307,7 +307,7 @@ private fun Kinds(progress: TagPass.Progress, showDone: Boolean) = Column {
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
-                if (showDone) stringResource(R.string.pass_progress, count.done, count.total) else "${count.total}",
+                if (showDone) stringResource(R.string.pass_progress, "${count.done}", "${count.total}") else "${count.total}",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
             )

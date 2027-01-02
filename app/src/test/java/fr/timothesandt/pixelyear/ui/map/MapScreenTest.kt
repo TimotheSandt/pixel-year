@@ -4,15 +4,18 @@ import android.net.Uri
 import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
@@ -26,8 +29,8 @@ import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.data.PlaceSource
 import fr.timothesandt.pixelyear.data.PlaceTarget
 import fr.timothesandt.pixelyear.domain.MapBounds
+import fr.timothesandt.pixelyear.domain.MapRules
 import fr.timothesandt.pixelyear.domain.MapView
-import fr.timothesandt.pixelyear.domain.MoodGradient
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.Town
 import fr.timothesandt.pixelyear.download.FakeFetcher
@@ -59,18 +62,19 @@ class MapScreenTest {
     /** La carte sans code natif : retient ce qu'on lui demande de dessiner, et se laisse toucher. */
     private class FakeSurface : MapSurface {
         lateinit var camera: MapCamera
-        var markers = emptyList<Marker>()
+        var picture = MapPicture()
+        val spots get() = picture.spots
         var towns = emptyList<Town>()
         var regions = emptyList<Region>()
-        var tap: (String?) -> Unit = {}
+        var touch = MapTouch()
 
         @Composable
-        override fun Show(camera: MapCamera, markers: List<Marker>, towns: List<Town>, regions: List<Region>, onTap: (String?) -> Unit, modifier: Modifier) {
+        override fun Show(camera: MapCamera, picture: MapPicture, towns: List<Town>, regions: List<Region>, touch: MapTouch, modifier: Modifier) {
             this.camera = camera
-            this.markers = markers
+            this.picture = picture
             this.towns = towns
             this.regions = regions
-            tap = onTap
+            this.touch = touch
             Box(modifier)
         }
     }
@@ -126,9 +130,19 @@ class MapScreenTest {
     }
 
     private fun press(text: String) = press(hasText(text))
+    private fun enlarge() {
+        val actions = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.runOnUiThread { actions.first { it.label == "Agrandir la liste" }.action() }
+        compose.waitForIdle()
+    }
+
     private fun back() = scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-    private fun tap(key: String?) = compose.runOnUiThread { surface.tap(key) }
-    private fun move(to: MapView) = compose.runOnUiThread { surface.camera.onMoved(to) }
+    private fun tap(key: String?) = compose.runOnUiThread { surface.touch.onSpot(key) }
+    private fun move(to: MapView) = compose.runOnUiThread {
+        surface.camera.onMoved(to)
+        // Hors d'un vrai geste, rien d'autre ne prévient l'écran : le déplacement se perdrait parfois.
+        Snapshot.sendApplyNotifications()
+    }
 
     @Test
     fun `les ronds ont la couleur de la moyenne, et le retour rend la carte telle quelle`() {
@@ -136,38 +150,39 @@ class MapScreenTest {
         noted(today.minusDays(1), 60, lyon)
         noted(today.minusDays(2), 30, paris)
         openMap()
-        waitUntilIdle { surface.markers.size == 2 }
-        val circle = surface.markers.single { it.count == "2" }
-        assertEquals(MoodGradient.colorOf(70), circle.color)
-        assertEquals(MoodGradient.colorOf(30), surface.markers.single { it.count == "1" }.color)
+        waitUntilIdle { surface.spots.size == 2 }
+        val circle = surface.spots.single { it.days == 2 }
+        assertEquals(70, circle.score)
+        waitUntilIdle { surface.spots.map { it.name }.toSet() == setOf("Lyon", "Paris") }
+        waitFor("Dans cette zone")
+        assertEquals(30, surface.spots.single { it.days == 1 }.score)
         val view = MapView(Place(46.0, 4.5), 7.5)
         move(view)
-        waitUntilIdle { surface.markers.any { it.key.startsWith("15/") } }
-        tap(surface.markers.single { it.count == "2" }.key)
+        tap(surface.spots.single { it.days == 2 }.key)
         waitFor("Moyenne 7,0, sur 2 jours notés")
         waitFor("Près de Lyon")
         // Le panneau l'aurait caché : la carte a glissé, sans changer de zoom.
         val seen = surface.camera.view
         assertEquals(view.zoom, seen.zoom, 0.0)
         press("Soirée au bord du Rhône")
-        waitUntilIdle { !isShown("Voir tous mes lieux") }
+        waitUntilIdle { !isShown("Voir la liste") }
         back()
         waitFor("Moyenne 7,0, sur 2 jours notés")
         assertEquals(seen, surface.camera.view)
         back()
         waitUntilIdle { !isShown("Moyenne 7,0") }
-        assertTrue("le retour ferme d'abord le panneau", isShown("Voir tous mes lieux"))
+        assertTrue("le retour ferme d'abord le panneau", isShown("Voir la liste"))
     }
 
     @Test
     fun `un seul lieu - sans carte detaillee, on reste assez loin pour voir des villes`() {
         noted(today, 80, lyon)
         openMap()
-        waitUntilIdle { surface.markers.size == 1 }
-        assertEquals(8.0, surface.camera.view.zoom, 0.0)
+        waitUntilIdle { surface.spots.size == 1 }
+        assertEquals(10.0, surface.camera.view.zoom, 0.0)
         val around = Region(File("x"), "Rhône", 1, MapBounds(45.0, 4.0, 46.0, 5.0), emptyList())
         assertEquals(13.0, closest(13.0, listOf(lyon), listOf(around)), 0.0)
-        assertEquals(8.0, closest(13.0, listOf(paris), listOf(around)), 0.0)
+        assertEquals(10.0, closest(13.0, listOf(paris), listOf(around)), 0.0)
         assertEquals(4.0, closest(4.0, listOf(paris), emptyList()), 0.0)
     }
 
@@ -177,7 +192,7 @@ class MapScreenTest {
         noted(today, 80, lyon, "Soirée au bord du Rhône")
         openMap()
         waitFor("Ce téléphone ne peut pas dessiner la carte")
-        press("Voir en liste")
+        press("Voir la liste")
         press(hasText("Près de Lyon", substring = true))
         waitFor("Soirée au bord du Rhône")
     }
@@ -186,11 +201,10 @@ class MapScreenTest {
     fun `rotation - la carte garde son cadrage et son panneau`() {
         noted(today, 80, lyon)
         openMap()
-        waitUntilIdle { surface.markers.isNotEmpty() }
+        waitUntilIdle { surface.spots.isNotEmpty() }
         val view = MapView(Place(45.9, 4.9), 9.0)
         move(view)
-        waitUntilIdle { surface.markers.any { it.key.startsWith("18/") } }
-        tap(surface.markers.single().key)
+        tap(surface.spots.single().key)
         waitFor("Moyenne 8,0")
         val seen = surface.camera.view
         scenario!!.recreate()
@@ -203,12 +217,12 @@ class MapScreenTest {
         noted(today, 80, lyon)
         noted(today.minusDays(1), 20, paris)
         openMap()
-        waitUntilIdle { surface.markers.size == 2 }
-        tap(surface.markers.single { it.color == MoodGradient.colorOf(80) }.key)
+        waitUntilIdle { surface.spots.size == 2 }
+        tap(surface.spots.single { it.score == 80 }.key)
         waitFor("Moyenne 8,0")
         move(MapView(Place(47.0, 3.5), 8.2))
-        waitUntilIdle { surface.markers.size == 2 && surface.markers.all { it.key.startsWith("16/") } }
-        tap(surface.markers.single { it.color == MoodGradient.colorOf(20) }.key)
+        waitUntilIdle { surface.spots.size == 2 }
+        tap(surface.spots.single { it.score == 20 }.key)
         waitFor("Moyenne 2,0")
         tap(null)
         waitUntilIdle { !isShown("Moyenne 2,0") }
@@ -219,15 +233,17 @@ class MapScreenTest {
         noted(today, 80, lyon)
         noted(today.minusYears(1), 40, paris)
         openMap()
-        waitUntilIdle { surface.markers.size == 2 }
-        press("2025")
-        waitUntilIdle { surface.markers.singleOrNull()?.color == MoodGradient.colorOf(40) }
-        press("Voir tous mes lieux")
-        waitUntilIdle { surface.camera.view.center.latitude > 48.8 }
+        waitUntilIdle { surface.spots.size == 2 }
         press("Toutes")
-        waitUntilIdle { surface.markers.isNotEmpty() && surface.markers.sumOf { it.count.toIntOrNull() ?: 0 } >= 1 && isShown("Toutes") }
-        press("Voir tous mes lieux")
-        waitUntilIdle { surface.markers.size == 2 }
+        press("2025")
+        waitUntilIdle { surface.spots.singleOrNull()?.score == 40 }
+        press(hasContentDescription("Voir tous mes lieux"))
+        waitUntilIdle { surface.camera.view.center.latitude > 48.8 }
+        press("2025")
+        press("Toutes")
+        waitUntilIdle { surface.spots.isNotEmpty() && !isShown("2025") }
+        press(hasContentDescription("Voir tous mes lieux"))
+        waitUntilIdle { surface.spots.size == 2 }
     }
 
     @Test
@@ -237,9 +253,9 @@ class MapScreenTest {
             app.database.mediaInfoDao().putPlace(MediaPlaceEntity(file, paris.latitude, paris.longitude))
         }
         openMap()
-        waitUntilIdle { surface.markers.size == 1 }
-        assertTrue(surface.markers.single().color !in (0..100).map(MoodGradient::colorOf))
-        tap(surface.markers.single().key)
+        waitUntilIdle { surface.spots.size == 1 }
+        assertNull(surface.spots.single().score)
+        tap(surface.spots.single().key)
         waitFor("Pas encore de note ici")
         waitFor("1 jour · 1 photo")
         press(hasContentDescription("Photo 1 sur 1"))
@@ -251,7 +267,7 @@ class MapScreenTest {
         noted(today, 80, lyon, "Soirée au bord du Rhône")
         noted(today.minusDays(1), 60, lyon)
         openMap()
-        press("Voir en liste")
+        press("Voir la liste")
         press(hasText("2 jours", substring = true))
         waitFor("Moyenne 7,0, sur 2 jours notés")
         press("Donner un nom")
@@ -337,23 +353,75 @@ class MapScreenTest {
     }
 
     @Test
-    fun `un rond large s'appelle par sa ville, jamais par une adresse ou un nom precis`() {
+    fun `chaque endroit a sa tache a tous les zooms, nommee par la ville de loin et par la personne de pres`() {
         noted(today, 80, lyon)
         noted(today.minusDays(1), 60, Place(45.764, 4.8360))
-        noted(today.minusDays(2), 60, Place(45.90, 4.90))
+        noted(today.minusDays(2), 95, Place(45.90, 4.90))
         runBlocking { app.database.placeDao().rename(lyon, null, "Chez moi") }
         openMap()
-        waitUntilIdle { surface.markers.isNotEmpty() }
+        waitUntilIdle { surface.spots.size == 2 }
         move(MapView(lyon, 3.0))
-        waitUntilIdle { surface.markers.singleOrNull()?.count == "3" }
-        tap(surface.markers.single().key)
-        waitFor("Lieux regroupés, jusqu’à")
-        waitFor("Près de Lyon")
-        assertTrue(!isShown("Chez moi") && !isShown("Donner un nom") && !isShown("Changer le nom"))
+        waitUntilIdle { surface.spots.single { it.days == 2 }.name == "Lyon" }
         move(MapView(lyon, 15.0))
-        waitUntilIdle { surface.markers.size == 2 }
-        tap(surface.markers.single { it.count == "2" }.key)
+        waitUntilIdle { surface.spots.single { it.days == 2 }.name == "Chez moi" }
+        assertEquals(2, surface.spots.size)
+        assertTrue("un jour très bien noté prend plus de place", surface.spots.single { it.days == 1 }.usual > 10.5 * 1.5)
+        waitUntilIdle { compose.onAllNodes(hasContentDescription("Chez moi, moyenne 7,0, 2 jours")).fetchSemanticsNodes().isNotEmpty() }
+        tap(surface.spots.single { it.days == 2 }.key)
+        waitFor("Moyenne 7,0")
         waitFor("Chez moi")
+    }
+
+    @Test
+    fun `la liste suit la zone visible, se filtre, et ouvre ce qu'elle montre`() {
+        noted(today, 80, lyon, "Soirée au bord du Rhône")
+        noted(today.minusDays(1), 30, paris, "Grève")
+        runBlocking {
+            val id = app.database.journalDao().saveMoment(MomentEntity(date = today, time = LocalTime.NOON, globalScore = 50, reason = "Pause au parc"), emptyMap())
+            app.database.placeDao().set(PlaceTarget(today, id), lyon, PlaceSource.MANUAL)
+        }
+        openMap()
+        waitFor("2 jours")
+        // Au plus haut : la liste entière est à l'écran, et la zone reste celle de mi-hauteur.
+        repeat(2) { enlarge() }
+        // Au-dessus du panneau, qui cache le milieu de l'écran.
+        move(MapRules.shift(MapView(lyon, 12.0), 120.0))
+        waitUntilIdle { isShown("Pause au parc") && !isShown("Grève") }
+        waitFor("16 septembre, 12:00")
+        press("Moments")
+        waitUntilIdle { isShown("Pause au parc") && !isShown("Soirée au bord du Rhône") }
+        press("Périodes")
+        waitFor("Rien de ce genre ici")
+        press("Tout")
+        press("Soirée au bord du Rhône")
+        waitUntilIdle { !isShown("Dans cette zone") }
+        back()
+        waitUntilIdle { isShown("Pause au parc") && !isShown("Grève") }
+        move(MapView(oslo, 12.0))
+        waitFor("Rien de noté ici")
+        press("Voir tous mes lieux")
+        // Le panneau redescend : sur ce petit écran ses lignes sont cachées, mais son total se lit.
+        waitFor("2 jours")
+    }
+
+    @Test
+    fun `les mots de la personne sur la carte, les memorables d'abord, et les toucher ouvre le jour`() {
+        noted(today, 50, lyon, "Journée calme")
+        noted(today.minusDays(9), 95, paris, "Concert")
+        noted(today.minusDays(3), 50, oslo)
+        openMap()
+        waitUntilIdle { surface.picture.quotes.size == 2 }
+        assertEquals("DAY/${today.minusDays(9)}", surface.picture.quotes.first().key)
+        val kept = surface.picture.quotes.associate { it.key to it.label.image }
+        move(surface.camera.view.let { it.copy(center = Place(it.center.latitude + 0.2, it.center.longitude)) })
+        waitUntilIdle { surface.picture.quotes.isNotEmpty() }
+        surface.picture.quotes.forEach { assertTrue("la même image : rien ne clignote", kept[it.key] === it.label.image) }
+        compose.runOnUiThread { surface.touch.onQuote("DAY/$today") }
+        waitUntilIdle { !isShown("Dans cette zone") }
+        waitFor("Journée calme")
+        back()
+        move(MapView(oslo, 12.0))
+        waitUntilIdle { surface.picture.quotes.isEmpty() }
     }
 
     @Test
@@ -372,7 +440,7 @@ class MapScreenTest {
     fun `ajouter une carte detaillee, la voir mentionnee, puis la supprimer`() {
         noted(today, 80, lyon)
         openMap()
-        waitUntilIdle { surface.markers.isNotEmpty() }
+        waitUntilIdle { surface.spots.isNotEmpty() }
         assertTrue(!isShown("OpenStreetMap"))
         press(hasContentDescription("Fond de carte"))
         waitFor("Pays ou région")
@@ -396,11 +464,142 @@ class MapScreenTest {
     @Test
     fun `un fichier refuse le dit`() {
         openMap()
-        press(hasContentDescription("Fond de carte"))
+        press("Fond de carte")
         waitFor("J’ai déjà le fichier")
         runBlocking { app.regions.add(Uri.fromFile(java.io.File(app.cacheDir, "page.html").apply { writeText("<html>403 Forbidden") })).join() }
         waitFor("n’est pas une carte utilisable")
         assertNull(surface.regions.firstOrNull())
+    }
+
+    private val oslo = Place(59.9139, 10.7522)
+
+    private fun search(text: String) {
+        waitFor("Choisir ce lieu")
+        compose.onNode(hasSetTextAction()).performTextReplacement(text)
+    }
+
+    @Test
+    fun `choisir un lieu - coordonnees collees, mon lieu, appui long`() {
+        noted(today.minusDays(3), 60, oslo)
+        runBlocking { app.database.placeDao().rename(oslo, null, "Chalet") }
+        launch(Destination.Rate(today))
+        press("Choisir un lieu sur la carte")
+        search("48.853, 2.3499")
+        press(hasText("Près de Paris"))
+        waitFor("Choisir ce lieu")
+        assertEquals(paris, surface.camera.view.center)
+        search("chal")
+        press(hasText("Chalet"))
+        waitFor("Choisir ce lieu")
+        assertEquals(oslo, surface.camera.view.center)
+        compose.runOnUiThread { surface.touch.onHold(lyon) }
+        waitFor("Près de Lyon")
+        press("Choisir ce lieu")
+        waitFor("Choisi par toi")
+        assertEquals(lyon, runBlocking { app.database.placeDao().findDay(today) }?.place)
+    }
+
+    @Test
+    fun `avant toute frappe, les photos du jour, mes lieux puis les recents`() {
+        noted(today.minusDays(3), 60, oslo)
+        noted(today.minusDays(4), 60, lyon)
+        runBlocking {
+            app.database.placeDao().rename(oslo, null, "Chalet")
+            app.database.photoDao().add(PhotoEntity(date = today, file = file))
+            app.database.mediaInfoDao().putPlace(MediaPlaceEntity(file, paris.latitude, paris.longitude))
+        }
+        launch(Destination.Rate(today))
+        press("Choisir un lieu sur la carte")
+        waitFor("Choisir ce lieu")
+        compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.RequestFocus)
+        waitFor("Mes lieux")
+        listOf("Chalet", "Récents", "Comme mes photos de ce jour", "Là où je suis", "Placer sur la carte", "Près de Paris").forEach {
+            waitUntilIdle { runCatching { compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(it)) }.isSuccess }
+        }
+        press(hasText("Près de Paris"))
+        waitFor("Choisir ce lieu")
+        assertEquals(paris, surface.camera.view.center)
+    }
+
+    @Test
+    fun `appui long sur la carte, mettre des journees ici, puis annuler`() {
+        noted(today, 80, lyon)
+        runBlocking { (1L..3L).forEach { app.database.journalDao().saveDay(today.minusDays(it), 50, "Jour $it") } }
+        openMap()
+        waitUntilIdle { surface.spots.size == 1 }
+        compose.runOnUiThread { surface.touch.onHold(oslo) }
+        waitFor("Près d’Oslo")
+        assertEquals(oslo, surface.picture.held)
+        press("Mettre des journées ici")
+        waitFor("Jour 1")
+        assertTrue("déjà un lieu", !isShown("Remplacera"))
+        press("Tout cocher")
+        press("Jour 2")
+        press("Mettre 2 journées ici")
+        waitFor("2 notes ont changé de lieu")
+        val dao = app.database.placeDao()
+        assertEquals(listOf(oslo, null, oslo), runBlocking { (1L..3L).map { dao.findDay(today.minusDays(it))?.place } })
+        press("Annuler")
+        waitUntilIdle { runBlocking { dao.findDay(today.minusDays(1)) } == null }
+        assertEquals(lyon, runBlocking { dao.findDay(today) }?.place)
+    }
+
+    @Test
+    fun `reunir deux endroits, et corriger un point`() {
+        noted(today, 80, lyon)
+        noted(today.minusDays(1), 60, paris)
+        val dao = app.database.placeDao()
+        openMap()
+        press("Voir la liste")
+        press(hasText("Près de Lyon", substring = true))
+        press("Réunir avec…")
+        waitFor("Tu pourras annuler")
+        press(hasText("Près de Paris", substring = true))
+        waitUntilIdle { runBlocking { dao.findDay(today) }?.place == paris }
+        waitFor("1 note a changé de lieu")
+        press(hasText("2 jours", substring = true))
+        press("Corriger le point")
+        waitFor("Corriger cet endroit")
+        move(MapView(oslo, 15.0))
+        waitFor("Près d’Oslo")
+        press("Choisir ce lieu")
+        waitFor("2 notes ont changé de lieu")
+        assertEquals(oslo to oslo, runBlocking { dao.findDay(today)?.place to dao.findDay(today.minusDays(1))?.place })
+    }
+
+    @Test
+    fun `chercher depuis la carte y montre le lieu, avec ses jours notes`() {
+        noted(today, 80, lyon)
+        openMap()
+        press("Chercher un lieu")
+        waitFor("Là où je suis")
+        compose.onNode(hasSetTextAction()).performTextReplacement("lyon")
+        waitFor("1 jour noté là")
+        compose.onNode(hasSetTextAction()).performTextReplacement("oslo")
+        press(hasText("Norvège", substring = true))
+        waitFor("Mettre des journées ici")
+        assertEquals(oslo.latitude, surface.camera.view.center.latitude, 0.05)
+        back()
+        waitFor("Dans cette zone")
+    }
+
+    @Test
+    fun `la ou je suis - une mesure a la demande, et rien sans reponse`() {
+        var answer: fr.timothesandt.pixelyear.place.Fix? = null
+        app.locator = object : fr.timothesandt.pixelyear.place.Locator {
+            override fun isAllowed() = true
+            override suspend fun current() = answer
+        }
+        launch(Destination.Rate(today))
+        press("Choisir un lieu sur la carte")
+        waitFor("Choisir ce lieu")
+        compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.RequestFocus)
+        press("Là où je suis")
+        waitFor("n’a pas trouvé sa position")
+        answer = fr.timothesandt.pixelyear.place.Fix(oslo, 15.0)
+        press(hasText("Là où je suis"))
+        waitFor("Choisir ce lieu")
+        assertEquals(oslo, surface.camera.view.center)
     }
 
     @Test
@@ -410,7 +609,7 @@ class MapScreenTest {
         app.downloads.pause = 5
         app.downloads.free = { 10_000_000_000 }
         openMap()
-        press(hasContentDescription("Fond de carte"))
+        press("Fond de carte")
         waitFor("Pays ou région")
         assertTrue("aucune carte n'est proposée d'elle-même", !isShown("Mayotte"))
         compose.onNode(hasSetTextAction()).performTextReplacement("mayotte")

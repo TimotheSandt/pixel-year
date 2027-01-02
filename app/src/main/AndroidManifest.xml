@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Seulement ce qu'il faut aux rappels et, si la personne l'accepte, à la lecture de son sommeil, de ses photos et de ses vidéos, et au rapport écrit en ligne. -->
+<!-- Seulement ce qu'il faut aux rappels et, si la personne l'accepte, à la lecture de son sommeil, de ses photos et de ses vidéos, au rapport écrit en ligne et à la carte en ligne. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
@@ -28,13 +28,14 @@
         android:name="android.hardware.location"
         android:required="false" />
 
-    <!-- Deux usages, jamais sans un toucher : le rapport écrit par un service en ligne (`online/Gateway.kt`, coupé au départ), et
-         les fichiers demandés par « Télécharger » (`download/Fetcher.kt`, sites de `domain/DownloadRules.kt`).
-         `NetworkRulesTest` garde ces deux portes ; rien en clair (`network_security_config`). -->
+    <!-- Trois usages, jamais sans l'accord ou un toucher de la personne : le rapport écrit par un service en ligne
+         (`online/Gateway.kt`) et la carte en ligne (`online/MapGate.kt`), coupés au départ, et les fichiers demandés par
+         « Télécharger » (`download/Fetcher.kt`, sites de `domain/DownloadRules.kt`).
+         `NetworkRulesTest` garde ces trois portes ; rien en clair (`network_security_config`). -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Demandées par la bibliothèque de la carte, qui n'en a pas besoin : tout ce qu'elle montre est sur le téléphone.
-         Sans elles, `MapLibre.setConnected(false)` est obligatoire (voir `ui/map/MapLibreSurface.kt`). -->
+    <!-- Demandées par la bibliothèque de la carte, qui n'en a pas besoin.
+         Sans elles, `MapLibre.setConnected` est obligatoire (voir `ui/map/MapLibreSurface.kt`). -->
     <uses-permission
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />

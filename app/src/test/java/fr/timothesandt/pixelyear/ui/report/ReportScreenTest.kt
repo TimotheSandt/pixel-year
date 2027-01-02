@@ -32,7 +32,9 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.ai.expect
 import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.YearReportEntity
+import fr.timothesandt.pixelyear.online.Connection
 import fr.timothesandt.pixelyear.online.FakeService
+import fr.timothesandt.pixelyear.online.Provider
 import fr.timothesandt.pixelyear.report.FakeWriter
 import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.report.Reports
@@ -116,7 +118,7 @@ class ReportScreenTest {
         press("Mémorables")
         press(hasContentDescription("Réglages"))
         press(hasText("Qui écrit le récap ?", substring = true))
-        press(hasText("Mon app d’IA", substring = true) and hasAnyAncestor(isDialog()))
+        press(hasText("Mon app d’IA", substring = true))
         waitUntilIdle { app.reports.writer.value == ReportWriter.APP }
         assertTrue(isReceiving())
         app.reports.setWriter(ReportWriter.NOBODY)
@@ -249,13 +251,17 @@ class ReportScreenTest {
         press(hasContentDescription("Réglages"))
         press(hasText("Qui écrit le récap ?", substring = true))
         press(hasText("L’IA du téléphone", substring = true))
-        press(hasText("IA du téléphone pour le rapport", substring = true))
+        waitFor("À télécharger (2,5 Go)")
+        press("Télécharger l’IA")
         waitFor("elle peut se tromper")
         scenario!!.close()
 
         open(Destination.Report(2026))
-        press("Préparer l’IA")
-        waitFor("J’ai déjà le fichier")
+        waitUntilIdle {
+            // L'écran vient de charger : un premier toucher peut se perdre.
+            if (isShown("Préparer l’IA")) press("Préparer l’IA")
+            isShown("J’ai déjà le fichier")
+        }
         runBlocking { phone.model.import(file.toUri()).join() }
         waitFor("L’IA est prête.")
         press(hasContentDescription("Retour"))
@@ -274,40 +280,64 @@ class ReportScreenTest {
         assertTrue(report()!!.text, "« Mot intime »" in report()!!.text)
     }
 
+    private val secret = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    private fun connect(provider: Provider): Connection {
+        app.connections.vault.secret = { secret }
+        return checkNotNull(app.connections.add(provider, "", "", "sk-ceci-est-une-fausse-cle-WXYZ"))
+    }
+
     @Test
-    fun `IA par API - la regler, lire a qui et combien, envoyer, comprendre une erreur, garder`() {
-        val secret = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        val online = app.onlineWriter
-        online.vault.secret = { secret }
+    fun `IA en ligne - lire a qui et combien, envoyer, comprendre une erreur, garder`() {
         app.reports.setWriter(ReportWriter.ONLINE)
         open(Destination.Report(2026))
-        press("Régler le service")
-        waitFor("Clé d’API")
-        val key = "sk-ant-ceci-est-une-fausse-cle-WXYZ"
-        compose.onNode(hasText("Clé d’API") and hasSetTextAction()).performTextReplacement(key)
-        press("Enregistrer")
-        waitFor("Clé gardée, qui finit par WXYZ")
-        assertFalse("jamais en entier", isShown(key))
-        press(hasContentDescription("Retour"))
-        waitFor("À api.anthropic.com, modèle « claude-opus-5-6 »")
+        waitFor("n’est pas encore prête")
+        app.reports.setWriter(connect(Provider.CLAUDE))
+        val online = app.onlineWriter
+        waitFor("À Claude (api.anthropic.com), modèle « claude-opus-5-6 »")
         waitFor("Coût estimé : 0,03 $")
         waitFor("sous 30 jours")
-
         FakeService(401).use { service ->
             online.gateway.open = service::open
             press("Envoyer")
-            waitFor("Le service refuse ta clé")
+            waitFor("Claude refuse ta clé")
+            waitFor("(code 401)")
             waitFor("Le récap de l’app est toujours là")
         }
-        FakeService(body = """{"content":[{"type":"text","text":"Ton année en ligne."}],"stop_reason":"end_turn"}""").use { service ->
+        FakeService(body = """{"content":[{"type":"text","text":"Ton année en ligne."}],"stop_reason":"end_turn","usage":{"input_tokens":1000,"output_tokens":2000}}""").use { service ->
             online.gateway.open = service::open
             press("Envoyer")
             waitFor("Relis-le avant de le garder")
+            waitFor("Coût réel : 0,04 $ (1000 jetons lus, 2000 écrits)")
             val sent = JSONObject(service.requests.single().body).getJSONArray("messages").getJSONObject(0).getString("content")
             assertFalse("rien d'intime sans le cocher", "Mot intime" in sent)
         }
         press("Garder ce rapport")
         waitFor("Écrit par une IA en ligne, le 16 septembre 2026")
         assertEquals("Ton année en ligne.", report()?.text)
+    }
+
+    @Test
+    fun `essayer avec une autre IA redemande l'accord, et n'envoie rien`() {
+        val claude = connect(Provider.CLAUDE)
+        connect(Provider.MISTRAL)
+        app.reports.setWriter(claude)
+        open(Destination.Report(2026))
+        FakeService(500).use { service ->
+            app.onlineWriter.gateway.open = service::open
+            press("Envoyer")
+            waitFor("Claude est en panne ou débordé")
+            waitFor("En changer n’envoie rien")
+            press("Essayer avec Mistral")
+            waitFor("À Mistral (api.mistral.ai), modèle « mistral-large-latest »")
+            waitFor("Mistral peut entraîner ses modèles")
+            assertFalse("l'erreur de Claude n'est pas celle de Mistral", isShown("Claude est en panne"))
+            assertEquals("rien n'est parti tout seul", 1, service.requests.size)
+            press("Envoyer")
+            waitFor("Mistral est en panne ou débordé")
+            assertEquals("POST /v1/chat/completions HTTP/1.1", service.requests.last().line)
+            press("Essayer avec mon app d’IA")
+            waitFor("4. Rapporter la réponse")
+            assertEquals(2, service.requests.size)
+        }
     }
 }

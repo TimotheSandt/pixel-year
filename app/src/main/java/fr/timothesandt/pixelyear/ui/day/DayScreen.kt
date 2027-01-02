@@ -47,6 +47,7 @@ import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.data.PlaceTarget
 import fr.timothesandt.pixelyear.data.QuickNote
+import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.Score
 import fr.timothesandt.pixelyear.photo.PhotoCompleter
 import fr.timothesandt.pixelyear.place.Places
@@ -81,6 +82,7 @@ fun TodayScreen(
     onSelectPeriodPhoto: (PeriodRecord, Int) -> Unit,
     photos: @Composable (LocalDate) -> Unit,
     onPickPlace: (PlaceTarget) -> Unit,
+    onApplyPlace: (Place) -> Unit,
     focusOn: (LocalDate) -> Long?,
     onFocused: () -> Unit,
     handed: HandedDraft?,
@@ -95,7 +97,7 @@ fun TodayScreen(
     LaunchedEffect(today, dirty) { if (!dirty) shownText = today.toString() }
 
     val stored by model.stored.collectAsStateWithLifecycle()
-    DayEditorScreen(model, onOpenMoment, onOpenClosing, onOpenPeriod, onOpenPeriodPhoto, onSelectPeriodPhoto, photos, onPickPlace, focusOn(shown), onFocused, handed, onHandedTaken) {
+    DayEditorScreen(model, onOpenMoment, onOpenClosing, onOpenPeriod, onOpenPeriodPhoto, onSelectPeriodPhoto, photos, onPickPlace, onApplyPlace, focusOn(shown), onFocused, handed, onHandedTaken) {
         val yesterday = shown.minusDays(1)
         if (shown != today) {
             Notice(stringResource(R.string.day_past_midnight, shown.dayAndMonth())) {
@@ -131,6 +133,7 @@ fun DayEditorScreen(
     onSelectPeriodPhoto: (PeriodRecord, Int) -> Unit,
     photos: @Composable (LocalDate) -> Unit,
     onPickPlace: (PlaceTarget) -> Unit,
+    onApplyPlace: (Place) -> Unit,
     focusCategory: Long? = null,
     onFocused: () -> Unit = {},
     handed: HandedDraft? = null,
@@ -198,7 +201,7 @@ fun DayEditorScreen(
             // Les moments racontent aussi la journée.
             DayTagSection(model.date, (listOf(state.reason) + state.moments.mapNotNull { it.moment.reason }).joinToString("\n"))
             photos(model.date)
-            PlaceSection(PlaceTarget(model.date), stored.record?.place) { onPickPlace(PlaceTarget(model.date)) }
+            PlaceSection(PlaceTarget(model.date), stored.record?.place, onApplyPlace) { onPickPlace(PlaceTarget(model.date)) }
             DayPeriods(stored.periods, stored.allCriteria, model.date.year, onOpenPeriod, onOpenPeriodPhoto, onSelectPeriodPhoto)
             MomentList(state.moments, stored.allCriteria) { onOpenMoment(model.date, it) }
         },

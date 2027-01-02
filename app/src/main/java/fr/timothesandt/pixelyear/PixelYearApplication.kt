@@ -11,6 +11,9 @@ import fr.timothesandt.pixelyear.domain.KeywordTags
 import fr.timothesandt.pixelyear.domain.TagSource
 import fr.timothesandt.pixelyear.download.DownloadLists
 import fr.timothesandt.pixelyear.download.Downloads
+import fr.timothesandt.pixelyear.online.Connections
+import fr.timothesandt.pixelyear.online.MapCache
+import fr.timothesandt.pixelyear.online.OnlineMap
 import fr.timothesandt.pixelyear.online.OnlineWriter
 import fr.timothesandt.pixelyear.photo.MediaStoreLibrary
 import fr.timothesandt.pixelyear.photo.PhotoCompleter
@@ -29,6 +32,7 @@ import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.reminder.Reminders
 import fr.timothesandt.pixelyear.report.PhoneWriter
 import fr.timothesandt.pixelyear.report.Reports
+import fr.timothesandt.pixelyear.report.SharedAi
 import fr.timothesandt.pixelyear.sleep.HealthConnectSource
 import fr.timothesandt.pixelyear.sleep.SleepSource
 import fr.timothesandt.pixelyear.sleep.SleepWatch
@@ -36,6 +40,7 @@ import fr.timothesandt.pixelyear.ui.day.HandedDraft
 import fr.timothesandt.pixelyear.ui.map.MapLibreSurface
 import fr.timothesandt.pixelyear.ui.map.MapSurface
 import fr.timothesandt.pixelyear.ui.map.NoMapSurface
+import fr.timothesandt.pixelyear.ui.map.TileCache
 import fr.timothesandt.pixelyear.widget.Widgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -64,7 +69,14 @@ class PixelYearApplication : Application() {
     val tagPass by lazy { TagPass(this) }
     val reports by lazy { Reports(this) }
     val phoneWriter by lazy { PhoneWriter(this) }
+    val sharedAi by lazy { SharedAi(this) }
+    val connections by lazy { Connections(this) }
     val onlineWriter by lazy { OnlineWriter(this) }
+    val onlineMap by lazy { OnlineMap(this) { mapCache } }
+
+    /** Remplacé dans les tests : le vrai a besoin de code natif. */
+    @Volatile
+    var mapCache: MapCache = TileCache(this)
     val addressFiles by lazy { AddressFiles(this) }
     val regions by lazy { Regions(this) }
     val downloadLists by lazy { DownloadLists(this) }

@@ -5,16 +5,22 @@ import androidx.core.content.edit
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.AddressEntity
 import fr.timothesandt.pixelyear.data.AddressSource
+import fr.timothesandt.pixelyear.data.PlaceChange
 import fr.timothesandt.pixelyear.data.PlaceSource
 import fr.timothesandt.pixelyear.data.PlaceTarget
 import fr.timothesandt.pixelyear.domain.City
 import fr.timothesandt.pixelyear.domain.CityIndex
+import fr.timothesandt.pixelyear.domain.FoundTown
+import fr.timothesandt.pixelyear.domain.KnownPlace
 import fr.timothesandt.pixelyear.domain.MapBounds
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.domain.PlaceRules
+import fr.timothesandt.pixelyear.domain.PlaceSearch
+import fr.timothesandt.pixelyear.domain.SearchContext
 import fr.timothesandt.pixelyear.domain.Town
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
+import java.util.Locale
 import java.util.zip.GZIPInputStream
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
@@ -124,6 +131,9 @@ class Places(private val app: PixelYearApplication) {
     /** La ville la plus proche, trouvée sur le téléphone. */
     suspend fun cityNear(place: Place): City? = cities.await().let { withContext(Dispatchers.Default) { it.nearest(place) } }
 
+    /** La ville dont [place] est un quartier ou une banlieue, d'au moins [people] centaines d'habitants ; nul s'il n'y en a pas. */
+    suspend fun largeCityNear(place: Place, people: Int): Town? = cities.await().let { withContext(Dispatchers.Default) { it.largeNear(place, people) } }
+
     /** Les jours de [year] passés près de chaque ville, d'après les notes et les photos. Deux villes du même nom ont leur pays. */
     suspend fun daysByCity(year: Int): Map<String, Set<LocalDate>> {
         val placed = app.database.placeDao().between(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31))
@@ -138,10 +148,66 @@ class Places(private val app: PixelYearApplication) {
         return cities.mapKeys { (city, _) -> if (names.getValue(city.first) > 1) "${city.first} (${city.second})" else city.first }
     }
 
-    suspend fun prepareSearch() = cities.await().let { withContext(Dispatchers.Default) { it.prepare() } }
+    private var search: Deferred<PlaceSearch>? = null
 
-    /** Les villes dont le nom commence ainsi, les plus peuplées d'abord. */
-    suspend fun findTowns(query: String): List<Town> = cities.await().let { withContext(Dispatchers.Default) { it.search(query) } }
+    private fun searching(): Deferred<PlaceSearch> = synchronized(this) {
+        search ?: scope.async {
+            val known = cities.await()
+            withContext(Dispatchers.IO) { app.assets.open("recherche.bin").use { PlaceSearch.read(known, GZIPInputStream(it)) } }
+        }.also { search = it }
+    }
+
+    /** Lit le fichier de recherche avant la première lettre. */
+    suspend fun prepareSearch() {
+        searching().await()
+    }
+
+    /** Rend la mémoire de la recherche, une quinzaine de Mo, quand l'écran se ferme. */
+    fun releaseSearch() = synchronized(this) { search = null }
+
+    /** Les villes et quartiers qui s'appellent ainsi ou presque : près de [around] et déjà visités d'abord, puis les plus grands. */
+    suspend fun findTowns(query: String, around: Place? = null): List<FoundTown> {
+        val index = searching().await()
+        val noted = app.database.placeDao().noted().map { it.date to Place(it.latitude, it.longitude) }
+        return withContext(Dispatchers.Default) {
+            index.search(query, SearchContext(around, noted.map { it.second })) { code -> Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.FRENCH) }
+                .map { found -> found.copy(days = noted.filter { PlaceRules.distance(it.second, found.town.place) <= found.reach }.distinctBy { it.first }.size) }
+        }
+    }
+
+    /** Les endroits que la personne connaît, à proposer avant toute frappe. */
+    suspend fun known(): List<KnownPlace> {
+        val dao = app.database.placeDao()
+        val names = dao.names().map { it.name to Place(it.latitude, it.longitude) }
+        val noted = dao.noted().map { it.date to Place(it.latitude, it.longitude) }
+        return withContext(Dispatchers.Default) { PlaceRules.known(names, noted) }
+    }
+
+    /** Où est le téléphone, parce que la personne vient de le demander. Une seule mesure ; nul sans accord ou sans réponse. */
+    suspend fun here(): Place? = if (app.locator.isAllowed()) withTimeoutOrNull(WAIT) { app.locator.current() }?.place else null
+
+    private val lastChange = MutableStateFlow<PlaceChange?>(null)
+
+    /** La dernière action groupée, tant qu'elle peut s'annuler. Oubliée à la fermeture de l'app. */
+    val change: StateFlow<PlaceChange?> = lastChange.asStateFlow()
+
+    fun forgetChange() {
+        lastChange.value = null
+    }
+
+    /** Met toutes ces notes au même endroit. Voir [fr.timothesandt.pixelyear.data.PlaceDao.moveAll]. */
+    fun moveAll(targets: List<PlaceTarget>, to: Place, from: Place? = null, keepName: Boolean = false): Job = scope.launch {
+        lastChange.value = app.database.placeDao().moveAll(targets, to, from, keepName)
+        app.widgets.refresh()
+        findAddress(to)
+    }
+
+    fun undoChange(): Job = scope.launch {
+        val change = lastChange.value ?: return@launch
+        lastChange.value = null
+        app.database.placeDao().undo(change)
+        app.widgets.refresh()
+    }
 
     /** Les plus grandes villes d'une zone, pour les écrire sur la carte. */
     suspend fun townsIn(bounds: MapBounds, limit: Int, accept: (Town) -> Boolean): List<Town> =
