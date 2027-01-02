@@ -4,6 +4,7 @@ import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -13,7 +14,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -25,12 +25,14 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.closeAfterWork
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.PeriodTags
 import fr.timothesandt.pixelyear.data.names
 import fr.timothesandt.pixelyear.domain.TagSource
 import fr.timothesandt.pixelyear.domain.TagSuggestion
 import fr.timothesandt.pixelyear.ui.Destination
+import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -41,7 +43,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
-import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 class TagScreenTest {
@@ -63,8 +64,7 @@ class TagScreenTest {
     @After
     fun tearDown() {
         scenario?.close()
-        runBlocking { app.widgets.refresh().join() }
-        app.database.close()
+        app.closeAfterWork()
     }
 
     private fun launch(destination: Destination) {

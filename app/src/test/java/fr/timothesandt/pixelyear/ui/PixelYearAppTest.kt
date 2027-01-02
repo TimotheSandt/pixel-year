@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -38,6 +39,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.closeAfterWork
 import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.MediaSearchEntity
 import fr.timothesandt.pixelyear.data.MemorableSort
@@ -49,7 +51,6 @@ import fr.timothesandt.pixelyear.data.QuickNote
 import fr.timothesandt.pixelyear.data.SearchState
 import fr.timothesandt.pixelyear.data.SettingsStore
 import fr.timothesandt.pixelyear.domain.DayEnd
-import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.ui.day.Edit
 import fr.timothesandt.pixelyear.ui.day.EntryDraft
 import fr.timothesandt.pixelyear.ui.day.HandedDraft
@@ -57,6 +58,11 @@ import fr.timothesandt.pixelyear.ui.day.HandedMoment
 import fr.timothesandt.pixelyear.ui.day.StoredDay
 import fr.timothesandt.pixelyear.ui.settings.BackupStep
 import fr.timothesandt.pixelyear.ui.settings.SettingsViewModel
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -69,11 +75,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.io.File
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
 
 @RunWith(AndroidJUnit4::class)
 class PixelYearAppTest {
@@ -95,9 +96,7 @@ class PixelYearAppTest {
     @After
     fun tearDown() {
         scenario?.close()
-        // Attend le travail de fond en cours avant de fermer la base.
-        runBlocking { app.categoryReminders.sync(CategoryReminders.Sync.MISSING_ONLY).join() }
-        app.database.close()
+        app.closeAfterWork()
     }
 
     private fun launch(destination: Destination? = null) {
@@ -122,7 +121,8 @@ class PixelYearAppTest {
         val button = compose.onNode(hasText(text) and hasClickAction())
         // Le bouton d'enregistrement est fixé en bas : rien à faire défiler.
         val scrolls = hasAnyAncestor(hasScrollAction()).matches(button.fetchSemanticsNode())
-        (if (scrolls) button.performScrollTo() else button).performClick()
+        // L'écran peut encore bouger après un chargement : un toucher à un endroit précis tomberait parfois à côté.
+        (if (scrolls) button.performScrollTo() else button).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
     }
 
     private fun stored(date: LocalDate): DayEntity? = runBlocking { journal.observeDay(date).first() }

@@ -22,6 +22,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.closeAfterWork
 import fr.timothesandt.pixelyear.data.PlaceSource
 import fr.timothesandt.pixelyear.data.PlaceTarget
 import fr.timothesandt.pixelyear.domain.Place
@@ -88,8 +89,7 @@ class OnlineMapScreenTest {
     @After
     fun tearDown() {
         scenario?.close()
-        runBlocking { app.widgets.refresh().join() }
-        app.database.close()
+        app.closeAfterWork()
     }
 
     private fun openMap() {

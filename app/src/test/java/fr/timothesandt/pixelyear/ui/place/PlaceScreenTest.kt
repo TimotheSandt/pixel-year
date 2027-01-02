@@ -19,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.closeAfterWork
 import fr.timothesandt.pixelyear.data.MediaPlaceEntity
 import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.data.PlaceSource
@@ -28,6 +29,8 @@ import fr.timothesandt.pixelyear.place.AddressFinder
 import fr.timothesandt.pixelyear.place.Fix
 import fr.timothesandt.pixelyear.place.Locator
 import fr.timothesandt.pixelyear.ui.Destination
+import java.io.File
+import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -39,8 +42,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowStatFs
-import java.io.File
-import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 class PlaceScreenTest {
@@ -76,8 +77,7 @@ class PlaceScreenTest {
     @After
     fun tearDown() {
         scenario?.close()
-        runBlocking { app.widgets.refresh().join() }
-        app.database.close()
+        app.closeAfterWork()
     }
 
     private fun launch(destination: Destination) {

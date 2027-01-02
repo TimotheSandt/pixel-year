@@ -1,6 +1,5 @@
 package fr.timothesandt.pixelyear.ui.report
 
-import fr.timothesandt.pixelyear.story.FakeStoryteller
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
@@ -33,6 +32,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.ai.expect
+import fr.timothesandt.pixelyear.closeAfterWork
 import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.YearReportEntity
 import fr.timothesandt.pixelyear.online.Connection
@@ -41,7 +41,13 @@ import fr.timothesandt.pixelyear.online.Provider
 import fr.timothesandt.pixelyear.report.FakeWriter
 import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.report.Reports
+import fr.timothesandt.pixelyear.story.FakeStoryteller
 import fr.timothesandt.pixelyear.ui.Destination
+import java.io.File
+import java.time.LocalDate
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import javax.crypto.KeyGenerator
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -56,11 +62,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowStatFs
-import java.io.File
-import java.time.LocalDate
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import javax.crypto.KeyGenerator
 
 @RunWith(AndroidJUnit4::class)
 class ReportScreenTest {
@@ -84,8 +85,7 @@ class ReportScreenTest {
     @After
     fun tearDown() {
         scenario?.close()
-        runBlocking { app.widgets.refresh().join() }
-        app.database.close()
+        app.closeAfterWork()
     }
 
     private fun report() = runBlocking { app.database.reportDao().observe(2026).first() }

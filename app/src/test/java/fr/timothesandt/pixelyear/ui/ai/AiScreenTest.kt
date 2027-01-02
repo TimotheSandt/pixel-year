@@ -19,9 +19,12 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.ai.FakeEmbedder
 import fr.timothesandt.pixelyear.ai.ModelFile
 import fr.timothesandt.pixelyear.ai.expect
+import fr.timothesandt.pixelyear.closeAfterWork
 import fr.timothesandt.pixelyear.data.names
 import fr.timothesandt.pixelyear.domain.TagRanking
 import fr.timothesandt.pixelyear.ui.Destination
+import java.io.File
+import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -32,8 +35,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowStatFs
-import java.io.File
-import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 class AiScreenTest {
@@ -70,8 +71,7 @@ class AiScreenTest {
     @After
     fun tearDown() {
         scenario?.close()
-        runBlocking { app.widgets.refresh().join() }
-        app.database.close()
+        app.closeAfterWork()
     }
 
     private fun launch(destination: Destination) {

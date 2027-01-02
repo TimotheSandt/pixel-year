@@ -23,6 +23,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.closeAfterWork
 import fr.timothesandt.pixelyear.data.MediaPlaceEntity
 import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.PhotoEntity
@@ -39,6 +40,9 @@ import fr.timothesandt.pixelyear.download.Waiting
 import fr.timothesandt.pixelyear.place.Region
 import fr.timothesandt.pixelyear.place.mapFile
 import fr.timothesandt.pixelyear.ui.Destination
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -50,9 +54,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowStatFs
-import java.io.File
-import java.time.LocalDate
-import java.time.LocalTime
 
 @RunWith(AndroidJUnit4::class)
 class MapScreenTest {
@@ -99,8 +100,7 @@ class MapScreenTest {
     @After
     fun tearDown() {
         scenario?.close()
-        runBlocking { app.widgets.refresh().join() }
-        app.database.close()
+        app.closeAfterWork()
     }
 
     private fun noted(date: LocalDate, score: Int, place: Place, reason: String? = null) = runBlocking {

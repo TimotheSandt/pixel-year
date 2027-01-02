@@ -24,6 +24,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.closeAfterWork
 import fr.timothesandt.pixelyear.download.Downloads
 import fr.timothesandt.pixelyear.download.FakeFetcher
 import fr.timothesandt.pixelyear.online.FakeService
@@ -32,7 +33,8 @@ import fr.timothesandt.pixelyear.online.Provider
 import fr.timothesandt.pixelyear.report.PhoneWriter
 import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.ui.Destination
-import kotlinx.coroutines.runBlocking
+import java.time.LocalDate
+import javax.crypto.KeyGenerator
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,8 +44,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
-import java.time.LocalDate
-import javax.crypto.KeyGenerator
 
 @RunWith(AndroidJUnit4::class)
 class AisScreenTest {
@@ -66,8 +66,7 @@ class AisScreenTest {
     @After
     fun tearDown() {
         scenario?.close()
-        runBlocking { app.widgets.refresh().join() }
-        app.database.close()
+        app.closeAfterWork()
     }
 
     private fun waitUntilIdle(condition: () -> Boolean) = compose.waitUntil(10_000) {

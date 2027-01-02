@@ -21,12 +21,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.ai.Battery
+import fr.timothesandt.pixelyear.closeAfterWork
 import fr.timothesandt.pixelyear.data.MomentEntity
 import fr.timothesandt.pixelyear.data.TagRunEntity
 import fr.timothesandt.pixelyear.data.TagTarget
 import fr.timothesandt.pixelyear.data.names
 import fr.timothesandt.pixelyear.domain.TagFound
 import fr.timothesandt.pixelyear.ui.Destination
+import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -35,8 +38,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
-import java.time.LocalDate
-import java.time.LocalTime
 
 @RunWith(AndroidJUnit4::class)
 class TagPassScreenTest {
@@ -63,8 +64,7 @@ class TagPassScreenTest {
     @After
     fun tearDown() {
         scenario?.close()
-        runBlocking { app.widgets.refresh().join() }
-        app.database.close()
+        app.closeAfterWork()
     }
 
     private fun waitUntilIdle(condition: () -> Boolean) = compose.waitUntil(10_000) {
