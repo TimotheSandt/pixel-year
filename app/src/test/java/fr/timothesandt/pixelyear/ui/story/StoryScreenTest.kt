@@ -320,8 +320,8 @@ class StoryScreenTest {
         press("Phrases de l’IA")
         waitUntil("réglage gardé") { !app.settings.aiPhrases.value }
         reach(hasText("Mois par mois"))
-        frames(1f)
-        assertFalse(named("Phrase de l’IA"))
+        // Les phrases se relisent hors du fil de l'écran.
+        waitUntil("aucune phrase") { !named("Phrase de l’IA") }
         assertEquals(answer, runBlocking { app.database.reportDao().observe(2026).first()?.text })
         reach(hasText("Voir en stories"))
         press("Voir en stories")
