@@ -50,7 +50,7 @@ sealed interface Scene {
     data class Words(val text: String, val from: String, val score: Int?) : Scene
 }
 
-/** Une story classique possible : l'app a de quoi la montrer. [id] : ce qu'une IA écrit pour la choisir. */
+/** Une story classique possible : l'app a de quoi la montrer. [id] : ce qu'une IA écrit pour la choisir, et ce qu'un récap gardé cite. */
 data class Topic(
     val id: String,
     val title: String,

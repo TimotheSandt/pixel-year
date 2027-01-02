@@ -72,6 +72,9 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<Strin
         val number = reference.toIntOrNull()
         return this.finding(if (number == null || keys == null) reference else keys.getOrNull(number - 1).orEmpty())
     }
+
+    // Une citation se demande par son rang, et se garde par sa journée, son moment ou sa période.
+    fun topic(id: String): Topic? = if (keys == null) this.topic(id) else if (StoryRequest.isRank(id)) keys.firstNotNullOfOrNull { it.substringAfter("$id=", "").takeIf { key -> key.isNotEmpty() } }?.let { this.topic(it) } else this.topic(id)
     if (answer == null || !isEnough) return classic()
     if (answer.isBlank()) return classic(Unusable.EMPTY)
     val reading = StoryReader.read(answer)
@@ -84,7 +87,7 @@ fun StoryTopics.tell(answer: String?, trusted: Boolean = false, keys: List<Strin
         said.any { StoryCheck.alike(it, text) } -> Refusal.REPEATED
         trusted -> null
         StoryCheck.isReversed(text, way) -> Refusal.WRONG_WAY
-        else -> StoryCheck.refusal(text, known, quotes.map { it.quote.text })
+        else -> StoryCheck.refusal(text, known, quotes.map { it.quote.text }, year)
     }
 
     reading.pieces.forEach { piece ->
@@ -150,7 +153,9 @@ private fun knownOf(topic: Topic) = listOf(topic.title, topic.summary, topic.not
     is Scene.Versus -> "${scene.first.label} ${scene.second.label}"
     is Scene.Run -> scene.days.joinToString(" ") { French.day(it.date) }
     is Scene.Big -> "${scene.value} ${scene.label}"
-    is Scene.Pixels, is Scene.Photos, is Scene.Words -> ""
+    // Ce que la personne a écrit est sous les yeux : on peut en parler.
+    is Scene.Words -> "${scene.text} ${scene.from}"
+    is Scene.Pixels, is Scene.Photos -> ""
 }
 
 private fun knownOf(support: List<Finding>) = support.joinToString(" ") { "${it.text} ${it.fact?.let { fact -> "${fact.value} ${fact.label}" }.orEmpty()}" }
@@ -191,7 +196,7 @@ private fun written(stories: List<YearStory>, question: String?): String = (
     stories.map { story ->
         when (story) {
             is YearStory.Classic -> listOfNotNull("[${story.topic.id}]", story.phrase)
-            is YearStory.Written -> listOfNotNull(story.title?.let { "## $it" }, story.text, "[jours:${story.support.joinToString(", ") { it.key }}]", story.figure?.let { "[chiffre:${it.key}]" })
+            is YearStory.Written -> listOfNotNull("[${StoryReader.START}]", story.title?.let { "## $it" }, story.text, "[jours:${story.support.joinToString(", ") { it.key }}]", story.figure?.let { "[chiffre:${it.key}]" })
             is YearStory.Closing -> emptyList()
         }.joinToString("\n")
     } + listOfNotNull(question?.let { "[question]\n$it" })

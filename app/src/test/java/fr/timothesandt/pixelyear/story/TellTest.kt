@@ -59,7 +59,7 @@ class TellTest {
     fun `bien formee - le meme recit dans les deux formats`() {
         val told = year.tell(lines)
         assertEquals(emptyList<Refused>(), told.refused)
-        assertEquals(listOf("texte:tag.2", "graphique:mois", "texte:mois.5,mois.5.sans.2", "graphique:semaine", "citation:1", "fin"), told.keys())
+        assertEquals(listOf("texte:tag.2", "graphique:mois", "texte:mois.5,mois.5.sans.2", "graphique:semaine", "citation:jour-2026-07-18", "fin"), told.keys())
         assertEquals(told.stories, year.tell(json).stories)
         val first = told.written().first()
         assertEquals("tag.2", first.figure?.key)
@@ -242,7 +242,7 @@ class TellTest {
     fun `le texte garde se corrige sans montrer ses reperes`() {
         val kept = checkNotNull(year.tell(lines).text)
         val parts = checkNotNull(KeptText.read(kept))
-        assertEquals(listOf(null, "graphique:mois", null, "graphique:semaine", "citation:1", "question"), parts.map { it.id })
+        assertEquals(listOf(null, "graphique:mois", null, "graphique:semaine", "citation:jour-2026-07-18", "question"), parts.map { it.id })
         assertEquals("rien de changé", kept, KeptText.write(parts))
         assertFalse(parts.any { '[' in it.text || '#' in it.text || '[' in it.title.orEmpty() })
         val changed = KeptText.write(parts.mapIndexed { i, it -> if (i == 0) it.copy(title = " ## Mon  titre", text = "Mes mots [graphique:annee]\n\n## et 42 fois.") else if (i == 1) it.copy(text = " ") else if (i == 5) it.copy(text = "") else it })

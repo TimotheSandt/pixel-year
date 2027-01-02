@@ -12,6 +12,12 @@ object French {
 
     fun weekday(day: DayOfWeek): String = day.getDisplayName(TextStyle.FULL, Locale.FRENCH)
 
+    /** « noté au cœur de la nuit ». */
+    fun during(part: DayPart): String = if (part == DayPart.NIGHT) "au cœur de la nuit" else part(part)
+
+    /** « 1 jour », « 1,5 jour », « 2 jours » : le pluriel commence à deux. [tenths] : en dixièmes. */
+    fun days(tenths: Int): String = if (tenths < 20) "jour" else "jours"
+
     /** Toujours au masculin, pour s'accorder comme un jour de la semaine. */
     fun part(part: DayPart): String = when (part) {
         DayPart.MORNING -> "le matin"

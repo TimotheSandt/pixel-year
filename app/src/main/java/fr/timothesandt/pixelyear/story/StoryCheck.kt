@@ -32,16 +32,32 @@ object StoryCheck {
 
     /**
      * [way] : 1 si ces jours sont mieux notés que les autres, -1 s'ils le sont moins. Vrai si la phrase ne dit que l'inverse. Une
-     * phrase qui dit les deux, ou rien de tel, passe : elle peut comparer.
+     * phrase qui dit les deux, ou rien de tel, passe : elle peut comparer. Une phrase sur les jours « sans », ou avec une négation,
+     * ne se juge pas.
      */
     fun isReversed(text: String, way: Int): Boolean {
         val lower = plain(text).lowercase()
+        if (OTHERWISE.containsMatchIn(lower)) return false
         val (up, down) = UP.containsMatchIn(lower) to DOWN.containsMatchIn(lower)
         return way < 0 && up && !down || way > 0 && down && !up
     }
 
-    /** [known] : tout ce sur quoi la phrase peut s'appuyer. [quotes] : les textes exacts qu'elle peut citer. Nul si rien ne cloche. */
-    fun refusal(text: String, known: String, quotes: List<String> = emptyList()): Refusal? {
+    /**
+     * Les chiffres, les dates et les noms entre guillemets de [text] sont-ils encore ceux de [known] ? Pour une phrase déjà relue,
+     * dont les journées ont pu changer depuis.
+     */
+    fun isCurrent(text: String, known: String): Boolean {
+        val (said, given) = plain(text) to plain(known)
+        return digitsOf(given).containsAll(digitsOf(said)) && datesOf(given.lowercase()).containsAll(datesOf(said.lowercase())) && quotesOf(given).containsAll(quotesOf(said))
+    }
+
+    private fun digitsOf(text: String) = number.findAll(text).map { it.value }.toSet()
+
+    /**
+     * [known] : tout ce sur quoi la phrase peut s'appuyer. [quotes] : les textes exacts qu'elle peut citer. [year] : celle dont on
+     * parle, qu'elle peut toujours nommer. Nul si rien ne cloche.
+     */
+    fun refusal(text: String, known: String, quotes: List<String> = emptyList(), year: Int? = null): Refusal? {
         val said = plain(text)
         val given = plain(known)
         quotesOf(said).forEach { quoted ->
@@ -50,7 +66,7 @@ object StoryCheck {
         // Ce qui est cité est juste : un tag « Médecin » n'est pas un avis médical.
         val free = said.replace(quoted, " ")
         val lower = free.lowercase()
-        if (numbersOf(lower).any { it !in numbersOf(given.lowercase()) }) return Refusal.WRONG_NUMBER
+        if (numbersOf(lower.replace(SCALE, "$1")).any { it != "$year" && it !in numbersOf(given.lowercase()) }) return Refusal.WRONG_NUMBER
         if (datesOf(lower).any { it !in datesOf(given.lowercase()) }) return Refusal.WRONG_NUMBER
         if (SHARES.containsMatchIn(lower) && SHARES.findAll(lower).any { it.value !in given.lowercase() }) return Refusal.WRONG_NUMBER
         if (HIGHEST.containsMatchIn(lower) && !BEST.containsMatchIn(given.lowercase()) || LOWEST.containsMatchIn(lower) && !WORST.containsMatchIn(given.lowercase())) return Refusal.WRONG_RANK
@@ -108,6 +124,9 @@ object StoryCheck {
         "lundi mardi mercredi jeudi vendredi samedi dimanche hiver printemps automne").split(' ')
         // « été » est aussi un verbe. « lundis » se ramène à « lundi » ; « mais » n'est pas le mois de mai.
         .flatMap { listOf(it to it) + if (it.endsWith("di") || it == "dimanche") listOf(it + "s" to it) else emptyList() }.toMap()
+    /** « 6,1 sur 10 » : le barème n'est pas un chiffre de plus. « 6 jours sur 10 » en est un. */
+    private val SCALE = Regex("""(\d+(?:[,.]\d+)?) sur (?:10|dix)$END(?! (?:jour|journée|fois|semaine|mois|nuit|note))""")
+    private val OTHERWISE = Regex("""$START(?:sans|hors|sauf|moins d|absence|manque|ne |n'|pas$END|jamais|aucun|ni$END)""")
     private val SHARES = Regex("""%|$START(?:moitié|tiers|quart|double|triple|pourcent|deux fois plus|deux fois moins)$END""")
     /** Un seul : « tes journées les plus basses » parle d'un groupe, et ne classe rien. */
     private val HIGHEST = Regex("""$START(?:le|la|ton|ta) (?:plus (?:haute?|beau|belle|heureu(?:x|se)|douce?|lég(?:er|ère))|meilleure?)$END""")

@@ -26,7 +26,7 @@ class StoryTopicsTest {
     @Test
     fun `dix jours - peu de stories, et le dire`() {
         val few = FakeYear.simple(listOf(50, 62, 75, 80, 71, 40, 30, 55, 60, 65)) { if (it == 3) "Première neige, on a marché longtemps." else null }
-        assertEquals(listOf("graphique:annee", "graphique:serie", "citation:1"), few.ids())
+        assertEquals(listOf("graphique:annee", "graphique:serie", "citation:jour-2026-01-04"), few.ids())
         val year = checkNotNull(few.topic("graphique:annee"))
         assertEquals("10 jours, un par un", year.title)
         assertTrue(checkNotNull(year.note).startsWith("Peu de jours"))
@@ -39,7 +39,7 @@ class StoryTopicsTest {
         val expected = listOf(
             "graphique:annee", "graphique:mois", "graphique:meilleur-mois", "graphique:serie", "graphique:tag:1", "graphique:tag:2", "graphique:tags", "graphique:ensemble:3-2",
             "graphique:semaine", "graphique:endroits", "photos:annee", "graphique:nuits", "graphique:categories", "graphique:periodes", "graphique:remontee",
-            "graphique:memorables", "citation:1", "graphique:annee-avant",
+            "graphique:memorables", "citation:jour-2026-07-18", "graphique:annee-avant",
         )
         assertEquals(emptyList<String>(), expected - full.ids().toSet())
         assertEquals(full.ids().size, full.ids().distinct().size)
@@ -48,7 +48,7 @@ class StoryTopicsTest {
         assertEquals(stories.size, stories.map { it.key }.distinct().size)
         assertTrue(stories.filterIsInstance<YearStory.Classic>().all { it.phrase == null })
         // Ce qui n'est dit qu'une fois reste, même quand il y a plus de sujets que de places.
-        listOf("graphique:nuits", "graphique:memorables", "citation:1", "citation:2", "graphique:annee-avant").forEach { id -> assertTrue(id, stories.any { it.key == id }) }
+        (listOf("graphique:nuits", "graphique:memorables", "graphique:annee-avant") + full.topics.filter { it.quote != null }.take(2).map { it.id }).forEach { id -> assertTrue(id, stories.any { it.key == id }) }
     }
 
     @Test

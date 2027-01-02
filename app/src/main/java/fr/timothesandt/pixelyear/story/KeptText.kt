@@ -14,15 +14,15 @@ data class KeptPart(val id: String?, val title: String?, val text: String, val m
 object KeptText {
     private val mark = Regex("""^\[[^\[\]]+]$""")
     private val blank = Regex("""\n\s*\n""")
-    private val spaces = Regex("""\s+""")
     private const val TITLE = "## "
+    private const val BEGIN = "[${StoryReader.START}]"
 
     /** Nul pour un texte tout simple : il se montre et se corrige tel quel. */
     fun read(text: String): List<KeptPart>? {
         val parts = text.split(blank).map { block ->
             val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
             val marks = lines.filter { mark.matches(it) }
-            val first = marks.firstOrNull()?.removeSurrounding("[", "]")?.takeIf { it == lines.first().removeSurrounding("[", "]") }
+            val first = marks.firstOrNull()?.takeIf { it == lines.first() }?.removeSurrounding("[", "]")?.takeIf { it != StoryReader.START }
             KeptPart(first, lines.find { it.startsWith(TITLE) }?.removePrefix(TITLE), lines.filterNot { it.startsWith(TITLE) || mark.matches(it) }.joinToString(" "), marks)
         }
         return parts.takeIf { all -> all.any { it.marks.isNotEmpty() } }
@@ -34,10 +34,10 @@ object KeptText {
         when {
             part.id == null && text.isEmpty() || part.id == KeptPart.QUESTION && text.isEmpty() -> null
             part.id != null -> (part.marks + text).filter { it.isNotEmpty() }.joinToString("\n")
-            else -> (listOfNotNull(title?.let { TITLE + it }, text) + part.marks).joinToString("\n")
+            else -> (listOfNotNull(BEGIN, title?.let { TITLE + it }, text) + (part.marks - BEGIN)).joinToString("\n")
         }
     }.joinToString("\n\n")
 
     /** Rien de tapé ne peut passer pour un repère. */
-    private fun tidy(typed: String) = typed.replace(spaces, " ").replace('[', '(').replace(']', ')').trim().trimStart('#', ' ')
+    private fun tidy(typed: String) = StoryReader.clean(typed.replace('[', '(').replace(']', ')'))
 }

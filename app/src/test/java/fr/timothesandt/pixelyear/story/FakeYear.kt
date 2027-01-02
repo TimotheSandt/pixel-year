@@ -4,6 +4,8 @@ import fr.timothesandt.pixelyear.data.CriterionEntity
 import fr.timothesandt.pixelyear.data.CriterionScoreEntity
 import fr.timothesandt.pixelyear.data.DayEntity
 import fr.timothesandt.pixelyear.data.DayRecord
+import fr.timothesandt.pixelyear.data.MomentEntity
+import fr.timothesandt.pixelyear.data.MomentRecord
 import fr.timothesandt.pixelyear.data.PeriodEntity
 import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.data.PhotoEntity
@@ -13,6 +15,7 @@ import fr.timothesandt.pixelyear.data.YearSource
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ScoredDay
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.random.Random
 
 /** Une année inventée, toujours la même. */
@@ -29,6 +32,20 @@ object FakeYear {
 
     fun simple(scores: List<Int>, today: LocalDate = first.plusDays(scores.size - 1L), text: (Int) -> String? = { null }): StoryTopics =
         StoryTopics.of(YearRecap.of(source(scores.mapIndexed { i, score -> DayRecord(DayEntity(first.plusDays(i.toLong()), score, text(i))) }, today), emptyList()))
+
+    /** Vingt jours, chacun avec un moment la nuit et un le soir. */
+    fun withMoments(): StoryTopics = StoryTopics.of(
+        YearRecap.of(
+            source(
+                List(20) { i ->
+                    val date = first.plusDays(i.toLong())
+                    DayRecord(DayEntity(date, 50), moments = listOf(MomentRecord(MomentEntity(2L * i + 1, date, LocalTime.of(2, 0), 40, afterMidnight = true)), MomentRecord(MomentEntity(2L * i + 2, date, LocalTime.of(20, 0), 60))))
+                },
+                first.plusDays(19),
+            ),
+            emptyList(),
+        ),
+    )
 
     /** 365 jours, avec de quoi remplir tous les sujets. */
     fun full(): StoryTopics {

@@ -37,7 +37,7 @@ object StoryReader {
             when {
                 // Le type peut manquer ou se tromper : ce que la story contient compte plus.
                 id != null && fields.text("texte") == null -> Piece.Classic(id, fields.text("phrase"))
-                fields.text("texte") != null -> Piece.Written(fields.text("titre"), fields.text("texte").orEmpty(), support, fields["chiffre"]?.let(::reference))
+                fields.text("texte") != null -> Piece.Written(fields.text("titre")?.let(::heading), fields.text("texte").orEmpty(), support, fields["chiffre"]?.let(::reference))
                 else -> null
             }
         }
@@ -49,12 +49,14 @@ object StoryReader {
     private fun reference(value: Any): String? = value.toString().trim().removeSuffix(".0").takeIf { it.isNotEmpty() }
 
     private val title = Regex("""^#{1,6}\s*(.+)$""")
-    private val marker = Regex("""\[([^\[\]]{1,120})]""")
+    private val marker = Regex("""\[([^\[\]]{1,2000})]""")
     private val cut = Regex("""\[[^\[\]]*$""")
     private val link = Regex("""\[([^\[\]]*)]\([^)]*\)""")
     private val tag = Regex("""</?[a-zA-Z][^<>]{0,200}>""")
     private val address = Regex("""(?:https?://|www\.)\S+""")
     private val spaces = Regex("""[\s\u00a0\u202f]+""")
+    /** Ce qui, en tête, passerait pour un titre, une liste ou une ligne de séparation. */
+    private val leading = Regex("""^(?:[#>]+|[-*]\s|[-*_=]{3,})\s*""")
     private val supports = setOf("jours", "constats", "constat", "appuis")
 
     private fun lines(text: String): Reading {
@@ -68,6 +70,9 @@ object StoryReader {
         var support: MutableList<String>? = null
         var figure: String? = null
         val written = StringBuilder()
+        // Une ligne vide entre le repère et le texte. Une story rédigée annoncée par [START] n'est jamais une question.
+        var gap = false
+        var own = false
         fun flush() {
             val said = written.toString().trim().takeIf { it.isNotEmpty() }
             when {
@@ -80,6 +85,8 @@ object StoryReader {
             support = null
             figure = null
             asking = false
+            gap = false
+            own = false
             written.clear()
         }
         text.lineSequence().forEach { raw ->
@@ -87,14 +94,16 @@ object StoryReader {
             if (line.isEmpty()) {
                 // Une phrase d'accompagnement tient en un paragraphe ; sans titre, un paragraphe est une story.
                 if (written.isNotEmpty() && (id != null || asking || heading == null && support == null)) flush()
+                if (id != null) gap = true
                 return@forEach
             }
             if (line.startsWith("```") || line.all { it in "-*_= " }) return@forEach
             title.find(line)?.let {
-                flush()
+                val announced = own && written.isEmpty() && heading == null
+                if (!announced) flush()
                 formatted = true
-                val said = clean(it.groupValues[1].replace(marker, " ").replace(cut, " ")).trimEnd(':').trim()
-                if (said.equals("question", ignoreCase = true)) asking = true else heading = said.takeIf { title -> title.isNotEmpty() }
+                val said = heading(it.groupValues[1].replace(marker, " ").replace(cut, " "))
+                if (said.equals("question", ignoreCase = true) && !announced) asking = true else heading = said.takeIf { title -> title.isNotEmpty() }
                 // Un repère sur la ligne du titre compte quand même.
                 if (marker !in line) return@forEach
             }
@@ -103,8 +112,18 @@ object StoryReader {
                 val value = inside.substringAfter(':', "").trim()
                 val number = value.takeIf { name == "chiffre" && it.isNotEmpty() }
                 when {
+                    inside == START -> {
+                        flush()
+                        formatted = true
+                        own = true
+                    }
                     name in supports -> {
                         formatted = true
+                        if (id != null && gap && written.isNotEmpty()) {
+                            // Gardé avant [START] : ce texte a ses propres appuis, ce n'est pas la phrase de la story d'avant.
+                            pieces += Piece.Classic(checkNotNull(id), null)
+                            id = null
+                        }
                         support = (support ?: mutableListOf()).apply { addAll(value.split(',', ';', ' ').map { it.trim() }.filter { it.isNotEmpty() }) }
                     }
                     number != null -> {
@@ -134,14 +153,35 @@ object StoryReader {
         return Reading(if (formatted) pieces.map { if (it is Piece.Written && it.support == null) it.copy(support = emptyList()) else it } else pieces, question, formatted)
     }
 
+    /** Le début d'une story rédigée, dans un récap gardé : sans lui, celle qui n'a pas de titre se collerait à la précédente. */
+    const val START = "texte"
+
     /** Ce qui commence le nom d'une story de l'app. */
     private val KINDS = setOf("graphique", "photos", "citation")
 
-    /** Ni balise, ni lien, ni repère perdu. Les mots entre ** gardent leurs étoiles si elles vont par deux. */
-    private fun clean(text: String): String {
-        val plain = text.replace(link, "$1").replace(tag, " ").replace(address, " ").replace(marker, " ").replace(cut, " ").replace("__", "**").replace(spaces, " ").trim()
-        return if (plain.split("**").size % 2 == 1) plain else plain.replace("**", "")
+    private fun heading(text: String) = clean(text).trimEnd(':', ' ')
+
+    /**
+     * Ni balise, ni lien, ni repère perdu, ni rien qui se lirait autrement une fois gardé. Les mots entre ** gardent leurs étoiles
+     * si elles vont par deux. Refait tant que retirer un morceau en découvre un autre.
+     */
+    internal fun clean(text: String): String {
+        var now = text
+        repeat(MOST_PASSES) {
+            val next = cleanOnce(now)
+            if (next == now) return next
+            now = next
+        }
+        return now
     }
+
+    private fun cleanOnce(text: String): String {
+        val plain = text.replace(link, "$1").replace(tag, " ").replace(address, " ").replace(marker, " ").replace(cut, " ").replace("```", " ").replace("__", "**").replace(spaces, " ").trim().replace(leading, "")
+        val even = if (plain.split("**").size % 2 == 1) plain else plain.replace("**", "")
+        return if (even.all { it in "-*_= " }) "" else even.trim()
+    }
+
+    private const val MOST_PASSES = 8
 }
 
 /** Un lecteur de JSON qui pardonne : virgule en trop, fin coupée, texte après. Assez pour ce qu'on demande, rien de plus. */

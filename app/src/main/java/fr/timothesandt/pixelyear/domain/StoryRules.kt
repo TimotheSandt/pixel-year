@@ -176,8 +176,11 @@ private fun link(x: DoubleArray, y: DoubleArray): Double {
     return if (size == 0.0) 0.0 else product / size
 }
 
-/** Cette année et celle d'avant, sur les mêmes dates : une année en cours ne se compare pas à une année entière. */
-data class TwoYears(val now: List<ScoredDay>, val before: List<ScoredDay>) {
+/**
+ * Cette année et celle d'avant, sur les mêmes dates : ni une année en cours, ni un journal commencé en mai ne se comparent à une
+ * année entière. [from] et [to] : ces dates, dans cette année.
+ */
+data class TwoYears(val now: List<ScoredDay>, val before: List<ScoredDay>, val from: LocalDate, val to: LocalDate) {
     val nowAverage: Int get() = mean(now)
     val beforeAverage: Int get() = mean(before)
 
@@ -190,9 +193,12 @@ data class TwoYears(val now: List<ScoredDay>, val before: List<ScoredDay>) {
     companion object {
         /** [lastDay] : le dernier jour compté de cette année. */
         fun of(now: List<ScoredDay>, before: List<ScoredDay>, lastDay: LocalDate): TwoYears? {
-            val limit = lastDay.monthValue * 100 + lastDay.dayOfMonth
-            val same = before.filter { it.date.monthValue * 100 + it.date.dayOfMonth <= limit }
-            return if (minOf(now.size, same.size) < StoryRules.YEARS_DAYS) null else TwoYears(now, same)
+            if (now.isEmpty() || before.isEmpty()) return null
+            fun LocalDate.here() = withYear(lastDay.year)
+            val from = maxOf(now.minOf { it.date }, before.minOf { it.date }.here())
+            val to = minOf(lastDay, before.maxOf { it.date }.here())
+            val (kept, same) = now.filter { it.date in from..to } to before.filter { it.date.here() in from..to }
+            return if (minOf(kept.size, same.size) < StoryRules.YEARS_DAYS) null else TwoYears(kept, same, from, to)
         }
     }
 }

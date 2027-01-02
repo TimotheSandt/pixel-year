@@ -15,6 +15,7 @@ import fr.timothesandt.pixelyear.data.scored
 import fr.timothesandt.pixelyear.domain.Chance
 import fr.timothesandt.pixelyear.domain.Contrast
 import fr.timothesandt.pixelyear.domain.French
+import fr.timothesandt.pixelyear.domain.MemorableReason
 import fr.timothesandt.pixelyear.domain.MonthAverage
 import fr.timothesandt.pixelyear.domain.PeriodRules
 import fr.timothesandt.pixelyear.domain.PlaceRules
@@ -43,20 +44,31 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Des mots de la personne qu'une story peut citer. [number] : son numéro dans la demande. */
-data class Citation(val number: Int, val quote: Quote, val date: LocalDate, val score: Int?)
+/**
+ * Des mots de la personne qu'une story peut citer. [number] : son rang dans la demande. [id] : sa journée, son moment ou sa
+ * période, qui ne change pas quand une autre prend son rang. [from] et [to] : ses jours.
+ */
+data class Citation(val number: Int, val id: String, val quote: Quote, val from: LocalDate, val to: LocalDate, val score: Int?)
 
 /**
  * Tout ce dont une année peut parler : [topics], les stories que l'app sait montrer, et [findings], les constats qu'une IA peut
  * interpréter. Les phrases sont écrites ici, comme celles du récap, parce qu'elles s'accordent.
  */
-class StoryTopics private constructor(val recap: YearRecap, val topics: List<Topic>, val findings: List<Finding>, val quotes: List<Citation>) {
+class StoryTopics private constructor(
+    val recap: YearRecap,
+    val topics: List<Topic>,
+    val findings: List<Finding>,
+    val quotes: List<Citation>,
+    /** Les citations qui ne sont plus proposées : un récap gardé peut encore les montrer. */
+    private val others: List<Topic>,
+) {
     val year: Int get() = recap.year
 
     /** Assez de jours pour jouer cette année en stories. */
     val isEnough: Boolean get() = topics.isNotEmpty()
 
-    fun topic(id: String): Topic? = topics.find { it.id.equals(id, ignoreCase = true) }
+    /** Par son identifiant, ou son rang pour une citation ([StoryRequest.keys] dit mieux laquelle c'était). */
+    fun topic(id: String): Topic? = (topics + others).find { it.id.equals(id, ignoreCase = true) } ?: if (StoryRequest.isRank(id)) topics.find { it.quote == id.substringAfter(':').toIntOrNull() } else null
 
     /** Par son numéro dans la demande, ou par sa clé dans un récap enregistré. */
     fun finding(reference: String): Finding? = findings.find { it.key == reference } ?: reference.toIntOrNull()?.let { number -> findings.find { it.number == number } }
@@ -69,7 +81,7 @@ class StoryTopics private constructor(val recap: YearRecap, val topics: List<Top
         fun of(recap: YearRecap, sleepCategory: Long? = null, before: List<ScoredDay> = emptyList()): StoryTopics =
             Builder(recap, sleepCategory, before).build()
 
-        private fun make(recap: YearRecap, topics: List<Topic>, findings: List<Finding>, quotes: List<Citation>) = StoryTopics(recap, topics, findings, quotes)
+        private fun make(recap: YearRecap, topics: List<Topic>, findings: List<Finding>, quotes: List<Citation>, others: List<Topic>) = StoryTopics(recap, topics, findings, quotes, others)
     }
 
     private class Builder(private val recap: YearRecap, private val sleepCategory: Long?, private val before: List<ScoredDay>) {
@@ -90,7 +102,8 @@ class StoryTopics private constructor(val recap: YearRecap, val topics: List<Top
         }
 
         fun build(): StoryTopics {
-            quotes = citations()
+            val all = citations()
+            quotes = all.filter { it.id in offeredIds }.distinctBy { it.quote.text }.take(StoryRules.MOST_QUOTES).mapIndexed { i, it -> it.copy(number = i + 1) }
             if (scored.size >= StoryRules.YEAR_DAYS) {
                 year()
                 months()
@@ -107,10 +120,10 @@ class StoryTopics private constructor(val recap: YearRecap, val topics: List<Top
                 periods()
                 recoveries()
                 memorables()
-                words()
+                topics += quotes.map(::words)
                 yearBefore()
             }
-            return make(recap, topics, findings, quotes)
+            return make(recap, topics, findings, quotes, all.filter { one -> quotes.none { it.id == one.id } }.map { words(it).copy(quote = null) })
         }
 
         private fun averageOf(dates: Collection<LocalDate>): Int? = dates.mapNotNull { date -> scores[date]?.let { ScoredDay(date, it) } }.takeIf { it.isNotEmpty() }?.let(::mean)
@@ -179,7 +192,7 @@ class StoryTopics private constructor(val recap: YearRecap, val topics: List<Top
             val most = portraits.filter { it.peakMonth == month.month && it.months[month.month - 1] >= StoryRules.STREAK_DAYS }.sortedByDescending { it.months[month.month - 1] }.take(2).map {
                 Triple("mois.${month.month}.tag.${it.tag.id}", "En ${French.month(month.month)}, ${days(it.months[month.month - 1])} avec ${it.tag.quoted}, plus que tout autre mois.", it.dates.filter { date -> date.monthValue == month.month })
             }
-            val none = portraits.filter { portrait -> compared.size >= StoryRules.COMPARED_MONTHS && compared.all { (portrait.months[it.month - 1] == 0) == (it.month == month.month) } }.take(1).map {
+            val none = portraits.filter { portrait -> compared.size >= StoryRules.COMPARED_MONTHS && (1..recap.lastDay.monthValue).filter { portrait.months[it - 1] == 0 } == listOf(month.month) }.take(1).map {
                 Triple("mois.${month.month}.sans.${it.tag.id}", "${name(month)} est le seul mois sans ${it.tag.quoted}.", inMonth(month.month))
             }
             return most + none
@@ -278,10 +291,11 @@ class StoryTopics private constructor(val recap: YearRecap, val topics: List<Top
         ).take(4)
 
         private fun pairs() {
-            recap.pageOf<RecapPage.TagPortraits>()?.pairs.orEmpty().take(6).forEachIndexed { rank, (first, second, dates) ->
+            val pairs = recap.pageOf<RecapPage.TagPortraits>()?.pairs.orEmpty().map { (first, second, dates) -> Triple(first, second, dates.filter { it in scores }) }
+            pairs.filter { it.third.size >= StoryRules.AVERAGE_DAYS }.take(6).forEachIndexed { rank, (first, second, dates) ->
                 val both = averageOf(dates) ?: return@forEachIndexed
                 val key = "${first.id}-${second.id}"
-                find("ensemble.$key", "${first.quoted} et ${second.quoted} ensemble : ${days(dates.size)}, ${Score.format(both)} de moyenne. C’est plus souvent que par hasard.", dates, "avec ${first.quoted} et ${second.quoted}", both, Fact(Score.format(both), "de moyenne avec ${first.quoted} et ${second.quoted}", ReportPart.TAGS), ReportPart.TAGS)
+                find("ensemble.$key", "${first.quoted} et ${second.quoted} ensemble : ${days(dates.size)} notés, ${Score.format(both)} de moyenne. Ils vont ensemble plus souvent que par hasard.", dates, "avec ${first.quoted} et ${second.quoted}", both, Fact(Score.format(both), "de moyenne avec ${first.quoted} et ${second.quoted}", ReportPart.TAGS), ReportPart.TAGS)
                 if (rank >= StoryRules.MOST_PAIRS) return@forEachIndexed
                 fun only(tag: TagEntity, other: TagEntity): Scene.Tile? {
                     val alone = (portraits.find { it.tag.id == tag.id }?.dates.orEmpty() - portraits.find { it.tag.id == other.id }?.dates.orEmpty().toSet()).filter { it in scores }
@@ -326,10 +340,10 @@ class StoryTopics private constructor(val recap: YearRecap, val topics: List<Top
 
         private fun parts() {
             val parts = recap.pageOf<RecapPage.Rhythm>()?.parts ?: return
-            parts.slices.forEach { find("heures.${it.key.name.lowercase()}", "Moments notés ${French.part(it.key)} : ${Score.format(it.average)} de moyenne sur ${days(it.days)}${apart(parts, it)}.", it.dates, "avec un moment ${French.part(it.key)}", it.average) }
+            parts.slices.forEach { find("heures.${it.key.name.lowercase()}", "Moments notés ${French.during(it.key)} : ${Score.format(it.average)} de moyenne sur ${days(it.days)}${apart(parts, it)}.", it.dates, "avec un moment ${French.during(it.key)}", it.average) }
             topics += Topic(
                 "graphique:heures", "Au fil de la journée", Scene.Bars(parts.slices.map { Scene.Bar(French.sentence(French.part(it.key)), Score.format(it.average), it.average / 100f, it.average) }),
-                parts.slices.map { Fact("${it.days}", "jours avec un moment ${French.part(it.key)}") },
+                parts.slices.map { Fact("${it.days}", "jours avec un moment ${French.during(it.key)}") },
                 parts.slices.flatMap { it.dates }.distinct().sorted(), "D’après les notes de tes moments.",
                 summary = "la moyenne des moments selon la partie de la journée",
             )
@@ -345,12 +359,13 @@ class StoryTopics private constructor(val recap: YearRecap, val topics: List<Top
             val cities = recap.pageOf<RecapPage.Places>()?.cities ?: return
             cities.take(8).forEach { find("ville.${it.key.replace(Regex("[^\\p{L}\\d]"), "_")}", "Près ${PlaceRules.of(it.key)} : ${Score.format(it.average)} de moyenne sur ${days(it.days)}.", it.dates, "près ${PlaceRules.of(it.key)}", it.average, Fact(Score.format(it.average), "de moyenne près ${PlaceRules.of(it.key)}", ReportPart.CITIES), ReportPart.CITIES) }
             val best = cities.filter { it.average == cities.maxOf { city -> city.average } }
-            val elsewhere = cities.drop(1).flatMap { it.dates }.distinct()
+            // Un jour passé dans deux villes n'est pas « loin » de la première.
+            val elsewhere = cities.drop(1).flatMap { it.dates }.distinct() - cities.first().dates.toSet()
             topics += Topic(
                 "graphique:endroits", "Là où tu étais", Scene.Tiles(cities.take(4).map { Scene.Tile(it.average, it.key, "${days(it.days)} notés") }),
                 listOfNotNull(
                     Fact(Score.format(best.first().average), "près ${French.list(best.map { PlaceRules.of(it.key) })}, ta meilleure moyenne", ReportPart.CITIES),
-                    averageOf(elsewhere)?.let { Fact(Score.format(it), "loin ${PlaceRules.of(cities.first().key)}, sur ${days(elsewhere.size)}", ReportPart.CITIES) },
+                    averageOf(elsewhere)?.takeIf { elsewhere.size >= StoryRules.AVERAGE_DAYS }?.let { Fact(Score.format(it), "loin ${PlaceRules.of(cities.first().key)}, sur ${days(elsewhere.size)}", ReportPart.CITIES) },
                 ),
                 cities.flatMap { it.dates }.distinct().sorted(), "À partir de ${RecapRules.SLICE_DAYS} jours notés au même endroit.", ReportPart.CITIES,
                 summary = "la moyenne près de chaque ville : ${cities.take(4).joinToString { "${it.key} ${Score.format(it.average)}" }}",
@@ -471,18 +486,19 @@ class StoryTopics private constructor(val recap: YearRecap, val topics: List<Top
             val found = Recoveries.of(scored, average) ?: return
             val longest = found.longest
             val usual = if (found.average % 10 == 0) "${found.average / 10}" else Score.format(found.average)
+            val unit = French.days(found.average)
             val many = found.all.size
             topics += Topic(
                 "graphique:remontee", "Le temps de remonter", Scene.Big("${found.lows.size}", "journées\nsous 3,5"),
                 listOfNotNull(
-                    Fact(usual, "${if (usual == "1") "jour" else "jours"} en moyenne pour revenir à ${Score.format(average)}, sur $many fois"),
+                    Fact(usual, "$unit en moyenne pour revenir à ${Score.format(average)}, sur $many fois"),
                     Fact("${longest.days}", "jours la fois la plus longue, depuis le ${French.day(longest.low)}").takeIf { found.all.count { it.days == longest.days } == 1 },
                     count(found.all.count { it.days == 1 }, "fois dès le lendemain", "fois dès le lendemain"),
                 ),
                 found.lows, "La dernière fois n’est pas encore finie : elle n’est pas comptée.".takeIf { found.open },
-                summary = "${found.lows.size} journées sous 3,5, et $usual jours en moyenne avant de revenir à la moyenne de l’année",
+                summary = "${found.lows.size} journées sous 3,5, et $usual $unit en moyenne avant de revenir à la moyenne de l’année",
             )
-            find("remontee", "Après une journée sous 3,5, $usual ${if (usual == "1") "jour" else "jours"} en moyenne avant de revenir à ${Score.format(average)} ou plus, sur $many fois. La plus longue : ${days(longest.days)}.", found.lows, "sous 3,5", average, Fact(usual, "jours en moyenne pour remonter"))
+            find("remontee", "Après une journée sous 3,5, $usual $unit en moyenne avant de revenir à ${Score.format(average)} ou plus, sur $many fois. La plus longue : ${days(longest.days)}.", found.lows, "sous 3,5", average, Fact(usual, "$unit en moyenne pour remonter"))
         }
 
         private fun memorables() {
@@ -495,13 +511,14 @@ class StoryTopics private constructor(val recap: YearRecap, val topics: List<Top
             }.distinct().sorted()
             val high = page.items.count { (it.memorable.score ?: 0) >= Streak.GOOD }
             topics += Topic(
-                "graphique:memorables", "Ce que tu as voulu garder",
+                // Une note très haute ou très basse suffit à en faire un jour mémorable : personne ne l'a choisi.
+                "graphique:memorables", if (page.items.all { MemorableReason.MANUAL in it.memorable.reasons }) "Ce que tu as voulu garder" else "Ce qui sort du lot",
                 Scene.Tiles(shown.map { Scene.Tile(it.score, textOf(it)?.trim()?.takeIf { text -> text.isNotEmpty() }?.let { text -> "« $text »" } ?: dateOf(it), if (textOf(it).isNullOrBlank()) "Sans texte" else dateOf(it)) }),
                 listOfNotNull(count(page.items.size, "souvenir à part", "souvenirs à part"), count(high, "d’entre eux noté 7 ou plus", "d’entre eux notés 7 ou plus")),
                 // Le détail ne peut rien ouvrir d'un jour jamais noté ni écrit.
                 dates, summary = "quatre jours ou moments mémorables au plus, avec ce qui en a été écrit",
             )
-            find("memorables", "${French.count(page.items.size, "jour, moment ou période mémorable", "jours, moments ou périodes mémorables")}, dont $high à 7 ou plus.", dates, "mémorables", averageOf(dates), count(page.items.size, "souvenir à part", "souvenirs à part"))
+            find("memorables", "${French.count(page.items.size, "jour, moment ou période mémorable", "jours, moments ou périodes mémorables")}, dont $high à 7 ou plus.", dates, if (dates.size == 1) "mémorable" else "mémorables", averageOf(dates), count(page.items.size, "souvenir à part", "souvenirs à part"))
         }
 
         private fun textOf(memorable: Memorable): String? = when (memorable) {
@@ -516,25 +533,40 @@ class StoryTopics private constructor(val recap: YearRecap, val topics: List<Top
             is MemorablePeriod -> range(memorable.record.period.start, memorable.record.period.end)
         }
 
-        /** Les extrêmes d'abord, puis les mémorables. Un même texte n'est proposé qu'une fois. */
+        /** Les extrêmes d'abord, puis les mémorables, puis les autres journées qui ont un texte : elles ne sont que retrouvées. */
         private fun citations(): List<Citation> {
             val stats = recap.pageOf<RecapPage.Overview>()?.stats
             val (high, low) = stats?.highest?.dates.orEmpty() to stats?.lowest?.dates.orEmpty()
             // La plus haute, la plus basse, puis les autres à égalité : pas deux bonnes journées avant une dure.
-            val extremes = (0 until maxOf(high.size, low.size)).flatMap { listOfNotNull(high.getOrNull(it), low.getOrNull(it)) }.distinct().mapNotNull { date -> recap.days[date]?.let { Triple(it.reason, date, it.score) to full(date) } }
-            val marked = recap.pageOf<RecapPage.Memorables>()?.items.orEmpty().map { (memorable) -> Triple(textOf(memorable), memorable.date, memorable.score) to dateOf(memorable) }
-            return (extremes + marked).mapNotNull { (said, from) -> said.first?.trim()?.takeIf { it.length in SHORTEST_QUOTE..LONGEST_QUOTE }?.let { Triple(Quote(from, it), said.second, said.third) } }
-                .distinctBy { it.first.text }.take(StoryRules.MOST_QUOTES).mapIndexed { i, (quote, date, score) -> Citation(i + 1, quote, date, score) }
+            val extremes = (0 until maxOf(high.size, low.size)).flatMap { listOfNotNull(high.getOrNull(it), low.getOrNull(it)) }
+            fun ofDay(date: LocalDate) = recap.days[date]?.let { citation("jour-$date", full(date), it.reason, date, date, it.score) }
+            val marked = recap.pageOf<RecapPage.Memorables>()?.items.orEmpty().map { (memorable) ->
+                when (memorable) {
+                    is MemorableDay -> ofDay(memorable.date)
+                    is MemorableMoment -> citation("moment-${memorable.record.moment.id}", dateOf(memorable), textOf(memorable), memorable.date, memorable.date, memorable.score)
+                    is MemorablePeriod -> memorable.record.period.let { citation("periode-${it.id}", dateOf(memorable), it.text, it.start, it.end, memorable.score) }
+                }
+            }
+            val offered = (extremes.map(::ofDay) + marked).filterNotNull().distinctBy { it.id }
+            offeredIds = offered.map { it.id }.toSet()
+            return offered + recap.days.keys.sorted().mapNotNull(::ofDay).filter { it.id !in offeredIds }
         }
 
-        private fun words() = quotes.forEach { (number, quote, date, score) ->
+        private var offeredIds: Set<String> = emptySet()
+
+        private fun citation(id: String, from: String, said: String?, start: LocalDate, end: LocalDate, score: Int?): Citation? =
+            said?.trim()?.takeIf { it.length in SHORTEST_QUOTE..LONGEST_QUOTE }?.let { Citation(0, "citation:$id", Quote(from, it), start, end, score) }
+
+        private fun words(said: Citation): Topic {
+            val (number, id, quote, from, to, score) = said
             val around = listOfNotNull(
-                scores[date.minusDays(1)]?.let { Fact(Score.format(it), "la veille") },
-                scores[date.plusDays(1)]?.let { Fact(Score.format(it), "le lendemain") },
+                scores[from.minusDays(1)]?.let { Fact(Score.format(it), "la veille") },
+                scores[to.plusDays(1)]?.let { Fact(Score.format(it), "le lendemain") },
             )
-            topics += Topic(
-                "citation:$number", quote.from, Scene.Words(quote.text, quote.from, score), around, listOf(date), part = ReportPart.TEXTS,
-                summary = "ce que la personne a écrit, citation $number : ${quote.from}" + score?.let { ", ${Score.format(it)}" }.orEmpty() + rankOf(date), quote = number,
+            val dates = generateSequence(maxOf(from, LocalDate.of(recap.year, 1, 1))) { it.plusDays(1) }.takeWhile { it <= minOf(to, recap.lastDay) }.toList()
+            return Topic(
+                id, quote.from, Scene.Words(quote.text, quote.from, score), around, dates, part = ReportPart.TEXTS,
+                summary = "ce que la personne a écrit, citation $number : ${quote.from}" + score?.let { ", ${Score.format(it)}" }.orEmpty() + if (from == to) rankOf(from) else "", quote = number,
             )
         }
 
@@ -556,13 +588,13 @@ class StoryTopics private constructor(val recap: YearRecap, val topics: List<Top
                 "graphique:annee-avant", "$last, puis ${recap.year}", Scene.Versus(Scene.Side(then, "$last"), Scene.Side(now, "${recap.year}")),
                 listOfNotNull(
                     Fact(signed(now - then), "d’une année à l’autre"),
-                    if (both.months.size >= StoryRules.COMPARED_MONTHS) Fact("${both.better} sur ${both.months.size}", "mois mieux notés qu’en $last") else null,
+                    if (both.months.size >= StoryRules.COMPARED_MONTHS) Fact("${both.better} sur ${both.months.size}", "${if (both.better < 2) "mois mieux noté" else "mois mieux notés"} qu’en $last") else null,
                     Fact("${both.before.size} → ${both.now.size}", "jours notés"),
                 ),
-                scored.map { it.date }, if (recap.ongoing) "Les deux années sont comparées jusqu’au ${French.day(recap.lastDay)}." else null,
+                both.now.map { it.date }, "Les deux années sont comparées du ${French.day(both.from)} au ${French.day(both.to)}.",
                 summary = "la moyenne de $last (${Score.format(then)}) et celle de ${recap.year} (${Score.format(now)})",
             )
-            find("annee.avant", "Moyenne de $last : ${Score.format(then)} sur ${days(both.before.size)} ; de ${recap.year}, aux mêmes dates : ${Score.format(now)} sur ${days(both.now.size)}.", scored.map { it.date }, "notés", now, Fact(signed(now - then), "par rapport à $last"))
+            find("annee.avant", "Du ${French.day(both.from)} au ${French.day(both.to)}, moyenne de $last : ${Score.format(then)} sur ${days(both.before.size)} ; de ${recap.year} : ${Score.format(now)} sur ${days(both.now.size)}.", both.now.map { it.date }, "notés", now, Fact(signed(now - then), "par rapport à $last"))
         }
 
         private fun range(start: LocalDate, end: LocalDate) = "Du ${French.day(start)} au ${French.day(end)}"
