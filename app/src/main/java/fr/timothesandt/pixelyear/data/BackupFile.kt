@@ -1,5 +1,6 @@
 package fr.timothesandt.pixelyear.data
 
+import fr.timothesandt.pixelyear.domain.RecapScope
 import fr.timothesandt.pixelyear.domain.DayEnd
 import fr.timothesandt.pixelyear.domain.MemorableThresholds
 import fr.timothesandt.pixelyear.domain.ReminderSettings
@@ -38,10 +39,11 @@ sealed class BackupException(message: String, cause: Throwable? = null) : Except
  * Version 17 : tags des moments, des photos et des vidéos, et par qui chaque tag a été posé. Un passage de « Créer tous les tags »
  * en cours, et ce qu'il proposait, ne sont pas exportés : on le relance.
  * Version 18 : moments mémorables.
+ * Version 19 : récaps d'un mois ou de tout, à côté de ceux d'une année.
  * Toutes se lisent.
  */
 object BackupFile {
-    const val VERSION = 18
+    const val VERSION = 19
     private const val FORMAT = "pixel-year"
 
     fun write(backup: Backup): String {
@@ -92,7 +94,7 @@ object BackupFile {
             .put(
                 "reports",
                 content.reports.toJson {
-                    JSONObject().put("year", it.year).put("text", it.text).put("author", it.author.name).put("writtenOn", it.writtenOn.toString()).put("edited", it.edited)
+                    JSONObject().put("scope", it.scope).put("text", it.text).put("author", it.author.name).put("writtenOn", it.writtenOn.toString()).put("edited", it.edited)
                 },
             )
             .put("tags", content.tags.toJson { JSONObject().put("id", it.id).put("name", it.name).putOpt("run", it.run) })
@@ -340,11 +342,11 @@ object BackupFile {
 
         val reports = root.optional("reports") { key -> getJSONArray(key) }?.map {
             val author = it.text("author").let { name -> ReportAuthor.entries.find { author -> author.name == name } }
-            YearReportEntity(
-                it.int("year"), it.text("text"), author ?: throw BackupException.Invalid("Auteur de rapport inconnu"), LocalDate.parse(it.text("writtenOn")), it.bool("edited"),
+            RecapEntity(
+                if (version < 19) "${it.int("year")}" else it.text("scope").also { key -> if (RecapScope.of(key) == null) throw BackupException.Invalid("Portée de récap inconnue") }, it.text("text"), author ?: throw BackupException.Invalid("Auteur de rapport inconnu"), LocalDate.parse(it.text("writtenOn")), it.bool("edited"),
             )
         }.orEmpty()
-        check(reports.distinctBy { it.year }.size == reports.size) { "Rapport en double" }
+        check(reports.distinctBy { it.scope }.size == reports.size) { "Rapport en double" }
 
         val settings = root.getJSONObject("settings")
         return Backup(

@@ -35,7 +35,7 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.ai.expect
 import fr.timothesandt.pixelyear.closeAfterWork
 import fr.timothesandt.pixelyear.data.ReportAuthor
-import fr.timothesandt.pixelyear.data.YearReportEntity
+import fr.timothesandt.pixelyear.data.RecapEntity
 import fr.timothesandt.pixelyear.online.Connection
 import fr.timothesandt.pixelyear.online.FakeService
 import fr.timothesandt.pixelyear.online.Provider
@@ -94,7 +94,7 @@ class ReportScreenTest {
         app.closeAfterWork()
     }
 
-    private fun report() = runBlocking { app.database.reportDao().observe(2026).first() }
+    private fun report() = runBlocking { app.database.reportDao().observe("2026").first() }
     private fun launch(intent: Intent) {
         scenario = ActivityScenario.launch(intent)
     }
@@ -195,7 +195,7 @@ class ReportScreenTest {
         waitFor("Réponse de l’IA")
         press("Annuler")
         waitFor("Pas encore de quoi raconter cette année")
-        assertNull(runBlocking { app.database.reportDao().observe(2025).first() })
+        assertNull(runBlocking { app.database.reportDao().observe("2025").first() })
     }
 
     @Test
@@ -213,7 +213,7 @@ class ReportScreenTest {
     @Test
     fun `une reponse attend sa propre annee, meme apres une fermeture, et n'est pas la demande`() {
         app.reports.setWriter(ReportWriter.APP)
-        app.reports.offer(Reports.Answer(2025, "Pour 2025", ReportAuthor.PHONE))
+        app.reports.offer(Reports.Answer("2025", "Pour 2025", ReportAuthor.PHONE))
         open(Destination.Report(2026))
         press("Copier le texte")
         val asked = clipboard.primaryClip!!.getItemAt(0).text
@@ -226,7 +226,7 @@ class ReportScreenTest {
         press("Garder ce récap")
         waitUntilIdle { report()?.text == "Pour 2026" }
         assertEquals("celle de 2025 attend toujours", setOf(2025), app.reports.incoming.value.keys)
-        assertEquals("même relue depuis le téléphone", mapOf(2025 to Reports.Answer(2025, "Pour 2025", ReportAuthor.PHONE)), Reports(app).incoming.value)
+        assertEquals("même relue depuis le téléphone", mapOf(2025 to Reports.Answer("2025", "Pour 2025", ReportAuthor.PHONE)), Reports(app).incoming.value)
     }
 
     @Test
@@ -350,7 +350,7 @@ class ReportScreenTest {
         }
     }
 
-    private fun keep(text: String, edited: Boolean = false) = runBlocking { app.database.reportDao().put(YearReportEntity(2026, text, ReportAuthor.API, today, edited)) }
+    private fun keep(text: String, edited: Boolean = false) = runBlocking { app.database.reportDao().put(RecapEntity("2026", text, ReportAuthor.API, today, edited)) }
     private val kept = "## Un début calme\nCe début semble calme.\n[jours:annee]\n\n[graphique:annee]\nPeu de jours, mais ils varient.\n\n[question]\nEt la suite ?"
 
     @Test
@@ -368,7 +368,7 @@ class ReportScreenTest {
 
     @Test
     fun `un passage refuse se dit, et la personne corrige avant de garder`() {
-        app.reports.offer(Reports.Answer(2026, "$kept\n\n## Faux\nUne moyenne de 9,9 partout.\n[jours:annee]", ReportAuthor.API))
+        app.reports.offer(Reports.Answer("2026", "$kept\n\n## Faux\nUne moyenne de 9,9 partout.\n[jours:annee]", ReportAuthor.API))
         app.reports.setWriter(ReportWriter.APP)
         open(Destination.Report(2026))
         waitFor("Un début calme")
@@ -392,7 +392,7 @@ class ReportScreenTest {
         press("Corriger")
         waitUntilIdle { compose.onAllNodes(hasSetTextAction() and hasText("Ce début semble calme.")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasSetTextAction() and hasText("Ce début semble calme.")).performTextReplacement("Mes mots.")
-        app.reports.offer(Reports.Answer(2026, "Réponse suivante", ReportAuthor.APP))
+        app.reports.offer(Reports.Answer("2026", "Réponse suivante", ReportAuthor.APP))
         press("Garder ce récap")
         waitUntilIdle { report()?.edited == true }
         assertEquals(Triple(true, ReportAuthor.API, true), report()?.let { Triple("Mes mots." in it.text, it.author, it.edited) })
@@ -407,14 +407,14 @@ class ReportScreenTest {
         press("Corriger")
         waitUntilIdle { compose.onAllNodes(hasSetTextAction() and hasText("Ce début semble calme.")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasSetTextAction() and hasText("Ce début semble calme.")).performTextReplacement("Mes mots.")
-        app.reports.offer(Reports.Answer(2026, kept.replace("semble calme", "semble vif"), ReportAuthor.API))
+        app.reports.offer(Reports.Answer("2026", kept.replace("semble calme", "semble vif"), ReportAuthor.API))
         press("Garder ce récap")
         waitFor("Un nouveau récap est arrivé")
         assertTrue("Mes mots." in report()!!.text)
         press("Garder le mien")
         waitUntilIdle { app.reports.incoming.value.isEmpty() }
         assertEquals(true, report()?.edited)
-        app.reports.offer(Reports.Answer(2026, kept.replace("semble calme", "semble vif"), ReportAuthor.API))
+        app.reports.offer(Reports.Answer("2026", kept.replace("semble calme", "semble vif"), ReportAuthor.API))
         press("Le prendre")
         waitUntilIdle { "semble vif" in report()!!.text }
     }
@@ -462,7 +462,7 @@ class ReportScreenTest {
     @Test
     fun `une reponse d'app sans rien de vrai - demander une correction, sans rien garder`() {
         app.reports.setWriter(ReportWriter.APP)
-        app.reports.offer(Reports.Answer(2026, "## Faux\nUne moyenne de 9,9 partout.\n[jours:1]", ReportAuthor.APP))
+        app.reports.offer(Reports.Answer("2026", "## Faux\nUne moyenne de 9,9 partout.\n[jours:1]", ReportAuthor.APP))
         open(Destination.Report(2026))
         waitFor("n’a pu être confirmé par tes données")
         assertFalse(isShown("9,9"))

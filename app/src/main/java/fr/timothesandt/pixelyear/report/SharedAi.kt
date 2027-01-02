@@ -14,6 +14,6 @@ class SharedAi(private val app: PixelYearApplication) : RecapAi {
     override val state: StateFlow<AiState> = MutableStateFlow(AiState.Idle())
 
     /** Retient la demande, pour reconnaître sa réponse. */
-    override fun write(order: RecapOrder) = if (app.reports.writer.value == ReportWriter.NOBODY) Unit else app.reports.markAsked(order.recap.year, order.text.orEmpty(), order.keys, order.recap.fingerprint)
+    override fun write(order: RecapOrder) = if (app.reports.writer.value == ReportWriter.NOBODY) Unit else app.reports.markAsked(order.topics.scopeKey, order.text.orEmpty(), order.keys, order.recap.fingerprint)
     override fun cancel() = Unit
 }

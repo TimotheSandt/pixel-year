@@ -109,7 +109,7 @@ fun RecapScreen(
 ) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val writer by app.reports.writer.collectAsStateWithLifecycle()
-    val report by remember(year) { app.database.reportDao().observe(year) }.collectAsStateWithLifecycle(null)
+    val report by remember(year) { app.database.reportDao().observe("$year") }.collectAsStateWithLifecycle(null)
     val recap = rememberRecap(year, today, withPlaces = true)
     val stories = rememberStories(recap)
 

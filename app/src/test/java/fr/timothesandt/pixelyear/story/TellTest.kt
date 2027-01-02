@@ -1,7 +1,7 @@
 package fr.timothesandt.pixelyear.story
 
 import fr.timothesandt.pixelyear.data.ReportPart
-import fr.timothesandt.pixelyear.data.YearReportEntity
+import fr.timothesandt.pixelyear.data.RecapEntity
 import fr.timothesandt.pixelyear.domain.StoryRules
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -232,7 +232,7 @@ class TellTest {
         val answer = (0 until 19).joinToString("\n\n") { i -> "## ${letters[i].toString().repeat(58)}\n${List(30) { j -> letters[(i + j * 7) % 26].toString().repeat(9) + letters[i] }.joinToString(" ").take(318)}.\n[jours:${words.drop(i).take(60).joinToString()}]" }
         val told = year.tell(answer)
         assertEquals(19, told.stories.count { it is YearStory.Written })
-        assertTrue("${told.text?.length}", checkNotNull(told.text).length <= YearReportEntity.LONGEST)
+        assertTrue("${told.text?.length}", checkNotNull(told.text).length <= RecapEntity.LONGEST)
         assertEquals(told.stories, year.tell(told.text).stories)
     }
 

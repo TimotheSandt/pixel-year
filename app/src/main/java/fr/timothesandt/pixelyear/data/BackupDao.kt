@@ -26,7 +26,7 @@ data class JournalContent(
     val momentPlaces: List<MomentPlaceEntity> = emptyList(),
     val placeNames: List<PlaceNameEntity> = emptyList(),
     val addresses: List<AddressEntity> = emptyList(),
-    val reports: List<YearReportEntity> = emptyList(),
+    val reports: List<RecapEntity> = emptyList(),
     val momentTags: List<MomentTagEntity> = emptyList(),
     val mediaTags: List<MediaTagEntity> = emptyList(),
     val momentTagRefusals: List<MomentTagRefusalEntity> = emptyList(),
@@ -259,13 +259,13 @@ interface BackupDao {
     @Insert
     suspend fun insertAddresses(addresses: List<AddressEntity>)
 
-    @Query("SELECT * FROM year_reports ORDER BY year")
-    suspend fun allReports(): List<YearReportEntity>
+    @Query("SELECT * FROM recaps ORDER BY scope")
+    suspend fun allReports(): List<RecapEntity>
 
     @Insert
-    suspend fun insertReports(reports: List<YearReportEntity>)
+    suspend fun insertReports(reports: List<RecapEntity>)
 
-    @Query("DELETE FROM year_reports")
+    @Query("DELETE FROM recaps")
     suspend fun deleteReports()
 
     @Query("DELETE FROM place_names")

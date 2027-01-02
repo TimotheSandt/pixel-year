@@ -43,7 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.ai.ModelFile
-import fr.timothesandt.pixelyear.data.YearRecap
+import fr.timothesandt.pixelyear.domain.RecapScope
 import fr.timothesandt.pixelyear.online.Spent
 import fr.timothesandt.pixelyear.report.AiFailed
 import fr.timothesandt.pixelyear.report.AiState
@@ -54,7 +54,6 @@ import fr.timothesandt.pixelyear.ui.ai.spentText
 import fr.timothesandt.pixelyear.ui.components.BackButton
 import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.components.ScoreColors
-import fr.timothesandt.pixelyear.ui.recap.rememberRecap
 import fr.timothesandt.pixelyear.ui.report.ReportScreen
 import fr.timothesandt.pixelyear.ui.report.Waiting
 import fr.timothesandt.pixelyear.ui.theme.PixelYearTheme
@@ -64,15 +63,15 @@ import kotlinx.coroutines.launch
 /** Comment ouvrir le récap : par l'IA si elle est autorisée, ou ce que la personne vient de demander. */
 enum class StoryMode { AUTO, AI, PLAIN }
 
-/** Où mènent les stories. [onPage] : la page complète. [onEdit] : lire et corriger le récap de l'IA. [onSetUp] : ses réglages. */
-class StoryLinks(val onOpenDay: (date: LocalDate, rated: Boolean) -> Unit, val onPage: () -> Unit, val onEdit: () -> Unit, val onSetUp: () -> Unit, val onPreparePhone: () -> Unit, val onClose: () -> Unit)
+/** Où mènent les stories. [onPage] : la page complète, qui n'existe que pour une année. [onEdit] : lire et corriger le récap de l'IA. [onSetUp] : ses réglages. */
+class StoryLinks(val onOpenDay: (date: LocalDate, rated: Boolean) -> Unit, val onPage: (() -> Unit)?, val onEdit: () -> Unit, val onSetUp: () -> Unit, val onPreparePhone: () -> Unit, val onClose: () -> Unit)
 
 /**
- * Le récap de [year], en stories plein écran. C'est ici qu'une IA autorisée se met à l'écrire, une fois et sans autre geste ; les
+ * Le récap de [about], en stories plein écran. C'est ici qu'une IA autorisée se met à l'écrire, une fois et sans autre geste ; les
  * stories de l'app prennent le relais si elle échoue.
  */
 @Composable
-fun StoryScreen(year: Int, today: LocalDate, mode: StoryMode, links: StoryLinks) {
+fun StoryScreen(about: RecapScope, today: LocalDate, mode: StoryMode, links: StoryLinks) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val reports = app.reports
     val scope = rememberCoroutineScope()
@@ -81,9 +80,9 @@ fun StoryScreen(year: Int, today: LocalDate, mode: StoryMode, links: StoryLinks)
     var asking by rememberSaveable { mutableStateOf(false) }
     var question by rememberSaveable { mutableStateOf<Question?>(null) }
     val writer by reports.writer.collectAsStateWithLifecycle()
-    val recap = rememberRecap(year, today, withPlaces = true)
-    val topics = recap?.let { rememberTopics(it) }
-    val loaded = rememberReport(year)
+    val key = about.key
+    val topics = rememberTopics(about, today)
+    val loaded = rememberReport(key)
     if (topics == null || loaded == null) {
         Box(Modifier.fillMaxSize().background(PixelYearTheme.colors.background))
         return
@@ -91,16 +90,16 @@ fun StoryScreen(year: Int, today: LocalDate, mode: StoryMode, links: StoryLinks)
     if (!topics.isEnough) {
         // Trop peu de jours pour des stories : la page dit ce qu'il y a.
         Box(Modifier.fillMaxSize().background(PixelYearTheme.colors.background))
-        LaunchedEffect(Unit) { links.onPage() }
+        LaunchedEffect(Unit) { (links.onPage ?: links.onClose)() }
         return
     }
     val report = loaded.first()
     val withAi = wish == StoryMode.AI || wish == StoryMode.AUTO && writer != ReportWriter.NOBODY
-    val now = rememberAi(year, writer)
+    val now = rememberAi(key, writer)
     // Rien de coché n'a de contenu : attendre une réponse n'aurait pas de fin.
     var empty by remember(topics) { mutableStateOf(false) }
     val arrived by reports.incoming.collectAsStateWithLifecycle()
-    val answer = arrived[year]
+    val answer = arrived[key]
     var checked by remember { mutableStateOf<Pair<Reports.Answer, Reports.Settled>?>(null) }
     val settled = checked?.takeIf { it.first == answer }?.second
     val useless = settled == Reports.Settled.USELESS
@@ -110,7 +109,7 @@ fun StoryScreen(year: Int, today: LocalDate, mode: StoryMode, links: StoryLinks)
         wish = StoryMode.AI
         app.phoneWriter.forgetFailure()
         app.onlineWriter.forgetFailure()
-        app.onlineWriter.forgetInterrupted(year)
+        app.onlineWriter.forgetInterrupted(key)
         if (writer == ReportWriter.APP) {
             asking = true
             checked = null
@@ -131,12 +130,12 @@ fun StoryScreen(year: Int, today: LocalDate, mode: StoryMode, links: StoryLinks)
         sharing -> {
             BackHandler(enabled = asking && report != null) { asking = false }
             ReportScreen(
-                year, today, onPrepare = links.onPreparePhone, onSetUp = links.onSetUp, onKept = { asking = false }, onRecap = links.onPage,
+                about, today, onPrepare = links.onPreparePhone, onSetUp = links.onSetUp, onKept = { asking = false }, onRecap = links.onPage,
                 onBack = { if (asking && report != null) asking = false else links.onClose() }, onWithoutAi = { wish = StoryMode.PLAIN },
             )
         }
         withAi && (now.writing != null || starting) -> WritingScreen(
-            year, now, onCancel = {
+            about, now, onCancel = {
                 app.phoneWriter.cancel()
                 app.onlineWriter.cancel()
                 wish = if (report == null) StoryMode.PLAIN else StoryMode.AI
@@ -147,7 +146,7 @@ fun StoryScreen(year: Int, today: LocalDate, mode: StoryMode, links: StoryLinks)
             val data = rememberTold(topics, report, withAi)
             val byAi = withAi && report != null
             val canAsk = writer != ReportWriter.NOBODY
-            val failure = (now.failed ?: reports.lastFailure(year).takeIf { now.writing == null })?.let { failureText(it, it.service) }
+            val failure = (now.failed ?: reports.lastFailure(key).takeIf { now.writing == null })?.let { failureText(it, it.service) }
             val notice = when {
                 !withAi -> null
                 answer != null && settled == Reports.Settled.WAITS -> StoryNotice(stringResource(R.string.story_new_waits), R.string.story_take) { scope.launch { checked = answer to reports.settle(answer, topics, taken = true) } }
@@ -155,7 +154,7 @@ fun StoryScreen(year: Int, today: LocalDate, mode: StoryMode, links: StoryLinks)
                 empty -> StoryNotice(stringResource(R.string.report_nothing_chosen), R.string.story_set_up, links.onSetUp)
                 useless -> StoryNotice(stringResource(R.string.report_unusable), R.string.story_retry, ::ask)
                 now.interrupted != null -> StoryNotice(stringResource(R.string.story_interrupted, now.interrupted), R.string.story_retry, ::ask)
-                byAi && canAsk && reports.isOutdated(topics.recap) -> StoryNotice(stringResource(R.string.story_outdated), R.string.story_update, ::askAgain)
+                byAi && canAsk && reports.isOutdated(topics) -> StoryNotice(stringResource(R.string.story_outdated), R.string.story_update, ::askAgain)
                 byAi -> null
                 now.busy -> StoryNotice(stringResource(R.string.story_busy))
                 !now.ready && canAsk -> StoryNotice(stringResource(R.string.story_not_ready), R.string.story_set_up, if (writer == ReportWriter.PHONE) links.onPreparePhone else links.onSetUp)
@@ -178,11 +177,11 @@ fun StoryScreen(year: Int, today: LocalDate, mode: StoryMode, links: StoryLinks)
                 },
                 told = listOfNotNull(
                     now.spent?.takeIf { byAi }?.let { spentText(it) },
-                    removed[year]?.takeIf { byAi && it > 0 }?.let { pluralStringResource(R.plurals.report_refused, it, it) },
+                    removed[key]?.takeIf { byAi && it > 0 }?.let { pluralStringResource(R.plurals.report_refused, it, it) },
                 ),
             )
             // D'autres stories se jouent depuis le début.
-            key(byAi, report?.text.takeIf { byAi }) { Play(data, topics.recap, more, links) }
+            key(byAi, report?.text.takeIf { byAi }) { Play(data, about, more, links) }
         }
     }
     when (question) {
@@ -218,7 +217,7 @@ private fun Confirm(title: Int, detail: Int, yes: Int, onClose: () -> Unit, onYe
 private class AiNow(val writing: AiState.Writing?, val busy: Boolean, val ready: Boolean, val failed: AiFailed?, val interrupted: String?, val spent: Spent?)
 
 @Composable
-private fun rememberAi(year: Int, writer: ReportWriter): AiNow {
+private fun rememberAi(key: String, writer: ReportWriter): AiNow {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val phone by app.phoneWriter.state.collectAsStateWithLifecycle()
     val online by app.onlineWriter.state.collectAsStateWithLifecycle()
@@ -234,26 +233,26 @@ private fun rememberAi(year: Int, writer: ReportWriter): AiNow {
         ReportWriter.APP, ReportWriter.NOBODY -> false
     }
     return AiNow(
-        writing?.takeIf { it.year == year }, writing != null && writing.year != year, ready, idle?.failure?.takeIf { idle.year == year },
-        cut[year]?.takeIf { writer == ReportWriter.ONLINE && writing == null }, idle?.spent?.takeIf { idle.year == year },
+        writing?.takeIf { it.scope == key }, writing != null && writing.scope != key, ready, idle?.failure?.takeIf { idle.scope == key },
+        cut[key]?.takeIf { writer == ReportWriter.ONLINE && writing == null }, idle?.spent?.takeIf { idle.scope == key },
     )
 }
 
 /** L'IA écrit. On peut partir, l'arrêter, ou regarder les stories de l'app en attendant. */
 @Composable
-private fun WritingScreen(year: Int, now: AiNow, onCancel: () -> Unit, onWithoutAi: () -> Unit, onClose: () -> Unit) = Column(
+private fun WritingScreen(about: RecapScope, now: AiNow, onCancel: () -> Unit, onWithoutAi: () -> Unit, onClose: () -> Unit) = Column(
     Modifier.fillMaxSize().background(PixelYearTheme.colors.background).statusBarsPadding().navigationBarsPadding(),
 ) {
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         BackButton(onClose)
-        Text(stringResource(R.string.recap_title, "$year"), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.recap_title, about.title), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
     }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         now.writing?.let {
             if (it.service.isEmpty()) {
-                Waiting(it, year, stringResource(R.string.report_phone_writing, "${it.done}", "${it.total}"), if (it.stopping) R.string.report_phone_stopping else R.string.report_phone_leave, onCancel)
+                Waiting(it, about.key, stringResource(R.string.report_phone_writing, "${it.done}", "${it.total}"), if (it.stopping) R.string.report_phone_stopping else R.string.report_phone_leave, onCancel)
             } else {
-                Waiting(it, year, stringResource(if (it.correcting) R.string.report_online_correcting else R.string.report_online_waiting, it.service), R.string.report_online_cancel_detail, onCancel)
+                Waiting(it, about.key, stringResource(if (it.correcting) R.string.report_online_correcting else R.string.report_online_waiting, it.service), R.string.report_online_cancel_detail, onCancel)
             }
         }
         BigButton(stringResource(R.string.story_without_ai), onWithoutAi, colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text))
@@ -262,7 +261,7 @@ private fun WritingScreen(year: Int, now: AiNow, onCancel: () -> Unit, onWithout
 
 /** Joue [data], où que l'on en soit : rotation, page de détail, autre app. */
 @Composable
-private fun Play(data: StoryData?, recap: YearRecap, more: StoryMore, links: StoryLinks) {
+private fun Play(data: StoryData?, about: RecapScope, more: StoryMore, links: StoryLinks) {
     // Avant le chargement : sinon perdus à une rotation.
     var place by rememberSaveable { mutableIntStateOf(0) }
     // La story elle-même : si une journée corrigée en retire une autre, on retrouve celle-ci.
@@ -279,6 +278,7 @@ private fun Play(data: StoryData?, recap: YearRecap, more: StoryMore, links: Sto
         Box(Modifier.fillMaxSize().background(PixelYearTheme.colors.background))
         return
     }
+    val recap = data.topics.recap
     val index = stories.indexOfFirst { it.key == shown }.takeIf { it >= 0 } ?: place.coerceIn(stories.indices)
     val story = stories[index]
     val still = comfort.still || comfort.spoken
@@ -316,7 +316,7 @@ private fun Play(data: StoryData?, recap: YearRecap, more: StoryMore, links: Sto
         kept.SaveableStateProvider(story.key) { StoryDetailPage(story, recap, links.onOpenDay, ::back) }
     } else {
         StoryPlayer(
-            data.telling, data.correctedFrom, recap, controls, comfort, more,
+            data.telling, data.correctedFrom, recap, about, controls, comfort, more,
             onDetail = {
                 // Figée telle quelle : elle reprend au retour.
                 shown = story.key

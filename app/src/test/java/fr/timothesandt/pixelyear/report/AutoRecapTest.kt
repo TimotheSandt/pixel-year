@@ -22,7 +22,7 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.closeAfterWork
 import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.ReportPart
-import fr.timothesandt.pixelyear.data.YearReportEntity
+import fr.timothesandt.pixelyear.data.RecapEntity
 import fr.timothesandt.pixelyear.online.Connection
 import fr.timothesandt.pixelyear.online.FakeService
 import fr.timothesandt.pixelyear.online.Provider
@@ -87,7 +87,7 @@ class AutoRecapTest {
         compose.onAllNodes(matcher and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
     }
     private fun press(text: String) = press(hasText(text))
-    private fun report() = runBlocking { app.database.reportDao().observe(2026).first() }
+    private fun report() = runBlocking { app.database.reportDao().observe("2026").first() }
     private fun openRecap() {
         scenario?.close()
         scenario = ActivityScenario.launch(shadowOf(Destination.Year.pendingIntent(app)).savedIntent)
@@ -242,7 +242,7 @@ class AutoRecapTest {
     @Test
     fun `un nouveau recap ne remplace l'ancien que s'il est reussi`() {
         val old = "[texte]\n## Un début calme\nCe début semble calme.\n[jours:annee]\n\n[question]\nEt la suite ?"
-        runBlocking { app.database.reportDao().put(YearReportEntity(2026, old, ReportAuthor.API, today)) }
+        runBlocking { app.database.reportDao().put(RecapEntity("2026", old, ReportAuthor.API, today)) }
         claude()
         FakeService(500).use { service ->
             app.onlineWriter.gateway.open = service::open
@@ -292,7 +292,7 @@ class AutoRecapTest {
 
     @Test
     fun `un recap importe puis supprime ne se refait pas seul non plus`() {
-        runBlocking { app.database.reportDao().put(YearReportEntity(2026, "[texte]\n## Un début calme\nCe début semble calme.\n[jours:annee]", ReportAuthor.APP, today)) }
+        runBlocking { app.database.reportDao().put(RecapEntity("2026", "[texte]\n## Un début calme\nCe début semble calme.\n[jours:annee]", ReportAuthor.APP, today)) }
         claude()
         FakeService(500).use { service ->
             app.onlineWriter.gateway.open = service::open

@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import fr.timothesandt.pixelyear.MainActivity
+import fr.timothesandt.pixelyear.domain.RecapScope
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
@@ -25,8 +26,11 @@ sealed interface Destination {
     /** Montrer une période dans son année. */
     data class Period(val id: Long) : Destination
 
-    /** Relire le rapport d'une année, ou la réponse qui vient d'arriver. */
-    data class Report(val year: Int) : Destination
+    /** Relire le récap d'une IA, ou la réponse qui vient d'arriver. */
+    data class Report(val about: RecapScope) : Destination
+
+    /** Jouer un récap. */
+    data class Recap(val about: RecapScope) : Destination
 
     fun intent(context: Context): Intent = Intent(context, MainActivity::class.java)
         // Android ne compare pas les extras : l'action distingue les liens entre eux.
@@ -46,7 +50,8 @@ sealed interface Destination {
             is RateCategory -> "category/$date/$categoryId"
             is Read -> "read/$date"
             is Period -> "period/$id"
-            is Report -> "report/$year"
+            is Report -> "report/${about.key}"
+            is Recap -> "recap/${about.key}"
         }
 
     companion object {
@@ -58,7 +63,8 @@ sealed interface Destination {
             if (!action.startsWith(PREFIX)) return null
             val parts = action.removePrefix(PREFIX).split("/")
             if (parts[0] == "period") return parts.getOrNull(1)?.toLongOrNull()?.let(::Period)
-            if (parts[0] == "report") return parts.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1970..9999 }?.let(::Report)
+            if (parts[0] == "report") return parts.getOrNull(1)?.let(RecapScope::of)?.let(::Report)
+            if (parts[0] == "recap") return parts.getOrNull(1)?.let(RecapScope::of)?.let(::Recap)
             val date = try {
                 parts.getOrNull(1)?.let(LocalDate::parse)
             } catch (_: DateTimeParseException) {

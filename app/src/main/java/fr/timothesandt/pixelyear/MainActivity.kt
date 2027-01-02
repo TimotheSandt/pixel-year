@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import fr.timothesandt.pixelyear.domain.RecapScope
 import fr.timothesandt.pixelyear.reminder.CategoryReminders
 import fr.timothesandt.pixelyear.sleep.SleepWatch
 import fr.timothesandt.pixelyear.ui.Destination
@@ -59,7 +60,7 @@ class MainActivity : ComponentActivity() {
     /** Un texte partagé est la réponse d'une app d'IA, si on en attend une. Il peut arriver avec sa mise en forme. */
     private fun destinationOf(intent: Intent): Destination? =
         if (intent.action == Intent.ACTION_SEND) {
-            (application as PixelYearApplication).reports.receive(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())?.let(Destination::Report)
+            (application as PixelYearApplication).reports.receive(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())?.let(RecapScope::of)?.let(Destination::Report)
         } else {
             Destination.of(intent)
         }

@@ -42,14 +42,14 @@ enum class AiFailure {
 data class AiFailed(val why: AiFailure, val status: Int? = null, val connection: String? = null, val spent: Spent? = null, val service: String = "")
 
 sealed interface AiState {
-    /** [failure] : pourquoi la dernière demande n'a rien donné. [spent] : ce que la dernière réponse a compté. Les deux pour [year]. */
-    data class Idle(val failure: AiFailed? = null, val year: Int? = null, val spent: Spent? = null) : AiState
+    /** [failure] : pourquoi la dernière demande n'a rien donné. [spent] : ce que la dernière réponse a compté. Les deux pour [scope]. */
+    data class Idle(val failure: AiFailed? = null, val scope: String? = null, val spent: Spent? = null) : AiState
 
     /**
      * [done] pages sur [total], ou zéro si l'IA ne le dit pas. [stopping] : annulé, mais la page en cours se termine d'abord.
      * [service] : à qui le texte est parti. [correcting] : la seconde demande, annoncée avant l'envoi.
      */
-    data class Writing(val year: Int, val done: Int = 0, val total: Int = 0, val stopping: Boolean = false, val service: String = "", val correcting: Boolean = false) : AiState
+    data class Writing(val scope: String, val done: Int = 0, val total: Int = 0, val stopping: Boolean = false, val service: String = "", val correcting: Boolean = false) : AiState
 }
 
 /**

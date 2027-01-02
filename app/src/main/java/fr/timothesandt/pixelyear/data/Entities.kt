@@ -375,10 +375,13 @@ enum class ReportAuthor {
     API,
 }
 
-/** Le rapport d'une année écrit par une IA. À part du récap, que l'app calcule : lui peut se tromper. */
-@Entity(tableName = "year_reports")
-data class YearReportEntity(
-    @PrimaryKey val year: Int,
+/**
+ * Un récap écrit par une IA : d'un mois, d'une année ou depuis le début, selon [scope] (`RecapScope.key`). À part de celui que l'app
+ * calcule : lui peut se tromper.
+ */
+@Entity(tableName = "recaps")
+data class RecapEntity(
+    @PrimaryKey val scope: String,
     val text: String,
     val author: ReportAuthor,
     @ColumnInfo(name = "written_on") val writtenOn: LocalDate,

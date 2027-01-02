@@ -82,23 +82,23 @@ class PhoneWriter(private val app: PixelYearApplication) : RecapAi {
         val recap = topics.recap
         val toWrite = if (topics.isEnough) recap.pages.count { page -> page.facts()?.let { PagePrompt.of(it, 0) } != null } else 0
         if (toWrite == 0) {
-            current.value = AiState.Idle(AiFailed(AiFailure.TOO_LITTLE), recap.year)
+            current.value = AiState.Idle(AiFailed(AiFailure.TOO_LITTLE), topics.scopeKey)
             return Job().apply { complete() }
         }
-        current.value = AiState.Writing(recap.year, 0, toWrite)
+        current.value = AiState.Writing(topics.scopeKey, 0, toWrite)
         // Retenu avant de commencer : annuler tout de suite marche aussi.
         return scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val text = model.turn.withLock { compose(topics) }
-                val failure = if (text == null) AiFailure.NOTHING_SURE else app.reports.accept(recap.year, text, author)
-                app.reports.remember(recap.year, failure?.let { AiFailed(it) })
-                current.value = AiState.Idle(failure?.let { AiFailed(it) }, recap.year)
+                val failure = if (text == null) AiFailure.NOTHING_SURE else app.reports.accept(topics.scopeKey, text, author)
+                app.reports.remember(topics.scopeKey, failure?.let { AiFailed(it) })
+                current.value = AiState.Idle(failure?.let { AiFailed(it) }, topics.scopeKey)
             } catch (e: CancellationException) {
-                app.reports.remember(recap.year, null)
+                app.reports.remember(topics.scopeKey, null)
                 current.value = AiState.Idle()
                 throw e
             } catch (_: Exception) {
-                current.value = AiState.Idle(AiFailed(AiFailure.BROKEN), recap.year)
+                current.value = AiState.Idle(AiFailed(AiFailure.BROKEN), topics.scopeKey)
             }
         }.also { job ->
             work = job

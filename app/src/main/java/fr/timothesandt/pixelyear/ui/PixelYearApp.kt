@@ -51,6 +51,7 @@ import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.PeriodRecord
 import fr.timothesandt.pixelyear.data.PlaceTarget
+import fr.timothesandt.pixelyear.domain.RecapScope
 import fr.timothesandt.pixelyear.domain.DaySelection
 import fr.timothesandt.pixelyear.domain.Place
 import fr.timothesandt.pixelyear.online.Connection
@@ -154,11 +155,13 @@ private fun NavController.showRecap(year: Int, from: NavBackStackEntry) {
     if (!popBackStack(recapRoute(year), inclusive = false)) navigate(recapRoute(year)) { popUpTo(from.destination.id) { inclusive = true } }
 }
 
-private fun storiesRoute(year: Int, mode: StoryMode = StoryMode.AUTO) = "stories/$year/$mode"
+private fun storiesRoute(about: RecapScope, mode: StoryMode = StoryMode.AUTO) = "stories/${about.key}/$mode"
+private const val ABOUT = "about"
+private fun aboutOf(entry: NavBackStackEntry): RecapScope = checkNotNull(RecapScope.of(checkNotNull(entry.arguments?.getString(ABOUT))))
 private const val MODE = "mode"
 private const val CONSENT = "ais/consent"
 private const val SENT = "ais/sent"
-private fun reportRoute(year: Int) = "report/$year"
+private fun reportRoute(about: RecapScope) = "report/${about.key}"
 private const val MAP = "map"
 private const val MAP_BACKGROUND = "map-background"
 private fun pickPlaceRoute(target: PlaceTarget) = "place/${target.date}/${target.momentId ?: NONE}"
@@ -253,7 +256,7 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onListPeriods = { navController.navigate(PERIODS) },
                     onListTags = { navController.navigate(TAGS) },
                     onOpenTag = { navController.navigate(tagRoute(it)) },
-                    onOpenRecap = { navController.navigate(storiesRoute(it)) },
+                    onOpenRecap = { navController.navigate(storiesRoute(RecapScope.Year(it))) },
                     onOpenMap = { navController.navigate(MAP) },
                     show = shownPeriod,
                     showTag = shownTag,
@@ -293,35 +296,35 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                     onOpenDay = ::open,
                     onOpenPeriod = { navController.navigate(periodRoute(it.period.id, it.period.start)) },
                     onOpenTag = { navController.navigate(tagRoute(it)) },
-                    onStories = { navController.navigate(storiesRoute(checkNotNull(entry.arguments?.getString(YEAR)).toInt())) },
-                    onReport = { navController.navigate(reportRoute(checkNotNull(entry.arguments?.getString(YEAR)).toInt())) },
+                    onStories = { navController.navigate(storiesRoute(RecapScope.Year(checkNotNull(entry.arguments?.getString(YEAR)).toInt()))) },
+                    onReport = { navController.navigate(reportRoute(RecapScope.Year(checkNotNull(entry.arguments?.getString(YEAR)).toInt()))) },
                     onBack = { navController.closeScreen(entry) },
                 )
             }
-            composable("stories/{$YEAR}/{$MODE}") { entry ->
-                val year = checkNotNull(entry.arguments?.getString(YEAR)).toInt()
+            composable("stories/{$ABOUT}/{$MODE}") { entry ->
+                val about = aboutOf(entry)
                 StoryScreen(
-                    year, today, StoryMode.valueOf(checkNotNull(entry.arguments?.getString(MODE))),
+                    about, today, StoryMode.valueOf(checkNotNull(entry.arguments?.getString(MODE))),
                     StoryLinks(
                         onOpenDay = ::open,
-                        onPage = { navController.showRecap(year, entry) },
-                        onEdit = { navController.navigate(reportRoute(year)) },
+                        onPage = (about as? RecapScope.Year)?.let { { navController.showRecap(it.year, entry) } },
+                        onEdit = { navController.navigate(reportRoute(about)) },
                         onSetUp = { navController.navigate(AIS) },
                         onPreparePhone = { navController.navigate(WRITER) },
                         onClose = { navController.closeScreen(entry) },
                     ),
                 )
             }
-            composable("report/{$YEAR}") { entry ->
-                val year = checkNotNull(entry.arguments?.getString(YEAR)).toInt()
+            composable("report/{$ABOUT}") { entry ->
+                val about = aboutOf(entry)
                 ReportScreen(
-                    year, today,
+                    about, today,
                     onPrepare = { navController.navigate(WRITER) },
                     onSetUp = { navController.navigate(AIS) },
-                    onRecap = { navController.showRecap(year, entry) },
+                    onRecap = (about as? RecapScope.Year)?.let { { navController.showRecap(it.year, entry) } },
                     onBack = { navController.closeScreen(entry) },
                     // Les stories d'où l'on vient, ou de nouvelles.
-                    onKept = { navController.navigate(storiesRoute(year, StoryMode.AI)) { popUpTo(storiesRoute(year)) { inclusive = true } } },
+                    onKept = { navController.navigate(storiesRoute(about, StoryMode.AI)) { popUpTo(storiesRoute(about)) { inclusive = true } } },
                 )
             }
             composable(MAP) { entry ->
@@ -571,9 +574,13 @@ fun PixelYearApp(destination: Destination?, onOpened: () -> Unit) {
                 focus = destination
                 navController.rate(destination.date, today)
             }
+            is Destination.Recap -> {
+                navController.showTab(Tab.YEAR)
+                navController.navigate(storiesRoute(destination.about)) { launchSingleTop = true }
+            }
             is Destination.Report -> {
                 navController.showTab(Tab.YEAR)
-                navController.navigate(reportRoute(destination.year)) { launchSingleTop = true }
+                navController.navigate(reportRoute(destination.about)) { launchSingleTop = true }
             }
             is Destination.Period -> {
                 shownPeriod = destination.id

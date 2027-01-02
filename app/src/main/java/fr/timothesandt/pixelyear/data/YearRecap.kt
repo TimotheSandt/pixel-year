@@ -129,9 +129,6 @@ data class YearRecap(
     /** Montré en attendant les villes, dont la première lecture est longue. À ne pas confier à une IA. */
     val partial: Boolean = false,
 ) {
-    /** Ce que ce récap couvre. Une année en cours et la même, finie, sont deux récaps. */
-    val period: String get() = if (ongoing) "$year en cours" else "$year"
-
     /** Change dès qu'une note, un texte ou un tag de l'année change. Pour savoir si un récap gardé est encore à jour. */
     val fingerprint: Int by lazy {
         (

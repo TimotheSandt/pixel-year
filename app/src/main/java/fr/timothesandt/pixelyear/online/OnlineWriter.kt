@@ -10,6 +10,8 @@ import fr.timothesandt.pixelyear.report.AiState
 import fr.timothesandt.pixelyear.report.RecapAi
 import fr.timothesandt.pixelyear.report.RecapOrder
 import fr.timothesandt.pixelyear.report.ReportWriter
+import fr.timothesandt.pixelyear.report.period
+import fr.timothesandt.pixelyear.report.scopeKey
 import fr.timothesandt.pixelyear.story.StoryRequest
 import fr.timothesandt.pixelyear.story.StoryTopics
 import fr.timothesandt.pixelyear.story.tell
@@ -55,7 +57,7 @@ class OnlineWriter(private val app: PixelYearApplication) {
         override val author = ReportAuthor.API
         override val state = this@OnlineWriter.state
         override fun write(order: RecapOrder) {
-            if (app.reports.writer.value != ReportWriter.NOBODY) order.text?.let { send(order.recap.year, it, connection, order.topics, order.keys) }
+            if (app.reports.writer.value != ReportWriter.NOBODY) order.text?.let { send(order.topics.scopeKey, it, connection, order.topics, order.keys) }
         }
         override fun cancel() = this@OnlineWriter.cancel()
     }
@@ -86,11 +88,11 @@ class OnlineWriter(private val app: PixelYearApplication) {
      * Envoie [text], tel que l'écran vient de le montrer. Avec [topics], la réponse doit pouvoir devenir des stories : sinon une
      * seconde demande, et pas une troisième. Une phrase refusée n'en vaut pas une, ni une erreur, un refus ou une réponse coupée.
      */
-    internal fun send(year: Int, text: String, connection: Connection, topics: StoryTopics? = null, keys: List<String> = emptyList()): Job = once(
+    internal fun send(scope: String, text: String, connection: Connection, topics: StoryTopics? = null, keys: List<String> = emptyList()): Job = once(
         SEND,
         before = {
             call = Gateway.Call()
-            current.value = AiState.Writing(year, service = connection.service)
+            current.value = AiState.Writing(scope, service = connection.service)
         },
         // Annulé avant d'avoir commencé : rien d'autre ne le dirait.
         after = { current.update { if (it is AiState.Writing) AiState.Idle() else it } },
@@ -99,15 +101,15 @@ class OnlineWriter(private val app: PixelYearApplication) {
         var left = false
         var spent: Spent? = null
         try {
-            logged = app.sentLog.begin(app.now(), connection, topics?.recap?.period ?: "$year", text)
+            logged = app.sentLog.begin(app.now(), connection, topics?.period ?: scope, text)
             if (logged == null) {
-                current.value = AiState.Idle(AiFailed(AiFailure.NO_TRACE, connection = connection.id, service = connection.service), year)
+                current.value = AiState.Idle(AiFailed(AiFailure.NO_TRACE, connection = connection.id, service = connection.service), scope)
                 return@once
             }
             val schema = if (topics == null) null else schemaFor(connection)
             // La trace couvre les deux demandes : elle ne s'efface qu'à la fin.
             val trace = {
-                sending.edit(commit = true) { putString("$year", connection.service) }
+                sending.edit(commit = true) { putString(scope, connection.service) }
                 left = true
             }
             var answer = ask(connection, listOf(text), OnlineFormat.MOST_TOKENS, call, schema, trace)
@@ -118,7 +120,7 @@ class OnlineWriter(private val app: PixelYearApplication) {
             spent = answer.usage?.let { it.spent(connection.price).copy(unread = it.read in 1 until text.length / MOST_LETTERS_PER_TOKEN) }
             val again = topics?.let { correction(text, answer, it, keys) }
             if (again != null && app.sentLog.add(logged, again)) {
-                current.value = AiState.Writing(year, service = connection.service, correcting = true)
+                current.value = AiState.Writing(scope, service = connection.service, correcting = true)
                 // Une forme que le service n'a pas su tenir ne se redemande pas.
                 answer = ask(connection, again, OnlineFormat.MOST_TOKENS, call, schema.takeIf { again.size > 1 }, trace)
                 ensureActive()
@@ -131,19 +133,19 @@ class OnlineWriter(private val app: PixelYearApplication) {
                 answer = OnlineAnswer.Failed(AiFailure.UNUSABLE)
             }
             val result = when (answer) {
-                is OnlineAnswer.Failed -> AiState.Idle(AiFailed(answer.why, answer.status, connection.id, spent, connection.service), year)
+                is OnlineAnswer.Failed -> AiState.Idle(AiFailed(answer.why, answer.status, connection.id, spent, connection.service), scope)
                 is OnlineAnswer.Text -> {
-                    val refused = app.reports.accept(year, answer.text, ReportAuthor.API, keys) { it.trim() == text.trim() }
-                    AiState.Idle(refused?.let { AiFailed(it, connection = connection.id, spent = spent, service = connection.service) }, year, spent)
+                    val refused = app.reports.accept(scope, answer.text, ReportAuthor.API, keys) { it.trim() == text.trim() }
+                    AiState.Idle(refused?.let { AiFailed(it, connection = connection.id, spent = spent, service = connection.service) }, scope, spent)
                 }
             }
-            app.reports.remember(year, result.failure)
+            app.reports.remember(scope, result.failure)
             current.value = result
         } catch (e: CancellationException) {
             current.value = AiState.Idle()
             throw e
         } finally {
-            sending.edit { remove("$year") }
+            sending.edit { remove(scope) }
             logged?.let { if (left) app.sentLog.finish(it, spent) else app.sentLog.forget(it) }
         }
     }
@@ -163,14 +165,14 @@ class OnlineWriter(private val app: PixelYearApplication) {
 
     /** L'année de chaque envoi en cours, et le nom du service. Rien du texte. */
     private val sending = app.getSharedPreferences("sending", Context.MODE_PRIVATE)
-    private val cutShort = MutableStateFlow(sending.all.mapNotNull { (year, service) -> year.toIntOrNull()?.let { it to service.toString() } }.toMap())
+    private val cutShort = MutableStateFlow(sending.all.mapValues { it.value.toString() })
 
     /** Les années dont l'envoi a été coupé par la fermeture de l'app : le service a pu compter une réponse jamais arrivée. */
-    val interrupted: StateFlow<Map<Int, String>> = cutShort.asStateFlow()
+    val interrupted: StateFlow<Map<String, String>> = cutShort.asStateFlow()
 
-    fun forgetInterrupted(year: Int) {
-        sending.edit { remove("$year") }
-        cutShort.update { it - year }
+    fun forgetInterrupted(scope: String) {
+        sending.edit { remove(scope) }
+        cutShort.update { it - scope }
     }
 
     fun cancel() {

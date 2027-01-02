@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import fr.timothesandt.pixelyear.R
 import fr.timothesandt.pixelyear.data.YearRecap
+import fr.timothesandt.pixelyear.domain.RecapScope
 import fr.timothesandt.pixelyear.story.Scene
 import fr.timothesandt.pixelyear.story.StoryCheck
 import fr.timothesandt.pixelyear.story.Telling
@@ -120,7 +121,7 @@ internal interface StoryControls {
  * les boutons passent avant ces zones.
  */
 @Composable
-internal fun StoryPlayer(telling: Telling, correctedFrom: LocalDate?, recap: YearRecap, controls: StoryControls, comfort: StoryComfort, more: StoryMore, onDetail: () -> Unit, onPage: () -> Unit, onClose: () -> Unit) {
+internal fun StoryPlayer(telling: Telling, correctedFrom: LocalDate?, recap: YearRecap, about: RecapScope, controls: StoryControls, comfort: StoryComfort, more: StoryMore, onDetail: () -> Unit, onPage: (() -> Unit)?, onClose: () -> Unit) {
     val stories = telling.stories
     val story = stories[controls.index]
     val last = controls.index == stories.lastIndex
@@ -164,7 +165,7 @@ internal fun StoryPlayer(telling: Telling, correctedFrom: LocalDate?, recap: Yea
         Segments(stories.size, controls.index, colors) { if (still || waits) 1f else (clock.elapsed / seconds).coerceIn(0f, 1f) }
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(R.string.story_year, "${recap.year}"),
+                if (about is RecapScope.Year) stringResource(R.string.story_year, about.title) else about.title,
                 Modifier.weight(1f).semantics {
                     contentDescription = position
                     customActions = listOfNotNull(
@@ -179,7 +180,7 @@ internal fun StoryPlayer(telling: Telling, correctedFrom: LocalDate?, recap: Yea
                     Icon(painterResource(if (controls.paused) R.drawable.ic_play else R.drawable.ic_pause), stringResource(if (controls.paused) R.string.story_play else R.string.story_pause), Modifier.size(22.dp), tint = colors.ink)
                 }
             }
-            IconButton(onClick = onPage) { Icon(painterResource(R.drawable.ic_page), stringResource(R.string.story_page), Modifier.size(22.dp), tint = colors.ink) }
+            if (onPage != null) IconButton(onClick = onPage) { Icon(painterResource(R.drawable.ic_page), stringResource(R.string.story_page), Modifier.size(22.dp), tint = colors.ink) }
             IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_clear), stringResource(R.string.story_close), Modifier.size(24.dp), tint = colors.ink) }
         }
         if (more.notice != null && controls.index == 0) Notice(more.notice, colors, Modifier.padding(horizontal = 20.dp))
@@ -187,8 +188,8 @@ internal fun StoryPlayer(telling: Telling, correctedFrom: LocalDate?, recap: Yea
             Tall(scroll, Modifier.weight(1f)) {
                 when (story) {
                     is YearStory.Classic -> ClassicStory(story, correctedFrom, recap, clock, colors, onDetail)
-                    is YearStory.Written -> WrittenStory(story, correctedFrom, recap, controls.index == 0, clock, colors, onDetail)
-                    is YearStory.Closing -> ClosingStory(story, telling, recap, clock, colors, more, onPage) { controls.move(-controls.index) }
+                    is YearStory.Written -> WrittenStory(story, correctedFrom, about, controls.index == 0, clock, colors, onDetail)
+                    is YearStory.Closing -> ClosingStory(story, telling, recap.ongoing, about, clock, colors, more, onPage) { controls.move(-controls.index) }
                 }
             }
         }
@@ -308,11 +309,11 @@ private fun ClassicStory(story: YearStory.Classic, correctedFrom: LocalDate?, re
 }
 
 @Composable
-private fun WrittenStory(story: YearStory.Written, correctedFrom: LocalDate?, recap: YearRecap, first: Boolean, clock: StoryClock, colors: StoryColors, onDetail: () -> Unit) {
+private fun WrittenStory(story: YearStory.Written, correctedFrom: LocalDate?, about: RecapScope, first: Boolean, clock: StoryClock, colors: StoryColors, onDetail: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         // La première ouvre l'année, sauf si elle a son propre chiffre.
         val figure = story.figure?.fact
-        if (first && figure == null) PixelText("${recap.year}", 130.dp, colors.ink, Modifier.padding(top = 24.dp).rises(clock, 0.1f))
+        if (first && figure == null) Opening(about, 130, colors, Modifier.padding(top = 24.dp).rises(clock, 0.1f))
         story.title?.let { Title(it, clock, colors, 36) }
         figure?.let { Big(it.value, it.label, clock, colors) }
         Text(emphasized(story.text), Modifier.rises(clock, 0.8f), color = colors.ink, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp, lineHeight = 29.sp))
@@ -342,15 +343,28 @@ internal fun sourceOf(story: YearStory.Written): String {
     return if (words.isEmpty()) days else stringResource(R.string.story_source_both, days, texts)
 }
 
+/** Le nom de la période, en grand. Une année tient en chiffres de pixels, pas « Depuis le début ». */
 @Composable
-private fun ClosingStory(story: YearStory.Closing, telling: Telling, recap: YearRecap, clock: StoryClock, colors: StoryColors, more: StoryMore, onPage: () -> Unit, onAgain: () -> Unit) {
+private fun Opening(about: RecapScope, size: Int, colors: StoryColors, modifier: Modifier) {
+    if (about is RecapScope.Year) PixelText(about.title, size.dp, colors.ink, modifier) else Text(about.title, modifier, color = colors.ink, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.displaySmall)
+}
+
+private fun endOf(about: RecapScope, ongoing: Boolean): Int = when {
+    about is RecapScope.All -> R.string.story_end_all
+    about is RecapScope.Month -> if (ongoing) R.string.story_end_month_ongoing else R.string.story_end_month
+    ongoing -> R.string.story_end_ongoing
+    else -> R.string.story_end
+}
+
+@Composable
+private fun ClosingStory(story: YearStory.Closing, telling: Telling, ongoing: Boolean, about: RecapScope, clock: StoryClock, colors: StoryColors, more: StoryMore, onPage: (() -> Unit)?, onAgain: () -> Unit) {
     Column(Modifier.padding(top = 96.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        PixelText("${recap.year}", 96.dp, colors.ink, Modifier.rises(clock, 0f))
-        Title(story.question ?: stringResource(if (recap.ongoing) R.string.story_end_ongoing else R.string.story_end), clock, colors, 34)
+        Opening(about, 96, colors, Modifier.rises(clock, 0f))
+        Title(story.question ?: stringResource(endOf(about, ongoing)), clock, colors, 34)
         if (telling.unusable != null) Text(stringResource(R.string.story_unusable), color = colors.muted, style = MaterialTheme.typography.bodyMedium)
     }
     Column(Modifier.padding(top = 32.dp).rises(clock, 0.5f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BigButton(stringResource(R.string.story_page), onPage)
+        if (onPage != null) BigButton(stringResource(R.string.story_page), onPage)
         BigButton(stringResource(R.string.story_again), onAgain, colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text))
         more.notice?.let { Notice(it, colors, Modifier) }
         if (more.actions.isNotEmpty()) FlowRow { more.actions.forEach { (label, act) -> TextButton(onClick = act) { Text(stringResource(label), color = colors.ink) } } }

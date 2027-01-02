@@ -328,3 +328,12 @@ internal object Migration19To20 : Migration(19, 20) {
         db.execSQL("ALTER TABLE `moments` ADD COLUMN `memorable` INTEGER NOT NULL DEFAULT 0")
     }
 }
+
+/** Version 21 : un récap peut être celui d'un mois, d'une année ou de tout. Ceux d'année gardent leur texte. */
+internal object Migration20To21 : Migration(20, 21) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE `recaps` (`scope` TEXT NOT NULL, `text` TEXT NOT NULL, `author` TEXT NOT NULL, `written_on` TEXT NOT NULL, `edited` INTEGER NOT NULL, PRIMARY KEY(`scope`))")
+        db.execSQL("INSERT INTO `recaps` SELECT CAST(`year` AS TEXT), `text`, `author`, `written_on`, `edited` FROM `year_reports`")
+        db.execSQL("DROP TABLE `year_reports`")
+    }
+}

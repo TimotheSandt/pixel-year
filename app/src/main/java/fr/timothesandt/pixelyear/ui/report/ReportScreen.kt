@@ -62,7 +62,8 @@ import fr.timothesandt.pixelyear.ai.ModelFile
 import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.ReportPart
 import fr.timothesandt.pixelyear.data.Writing
-import fr.timothesandt.pixelyear.data.YearReportEntity
+import fr.timothesandt.pixelyear.data.RecapEntity
+import fr.timothesandt.pixelyear.domain.RecapScope
 import fr.timothesandt.pixelyear.domain.StoryRules
 import fr.timothesandt.pixelyear.domain.TagRules
 import fr.timothesandt.pixelyear.online.Connection
@@ -76,6 +77,7 @@ import fr.timothesandt.pixelyear.report.RecapOrder
 import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.report.Reports
 import fr.timothesandt.pixelyear.report.isRemoved
+import fr.timothesandt.pixelyear.report.scopeKey
 import fr.timothesandt.pixelyear.story.KeptPart
 import fr.timothesandt.pixelyear.story.KeptText
 import fr.timothesandt.pixelyear.story.StoryCheck
@@ -96,7 +98,6 @@ import fr.timothesandt.pixelyear.ui.components.BigButton
 import fr.timothesandt.pixelyear.ui.components.ScoreColors
 import fr.timothesandt.pixelyear.ui.components.scoreColors
 import fr.timothesandt.pixelyear.ui.dayAndMonth
-import fr.timothesandt.pixelyear.ui.recap.rememberRecap
 import fr.timothesandt.pixelyear.ui.story.AiPhrase
 import fr.timothesandt.pixelyear.ui.story.emphasized
 import fr.timothesandt.pixelyear.ui.story.rememberReport
@@ -111,16 +112,16 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 
 /**
- * Le récap de [year] écrit par une IA : le lire, le corriger, l'effacer, ou en demander un. [onKept] : une réponse vient de passer
+ * Le récap de [about] écrit par une IA : le lire, le corriger, l'effacer, ou en demander un. [onKept] : une réponse vient de passer
  * le contrôle, et d'être gardée. [onWithoutAi] : ouvert par les stories pour passer par le partage, même si un récap existe.
  */
 @Composable
 fun ReportScreen(
-    year: Int,
+    about: RecapScope,
     today: LocalDate,
     onPrepare: () -> Unit,
     onSetUp: () -> Unit,
-    onRecap: () -> Unit,
+    onRecap: (() -> Unit)?,
     onBack: () -> Unit,
     onKept: () -> Unit,
     onWithoutAi: (() -> Unit)? = null,
@@ -130,20 +131,20 @@ fun ReportScreen(
     val scope = rememberCoroutineScope()
     val writer by app.reports.writer.collectAsStateWithLifecycle()
     val arrived by app.reports.incoming.collectAsStateWithLifecycle()
-    val incoming = arrived[year]
-    val loaded = rememberReport(year)
+    val key = about.key
+    val incoming = arrived[key]
+    val loaded = rememberReport(key)
     // Un texte collé, ou une réponse que la personne corrige : l'IA, le texte, puis les clés de ses numéros. Une autre réponse,
     // déjà payée, peut arriver pendant ce temps : elle attend derrière, sans rien effacer ni se mêler à celui-ci.
     var held by rememberSaveable { mutableStateOf<List<String>?>(null) }
-    val recap = rememberRecap(year, today, withPlaces = true)
-    val topics = recap?.let { rememberTopics(it) }
+    val topics = rememberTopics(about, today)
     var correcting by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf(onWithoutAi != null) }
     var checked by remember { mutableStateOf<Pair<Reports.Answer, Reports.Settled>?>(null) }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             BackButton(onBack)
-            Text(stringResource(R.string.report_title, "$year"), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.report_title, about.title), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         }
         val report = (loaded ?: return@Column).first()
         Column(
@@ -151,7 +152,7 @@ fun ReportScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             val from = topics ?: return@Column
-            val answer = held?.let { (by, text) -> Reports.Answer(year, text, ReportAuthor.valueOf(by), held?.drop(2)?.takeIf { it.isNotEmpty() }) } ?: incoming
+            val answer = held?.let { (by, text) -> Reports.Answer(key, text, ReportAuthor.valueOf(by), held?.drop(2)?.takeIf { it.isNotEmpty() }) } ?: incoming
             fun finish() {
                 // N'attend plus que si c'est bien celle qui était montrée.
                 if (answer != null) app.reports.forgetIncoming(answer)
@@ -175,7 +176,7 @@ fun ReportScreen(
                 // Une réponse arrivée passe après la correction en cours, sans la perdre.
                 correcting && report != null -> Correction(report.text, from, { correcting = false }) { text ->
                     correcting = false
-                    app.reports.markCorrected(year)
+                    app.reports.markCorrected(key)
                     scope.launch { dao.put(report.copy(text = text, edited = true)) }
                 }
                 answer != null && settled == Reports.Settled.WAITS -> {
@@ -183,14 +184,14 @@ fun ReportScreen(
                     BigButton(stringResource(R.string.story_take), { scope.launch { settle(answer, taken = true) } })
                     TextButton(onClick = ::finish) { Text(stringResource(R.string.report_keep_mine)) }
                 }
-                answer != null -> key(answer) {
+                answer != null -> androidx.compose.runtime.key(answer) {
                     Review(
                         answer, from,
                         onCancel = ::finish,
                     ) { text, edited ->
                         finish()
                         asking = false
-                        scope.launch { dao.put(YearReportEntity(year, text, answer.author, today, edited)) }
+                        scope.launch { dao.put(RecapEntity(key, text, answer.author, today, edited)) }
                     }
                 }
                 report != null && !asking -> Written(
@@ -200,17 +201,19 @@ fun ReportScreen(
                         app.settings.saveAiPhrases(true)
                         onKept()
                     },
-                    onWithoutAi = {
-                        app.settings.saveAiPhrases(false)
-                        onRecap()
+                    onWithoutAi = onRecap?.let {
+                        {
+                            app.settings.saveAiPhrases(false)
+                            it()
+                        }
                     },
                     onCorrect = { correcting = true },
                     onDelete = { scope.launch { app.reports.deleteKept(from) } },
                     onRedo = { asking = true }.takeIf { writer != ReportWriter.NOBODY },
                 )
-                recap.pages.isEmpty() -> Muted(R.string.recap_empty)
+                from.recap.pages.isEmpty() -> Muted(R.string.recap_empty)
                 !from.isEnough -> Muted(stringResource(R.string.report_few, "${StoryRules.YEAR_DAYS}"))
-                writer == ReportWriter.APP -> AskMyApp(from) { held = listOf(ReportAuthor.APP.name, it) + app.reports.askedKeys(year).orEmpty() }
+                writer == ReportWriter.APP -> AskMyApp(from) { held = listOf(ReportAuthor.APP.name, it) + app.reports.askedKeys(key).orEmpty() }
                 writer == ReportWriter.PHONE -> AskPhone(from, onPrepare)
                 writer == ReportWriter.ONLINE -> AskOnline(from, onSetUp)
                 else -> {
@@ -241,10 +244,10 @@ private fun Muted(text: String) = Text(text, color = PixelYearTheme.colors.muted
 
 @Composable
 private fun Written(
-    report: YearReportEntity,
+    report: RecapEntity,
     topics: StoryTopics,
     onStories: () -> Unit,
-    onWithoutAi: () -> Unit,
+    onWithoutAi: (() -> Unit)?,
     onCorrect: () -> Unit,
     onDelete: () -> Unit,
     onRedo: (() -> Unit)?,
@@ -281,7 +284,7 @@ private fun Written(
     FlowRow {
         TextButton(onClick = onCorrect) { Text(stringResource(R.string.report_correct)) }
         if (onRedo != null) TextButton(onClick = onRedo) { Text(stringResource(R.string.report_redo)) }
-        TextButton(onClick = onWithoutAi) { Text(stringResource(R.string.report_without_ai)) }
+        if (onWithoutAi != null) TextButton(onClick = onWithoutAi) { Text(stringResource(R.string.report_without_ai)) }
         TextButton(onClick = { deleting = true }) { Text(stringResource(R.string.report_delete)) }
     }
     if (!deleting) return
@@ -336,7 +339,7 @@ private fun Review(answer: Reports.Answer, topics: StoryTopics, onCancel: () -> 
     // Un simple texte : pas de quoi en faire des stories, mais rien n'empêche de le garder.
     if (!StoryReader.read(answer.text).formatted) {
         Muted(R.string.report_plain)
-        val fits = answer.text.take(YearReportEntity.LONGEST)
+        val fits = answer.text.take(RecapEntity.LONGEST)
         if (fits != answer.text) Muted(R.string.report_plain_long)
         Correction(fits, topics, onCancel) { onSave(it, it != answer.text) }
         return
@@ -360,7 +363,7 @@ private fun Correction(text: String, topics: StoryTopics, onCancel: () -> Unit, 
         typed = typed.mapIndexed { i, old -> if (i == at) value else old }
     }
     if (parts == null) {
-        OutlinedTextField(typed.first(), { type(0, it.take(YearReportEntity.LONGEST)) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.report_text)) }, minLines = 8, shape = ButtonShape)
+        OutlinedTextField(typed.first(), { type(0, it.take(RecapEntity.LONGEST)) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.report_text)) }, minLines = 8, shape = ButtonShape)
     } else {
         Muted(R.string.report_correct_how)
         parts.forEachIndexed { i, part ->
@@ -537,8 +540,8 @@ private fun AskMyApp(topics: StoryTopics, onAnswer: (String) -> Unit) = PrepareT
 
 /** Une IA écrit : ce que l'on attend, et de quoi l'arrêter. */
 @Composable
-internal fun Waiting(now: AiState.Writing, year: Int, message: String, detail: Int, onCancel: () -> Unit) {
-    if (now.year != year) Muted(stringResource(R.string.report_other_year, "${now.year}"))
+internal fun Waiting(now: AiState.Writing, key: String, message: String, detail: Int, onCancel: () -> Unit) {
+    if (now.scope != key) Muted(stringResource(R.string.report_other_year, RecapScope.of(now.scope)?.title.orEmpty()))
     Text(message, Modifier.keepScreenOn().semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyLarge)
     if (now.total > 0) {
         LinearProgressIndicator({ now.done / now.total.toFloat() }, Modifier.fillMaxWidth(), color = PixelYearTheme.colors.text)
@@ -591,16 +594,16 @@ private fun AskOnline(topics: StoryTopics, onSetUp: () -> Unit) {
     val state by app.onlineWriter.state.collectAsStateWithLifecycle()
     val connection = connections.find { it.id == picked }
     (state as? AiState.Writing)?.let {
-        Waiting(it, topics.year, stringResource(if (it.correcting) R.string.report_online_correcting else R.string.report_online_waiting, it.service), R.string.report_online_cancel_detail, app.onlineWriter::cancel)
+        Waiting(it, topics.scopeKey, stringResource(if (it.correcting) R.string.report_online_correcting else R.string.report_online_waiting, it.service), R.string.report_online_cancel_detail, app.onlineWriter::cancel)
         return
     }
     val interrupted by app.onlineWriter.interrupted.collectAsStateWithLifecycle()
-    interrupted[topics.year]?.let {
+    interrupted[topics.scopeKey]?.let {
         Text(stringResource(R.string.report_online_closed, it), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-        BigButton(stringResource(R.string.report_online_closed_ok), { app.onlineWriter.forgetInterrupted(topics.year) })
+        BigButton(stringResource(R.string.report_online_closed_ok), { app.onlineWriter.forgetInterrupted(topics.scopeKey) })
         return
     }
-    (state as? AiState.Idle)?.takeIf { it.year == topics.year }?.failure?.let { Failure(it) }
+    (state as? AiState.Idle)?.takeIf { it.scope == topics.scopeKey }?.failure?.let { Failure(it) }
     if (connection == null || !connection.isReady) {
         Muted(R.string.report_online_not_ready)
         BigButton(stringResource(R.string.report_online_set_up), onSetUp)
@@ -649,7 +652,7 @@ private fun AskPhone(topics: StoryTopics, onPrepare: () -> Unit) {
     }
     when (val now = state) {
         is AiState.Writing -> Waiting(
-            now, topics.year, stringResource(R.string.report_phone_writing, "${now.done}", "${now.total}"),
+            now, topics.scopeKey, stringResource(R.string.report_phone_writing, "${now.done}", "${now.total}"),
             if (now.stopping) R.string.report_phone_stopping else R.string.report_phone_leave, phone::cancel,
         )
         is AiState.Idle -> {
@@ -657,7 +660,7 @@ private fun AskPhone(topics: StoryTopics, onPrepare: () -> Unit) {
             Text(stringResource(R.string.report_phone_warning), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
             Muted(R.string.report_phone_cost)
             BigButton(stringResource(R.string.report_phone_write), { reports.ask(topics, alone = false) })
-            now.failure?.takeIf { now.year == topics.year }?.let { Failure(it) }
+            now.failure?.takeIf { now.scope == topics.scopeKey }?.let { Failure(it) }
         }
     }
 }

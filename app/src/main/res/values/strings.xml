@@ -294,7 +294,7 @@
     <string name="report_phone_leave">Tu peux quitter cet écran, mais garde Pixel Year ouverte.</string>
     <string name="report_phone_little">Il n’y a pas encore assez de journées pour que l’IA ait quelque chose à raconter.</string>
     <string name="report_nothing_chosen">Il n’y a rien à envoyer dans ce que tu as coché.</string>
-    <string name="report_other_year">C’est le récap %1$s, pas celui de cette année-ci.</string>
+    <string name="report_other_year">C’est un autre récap qui s’écrit : %1$s.</string>
     <string name="report_phone_stopping">L’IA s’arrête après la page en cours…</string>
     <string name="report_phone_nothing">L’IA n’a rien écrit d’assez sûr. Le récap de l’app reste là. Tu peux réessayer.</string>
     <string name="report_phone_broken">L’IA s’est arrêtée, peut-être par manque de mémoire. Ferme d’autres apps, puis réessaie.</string>
@@ -460,7 +460,7 @@
     <string name="writer_ready_detail">Ouvre le récap d’une année, puis « Faire écrire mon récap ».</string>
     <string name="writer_delete_detail">Son fichier quitte l’app. Les récaps déjà gardés restent.</string>
     <string name="writer_source">Gemma 4 E2B de Google, licence Apache 2.0, avec LiteRT-LM. Ce fichier n’entre pas dans l’export.</string>
-    <string name="report_few">Il faut au moins %1$s journées notées pour raconter cette année.</string>
+    <string name="report_few">Il faut au moins %1$s journées notées pour faire ce récap.</string>
     <string name="report_gone">Ce récap parlait de journées qui ont changé depuis. Tu peux le réécrire.</string>
     <string name="report_without_ai">Récap sans IA</string>
     <string name="report_from_app">Story de l’app, sans phrase de l’IA.</string>
@@ -709,6 +709,9 @@
     <string name="story_days">Les jours concernés : %1$s</string>
     <string name="story_months_note">La hauteur compte les jours, la couleur est leur moyenne.</string>
     <string name="story_end">Voilà ton année</string>
+    <string name="story_end_all">Voilà tout, depuis le début</string>
+    <string name="story_end_month">Voilà ton mois</string>
+    <string name="story_end_month_ongoing">Voilà ton mois, jusqu’ici</string>
     <string name="story_end_ongoing">Voilà ton année, jusqu’ici</string>
     <string name="story_retry">Réessayer</string>
     <string name="story_update">Mettre à jour</string>

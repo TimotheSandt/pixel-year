@@ -8,8 +8,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.ReportAuthor
 import fr.timothesandt.pixelyear.data.YearRecap
-import fr.timothesandt.pixelyear.data.YearReportEntity
+import fr.timothesandt.pixelyear.data.RecapEntity
 import fr.timothesandt.pixelyear.data.scored
+import fr.timothesandt.pixelyear.domain.RecapScope
 import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.report.withCurrentPhrases
 import fr.timothesandt.pixelyear.story.KeptText
@@ -17,6 +18,7 @@ import fr.timothesandt.pixelyear.story.StoryTopics
 import fr.timothesandt.pixelyear.story.Telling
 import fr.timothesandt.pixelyear.story.classic
 import fr.timothesandt.pixelyear.story.tell
+import fr.timothesandt.pixelyear.ui.recap.rememberRecap
 import fr.timothesandt.pixelyear.ui.year.yearViewModel
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -38,28 +40,35 @@ fun rememberStories(recap: YearRecap?): StoryData? {
     if (recap == null) return null
     val phrases by app.settings.aiPhrases.collectAsStateWithLifecycle()
     val writer by app.reports.writer.collectAsStateWithLifecycle()
-    val (from, kept) = (rememberTopics(recap) ?: return null) to (rememberReport(recap.year) ?: return null).first()
+    val (from, kept) = (rememberTopics(recap) ?: return null) to (rememberReport("${recap.year}") ?: return null).first()
     // IA coupée : ce qu'elle a écrit reste gardé, sans se montrer.
     return rememberTold(from, kept, phrases && writer != ReportWriter.NOBODY)
 }
 
-/** Le récap gardé de [year]. Nul tant qu'il n'est pas lu ; nul dans la liste s'il n'y en a pas. */
+/** Le récap gardé de la portée [key] (`RecapScope.key`). Nul tant qu'il n'est pas lu ; nul dans la liste s'il n'y en a pas. */
 @Composable
-internal fun rememberReport(year: Int): List<YearReportEntity?>? {
+internal fun rememberReport(key: String): List<RecapEntity?>? {
     val dao = (LocalContext.current.applicationContext as PixelYearApplication).database.reportDao()
-    val report by produceState<List<YearReportEntity?>?>(null, year) { dao.observe(year).collect { value = listOf(it) } }
+    val report by produceState<List<RecapEntity?>?>(null, key) { dao.observe(key).collect { value = listOf(it) } }
     return report
 }
 
 /** Les stories de [from], avec ou sans l'IA. Le contrôle relit tous les textes cités : hors du fil de l'écran. */
 @Composable
-internal fun rememberTold(from: StoryTopics, kept: YearReportEntity?, withAi: Boolean): StoryData? {
+internal fun rememberTold(from: StoryTopics, kept: RecapEntity?, withAi: Boolean): StoryData? {
     val told by produceState<StoryData?>(null, from, kept, withAi) {
         value = withContext(Dispatchers.Default) {
             StoryData(from, if (kept != null && withAi) from.tell(kept) else from.classic(), written = kept != null, kept?.writtenOn?.takeIf { kept.edited && withAi })
         }
     }
     return told
+}
+
+/** Ce dont [about] peut parler. Nul tant que tout n'est pas lu. */
+@Composable
+fun rememberTopics(about: RecapScope, today: LocalDate): StoryTopics? = when (about) {
+    is RecapScope.Year -> rememberRecap(about.year, today, withPlaces = true)?.let { rememberTopics(it) }
+    is RecapScope.Month, RecapScope.All -> TODO()
 }
 
 /** Ce dont l'année de [recap] peut parler. Nul tant que tout n'est pas lu. */
@@ -80,7 +89,7 @@ fun rememberTopics(recap: YearRecap): StoryTopics? {
  * Un récap gardé. Corrigé par la personne, ses mots sont les siens. Écrit par l'IA du téléphone, `PageCheck` l'a relu mot à mot :
  * il reste à voir si ses chiffres sont encore ceux d'aujourd'hui. Un ancien rapport de cette IA n'a pas été relu pour des stories.
  */
-internal fun StoryTopics.tell(kept: YearReportEntity): Telling = when {
+internal fun StoryTopics.tell(kept: RecapEntity): Telling = when {
     kept.edited -> tell(kept.text, trusted = true)
     kept.author == ReportAuthor.PHONE && KeptText.read(kept.text) != null -> tell(withCurrentPhrases(kept.text), trusted = true)
     else -> tell(kept.text)

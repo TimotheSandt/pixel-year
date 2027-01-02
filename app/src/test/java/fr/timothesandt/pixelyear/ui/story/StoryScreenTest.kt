@@ -24,7 +24,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.MainActivity
 import fr.timothesandt.pixelyear.PixelYearApplication
 import fr.timothesandt.pixelyear.data.ReportAuthor
-import fr.timothesandt.pixelyear.data.YearReportEntity
+import fr.timothesandt.pixelyear.data.RecapEntity
 import fr.timothesandt.pixelyear.report.ReportWriter
 import fr.timothesandt.pixelyear.ui.Destination
 import kotlinx.coroutines.flow.first
@@ -76,7 +76,7 @@ class StoryScreenTest {
     /** Une IA a répondu, et la personne a gardé sa réponse. */
     private fun told(text: String) = runBlocking {
         app.reports.setWriter(ReportWriter.APP)
-        app.database.reportDao().put(YearReportEntity(2026, text, ReportAuthor.APP, today))
+        app.database.reportDao().put(RecapEntity("2026", text, ReportAuthor.APP, today))
     }
 
     private val answer = """
@@ -256,7 +256,7 @@ class StoryScreenTest {
     @Test
     fun `un texte corrige a la main dit de quand il est`() {
         app.reports.setWriter(ReportWriter.APP)
-        runBlocking { app.database.reportDao().put(YearReportEntity(2026, answer, ReportAuthor.APP, LocalDate.of(2026, 3, 2), edited = true)) }
+        runBlocking { app.database.reportDao().put(RecapEntity("2026", answer, ReportAuthor.APP, LocalDate.of(2026, 3, 2), edited = true)) }
         play()
         at(1, 4)
         waitFor("Texte corrigé par toi, écrit le 2 mars 2026")
@@ -322,7 +322,7 @@ class StoryScreenTest {
         reach(hasText("Mois par mois"))
         frames(1f)
         assertFalse(named("Phrase de l’IA"))
-        assertEquals(answer, runBlocking { app.database.reportDao().observe(2026).first()?.text })
+        assertEquals(answer, runBlocking { app.database.reportDao().observe("2026").first()?.text })
         reach(hasText("Voir en stories"))
         press("Voir en stories")
         // Masquées sur la page seulement : l'IA est toujours autorisée.
@@ -340,7 +340,7 @@ class StoryScreenTest {
         waitFor("Voir avec l’IA")
         press("Voir avec l’IA")
         waitFor("Interprété par l’IA")
-        assertEquals(answer, runBlocking { app.database.reportDao().observe(2026).first()?.text })
+        assertEquals(answer, runBlocking { app.database.reportDao().observe("2026").first()?.text })
     }
 
     @Test
