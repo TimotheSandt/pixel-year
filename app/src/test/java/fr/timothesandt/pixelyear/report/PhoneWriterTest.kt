@@ -18,7 +18,10 @@ import fr.timothesandt.pixelyear.story.classic
 import fr.timothesandt.pixelyear.story.tell
 import java.io.File
 import java.time.LocalDate
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,12 +96,12 @@ class PhoneWriterTest {
     @Test
     fun `rien de sur, trop peu, panne - aucun rapport, et la raison`() {
         write({ "Bravo, tu as eu 12 belles journées !" })
-        assertEquals(AiState.Idle(AiFailed(AiFailure.NOTHING_SURE)), phone.state.value)
+        assertEquals(AiState.Idle(AiFailed(AiFailure.NOTHING_SURE), 2026), phone.state.value)
         phone.open = { error("mémoire") }
         runBlocking { phone.write(year).join() }
-        assertEquals(AiState.Idle(AiFailed(AiFailure.BROKEN)), phone.state.value)
+        assertEquals(AiState.Idle(AiFailed(AiFailure.BROKEN), 2026), phone.state.value)
         runBlocking { phone.write(topics(Triple(0, 50, null), Triple(1, 90, null))).join() }
-        assertEquals(AiState.Idle(AiFailed(AiFailure.TOO_LITTLE)), phone.state.value)
+        assertEquals(AiState.Idle(AiFailed(AiFailure.TOO_LITTLE), 2026), phone.state.value)
         assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
     }
 
@@ -115,5 +118,16 @@ class PhoneWriterTest {
         assertEquals(1, fake.closed)
         assertEquals(AiState.Idle(), phone.state.value)
         assertEquals(emptyMap<Int, Reports.Answer>(), app.reports.incoming.value)
+    }
+
+    @Test
+    fun `annuler avant le depart ne laisse pas une attente sans fin`() {
+        val later = StandardTestDispatcher()
+        phone.scope = CoroutineScope(SupervisorJob() + later)
+        phone.write(year)
+        assertTrue(phone.state.value is AiState.Writing)
+        phone.cancel()
+        later.scheduler.advanceUntilIdle()
+        assertEquals(AiState.Idle(), phone.state.value)
     }
 }

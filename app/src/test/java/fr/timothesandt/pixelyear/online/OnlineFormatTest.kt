@@ -173,4 +173,12 @@ class OnlineFormatTest {
         val claude = OnlineTarget(Provider.CLAUDE, "https://api.anthropic.com", "m")
         assertEquals(OnlineAnswer.Failed(AiFailure.UNUSABLE, usage = Usage(1, 2)), OnlineFormat.read(claude, 200, """{"content":[],"stop_reason":"schema_enforcement_failed","usage":{"input_tokens":1,"output_tokens":2}}"""))
     }
+
+    @Test
+    fun `Gemini - la reflexion comptee a part est ajoutee, et le cout reste un minimum`() {
+        fun usage(sent: String) = (OnlineFormat.read(at(Provider.GEMINI), 200, """{"choices":[{"finish_reason":"stop","message":{"content":"Oui."}}],"usage":$sent}""") as OnlineAnswer.Text).usage
+        assertEquals(Usage(10, 500, atLeast = true), usage("""{"prompt_tokens":10,"completion_tokens":4,"total_tokens":510}"""))
+        assertEquals(Usage(10, 4, atLeast = true), usage("""{"prompt_tokens":10,"completion_tokens":4,"total_tokens":14}"""))
+        assertEquals(Usage(10, 4, atLeast = true), usage("""{"prompt_tokens":10,"completion_tokens":4}"""))
+    }
 }

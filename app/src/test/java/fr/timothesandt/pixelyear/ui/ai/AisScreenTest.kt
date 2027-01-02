@@ -184,6 +184,9 @@ class AisScreenTest {
             press("Changer de modèle")
             scrollTo("Mistral est en panne ou débordé. Réessaie plus tard. (code 503)")
             scrollTo("mistral-small-latest")
+            scenario!!.recreate()
+            scrollTo("Mistral est en panne")
+            assertEquals("tourner le téléphone ne redemande rien", 1, it.requests.size)
         }
         FakeService(body = """{"data":[{"id":"mistral-nouveau","name":"Mistral Nouveau"}]}""").use {
             app.onlineWriter.gateway.open = it::open
@@ -211,7 +214,7 @@ class AisScreenTest {
         waitUntilIdle { app.downloads.states.value[PhoneWriter.MODEL.id] is Downloads.State.Running }
         waitFor("Téléchargement en cours")
         press("Voir où ça en est")
-        waitFor("Elle reçoit les phrases du récap")
+        waitFor("Elle reçoit les phrases de l’app")
         app.downloads.cancel(PhoneWriter.MODEL.id)
         waitUntilIdle { app.downloads.states.value.isEmpty() }
     }

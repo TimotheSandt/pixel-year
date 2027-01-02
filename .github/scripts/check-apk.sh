@@ -15,7 +15,7 @@ certificates=$("$tools/apksigner" verify --print-certs "$apk" | sed -nE 's/^.*ce
 badging=$("$tools/aapt2" dump badging "$apk")
 grep -qF "versionName='$version'" <<< "$badging" || { echo "L'APK n'est pas en version $version" >&2; exit 1; }
 if grep -q "^application-debuggable" <<< "$badging"; then echo "L'APK est débogable" >&2; exit 1; fi
-# INTERNET sert au seul rapport écrit en ligne (NetworkRulesTest). Le reste viendrait d'une bibliothèque.
+# INTERNET sert au rapport écrit en ligne, à la carte en ligne et aux fichiers demandés (NetworkRulesTest). Le reste viendrait d'une bibliothèque.
 if grep -qE "'android.permission.(ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_NETWORK_STATE|CHANGE_WIFI_STATE|ACCESS_LOCAL_NETWORK|ACCESS_BACKGROUND_LOCATION)'" <<< "$badging"; then echo "L'APK demande une permission de trop" >&2; exit 1; fi
 # Exige le refus écrit, au lieu de chercher l'autorisation : si l'outil change de présentation, le contrôle échoue au lieu de se taire.
 manifest=$("$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk")

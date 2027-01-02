@@ -16,8 +16,13 @@ data class PlaceTarget(val date: LocalDate, val momentId: Long? = null)
 /** Ce qu'une note avait comme lieu avant une action groupée. [before] nul : rien. */
 data class PlaceBefore(val target: PlaceTarget, val before: NotedPlace?)
 
-/** De quoi annuler une action groupée : les lieux et les noms d'avant, et le lieu [to] où tout est allé. */
-data class PlaceChange(val notes: List<PlaceBefore>, val names: List<PlaceNameEntity>?, val to: Place)
+/** Le nom d'un endroit avant et après une action groupée. Nul : il n'existait pas, ou n'existe plus. */
+data class NameChange(val before: PlaceNameEntity?, val after: PlaceNameEntity?)
+
+/** De quoi annuler une action groupée : les lieux d'avant, le nom touché s'il y en a un, et le lieu [to] où tout est allé. */
+data class PlaceChange(val notes: List<PlaceBefore>, val name: NameChange?, val to: Place) {
+    val isEmpty: Boolean get() = notes.isEmpty() && name == null
+}
 
 data class PlacedDay(val date: LocalDate, val latitude: Double, val longitude: Double)
 
@@ -57,33 +62,32 @@ interface PlaceDao {
         if (target.momentId != null) findMoment(target.momentId) else findDay(target.date)
 
     /**
-     * Met toutes les notes de [targets] au même endroit, d'un bloc. Celles qui n'existent plus sont laissées. [from] :
-     * l'ancien endroit, si tout le quitte ; son nom suit, sauf si le nouveau en a déjà un. [keepName] : il y reste aussi,
-     * parce que des photos y restent.
+     * Met toutes les notes de [targets] au même endroit, d'un bloc. Celles qui n'existent plus, ou y sont déjà, sont laissées.
+     * [from] : l'ancien endroit. Son nom suit, sauf si le nouveau en a déjà un. Il y reste aussi tant que d'autres notes ou des
+     * photos y sont encore, de n'importe quelle année.
      */
     @Transaction
-    suspend fun moveAll(targets: List<PlaceTarget>, to: Place, from: Place? = null, keepName: Boolean = false): PlaceChange {
+    suspend fun moveAll(targets: List<PlaceTarget>, to: Place, from: Place? = null): PlaceChange {
+        val goal = Place(to.latitude, to.longitude)
         val here = targets.distinct().filter { if (it.momentId != null) momentExists(it.momentId) else dayExists(it.date) }
-        val before = here.map { PlaceBefore(it, findOf(it)) }
-        here.forEach { set(it, Place(to.latitude, to.longitude), PlaceSource.MANUAL) }
+            .map { PlaceBefore(it, findOf(it)) }.filterNot { it.before?.place == goal && it.before.source == PlaceSource.MANUAL }
+        here.forEach { set(it.target, goal, PlaceSource.MANUAL) }
         val names = names()
         fun nameAt(place: Place) = PlaceRules.nameAt(names, place, null) { Place(it.latitude, it.longitude) }
         val old = from?.let(::nameAt)
-        val new = nameAt(to)
-        if (old != null && old.id != new?.id) {
-            when {
-                keepName && new == null -> putName(old.copy(id = 0, latitude = to.latitude, longitude = to.longitude))
-                keepName -> Unit
-                new == null -> putName(old.copy(latitude = to.latitude, longitude = to.longitude))
-                else -> deleteName(old.id)
-            }
-        } else if (old != null && !keepName) {
-            putName(old.copy(latitude = to.latitude, longitude = to.longitude))
+        val new = nameAt(goal)
+        val isLeft = old != null && (noted().map { Place(it.latitude, it.longitude) } + allMedia().map { Place(it.latitude, it.longitude) }).none { it != goal && nameAt(it)?.id == old.id }
+        val changed = when {
+            old == null -> null
+            // Il y reste du monde : le nouveau prend le même nom s'il n'en a pas.
+            !isLeft -> if (new != null) null else old.copy(id = 0, latitude = goal.latitude, longitude = goal.longitude).let { NameChange(null, it.copy(id = putName(it))) }
+            new == null || new.id == old.id -> NameChange(old, old.copy(latitude = goal.latitude, longitude = goal.longitude)).also { putName(checkNotNull(it.after)) }
+            else -> NameChange(old, null).also { deleteName(old.id) }
         }
-        return PlaceChange(before, names.takeIf { old != null }, Place(to.latitude, to.longitude))
+        return PlaceChange(here, changed, goal)
     }
 
-    /** Rend à chaque note le lieu d'avant [change], sauf si la personne y a touché depuis. */
+    /** Rend à chaque note, et au nom, ce qu'ils avaient avant [change], sauf si la personne y a touché depuis. */
     @Transaction
     suspend fun undo(change: PlaceChange) {
         change.notes.forEach { (target, before) ->
@@ -91,15 +95,23 @@ interface PlaceDao {
             if (now?.place != change.to || now.source != PlaceSource.MANUAL) return@forEach
             when {
                 before == null && target.momentId != null -> deleteMoment(target.momentId)
-                before == null -> deleteDay(target.date)
+                before == null -> {
+                    deleteDay(target.date)
+                    // Ses photos ont pu être supprimées depuis : elle ne tenait plus que par ce lieu.
+                    deleteIfEmpty(target.date)
+                }
                 before is MomentPlaceEntity -> putMoment(before)
                 before is DayPlaceEntity -> putDay(before)
             }
         }
-        change.names?.let { names ->
-            deleteNames()
-            names.forEach { putName(it) }
-        }
+        val (before, after) = change.name ?: return
+        val names = names()
+        val id = checkNotNull(before ?: after).id
+        if (names.find { it.id == id } != after) return
+        if (before == null) return deleteName(id)
+        // Un nom donné là depuis l'emporte.
+        val others = names.filter { it.id != id }
+        if (PlaceRules.nameAt(others, Place(before.latitude, before.longitude), null) { Place(it.latitude, it.longitude) } == null) putName(before)
     }
 
     /** Tous les lieux des journées et des moments, du plus récent au plus ancien. */
@@ -119,6 +131,9 @@ interface PlaceDao {
     /** Lieux de toutes les photos et vidéos, des journées comme des périodes. */
     @Query("SELECT * FROM media_places")
     fun observeAllMedia(): Flow<List<MediaPlaceEntity>>
+
+    @Query("SELECT * FROM media_places")
+    suspend fun allMedia(): List<MediaPlaceEntity>
 
     /** Le dernier lieu connu d'une journée, pour ouvrir une carte près de là où vit la personne. */
     @Query("SELECT * FROM day_places WHERE latitude IS NOT NULL ORDER BY date DESC LIMIT 1")
@@ -185,7 +200,7 @@ interface PlaceDao {
     suspend fun putMoment(place: MomentPlaceEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun putName(name: PlaceNameEntity)
+    suspend fun putName(name: PlaceNameEntity): Long
 
     @Query("DELETE FROM day_places WHERE date = :date")
     suspend fun deleteDay(date: LocalDate)
@@ -193,8 +208,8 @@ interface PlaceDao {
     @Query("DELETE FROM moment_places WHERE moment_id = :id")
     suspend fun deleteMoment(id: Long)
 
-    @Query("DELETE FROM place_names")
-    suspend fun deleteNames()
+    @Query(DELETE_EMPTY_DAY)
+    suspend fun deleteIfEmpty(date: LocalDate)
 
     @Query("DELETE FROM place_names WHERE id = :id")
     suspend fun deleteName(id: Long)

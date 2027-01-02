@@ -40,7 +40,7 @@ class PhoneWriter(private val app: PixelYearApplication) : RecapAi {
         internal set
     internal var open: (File) -> Writer = { LiteRtWriter(app, it) }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+    internal var scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
     private var work: Job? = null
     private val current = MutableStateFlow<AiState>(AiState.Idle())
     override val state: StateFlow<AiState> = current.asStateFlow()
@@ -56,7 +56,7 @@ class PhoneWriter(private val app: PixelYearApplication) : RecapAi {
         val recap = topics.recap
         val toWrite = if (topics.isEnough) recap.pages.count { page -> page.facts()?.let { PagePrompt.of(it, 0) } != null } else 0
         if (toWrite == 0) {
-            current.value = AiState.Idle(AiFailed(AiFailure.TOO_LITTLE))
+            current.value = AiState.Idle(AiFailed(AiFailure.TOO_LITTLE), recap.year)
             return Job().apply { complete() }
         }
         current.value = AiState.Writing(recap.year, 0, toWrite)
@@ -65,16 +65,18 @@ class PhoneWriter(private val app: PixelYearApplication) : RecapAi {
             try {
                 val text = model.turn.withLock { compose(topics) }
                 val failure = if (text == null) AiFailure.NOTHING_SURE else app.reports.accept(recap.year, text, author)
-                current.value = AiState.Idle(failure?.let { AiFailed(it) })
+                current.value = AiState.Idle(failure?.let { AiFailed(it) }, recap.year)
             } catch (e: CancellationException) {
                 current.value = AiState.Idle()
                 throw e
             } catch (_: Exception) {
-                current.value = AiState.Idle(AiFailed(AiFailure.BROKEN))
+                current.value = AiState.Idle(AiFailed(AiFailure.BROKEN), recap.year)
             }
-        }.also {
-            work = it
-            it.start()
+        }.also { job ->
+            work = job
+            // Annulé avant d'avoir commencé : rien d'autre ne le dirait.
+            job.invokeOnCompletion { if (work === job) current.update { if (it is AiState.Writing) AiState.Idle() else it } }
+            job.start()
         }
     }
 

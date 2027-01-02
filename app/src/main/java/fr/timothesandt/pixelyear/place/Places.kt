@@ -196,8 +196,11 @@ class Places(private val app: PixelYearApplication) {
     }
 
     /** Met toutes ces notes au même endroit. Voir [fr.timothesandt.pixelyear.data.PlaceDao.moveAll]. */
-    fun moveAll(targets: List<PlaceTarget>, to: Place, from: Place? = null, keepName: Boolean = false): Job = scope.launch {
-        lastChange.value = app.database.placeDao().moveAll(targets, to, from, keepName)
+    fun moveAll(targets: List<PlaceTarget>, to: Place, from: Place? = null): Job = scope.launch {
+        val change = app.database.placeDao().moveAll(targets, to, from)
+        // Rien n'a bougé, après un double toucher par exemple : ce qui s'annule reste l'action d'avant.
+        if (change.isEmpty) return@launch
+        lastChange.value = change
         app.widgets.refresh()
         findAddress(to)
     }

@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,8 +39,12 @@ import kotlinx.coroutines.launch
  */
 class OnlineWriter(private val app: PixelYearApplication) {
     internal val gateway = Gateway()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Remplacé dans les tests, pour annuler avant le départ. */
+    internal var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val works = mutableMapOf<String, Job>()
+
+    @Volatile
     private var call = Gateway.Call()
     private val current = MutableStateFlow<AiState>(AiState.Idle())
     val state: StateFlow<AiState> = current.asStateFlow()
@@ -55,12 +60,13 @@ class OnlineWriter(private val app: PixelYearApplication) {
     }
 
     /** Une seule demande de chaque sorte à la fois. Retenue avant de commencer : annuler tout de suite marche aussi. */
-    private fun once(work: String, before: () -> Unit, action: suspend CoroutineScope.() -> Unit): Job = synchronized(works) {
+    private fun once(work: String, before: () -> Unit, after: () -> Unit = {}, action: suspend CoroutineScope.() -> Unit): Job = synchronized(works) {
         works[work]?.takeIf { !it.isCompleted } ?: run {
             before()
-            scope.launch(start = CoroutineStart.LAZY, block = action).also {
-                works[work] = it
-                it.start()
+            scope.launch(start = CoroutineStart.LAZY, block = action).also { job ->
+                works[work] = job
+                job.invokeOnCompletion { synchronized(works) { if (works[work] === job) after() } }
+                job.start()
             }
         }
     }
@@ -78,35 +84,41 @@ class OnlineWriter(private val app: PixelYearApplication) {
         SEND,
         before = {
             call = Gateway.Call()
-            current.value = AiState.Writing(year)
+            current.value = AiState.Writing(year, service = connection.service)
         },
+        // Annulé avant d'avoir commencé : rien d'autre ne le dirait.
+        after = { current.update { if (it is AiState.Writing) AiState.Idle() else it } },
     ) {
         try {
             val schema = if (topics == null) null else schemaFor(connection)
-            var answer = ask(connection, listOf(text), OnlineFormat.MOST_TOKENS, call, schema)
+            // La trace couvre les deux demandes : elle ne s'efface qu'à la fin.
+            val trace = { sending.edit(commit = true) { putString("$year", connection.service) } }
+            var answer = ask(connection, listOf(text), OnlineFormat.MOST_TOKENS, call, schema, trace)
             ensureActive()
             if ((answer as? OnlineAnswer.Failed)?.why == AiFailure.NO_SCHEMA) plain.edit { putBoolean(connection.plainKey, true) }
             var spent = answer.usage?.spent(connection.price)
             val again = topics?.let { correction(text, answer, it, keys) }
             if (again != null) {
-                current.value = AiState.Writing(year, correcting = true)
+                current.value = AiState.Writing(year, service = connection.service, correcting = true)
                 // Une forme que le service n'a pas su tenir ne se redemande pas.
-                answer = ask(connection, again, OnlineFormat.MOST_TOKENS, call, schema.takeIf { again.size > 1 })
+                answer = ask(connection, again, OnlineFormat.MOST_TOKENS, call, schema.takeIf { again.size > 1 }, trace)
                 ensureActive()
                 val second = answer.usage?.spent(connection.price)
                 spent = spent?.plus(second) ?: second
                 if (correction(text, answer, topics, keys) != null) answer = OnlineAnswer.Failed(AiFailure.UNUSABLE)
             }
             current.value = when (answer) {
-                is OnlineAnswer.Failed -> AiState.Idle(AiFailed(answer.why, answer.status, connection.id, spent), year)
+                is OnlineAnswer.Failed -> AiState.Idle(AiFailed(answer.why, answer.status, connection.id, spent, connection.service), year)
                 is OnlineAnswer.Text -> {
                     val refused = app.reports.accept(year, answer.text, ReportAuthor.API, keys) { it.trim() == text.trim() }
-                    AiState.Idle(refused?.let { AiFailed(it, connection = connection.id, spent = spent) }, year, spent)
+                    AiState.Idle(refused?.let { AiFailed(it, connection = connection.id, spent = spent, service = connection.service) }, year, spent)
                 }
             }
         } catch (e: CancellationException) {
             current.value = AiState.Idle()
             throw e
+        } finally {
+            sending.edit { remove("$year") }
         }
     }
 
@@ -118,6 +130,21 @@ class OnlineWriter(private val app: PixelYearApplication) {
         } else {
             topics.tell(answer.text, keys = keys).takeIf { it.unusable != null }?.let { listOf(text, answer.text, StoryRequest.correction(it)) }
         }
+    }
+
+    /** L'échec a été lu. */
+    fun forgetFailure() = current.update { if (it is AiState.Idle) AiState.Idle() else it }
+
+    /** L'année de chaque envoi en cours, et le nom du service. Rien du texte. */
+    private val sending = app.getSharedPreferences("sending", Context.MODE_PRIVATE)
+    private val cutShort = MutableStateFlow(sending.all.mapNotNull { (year, service) -> year.toIntOrNull()?.let { it to service.toString() } }.toMap())
+
+    /** Les années dont l'envoi a été coupé par la fermeture de l'app : le service a pu compter une réponse jamais arrivée. */
+    val interrupted: StateFlow<Map<Int, String>> = cutShort.asStateFlow()
+
+    fun forgetInterrupted(year: Int) {
+        sending.edit { remove("$year") }
+        cutShort.update { it - year }
     }
 
     fun cancel() {
@@ -166,7 +193,7 @@ class OnlineWriter(private val app: PixelYearApplication) {
     }
 
     private fun list(connection: Connection, kept: ModelList?): Models {
-        fun failed(why: AiFailure, status: Int? = null) = Models(kept, failed = AiFailed(why, status, connection.id))
+        fun failed(why: AiFailure, status: Int? = null) = Models(kept, failed = AiFailed(why, status, connection.id, service = connection.service))
         val key = when (val found = keyOf(connection)) {
             is Key.Missing -> return failed(found.why)
             is Key.Found -> found.key
@@ -210,11 +237,22 @@ class OnlineWriter(private val app: PixelYearApplication) {
         return Key.Found(key)
     }
 
-    private fun ask(connection: Connection, turns: List<String>, most: Int, call: Gateway.Call = Gateway.Call(), schema: String? = null): OnlineAnswer {
+    /** [onSend] : juste avant que le texte parte. */
+    private suspend fun ask(
+        connection: Connection,
+        turns: List<String>,
+        most: Int,
+        call: Gateway.Call = Gateway.Call(),
+        schema: String? = null,
+        onSend: () -> Unit = {},
+    ): OnlineAnswer {
         val key = when (val found = keyOf(connection)) {
             is Key.Missing -> return OnlineAnswer.Failed(found.why)
             is Key.Found -> found.key
         }
+        // Déchiffrer prend un moment : annulé pendant ce temps, rien ne part.
+        currentCoroutineContext().ensureActive()
+        onSend()
         val target = connection.target
         val reply = attempt({ why -> return OnlineAnswer.Failed(why) }) { gateway.post(target.url, OnlineFormat.headers(target, key), OnlineFormat.body(target, turns, most, schema), call) }
         return OnlineFormat.read(target, reply.status, reply.body, schema != null)
@@ -238,7 +276,7 @@ class OnlineWriter(private val app: PixelYearApplication) {
         onFailure(AiFailure.INTERRUPTED)
     }
 
-    private fun OnlineAnswer.Failed.by(connection: Connection) = AiFailed(why, status, connection.id, usage?.spent(connection.price))
+    private fun OnlineAnswer.Failed.by(connection: Connection) = AiFailed(why, status, connection.id, usage?.spent(connection.price), connection.service)
 
     private companion object {
         const val SEND = "send"

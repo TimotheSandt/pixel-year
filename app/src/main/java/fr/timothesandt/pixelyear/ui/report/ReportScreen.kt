@@ -63,6 +63,7 @@ import fr.timothesandt.pixelyear.domain.StoryRules
 import fr.timothesandt.pixelyear.online.Connection
 import fr.timothesandt.pixelyear.online.Spent
 import fr.timothesandt.pixelyear.report.AiFailed
+import fr.timothesandt.pixelyear.report.AnswerCheck
 import fr.timothesandt.pixelyear.report.AiState
 import fr.timothesandt.pixelyear.report.RecapOrder
 import fr.timothesandt.pixelyear.report.ReportWriter
@@ -118,6 +119,9 @@ fun ReportScreen(
     val online by app.onlineWriter.state.collectAsStateWithLifecycle()
     // Nul dans la liste : lu, et il n'y en a pas.
     val loaded by produceState<List<YearReportEntity?>?>(null, year) { dao.observe(year).collect { value = listOf(it) } }
+    // Un texte collé, ou une réponse que la personne corrige : l'IA, le texte, puis les clés de ses numéros. Une autre réponse,
+    // déjà payée, peut arriver pendant ce temps : elle attend derrière, sans rien effacer ni se mêler à celui-ci.
+    var held by rememberSaveable { mutableStateOf<List<String>?>(null) }
     val recap = rememberRecap(year, today, withPlaces = true)
     val topics = recap?.let { rememberTopics(it) }
     var correcting by rememberSaveable { mutableStateOf(false) }
@@ -136,20 +140,27 @@ fun ReportScreen(
         ) {
             val from = topics ?: return@Column
             val spent = (online as? AiState.Idle)?.takeIf { it.year == year && it.failure == null }?.spent
+            val answer = held?.let { (by, text) -> Reports.Answer(year, text, ReportAuthor.valueOf(by), held?.drop(2)?.takeIf { it.isNotEmpty() }) } ?: incoming
+            fun finish() {
+                // N'attend plus que si c'est bien celle qui était montrée.
+                if (answer != null) app.reports.forgetIncoming(answer)
+                held = null
+            }
             when {
                 // Une réponse arrivée passe après la correction en cours, sans la perdre.
                 correcting && report != null -> Correction(report.text, from, { correcting = false }) { text ->
                     correcting = false
                     scope.launch { dao.put(report.copy(text = text, edited = true)) }
                 }
-                incoming != null -> key(incoming) {
+                answer != null -> key(answer) {
                     Review(
-                        incoming, from, replaces = report != null, spent = spent.takeIf { incoming.author == ReportAuthor.API },
-                        onCancel = { app.reports.forgetIncoming(year) },
+                        answer, from, replaces = report != null, spent = spent.takeIf { answer == incoming && answer.author == ReportAuthor.API },
+                        onHold = { held = listOf(answer.author.name, answer.text) + answer.keys.orEmpty() },
+                        onCancel = ::finish,
                     ) { text, edited ->
-                        app.reports.forgetIncoming(year)
+                        finish()
                         asking = false
-                        scope.launch { dao.put(YearReportEntity(year, text, incoming.author, today, edited)) }
+                        scope.launch { dao.put(YearReportEntity(year, text, answer.author, today, edited)) }
                     }
                 }
                 report != null && !asking -> Written(
@@ -169,7 +180,7 @@ fun ReportScreen(
                 )
                 recap.pages.isEmpty() -> Muted(R.string.recap_empty)
                 !from.isEnough -> Muted(stringResource(R.string.report_few, "${StoryRules.YEAR_DAYS}"))
-                writer == ReportWriter.APP -> AskMyApp(from, chosen) { chosen = it }
+                writer == ReportWriter.APP -> AskMyApp(from, chosen, { chosen = it }) { held = listOf(ReportAuthor.APP.name, it) + app.reports.askedKeys().orEmpty() }
                 writer == ReportWriter.PHONE -> AskPhone(from, onPrepare)
                 writer == ReportWriter.ONLINE -> AskOnline(from, chosen, { chosen = it }, onSetUp)
                 else -> Muted(R.string.report_nobody)
@@ -274,7 +285,7 @@ private fun Card(title: String?, mood: Int? = null, content: @Composable (Color)
 
 /** Relire avant de garder : rien de ce qu'écrit une IA n'entre dans l'app sans cela. [onSave] reçoit le texte, et s'il a été corrigé. */
 @Composable
-private fun Review(answer: Reports.Answer, topics: StoryTopics, replaces: Boolean, spent: Spent?, onCancel: () -> Unit, onSave: (String, Boolean) -> Unit) {
+private fun Review(answer: Reports.Answer, topics: StoryTopics, replaces: Boolean, spent: Spent?, onHold: () -> Unit, onCancel: () -> Unit, onSave: (String, Boolean) -> Unit) {
     val first = remember(answer, topics) { topics.tell(answer.text, trusted = answer.author == ReportAuthor.PHONE, keys = answer.keys) }
     var corrected by rememberSaveable { mutableStateOf<String?>(null) }
     var correcting by rememberSaveable { mutableStateOf(false) }
@@ -292,7 +303,12 @@ private fun Review(answer: Reports.Answer, topics: StoryTopics, replaces: Boolea
             BigButton(stringResource(R.string.report_keep), { onSave(kept, corrected != null) })
             Told(if (corrected == null) first else remember(kept, topics) { topics.tell(kept, trusted = true) })
             FlowRow {
-                TextButton(onClick = { correcting = true }) { Text(stringResource(R.string.report_correct)) }
+                TextButton(
+                    onClick = {
+                        onHold()
+                        correcting = true
+                    },
+                ) { Text(stringResource(R.string.report_correct)) }
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
             }
         }
@@ -383,7 +399,7 @@ private fun PrepareText(
 
 /** Partager le texte avec une autre app, puis rapporter la réponse. */
 @Composable
-private fun AskMyApp(topics: StoryTopics, chosen: List<String>, onChoose: (List<String>) -> Unit) = PrepareText(topics, chosen, onChoose, R.string.report_leaves, StoryFormat.LINES) { order ->
+private fun AskMyApp(topics: StoryTopics, chosen: List<String>, onChoose: (List<String>) -> Unit, onAnswer: (String) -> Unit) = PrepareText(topics, chosen, onChoose, R.string.report_leaves, StoryFormat.LINES) { order ->
     val context = LocalContext.current
     val app = context.applicationContext as PixelYearApplication
     val text = order?.text
@@ -413,7 +429,9 @@ private fun AskMyApp(topics: StoryTopics, chosen: List<String>, onChoose: (List<
         {
             val answer = context.clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
             // Son propre texte, encore dans le presse-papiers, n'est pas une réponse.
-            nothing = app.reports.accept(topics.year, answer, ReportAuthor.APP, app.reports.askedKeys()) { it == text } != null
+            val checked = AnswerCheck.check(answer) { it == text }
+            nothing = checked is AnswerCheck.Checked.Refused
+            if (checked is AnswerCheck.Checked.Fine) onAnswer(checked.text)
         },
         colors = ScoreColors(PixelYearTheme.colors.surface, PixelYearTheme.colors.text),
     )
@@ -439,25 +457,30 @@ private fun Waiting(now: AiState.Writing, year: Int, message: String, detail: In
  * une la choisit, et elle montre à son tour ce qui partirait, à qui et pour combien, avant son propre « Envoyer ».
  */
 @Composable
-private fun Failure(failed: AiFailed, connection: Connection?) {
+private fun Failure(failed: AiFailed) {
     val app = LocalContext.current.applicationContext as PixelYearApplication
     val connections by app.connections.list.collectAsStateWithLifecycle()
     val model by app.phoneWriter.model.state.collectAsStateWithLifecycle()
     Text(
-        failureText(failed, connection?.service.orEmpty()),
+        failureText(failed, failed.service),
         Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         style = MaterialTheme.typography.bodyLarge,
         fontWeight = FontWeight.Bold,
     )
     failed.spent?.let { Muted(spentText(it)) }
     Muted(R.string.report_online_recap_stays)
-    val others = connections.filter { it.isReady && it.id != connection?.id }
+    val others = connections.filter { it.isReady && it.id != failed.connection }
+    // Lu : l'échec ne suit pas la personne chez l'IA suivante.
+    fun leave(choose: () -> Unit) {
+        app.onlineWriter.forgetFailure()
+        choose()
+    }
     FlowRow {
-        others.forEach { TextButton(onClick = { app.reports.setWriter(it) }) { Text(stringResource(R.string.report_try_with, it.name)) } }
-        if (connection != null && app.phoneWriter.isSupported && model is ModelFile.State.Ready) {
-            TextButton(onClick = { app.reports.setWriter(ReportWriter.PHONE) }) { Text(stringResource(R.string.report_try_phone)) }
+        others.forEach { TextButton(onClick = { leave { app.reports.setWriter(it) } }) { Text(stringResource(R.string.report_try_with, it.name)) } }
+        if (failed.connection != null && app.phoneWriter.isSupported && model is ModelFile.State.Ready) {
+            TextButton(onClick = { leave { app.reports.setWriter(ReportWriter.PHONE) } }) { Text(stringResource(R.string.report_try_phone)) }
         }
-        TextButton(onClick = { app.reports.setWriter(ReportWriter.APP) }) { Text(stringResource(R.string.report_try_app)) }
+        TextButton(onClick = { leave { app.reports.setWriter(ReportWriter.APP) } }) { Text(stringResource(R.string.report_try_app)) }
     }
     Muted(R.string.report_try_detail)
 }
@@ -471,12 +494,16 @@ private fun AskOnline(topics: StoryTopics, chosen: List<String>, onChoose: (List
     val state by app.onlineWriter.state.collectAsStateWithLifecycle()
     val connection = connections.find { it.id == picked }
     (state as? AiState.Writing)?.let {
-        Waiting(it, topics.year, stringResource(if (it.correcting) R.string.report_online_correcting else R.string.report_online_waiting, connection?.service ?: stringResource(R.string.report_online_service)), R.string.report_online_cancel_detail, app.onlineWriter::cancel)
+        Waiting(it, topics.year, stringResource(if (it.correcting) R.string.report_online_correcting else R.string.report_online_waiting, it.service), R.string.report_online_cancel_detail, app.onlineWriter::cancel)
         return
     }
-    // L'échec d'une autre connexion n'est pas celui de celle-ci.
-    val failed = (state as? AiState.Idle)?.failure?.takeIf { connection != null && it.connection == connection.id }
-    if (failed != null) Failure(failed, connection)
+    val interrupted by app.onlineWriter.interrupted.collectAsStateWithLifecycle()
+    interrupted[topics.year]?.let {
+        Text(stringResource(R.string.report_online_closed, it), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+        BigButton(stringResource(R.string.report_online_closed_ok), { app.onlineWriter.forgetInterrupted(topics.year) })
+        return
+    }
+    (state as? AiState.Idle)?.takeIf { it.year == topics.year }?.failure?.let { Failure(it) }
     if (connection == null || !connection.isReady) {
         Muted(R.string.report_online_not_ready)
         BigButton(stringResource(R.string.report_online_set_up), onSetUp)
@@ -524,7 +551,7 @@ private fun AskPhone(topics: StoryTopics, onPrepare: () -> Unit) {
             Text(stringResource(R.string.report_phone_warning), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
             Muted(R.string.report_phone_cost)
             BigButton(stringResource(R.string.report_phone_write), { phone.write(RecapOrder(topics, text = null)) })
-            now.failure?.let { Failure(it, connection = null) }
+            now.failure?.takeIf { now.year == topics.year }?.let { Failure(it) }
         }
     }
 }

@@ -103,12 +103,14 @@ class Reports(private val app: PixelYearApplication) {
         arrived.update { it + (answer.year to answer) }
     }
 
-    fun forgetIncoming(year: Int) {
+    /** [seen] : la réponse que la personne a eue sous les yeux. Une autre, arrivée depuis, attend encore. */
+    fun forgetIncoming(seen: Answer) {
+        if (arrived.value[seen.year] != seen) return
         preferences.edit {
-            remove(ARRIVED + year)
-            remove(ANSWER_KEYS + year)
+            remove(ARRIVED + seen.year)
+            remove(ANSWER_KEYS + seen.year)
         }
-        arrived.update { it - year }
+        arrived.update { it - seen.year }
     }
 
     companion object {

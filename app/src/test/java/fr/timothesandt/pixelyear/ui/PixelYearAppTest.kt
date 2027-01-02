@@ -499,6 +499,13 @@ class PixelYearAppTest {
         compose.waitUntil(10_000) { compose.onNodeWithContentDescription("Sommeil").isDisplayed() }
     }
 
+    /** L'écran vient de charger : un premier toucher peut se perdre. */
+    private fun pressUntil(text: String, opened: String) = waitUntilIdle {
+        fun isThere(what: String) = compose.onAllNodes(hasText(what)).fetchSemanticsNodes().isNotEmpty()
+        if (!isThere(opened) && isThere(text)) press(text)
+        isThere(opened)
+    }
+
     private fun pressInDialog(text: String) {
         compose.onNode(hasText(text) and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
     }
@@ -645,8 +652,7 @@ class PixelYearAppTest {
         }
         launch()
         waitFor("Lever du soleil")
-        press("Lever du soleil")
-        waitFor("Ta journée ne le devient pas pour autant.")
+        pressUntil("Lever du soleil", "Ta journée ne le devient pas pour autant.")
         press("Moment mémorable")
         assertFalse("rien avant d'enregistrer", moments().single().moment.memorable)
         press("Enregistrer le moment")

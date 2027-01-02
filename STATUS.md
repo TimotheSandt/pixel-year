@@ -393,6 +393,7 @@ Téléchargements, essayés dans l'émulateur Android 15 le 2027-01-01 avec les 
 
 ## Non vérifié
 - Aucun vrai service en ligne n'a été appelé : ni vraie clé, ni vraie réponse. Les demandes suivent la documentation lue le 1er janvier 2027.
+- Gemini : sa documentation ne dit pas si la réflexion, facturée, entre dans « completion_tokens » de ce format. Le coût réel y est donc annoncé « au moins ».
 - Gemini : sa documentation ne dit ni quel champ limite la longueur (`max_tokens` est envoyé), ni la forme de ses identifiants dans la liste (« models/ » est enlevé s'il y est).
 - Mistral : les prix sont ceux des pages des modèles Large 4 et Small 4, que les noms en `-latest` sont supposés désigner.
 - Carte en ligne : un vrai téléphone, un réseau mobile lent, un vrai refus « trop de demandes » (essayé seulement avec un faux service), et un pays écrit dans un autre alphabet.

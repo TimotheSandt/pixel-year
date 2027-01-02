@@ -17,8 +17,12 @@ class Gateway {
         @Volatile
         internal var connection: HttpURLConnection? = null
 
-        /** Le service peut l'avoir déjà reçue, et la compter. */
+        @Volatile
+        internal var cancelled = false
+
+        /** Avant l'envoi du texte, rien ne part. Après, le service peut l'avoir déjà reçu, et le compter. */
         fun cancel() {
+            cancelled = true
             connection?.disconnect()
         }
     }
@@ -39,6 +43,7 @@ class Gateway {
         val connection = open(url)
         call.connection = connection
         try {
+            if (call.cancelled) throw IOException("Annulé")
             connection.requestMethod = if (body == null) "GET" else "POST"
             connection.instanceFollowRedirects = false
             connection.useCaches = false
@@ -48,7 +53,10 @@ class Gateway {
             if (body != null) {
                 connection.doOutput = true
                 connection.setFixedLengthStreamingMode(body.size)
-                connection.outputStream.use { it.write(body) }
+                connection.outputStream.use {
+                    if (call.cancelled) throw IOException("Annulé")
+                    it.write(body)
+                }
             }
             val status = connection.responseCode
             val stream = if (status < HttpURLConnection.HTTP_BAD_REQUEST) connection.inputStream else connection.errorStream

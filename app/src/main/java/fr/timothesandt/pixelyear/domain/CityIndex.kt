@@ -71,7 +71,7 @@ class CityIndex private constructor(
     fun largeNear(place: Place, people: Int, except: String? = null): Town? {
         val (latitude, longitude) = place
         val wide = NEIGHBOURHOOD / cos(Math.toRadians(latitude.coerceIn(-80.0, 80.0)))
-        val box = MapBounds(latitude - NEIGHBOURHOOD, (longitude - wide).coerceAtLeast(-180.0), latitude + NEIGHBOURHOOD, (longitude + wide).coerceAtMost(180.0))
+        val box = MapBounds(latitude - NEIGHBOURHOOD, (longitude - wide).let { if (it < -180) it + 360 else it }, latitude + NEIGHBOURHOOD, (longitude + wide).let { if (it > 180) it - 360 else it })
         // Deux fois moins à cinq kilomètres, neuf fois moins à vingt-cinq : la grande ville l'emporte sur ses quartiers.
         return largest(box, 12) { it.people >= people && it.name != except }
             .maxByOrNull { it.people / (1 + PlaceRules.distance(it.place, place) / 12_000).pow(2) }

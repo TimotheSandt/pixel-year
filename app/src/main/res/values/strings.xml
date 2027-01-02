@@ -347,7 +347,8 @@
     <string name="online_key_optional">Clé, si le service en demande une</string>
     <string name="online_key_get">Obtenir une clé sur %1$s</string>
     <string name="online_key_server">Si tu changes de serveur, la clé gardée est effacée : elle ne va qu’à celui que tu as choisi.</string>
-    <string name="report_online_service">ton service</string>
+    <string name="report_online_closed">Pixel Year s’est fermée pendant l’envoi à %1$s. La réponse est perdue, mais la demande a peut-être été comptée. Regarde ta dépense chez ce service avant de renvoyer.</string>
+    <string name="report_online_closed_ok">J’ai compris</string>
     <string name="report_online_cost_yours">Coût estimé : %1$s, et au plus %2$s si l’IA réfléchit longtemps. D’après le prix que tu as écrit.</string>
     <string name="report_online_cost_listed">Coût estimé : %1$s, et au plus %2$s si l’IA réfléchit longtemps. D’après le prix donné par le service.</string>
     <string name="report_online_kept_openrouter">OpenRouter annonce ne pas garder le texte, sauf si tu l’acceptes chez lui. Le service qui fait tourner le modèle a ses propres règles : lis-les avant.</string>
@@ -382,6 +383,7 @@
     <string name="test_running">J’attends la réponse…</string>
     <string name="test_worked">Ça marche : %1$s a répondu. %2$s</string>
     <string name="spent">Coût réel : %1$s (%2$s jetons lus, %3$s écrits).</string>
+    <string name="spent_at_least">Coût réel : au moins %1$s (%2$s jetons lus, %3$s écrits). Le service ne dit pas s’il compte ici la réflexion de l’IA, qu’il fait payer aussi.</string>
     <string name="spent_unknown">Le service a compté %1$s jetons lus et %2$s écrits. L’app n’a pas le prix de ce modèle.</string>
     <string name="spent_unsaid">Le service n’a pas dit ce qu’il a compté.</string>
     <string name="providers_what">Choisis le service dont tu as une clé, ou chez qui tu veux en créer une.</string>
