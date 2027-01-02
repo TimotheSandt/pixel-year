@@ -3,7 +3,9 @@ package fr.timothesandt.pixelyear.place
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.timothesandt.pixelyear.PixelYearApplication
+import fr.timothesandt.pixelyear.data.MediaPlaceEntity
 import fr.timothesandt.pixelyear.data.MomentEntity
+import fr.timothesandt.pixelyear.data.PhotoEntity
 import fr.timothesandt.pixelyear.data.PlaceSource
 import fr.timothesandt.pixelyear.data.PlaceTarget
 import fr.timothesandt.pixelyear.domain.Place
@@ -247,8 +249,55 @@ class PlacesTest {
         app.places.moveAll(targets, harbour, near).join()
         assertEquals("l'autre avait déjà un nom", listOf("Opéra" to harbour), names())
         app.places.undoChange().join()
-        app.places.moveAll(targets, harbour, near, keepName = true).join()
+        app.database.mediaInfoDao().putPlace(MediaPlaceEntity("00000000-0000-0000-0000-000000000001.jpg", near.latitude, near.longitude))
+        app.places.moveAll(targets, harbour, near).join()
         assertEquals("des photos restent là-bas", setOf("Quai" to near, "Opéra" to harbour), names().toSet())
+    }
+
+    @Test
+    fun `corriger un endroit vu dans une seule annee laisse son nom aux autres`() = runBlocking {
+        val (now, before) = today.minusDays(1) to today.minusYears(1)
+        listOf(now, before).forEach {
+            app.database.journalDao().saveDay(it, 50, null)
+            dao.set(PlaceTarget(it), near, PlaceSource.AUTOMATIC)
+        }
+        dao.rename(near, null, "Maison")
+        app.places.moveAll(listOf(PlaceTarget(now)), harbour, near).join()
+        assertEquals("aux deux endroits", setOf("Maison" to near, "Maison" to harbour), names().toSet())
+        app.places.undoChange().join()
+        assertEquals(listOf("Maison" to near), names())
+    }
+
+    @Test
+    fun `annuler ne touche pas aux noms donnes depuis`() = runBlocking {
+        val day = today.minusDays(1)
+        app.database.journalDao().saveDay(day, 50, null)
+        dao.set(PlaceTarget(day), near, PlaceSource.AUTOMATIC)
+        dao.rename(near, null, "Quai")
+        app.places.moveAll(listOf(PlaceTarget(day)), harbour, near).join()
+        dao.rename(lyon, null, "Bureau")
+        app.places.undoChange().join()
+        assertEquals(setOf("Quai" to near, "Bureau" to lyon), names().toSet())
+
+        app.places.moveAll(listOf(PlaceTarget(day)), harbour, near).join()
+        dao.rename(harbour, null, "Opéra")
+        app.places.undoChange().join()
+        assertEquals("renommé entre-temps", setOf("Opéra" to harbour, "Bureau" to lyon), names().toSet())
+    }
+
+    @Test
+    fun `un double toucher garde de quoi annuler, et une journee vide ne reste pas`() = runBlocking {
+        val (day, photos) = today.minusDays(1) to today.minusDays(2)
+        app.database.journalDao().saveDay(day, 50, null)
+        dao.set(PlaceTarget(day), lyon, PlaceSource.AUTOMATIC)
+        app.database.photoDao().add(PhotoEntity(date = photos, file = "00000000-0000-0000-0000-000000000001.jpg"))
+        val targets = listOf(PlaceTarget(day), PlaceTarget(photos))
+        repeat(2) { app.places.moveAll(targets, harbour).join() }
+        app.database.photoDao().remove(app.database.photoDao().all())
+        assertTrue(dao.dayExists(photos))
+        app.places.undoChange().join()
+        assertEquals(lyon, place(day)?.place)
+        assertFalse(dao.dayExists(photos))
     }
 
     @Test

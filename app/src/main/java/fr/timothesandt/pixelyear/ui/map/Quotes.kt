@@ -100,6 +100,8 @@ internal fun quotes(zone: Zone?, all: List<PlaceGroup>, content: MapContent, vie
         val buttons = ScreenBox(width - BUTTONS_WIDTH, bottom - BUTTONS_HEIGHT, width, bottom)
         val placed = QuoteLayout.place(asked, ScreenBox(EDGE, EDGE, width - EDGE, bottom - EDGE), listOf(buttons), spots, before)
         before.clear()
+        // Un autre zoom en demande d'autres : celles d'avant ne resserviront sans doute pas.
+        pointers.keys.retainAll(placed.map { PlacedShape(it.offset, labels.getValue(it.key).width, labels.getValue(it.key).height) }.toSet())
         Quotes(placed, placed.map { quote ->
             before[quote.key] = quote.offset
             val label = labels.getValue(quote.key)
